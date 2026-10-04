@@ -77,14 +77,16 @@ describe.skipIf(!sampleAvailable)('C3 sketch plane frame is applied once (Winch 
     const { loader } = openContainer(summary.zip);
     const src = await loader.readSource('main.fai.js');
 
-    // The attached sketches still carry their (attachment-resolved) origins…
-    expect(src).toContain('"origin":[0,0,10]');
-    expect(src).toContain('"origin":[0,0,72]');
-    // …and the pads are NOT re-placed by the same translation a second time.
-    // GOTCHA: asserting "no cad.place at all" is right for THIS document (every
-    // frame arrives through a sketch plane), not a universal rule — shape-asset
-    // documents legitimately need cad.place (see C2 / HBS_assembly).
-    expect(src, `unexpected cad.place:\n${src}`).not.toMatch(/cad\.place\(/);
+    // GOTCHA (IRON RULE 2026-10-04): this document's sketches carry REAL axis
+    // refs (coincident-to-origin), so they do NOT enter the parametric
+    // `cad.sketch` path — they take the static A5 `cad.profile` fallback and
+    // their frames arrive via the M8.3 `cad.place` re-orientation instead of
+    // an explicit `plane:` block. Assert the NEW contract: every sketch frame
+    // appears exactly once, as a place.
+    expect(src).toContain('cad.place(Pad001, { rotation: [0,0,0,1], position: [0,0,10] })');
+    expect(src).toContain('cad.place(Pad002, { rotation: [0,0,0,1], position: [0,0,72] })');
+    expect(src).not.toMatch(/"origin":\[0,0,10\]/);
+    expect(src, `unexpected second placement:\n${src}`).not.toMatch(/Pad001__place.*Pad001__place|position: \[0,0,10\][\s\S]*position: \[0,0,10\]/);
   });
 
   it('runs end to end and lands the stack at z = 82 (not 154)', async () => {

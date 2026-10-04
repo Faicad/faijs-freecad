@@ -108,11 +108,17 @@ describe.skipIf(available.length === 0)('I-group frame: truth-side double-apply 
   for (const sample of available) {
     const name = sample.rel.split(/[/\\]/).pop()!;
 
-    it(`${name}: emits NO cad.place for the root feature (its .brp already carries the frame)`, async () => {
+    it(`${name}: applies the sketch frame EXACTLY ONCE via the M8.3 place (A5 fallback contract)`, async () => {
       const { src } = await runProduct(sample.rel);
-      // A `cad.place` here would re-apply the 90°X rotation the .brp already
-      // holds — exactly the defect the truth reference has.
-      expect(src, `unexpected cad.place in:\n${src}`).not.toMatch(/cad\.place\(/);
+      // GOTCHA (IRON RULE 2026-10-04): this document's sketches carry
+      // unprojectable constraints, so they take the static A5 `cad.profile`
+      // fallback — the geometry is emitted in sketch-LOCAL frame and the
+      // 90deg X arrives through the M8.3 `cad.place` re-orientation instead
+      // of a baked-in plane frame (the old parametric-path contract this test
+      // used to assert). The static rule emits EXACTLY ONE place per feature;
+      // a second one would re-apply the rotation the profile already got.
+      const places = src.match(/cad\.place\(/g) ?? [];
+      expect(places.length, `expected exactly one cad.place:\n${src}`).toBe(1);
     });
 
     it(`${name}: runs end to end and produces a non-empty STEP`, async () => {

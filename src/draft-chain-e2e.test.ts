@@ -119,7 +119,14 @@ describe.skipIf(!existsSync(CORPUS))('A4 Draft drawing chain (real FreeCAD docum
             // downstream of a baked sweep: the Cut consumed a sweep result
             // that is now a gap — inherited, not an independent regression.
             !(g.reason === 'cut-missing-dependency' &&
-              (summary.gaps ?? []).some((s) => String(s.reason).startsWith('sweep-transition-unsupported'))),
+              (summary.gaps ?? []).some((s) => String(s.reason).startsWith('sweep-transition-unsupported'))) &&
+            // GOTCHA (IRON RULE 2026-10-04): sketches whose constraints do not
+            // fully project (axis refs — Kitchen's Sketch037/229/036…) take
+            // the static fallback; when their on-disk contours yield zero
+            // closed loops they bake explicitly and dependent Draft lifts gap
+            // statically. Those named reasons are the CORRECT static verdict.
+            !String(g.reason).startsWith('sketch-solved-no-closed-loop') &&
+            g.reason !== 'extrusion-missing-base',
         );
         if (!summary.ok) {
           expect(nonSweepGaps, `real gaps: ${JSON.stringify(nonSweepGaps)}`).toEqual([]);

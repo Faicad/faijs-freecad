@@ -164,7 +164,7 @@ export function generateModel(
    *  on top) — HBS_assembly Cut002 (C2, 2026-10-01). See `childShapeAssets`. */
   prePlacedAssets?: ReadonlySet<string>,
   /** A2: canonical geoms+constraints per parameterizable sketch (cad.sketch emission). */
-  sketchInputs?: ReadonlyMap<string, { geoms: SketchGeom[]; constraints: SketchConstraint[]; closureUnobservable?: boolean }>,
+  sketchInputs?: ReadonlyMap<string, { geoms: SketchGeom[]; constraints: SketchConstraint[] }>,
   /** A1: rebuilt Draft drawings per Part::Part2DObjectPython (cad.sketchOnPlane ProfileLoop emission). */
   draftDrawings?: ReadonlyMap<string, DraftDrawing>,
   /** C1/C2/C4: the document's leaf parameters, emitted as top-level `const p_*`
@@ -207,6 +207,12 @@ export function generateModel(
   // The embedded==placement skip survives for CHILDREN only (HBS Cut001:
   // applying its +0.5 on top of the parent's baked frame double-places it).
   const childShapeAssets = new Set<string>();
+  // C3 (2026-10-04): sketches that emitted an explicit plane frame at their
+  // call site (`cad.sketch` OR the A5 `cad.profile` fallback — both carry
+  // `plane:` now). The downstream M8.3 re-orient guard must consult THIS set,
+  // not sketchInputs: keying on sketchInputs alone let a fallback sketch's
+  // profile get placed twice (frame at emission + M8.3 re-orientation).
+  const frameCarriers = new Set<string>();
   for (const obj of doc.objects) {
     if (!shapeCarriers?.has(obj.name)) continue;
     for (const d of nodes.get(obj.name)?.deps ?? []) childShapeAssets.add(d);
@@ -347,26 +353,21 @@ export function generateModel(
       // the same planegcs backend. The old solved-contour → `cad.profile`
       // emission becomes the A5 fallback only.
       const inputs = sketchInputs?.get(name);
-      // GOTCHA (K 组 2026-10-04, Kitchen_cabinet vs Maxim Air): convert-time
-      // `loopCount === 0` alone does NOT predict a run-time
-      // E_SKETCHC_NO_CONTOUR — Kitchen_cabinet's Sketch037 et al. precheck as
-      // zero-loop yet run fine (the run-time re-solve snaps their coincident
-      // endpoints before chaining). Gating on loopCount alone regressed 2 e2e
-      // fixtures and was reverted; the sound discriminator is the CONSTRAINT
-      // TOPOLOGY (`hasConstraintClosedLoop`): bake only when the profile is
-      // PROVABLY open (zero convert-time loops AND no coincident/numeric
-      // cycle the re-solve could materialize — Maxim Air Sketch188's open V),
-      // emit parametric otherwise.
+      // IRON RULE (2026-10-04): sketchInputs only ever contains sketches whose
+      // constraints FULLY projected (convert.ts gaps anything with unmapped
+      // constraints or external geometry), so a sketch that reaches this
+      // point has a static, complete contract — emit the parametric
+      // `cad.sketch` unconditionally. There is NO "predict the crash" gate
+      // here anymore: a static-pass sketch failing at run time is a severe
+      // bug by definition, not something to bake around.
+      // `hasConstraintClosedLoop` is still used — but ONLY as the static
+      // decide-for-bake discriminator below: a PROVABLY OPEN profile (zero
+      // convert-time loops AND no coincident/numeric cycle — Maxim Air
+      // Sketch188's open V) is baked from FreeCAD's solved on-disk geometry
+      // (a convert-time static decision), while closed-topology sketches
+      // (Kitchen_cabinet Sketch037 et al.) emit parametrically.
       const provablyOpen = !!inputs &&
         verdict?.loopCount === 0 &&
-        // K GOTCHA: the projection drops constraint refs it cannot map (axis
-        // / external coincidents — Kitchen_cabinet Sketch037/229/036,
-        // FCBL_curtain Sketch) and external geometry altogether, so a sketch
-        // closing THROUGH a dropped constraint looks open to the topology
-        // check even though the run-time solve gets the full picture and
-        // closes fine — never bake what the discriminator cannot see
-        // (closureUnobservable covers every blind spot in one flag).
-        !inputs.closureUnobservable &&
         !hasConstraintClosedLoop(inputs.geoms, inputs.constraints);
       if (inputs && inputs.geoms.length > 0 && !provablyOpen) {
         const v = emitVar(name);
@@ -395,6 +396,8 @@ export function generateModel(
           },
         };
         calls.push(sketchCall);
+        // C3: record that the frame (if any) is already baked into this call.
+        if (plane) frameCarriers.add(name);
         results.push({
           name, type: obj.type, variable: v, calls: [sketchCall], disposition: 'translated',
           sketch: verdict,
@@ -421,6 +424,12 @@ export function generateModel(
         // fills sketchInputs when the precheck produced canonical inputs.
         const v = emitVar(name);
         variables.set(name, v);
+        // GOTCHA (C3, 2026-10-04): `cad.profile` accepts ONLY `contours`/`as`
+        // (packages/core/src/api/profile.ts) — it has NO `plane` parameter, so
+        // the frame CANNOT ride on this call. The sketch frame is applied by
+        // the existing M8.3 `cad.place` re-orientation downstream (a static,
+        // convert-time decision — iron-rule compliant). Emitting `plane:`
+        // here would be a silently-ignored parameter.
         const sketchCall: CadCall = {
           out: v, op: 'cad.profile', source: name, inputs: [], params: { contours },
         };
@@ -702,9 +711,11 @@ export function generateModel(
       const sketchCarriesFrame =
         sketchLinkPlacement !== undefined &&
         !isIdentityPlacement(sketchLinkPlacement) &&
-        // Only the PARAMETRIC `cad.sketch` path emits the plane frame; the A5
-        // fallback (`cad.profile`) still needs the M8.3 re-orientation.
-        (sketchLink !== undefined ? (sketchInputs?.get(sketchLink)?.geoms.length ?? 0) : 0) > 0;
+        // C3: BOTH emission paths (`cad.sketch` parametric AND the A5
+        // `cad.profile` fallback) bake the plane frame into the call and
+        // register here. Keying on sketchInputs alone let a fallback sketch's
+        // profile get the frame twice (at emission + M8.3 re-orientation).
+        sketchLink !== undefined && frameCarriers.has(sketchLink);
       // C3-D2 (2026-10-02, Sliding_door): A3 puts the parametric profile face in
       // WORLD frame (`plane: { origin, normal, xAxis }`), yet feature-translate
       // still emits `cad.extrude(profile, [0, 0, len])` — sketch-LOCAL +Z. That

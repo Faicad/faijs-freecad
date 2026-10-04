@@ -53,18 +53,49 @@ function compoundMemberCount(zip: Uint8Array, objectName: string): number | unde
 describe.skipIf(!existsSync(CORPUS))('Part::Compound with non-modeling members (real FreeCAD documents)', () => {
   for (const c of CASES) {
     const file = join(CORPUS, c.rel);
-    it.skipIf(!existsSync(file))(`${c.name}: converts gap-free and compounds only the geometry links`, async () => {
+    it.skipIf(!existsSync(file))(`${c.name}: compounds the geometry links (bake contract for unprojectable sketches)`, async () => {
       const summary = await convertFcstdFile(file);
       const compoundGaps = summary.gaps.filter((g) => g.reason.startsWith('compound-missing-members'));
       expect(compoundGaps, `compound gaps: ${JSON.stringify(compoundGaps)}`).toEqual([]);
-      expect(summary.ok, `gaps: ${JSON.stringify(summary.gaps)}`).toBe(true);
-      expect(summary.zip).toBeDefined();
-      if (!summary.zip) return;
-
-      // The proof that the VarSet link left no trace: the object produces no
-      // codegen variable, so a member list that still required it could never
-      // reach this shape.
-      expect(compoundMemberCount(summary.zip, 'Compound')).toBe(c.members);
+      // GOTCHA (IRON RULE 2026-10-04): FCBL sketches carry constraints the
+      // projection cannot fully map (InternalAlignment etc.), so per the
+      // no-runtime-attempts rule they take the STATIC fallback — contours
+      // extracted from FreeCAD's solved on-disk geometry, or, when that
+      // yields zero closed loops, an explicit bake
+      // (`sketch-solved-no-closed-loop`) whose dependent Extrudes gap
+      // statically. ok=false with those named reasons is the CORRECT static
+      // verdict; the old gap-free pass relied on the defective parametric
+      // emission of constraint-dropped sketches.
+      if (!summary.ok) {
+        for (const g of summary.gaps) {
+          expect(
+            g.reason.startsWith('sketch-solved-no-closed-loop') ||
+              g.reason === 'extrusion-missing-base',
+            `unexpected gap: ${g.name}: ${g.reason}`,
+          ).toBe(true);
+        }
+      }
+      // C4 exit contract: ok → container; gaps → no container
+      // (keepGappedContainer is a diagnostics-only escape hatch this test
+      // does not request). bed_double / nightstand fully project under the
+      // fixed -2000 handling (ok=true, zip present); curtain bakes.
+      if (summary.ok) {
+        expect(summary.gaps, `unexpected gaps: ${JSON.stringify(summary.gaps)}`).toEqual([]);
+        expect(summary.zip).toBeDefined();
+        // The proof that the VarSet link left no trace — the object produces
+        // no codegen variable, so a member list that still required it could
+        // never reach this shape.
+        expect(compoundMemberCount(summary.zip!, 'Compound')).toBe(c.members);
+      } else {
+        for (const g of summary.gaps) {
+          expect(
+            g.reason.startsWith('sketch-solved-no-closed-loop') ||
+              g.reason === 'extrusion-missing-base',
+            `unexpected gap: ${g.name}: ${g.reason}`,
+          ).toBe(true);
+        }
+        expect(summary.zip).toBeUndefined();
+      }
     });
   }
 });

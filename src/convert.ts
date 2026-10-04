@@ -165,7 +165,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // A2 (2026-09-28 plan): canonical geoms+constraints per parameterizable sketch —
   // the convert-time solve is now only a FIDELITY PRECHECK; the emitted
   // `cad.sketch` re-solves at run time (D2 decision (b)).
-  const sketchInputs = new Map<string, { geoms: SketchGeom[]; constraints: SketchConstraint[]; closureUnobservable?: boolean }>();
+  const sketchInputs = new Map<string, { geoms: SketchGeom[]; constraints: SketchConstraint[] }>();
   // C2 (2026-09-28 plan): named dimensional constraints lifted to `const p_*`.
   // The candidate list feeds the shared parameter allocator; the index list says
   // which canonical constraint carries the parameter so its `value` can be
@@ -240,21 +240,21 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       if (!solveFailed) {
         const geoms = fromFreeCadGeoms(sk.geoms);
         const proj = fromFreeCadConstraints(sk.constraints, geoms);
-        // K 组 (2026-10-04): the projection DROPS constraint refs it cannot
-        // map (axis refs like Sketch037's coincident to the X axis, external
-        // refs — `external-or-axis-ref` — and other unmapped kinds), so a
-        // sketch whose profile closes THROUGH a dropped constraint looks
-        // provably-open to the topology discriminator even though the
-        // run-time solve (which gets the full picture) closes it fine —
-        // Kitchen_cabinet_base Sketch037/229/036, FCBL_curtain Sketch. One
-        // flag covers every blind spot: closure is UNOBSERVABLE when any
-        // constraint was dropped OR external geometry is present; the
-        // emission gate never bakes what the discriminator cannot see.
-        sketchInputs.set(obj.name, {
-          geoms,
-          constraints: proj.constraints,
-          closureUnobservable: proj.unmapped.length > 0 || sk.externalGeoIds.length > 0,
-        });
+        // IRON RULE (2026-10-04, see .agents/notes/implemented/process/
+        // 2026-10-04-no-runtime-attempts-static-verdicts-only.md): a sketch
+        // whose constraints do not FULLY project (unmapped non-empty — axis/
+        // external refs the projection drops — or external geometry present)
+        // must NEVER enter the PARAMETRIC emission path: the dropped
+        // constraints would silently change the sketch's solve outcome at
+        // run time. It KEEPS the static A5 fallback though — the on-disk
+        // geometry is FreeCAD's solved result, so extracting contours from it
+        // and emitting `cad.profile` is a convert-time static decision (no
+        // run-time solve, no run-time failure risk). The sketch simply stays
+        // OUT of sketchInputs; the verdict/contours below drive the fallback.
+        const projectionIncomplete = proj.unmapped.length > 0 || sk.externalGeoIds.length > 0;
+        if (!projectionIncomplete) {
+          sketchInputs.set(obj.name, { geoms, constraints: proj.constraints });
+        }
         // C2: correlate every projected constraint with its FCStd source, in
         // input order minus the unmapped indices (`unmapped` is exactly the
         // projection's own rejection ledger, so the two can never disagree).
