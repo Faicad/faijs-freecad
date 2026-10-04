@@ -1,0 +1,13 @@
+# packages/faijs-freecad — Agent Rules
+
+## ⚠️ 最高级铁律：禁止运行期尝试，一切结论静态提前可知
+
+**本项目（fcstd 移植管线）绝对不允许任何运行期尝试与运行期修补**（try/catch 兜底、「先发射跑了再看炸不炸」）。每个转换结果必须在**转换期**由静态判定决定；发射出去的代码若在运行期失败，而转换期静态检查判定它能过，即为**严重 bug**——说明静态检查错了或不完整。
+
+对 sketch 处理的具体含义：
+
+- **约束必须全量投影。** `fromFreeCadConstraints` 投影存在 unmapped（映射不了的约束：轴引用、外部几何引用等）时，**禁止静默丢弃后继续发射**。正确做法：该 sketch 立即判显式 gap（reason 写明 `constraint-projection-incomplete` 之类原因），终止参数化路径——不发射 `cad.sketch`、不运行期重解、不产生运行期失败。
+- **bake 落盘几何是合法出路。** FreeCAD 落盘的 Geometry 是已求解的最终几何，直接固化是转换期的静态决策，不是运行期尝试。
+- **换来的教训（2026-10-04）**：曾为「带伤发射」（丢弃部分约束仍参数化发射）叠加零环 bake 门禁、拓扑判别器、closureUnobservable 标记等三轮运行期补丁，全部定性为方向错误并拆除。完整复盘见 [.agents/notes/implemented/process/2026-10-04-no-runtime-attempts-static-verdicts-only.md](../../.agents/notes/implemented/process/2026-10-04-no-runtime-attempts-static-verdicts-only.md)（中文版同名 `.zh.md`）。
+
+评审任何移植特性时先问一个问题：**「每个结果是否都在发射代码运行之前由静态判定决定？」** 答不出就不是可提交的设计。
