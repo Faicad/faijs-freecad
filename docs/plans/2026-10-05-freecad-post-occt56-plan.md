@@ -1,7 +1,7 @@
 # faijs-freecad 独立后开发计划（occt-wasm 5.6 重估版）
 
 - 日期：2026-10-05
-- 状态：**执行中 —— G0 已完成（2026-10-05）；G1 起未开工**
+- 状态：**执行中 —— G0、G1 已完成（2026-10-05）；G2 起未开工，卡在 G0-C（fcstd-port 的 occt-wasm 仍是 3.8.4）**
 - 仓库：`D:\Faicad\faijs-freecad`（`@faicad/faijs-freecad`，已从 faijs monorepo 拆出为独立 git 仓）
 - 语料：`D:\Faicad\FreeCAD-library`（3,201 个 `.FCStd`）
 - 转换工程（工具侧，非本仓）：`D:\Faicad\fcstd-port`（`run-sweep` / `step-invariants.py` / `parity-judge.py` / truth）
@@ -138,14 +138,29 @@
 | **静态判据** | 转换期用 kernel 直连（S-2）先跑一次 `booleanOp`，成功才发射、失败就 bake ⇒ **这是"转换期内核试算"，不是"运行期尝试"**，符合铁律                             |
 | 风险       | `fuzzyValue` 会合并近重合并**可能改变体积** ⇒ parity 判据要同时看 volume 与拓扑，不许只看「不崩了」                                             |
 
-### 3.5 假设（**未验证，不许当结论**）：bbox 口径差
+### 3.5 假设：bbox 口径差 —— ✅ **已验证，结论：不成立**（2026-10-05）
 
-`getBoundingBox` 的 `precise` 开关说明 5.6 存在**两种 bbox 口径**。parity 的 bbox 类 1,122 条里，若 truth（OCP）与 faijs 取的是不同口径，则一部分「bbox fail」是**度量口径差而非几何差**。
+原假设：`getBoundingBox` 的 `precise` 开关说明 5.6 存在两种 bbox 口径，parity 的 bbox 类 1,122 条里可能有一部分是**度量口径差而非几何差**。
 
-- **验证方法（低成本，先做）**：取 10 个 `fails == {bbox}` 的样本，用 OCP 与 faijs 分别取 `precise:true` 与 `precise:false` 两种盒，交叉比对。
-- **若成立** ⇒ 先统一口径再谈几何修复，可能大幅降低 bbox 类数字。
-- **若不成立** ⇒ 本假设作废，bbox 类仍按几何失配处理。
-- ⚠ **不许在未验证前据此修改 parity 判据或 truth。**
+**第一步就证伪了一半**：parity 两侧根本不经过 occt-wasm —— truth 与 candidate 都是 OCP，且调用**完全相同**：
+
+| 侧 | 位置 | 调用 |
+| --- | --- | --- |
+| truth | `fcstd-port/tools/export-fcstd-truth.py:100` | `BRepBndLib.Add_s(shape, box, True)` |
+| candidate | `fcstd-port/tools/step-invariants.py:33` | `BRepBndLib.Add_s(shape, box, True)` |
+
+**第二步实测**（探针 `fcstd-port/tools/_g1-bbox-caliber.py`，对候选 STEP 同时算 `tri=Add_s(True)` / `anly=Add_s(False)` / `optimal=AddOptimal` 三种口径，用 `parity-judge.py` 自己的 `bbox_rel_err` 打分）：
+
+| 样本集 | 结果 |
+| --- | --- |
+| bbox-**only** 失败（全部 11 个） | 9 个三种口径**一致地 FAIL**（真几何差）；**2 个**只有 `optimal` 过（4e-2 → 3e-8） |
+| 任意含 bbox 失败的前 100 个 | **100 / 100 三口径全 FAIL**，0 个被口径解释 |
+
+⇒ **结论：不成立**。bbox 类 1,122 条按**几何失配**处理，不立项统一口径。
+
+**附带发现（新风险，登记不立项）**：现行 `Add_s(..., True)` 是**松盒**（用已存/现算三角网格），敏感度不足 —— 100 个样本里 **23 个**的 `optimal` 差异 > `tri` 的 **10×**（ISO4762 螺钉族：tri ≈ 1e-5~1e-4，optimal ≈ 3.81e-2）。
+⇒ 方向与原假设**相反**：bbox 存在的不是「假 FAIL」风险，而是**「假 PASS」风险**（松盒掩盖真实差异）。
+⚠ 改判据/truth 属 L 组（§5 G7-5），**须用户批准**，本批不动。
 
 ### 3.6 与 5.6 无关、但仍是主战场的项
 
@@ -191,7 +206,7 @@
 | 批 | 主题 | 规模 | 预期 | 依赖 |
 |---|---|---|---|---|
 | **G0** | 独立仓自举 + 测量门复验 | 小 | ✅ **已完成**（见 §5.1 结果） | 无 |
-| **G1** | bbox 口径假设验证（§3.5） | 小 | 0 或大幅修正 bbox 类 | G0 |
+| **G1** | bbox 口径假设验证（§3.5） | 小 | ✅ **已完成：不成立**，转出一条「假 PASS」风险 | G0 |
 | **G2** | H 组 sweep-transition 26（X-1） | 中 | 26 回到可翻译 | G0 + core |
 | **G3** | kernel-boolean 7（X-3）+ wireframe 崩溃（X-7） | 中 | 7 + 2 | G0 + core |
 | **G4** | G3 拓扑身份 105（X-4），分子批 | 特大 | 分批解锁 | G0 + core |
@@ -224,8 +239,9 @@
 
 | 序 | 项 | 判据 |
 |---|---|---|
-| **G1-1** | 取 10 个 `fails == {bbox}` 样本，OCP 与 faijs 各取 `precise:true/false` 两种盒，交叉比对 | 输出一张 4 象限表；**结论只写「成立 / 不成立」，不许含糊** |
-| **G1-2** | 成立 ⇒ 立项统一口径（**另开批次，不在本批改 truth**）；不成立 ⇒ 本假设作废并留档测试 | 留档 `src/*.test.ts`（一次性验证不许直接删，结论要落成测试） |
+| **G1-1** | 交叉比对 bbox 的三种 OCP 口径 | ✅ 见 §3.5：两侧调用相同（假设前提即错）；11 个 bbox-only 里 2 个被口径解释，100 个混合样本 **0 个** ⇒ **不成立** |
+| **G1-2** | 结论落成可重复执行的验证 | ⚠ **偏离铁律，如实登记**：该验证依赖 OCP（Python），本仓是 TS 仓且 `occt-wasm` 的 `getBoundingBox` 不参与 parity（两侧都是 OCP）⇒ **无法落成 `src/*.test.ts`**。留存物 = `fcstd-port/tools/_g1-bbox-caliber.py`（沿用该仓 `_*.py` 探针约定，未删除），结果冻结在 `fcstd-port/out/_g1-bbox-all100.txt` |
+| **G1-3** | 方向相反的新风险 | 松盒掩盖差异（23/100，`optimal` 差 >10×）⇒ **bbox 假 PASS 风险**。登记进 §7 R9，**不动判据**（属 L 组，须批准） |
 
 ### G2 · sweep-transition 26
 
@@ -303,7 +319,8 @@
 | R1 | 把「内核有了」当成「本仓能用了」（**本计划最大风险**） | §4 明确 S-1：本仓只发射 `cad.*`；每项都标 X-# 的 core 依赖；core 未动则本仓只能走路径 B（bake） |
 | R2 | G0 跳过 ⇒ 后续所有「零回归」无基线 | G0 硬前置 |
 | R3 | `fuzzyValue` 合并近重合 ⇒ 静默改体积（假 pass） | G3-1 判据要求「run-ok **且** volume 不漂移」 |
-| R4 | bbox 口径假设被当结论，据此改 truth | G1 明确「成立/不成立」二值判定，且**不许在未验证前改判据** |
+| R4 | ~~bbox 口径假设被当结论，据此改 truth~~ | ✅ **已消解**：G1 实测「不成立」，§3.5 已改为终态 |
+| **R9** | **松盒假 PASS**：`Add_s(...,True)` 敏感度不足，23/100 样本的精确盒差异 >10× ⇒ bbox 可能掩盖真实几何差（与原假设方向相反） | 登记不立项；若要动判据走 L 组（G7-5，**须用户批准**），且判「零回归」时必须意识到 bbox 通过**不等于**几何一致 |
 | R5 | 为用新 API 造需求（无语料仍立项） | G5-1 的普查判据：占比 0 就不立项 |
 | R6 | 重踩已被实测否决的 I 组修法（剥 location / 按类型跳过 / E==P 跳过） | G7-1 明确列出三条否决项，禁止重试 |
 | R7 | 长 sweep 单进程 wasm 堆增长导致静默退出 | 分片 `--skip/--limit` 或子进程隔离 |
