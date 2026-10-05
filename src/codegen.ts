@@ -164,7 +164,7 @@ export function generateModel(
    *  on top) — HBS_assembly Cut002 (C2, 2026-10-01). See `childShapeAssets`. */
   prePlacedAssets?: ReadonlySet<string>,
   /** A2: canonical geoms+constraints per parameterizable sketch (cad.sketch emission). */
-  sketchInputs?: ReadonlyMap<string, { geoms: SketchGeom[]; constraints: SketchConstraint[] }>,
+  sketchInputs?: ReadonlyMap<string, { geoms: SketchGeom[]; constraints: SketchConstraint[]; external?: { geoId: number; polyline: [number, number][] }[] }>,
   /** A1: rebuilt Draft drawings per Part::Part2DObjectPython (cad.sketchOnPlane ProfileLoop emission). */
   draftDrawings?: ReadonlyMap<string, DraftDrawing>,
   /** C1/C2/C4: the document's leaf parameters, emitted as top-level `const p_*`
@@ -392,6 +392,11 @@ export function generateModel(
           params: {
             geoms: inputs.geoms,
             constraints: inputs.constraints.length > 0 ? inputs.constraints : undefined,
+            // IRON RULE: external refs in constraints resolve STATICALLY against
+            // these converter-resolved fixed polylines — a ref without an entry
+            // here would be an unresolvable constraint, so inputs only reach
+            // this point when external (if any) is present.
+            external: inputs.external,
             plane,
           },
         };

@@ -108,17 +108,17 @@ describe.skipIf(available.length === 0)('I-group frame: truth-side double-apply 
   for (const sample of available) {
     const name = sample.rel.split(/[/\\]/).pop()!;
 
-    it(`${name}: applies the sketch frame EXACTLY ONCE via the M8.3 place (A5 fallback contract)`, async () => {
+    it(`${name}: emits the sketch parametrically with axis anchors and NO redundant place`, async () => {
       const { src } = await runProduct(sample.rel);
-      // GOTCHA (IRON RULE 2026-10-04): this document's sketches carry
-      // unprojectable constraints, so they take the static A5 `cad.profile`
-      // fallback — the geometry is emitted in sketch-LOCAL frame and the
-      // 90deg X arrives through the M8.3 `cad.place` re-orientation instead
-      // of a baked-in plane frame (the old parametric-path contract this test
-      // used to assert). The static rule emits EXACTLY ONE place per feature;
-      // a second one would re-apply the rotation the profile already got.
+      // GOTCHA (UPDATED 2026-10-04, axis-anchor projection): the sketch now
+      // FULLY projects (pointOnObject-on-axis etc. resolve against the fixed
+      // axis lines L-1/L-2), so it emits parametric `cad.sketch` — the frame
+      // rides on the sketch's `plane:` block and the M8.3 re-orient is
+      // suppressed (frameCarriers). Zero `cad.place` is the parametric
+      // contract; the 90deg X rotation arrives through the plane normal.
+      expect(src).toMatch(/cad\.sketch\(\{.*index":-1/);
       const places = src.match(/cad\.place\(/g) ?? [];
-      expect(places.length, `expected exactly one cad.place:\n${src}`).toBe(1);
+      expect(places.length, `expected zero cad.place:\n${src.slice(0, 400)}`).toBe(0);
     });
 
     it(`${name}: runs end to end and produces a non-empty STEP`, async () => {

@@ -77,16 +77,16 @@ describe.skipIf(!sampleAvailable)('C3 sketch plane frame is applied once (Winch 
     const { loader } = openContainer(summary.zip);
     const src = await loader.readSource('main.fai.js');
 
-    // GOTCHA (IRON RULE 2026-10-04): this document's sketches carry REAL axis
-    // refs (coincident-to-origin), so they do NOT enter the parametric
-    // `cad.sketch` path — they take the static A5 `cad.profile` fallback and
-    // their frames arrive via the M8.3 `cad.place` re-orientation instead of
-    // an explicit `plane:` block. Assert the NEW contract: every sketch frame
-    // appears exactly once, as a place.
-    expect(src).toContain('cad.place(Pad001, { rotation: [0,0,0,1], position: [0,0,10] })');
-    expect(src).toContain('cad.place(Pad002, { rotation: [0,0,0,1], position: [0,0,72] })');
-    expect(src).not.toMatch(/"origin":\[0,0,10\]/);
-    expect(src, `unexpected second placement:\n${src}`).not.toMatch(/Pad001__place.*Pad001__place|position: \[0,0,10\][\s\S]*position: \[0,0,10\]/);
+    // GOTCHA (UPDATED 2026-10-04, axis-anchor projection): the sketches now
+    // FULLY project (coincident-to-origin rides as a negative Ref anchor), so
+    // they emit PARAMETRIC `cad.sketch` with the frame in the `plane:` block —
+    // the A5 `cad.profile` fallback and the M8.3 `cad.place` re-orientation
+    // are both gone. Assert the parametric contract: frame origins appear
+    // exactly once (in the plane blocks), no place re-applies them.
+    expect(src).toContain('"origin":[0,0,10]');
+    expect(src).toContain('"origin":[0,0,72]');
+    expect(src).toMatch(/cad\.sketch\(\{.*index":-1/);
+    expect(src, `unexpected cad.place:\n${src}`).not.toMatch(/cad\.place\(/);
   });
 
   it('runs end to end and lands the stack at z = 82 (not 154)', async () => {

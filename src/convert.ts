@@ -165,7 +165,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // A2 (2026-09-28 plan): canonical geoms+constraints per parameterizable sketch —
   // the convert-time solve is now only a FIDELITY PRECHECK; the emitted
   // `cad.sketch` re-solves at run time (D2 decision (b)).
-  const sketchInputs = new Map<string, { geoms: SketchGeom[]; constraints: SketchConstraint[] }>();
+  const sketchInputs = new Map<string, { geoms: SketchGeom[]; constraints: SketchConstraint[]; external?: { geoId: number; polyline: [number, number][] }[] }>();
   // C2 (2026-09-28 plan): named dimensional constraints lifted to `const p_*`.
   // The candidate list feeds the shared parameter allocator; the index list says
   // which canonical constraint carries the parameter so its `value` can be
@@ -241,19 +241,15 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         const geoms = fromFreeCadGeoms(sk.geoms);
         const proj = fromFreeCadConstraints(sk.constraints, geoms);
         // IRON RULE (2026-10-04, see .agents/notes/implemented/process/
-        // 2026-10-04-no-runtime-attempts-static-verdicts-only.md): a sketch
-        // whose constraints do not FULLY project (unmapped non-empty — axis/
-        // external refs the projection drops — or external geometry present)
-        // must NEVER enter the PARAMETRIC emission path: the dropped
-        // constraints would silently change the sketch's solve outcome at
-        // run time. It KEEPS the static A5 fallback though — the on-disk
-        // geometry is FreeCAD's solved result, so extracting contours from it
-        // and emitting `cad.profile` is a convert-time static decision (no
-        // run-time solve, no run-time failure risk). The sketch simply stays
-        // OUT of sketchInputs; the verdict/contours below drive the fallback.
-        const projectionIncomplete = proj.unmapped.length > 0 || sk.externalGeoIds.length > 0;
-        if (!projectionIncomplete) {
-          sketchInputs.set(obj.name, { geoms, constraints: proj.constraints });
+        // 2026-10-04-no-runtime-attempts-static-verdicts-only.md): only a
+        // sketch whose constraints FULLY project enters the parametric path —
+        // unmapped non-empty means part of the constraint set would silently
+        // vanish at run time. External geometry refs DO project now (negative
+        // Ref anchors): their polylines were resolved statically above and
+        // travel with the inputs as `external`, so every ref resolves at
+        // run time against pinned fixed points — no run-time attempt.
+        if (proj.unmapped.length === 0) {
+          sketchInputs.set(obj.name, { geoms, constraints: proj.constraints, external });
         }
         // C2: correlate every projected constraint with its FCStd source, in
         // input order minus the unmapped indices (`unmapped` is exactly the
