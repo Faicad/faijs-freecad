@@ -1424,7 +1424,16 @@ export function translateObject(
         } else {
           emitExtrude(out, fwdLen, revLen);
         }
-        if (calls.length === 0) return { kind: 'baked', reason: 'extrusion-zero-length' };
+        if (calls.length === 0) {
+          // GOTCHA (2026-10-05, UPE-Profiles): LengthFwd=LengthRev=0 with a
+          // frozen Shape (`Shape: PartShape1.brp`) is STALE bookkeeping —
+          // FreeCAD's solid lives in the frozen .brp, the zero lengths are
+          // never re-evaluated on load. Baking it as a zero-length gap would
+          // be wrong; the static shape-asset path carries the real geometry.
+          const frozen = shapeBrpFile(obj);
+          if (frozen) return { kind: 'translated', calls: [shapeAssetCall(obj, frozen)], reason: 'shape-asset' };
+          return { kind: 'baked', reason: 'extrusion-zero-length' };
+        }
         return { kind: 'translated', calls };
       }
       const legacyLen = propNum(obj, 'Length');
@@ -1441,7 +1450,13 @@ export function translateObject(
       }
       // Old format: |Dir| IS the extrusion length; Dir is the vector.
       const mag = Math.hypot(effDir[0], effDir[1], effDir[2]);
-      if (mag <= 0) return { kind: 'baked', reason: 'extrusion-zero-length' };
+      if (mag <= 0) {
+        // Same stale-zero bookkeeping as above (UPE-Profiles GOTCHA): a frozen
+        // Shape carries the real geometry — take the static shape-asset path.
+        const frozen = shapeBrpFile(obj);
+        if (frozen) return { kind: 'translated', calls: [shapeAssetCall(obj, frozen)], reason: 'shape-asset' };
+        return { kind: 'baked', reason: 'extrusion-zero-length' };
+      }
       return {
         kind: 'translated',
         calls: [{

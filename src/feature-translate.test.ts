@@ -636,6 +636,39 @@ describe('M4.6 Pad/Pocket', () => {
     }
   });
 
+  // GOTCHA (2026-10-05, UPE-Profiles): LengthFwd=LengthRev=0 with a frozen
+  // Shape (`Shape: PartShape1.brp`) is STALE bookkeeping — FreeCAD's solid
+  // lives in the frozen .brp and the zero lengths are never re-evaluated on
+  // load. The static shape-asset path (import_brep) carries the real
+  // geometry; baking it as extrusion-zero-length would wrongly gap 15 files.
+  it('GOTCHA: zero-length Extrusion with a frozen Shape takes the shape-asset path, NOT extrusion-zero-length', () => {
+    const ext = obj('Part::Extrusion', 'Ext', [
+      prop('Base', { name: 'Link', attrs: { value: 'Sketch' } }),
+      prop('LengthFwd', { name: 'Float', attrs: { value: '0' } }),
+      prop('LengthRev', { name: 'Float', attrs: { value: '0' } }),
+      prop('Dir', { name: 'Vector', attrs: { value: '0 0 1' } }),
+      // shapeBrpFile reads properties.Shape.children[0].attributes.file —
+      // the file attr must sit on prop()'s FIRST child level.
+      prop('Shape', { name: 'Part', attrs: { file: 'PartShape1.brp' } }),
+    ]);
+    const v = translateObject(ext, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined));
+    expect(v).toMatchObject({ kind: 'translated', reason: 'shape-asset' });
+    if (v.kind === 'translated') {
+      expect(v.calls[0]).toMatchObject({ op: 'cad.import_brep', params: { asset: 'PartShape1' } });
+    }
+  });
+
+  it('GOTCHA: zero-length Extrusion WITHOUT a frozen Shape still bakes as extrusion-zero-length', () => {
+    const ext = obj('Part::Extrusion', 'Ext', [
+      prop('Base', { name: 'Link', attrs: { value: 'Sketch' } }),
+      prop('LengthFwd', { name: 'Float', attrs: { value: '0' } }),
+      prop('LengthRev', { name: 'Float', attrs: { value: '0' } }),
+      prop('Dir', { name: 'Vector', attrs: { value: '0 0 1' } }),
+    ]);
+    const v = translateObject(ext, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined));
+    expect(v).toMatchObject({ kind: 'baked', reason: 'extrusion-zero-length' });
+  });
+
   it('GOTCHA: old-format Part::Extrusion has no Length — |Dir| IS the extrusion vector', () => {
     // Wrong (legacy) reading: Length missing → len 0 → zero vector.
     // Correct: Dir itself is the extrude vector (Flat Bar truth: vol
