@@ -691,6 +691,10 @@ export function translateObject(
   brokenShapeAssets?: ReadonlySet<string>,
   /** P8: parsed PropertyFilletEdges binaries keyed by object name (Part::Chamfer/Fillet). */
   filletEdgesData?: ReadonlyMap<string, FilletEdgeEntry[]>,
+  /** Pre-resolved PartDesign::Mirrored face-reference planes, keyed `<MirrorPlaneObj>`:
+   *  convert-time kernel reads of the frozen .brp (resolveMirrorPlaneFace) —
+   *  the translator is synchronous, so face normals must arrive resolved. */
+  mirrorPlanes?: ReadonlyMap<string, { normal: [number, number, number]; at: [number, number, number] }>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -1668,6 +1672,18 @@ export function translateObject(
         const m = quatToMatrix(placementOf(planeObj).q);
         normal = [m[2]!, m[5]!, m[8]!];
         at = placementPos(planeObj);
+      }
+      if (!normal) {
+        // Face reference (`<Feature>.FaceN`): resolved statically at convert
+        // time by the kernel (resolveMirrorPlaneFace) and injected via
+        // mirrorPlanes — the translator is synchronous. A missing entry means
+        // the pre-resolution failed (not planar / not loadable) and the
+        // specific failure reason was recorded there.
+        const pre = mirrorPlanes?.get(planeRef.obj);
+        if (pre) {
+          normal = pre.normal;
+          at = pre.at;
+        }
       }
       if (!normal) return { kind: 'baked', reason: `mirrored-plane-ref-unsupported:${planeRef.obj}` };
       return {

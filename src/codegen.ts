@@ -167,6 +167,9 @@ export function generateModel(
   sketchInputs?: ReadonlyMap<string, { geoms: SketchGeom[]; constraints: SketchConstraint[]; external?: { geoId: number; polyline: [number, number][] }[] }>,
   /** A1: rebuilt Draft drawings per Part::Part2DObjectPython (cad.sketchOnPlane ProfileLoop emission). */
   draftDrawings?: ReadonlyMap<string, DraftDrawing>,
+  /** Pre-resolved PartDesign::Mirrored face-reference planes (resolveMirrorPlaneFace) —
+   *  the translator is synchronous, so face normals arrive pre-resolved. */
+  mirrorPlanes?: ReadonlyMap<string, { normal: [number, number, number]; at: [number, number, number] }>,
   /** C1/C2/C4: the document's leaf parameters, emitted as top-level `const p_*`
    *  headers in the modules that reference them. */
   params?: readonly LeafParam[],
@@ -591,7 +594,7 @@ export function generateModel(
       // accumulated chain head, not `variables` — the container name is
       // never registered there (its result lives in chainVar).
       return variables.get(dep) ?? chainVar.get(dep);
-    }, doc.objects, shapeCarriers, brokenShapeAssets, filletEdgesData);
+    }, doc.objects, shapeCarriers, brokenShapeAssets, filletEdgesData, mirrorPlanes);
     if (process.env.FAIJS_DEBUG_VAR && verdict.kind !== 'translated') {
       console.error(`[dbg] ${name} (${obj.type}) -> ${verdict.kind} ${verdict.reason ?? ''}`);
     }

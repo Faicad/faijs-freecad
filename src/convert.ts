@@ -16,11 +16,11 @@
 import { readFileSync } from 'node:fs';
 import { unpackFcstd, memberText, brpEmbeddedLocation } from './unpack.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
-import { parseDocumentXml } from './document.js';
+import { parseDocumentXml, type FcstdObject } from './document.js';
 import { parseSketchObject } from './sketch-parse.js';
 import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
 import { classifySketch } from '@faicad/faijs-sketch';
-import { resolveExternalGeometry } from './external-geo.js';
+import { resolveExternalGeometry, resolveMirrorPlaneFace } from './external-geo.js';
 import { extractContours } from '@faicad/faijs-sketch';
 import type { Contour } from '@faicad/faijs-sketch';
 import { fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs-sketch';
@@ -341,6 +341,28 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     if (parsed) filletEdgesData.set(obj.name, parsed);
   }
 
+  // Mirrored face references: the translator is synchronous, so any
+  // `MirrorPlane → <Feature>.FaceN` ref is pre-resolved here (kernel read of
+  // the frozen .brp — resolveMirrorPlaneFace). Failures stay unmapped: the
+  // translator then bakes with mirrored-plane-ref-unsupported, and the
+  // specific kernel-side reason is not needed twice.
+  const mirrorPlanes = new Map<string, { normal: [number, number, number]; at: [number, number, number] }>();
+  // inline LinkSub reader (feature-translate's propLinkSub is private):
+  // <LinkSub value="Pad"><Sub value="Face3"/></LinkSub> → { obj, subs }
+  const linkSubOf = (o: FcstdObject, name: string): { obj: string; subs: string[] } | undefined => {
+    const el = o.properties.get(name)?.children[0];
+    const objName = el?.attributes['value'];
+    if (!objName) return undefined;
+    return { obj: objName, subs: (el?.children ?? []).map((c) => c.attributes['value'] ?? '') };
+  };
+  for (const obj of doc.value.objects) {
+    if (obj.type !== 'PartDesign::Mirrored') continue;
+    const planeRef = linkSubOf(obj, 'MirrorPlane');
+    if (!planeRef || !/^Face\d+$/.test(planeRef.subs[0] ?? '')) continue;
+    const resolved = await resolveMirrorPlaneFace(planeRef.obj, planeRef.subs[0]!, doc.value, unpacked.value);
+    if ('normal' in resolved) mirrorPlanes.set(planeRef.obj, resolved);
+  }
+
   // C1/C2/C4 (2026-09-28 plan): lift the document's leaf parameters BEFORE
   // codegen — the translator must know them to keep bound properties symbolic
   // (C3), and codegen emits them as `const p_*` headers in the modules that
@@ -403,7 +425,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     gen = generateModel(
       doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
       brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,
-      paramTable.list,
+      mirrorPlanes, paramTable.list,
     );
   } catch (e) {
     return fail(`codegen failed: ${(e as Error).message}`);

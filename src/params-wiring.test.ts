@@ -96,7 +96,7 @@ describe('C3: bound properties stay symbolic in the emitted code', () => {
     setParamContext(table);
     const r = generateModel(
       doc, new Map(), NO_CONTOURS, 't', undefined, undefined, undefined, undefined, undefined,
-      sketchInputs, undefined, table.list,
+      sketchInputs, undefined, undefined, table.list,
     );
     // C1: the parameter block, with its provenance comment
     expect(r.code).toContain('const p_width = 40; // Spreadsheet::Sheet.Alias:Data.width');
@@ -157,7 +157,7 @@ describe('C2: a lifted sketch constraint renders as its parameter reference', ()
     }]]);
     const r = generateModel(
       doc, new Map(), NO_CONTOURS, 't', undefined, undefined, undefined, undefined, undefined,
-      inputs, undefined, [{ name: 'p_Sketch229_Length', value: 40, source: 'Sketcher::SketchObject.Constraint:Sketch229.Length' }],
+      inputs, undefined, undefined, [{ name: 'p_Sketch229_Length', value: 40, source: 'Sketcher::SketchObject.Constraint:Sketch229.Length' }],
     );
     expect(r.code).toContain('value: p_Sketch229_Length');
     expect(r.code).not.toContain('"value":40');

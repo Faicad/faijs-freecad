@@ -258,3 +258,60 @@ export async function resolveExternalGeometry(
   }
   return { links, failures };
 }
+
+/**
+ * Resolve a PartDesign::Mirrored face reference (`<Feature>.FaceN`) to a
+ * mirror plane `{ normal, at }` — read statically from the feature's frozen
+ * `.brp` via the occt kernel (IRON RULE: a convert-time static decision, no
+ * run-time attempt). Returns undefined (with the failure reason) when the
+ * sub-element is not a face, the ordinal is out of range, or the face is not
+ * planar (surfaceNormal at the UV centre is only trustworthy for planes; a
+ * curved mirror face stays an explicit gap).
+ */
+export async function resolveMirrorPlaneFace(
+  featureName: string,
+  faceSub: string,
+  doc: FcstdDocument,
+  archive: FcstdArchive,
+): Promise<{ normal: [number, number, number]; at: [number, number, number] } | { failure: string }> {
+  const m = /^Face(\d+)$/.exec(faceSub);
+  if (!m) return { failure: `unsupported sub-element: ${faceSub}` };
+  const ord = Number(m[1]);
+  const kernel = (await initOcctWasm()) as never as {
+    fromBREP: (s: string) => unknown;
+    getSubShapes: (s: unknown, type: 'face') => unknown[];
+    uvBounds: (f: unknown) => { uMin: number; uMax: number; vMin: number; vMax: number };
+    surfaceNormal: (f: unknown, u: number, v: number) => { x: number; y: number; z: number };
+    getSurfaceCenterOfMass: (f: unknown) => { x: number; y: number; z: number };
+    isPlanarFace?: (f: unknown) => boolean;
+    release: (s: unknown) => void;
+  };
+  const src = doc.objects.find((o) => o.name === featureName);
+  const brpFile = src ? shapeBrpFile(src) : undefined;
+  const brp = brpFile ? memberText(archive, brpFile) : undefined;
+  if (!brp) return { failure: 'source shape not loadable' };
+  let shape: unknown;
+  try {
+    shape = kernel.fromBREP(brp);
+  } catch {
+    return { failure: 'source shape not loadable' };
+  }
+  if (!shape) return { failure: 'source shape not loadable' };
+  const faces = kernel.getSubShapes(shape, 'face');
+  const face = faces[ord - 1];
+  if (!face) {
+    kernel.release(shape);
+    return { failure: `face ordinal out of range (${faces.length} faces)` };
+  }
+  // planarity guard when the kernel exposes it: a non-planar mirror face has
+  // no single normal — keep that an explicit gap rather than guess.
+  if (kernel.isPlanarFace && !kernel.isPlanarFace(face)) {
+    kernel.release(shape);
+    return { failure: `mirror face ${faceSub} is not planar` };
+  }
+  const uv = kernel.uvBounds(face);
+  const n = kernel.surfaceNormal(face, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2);
+  const c = kernel.getSurfaceCenterOfMass(face);
+  kernel.release(shape);
+  return { normal: [n.x, n.y, n.z], at: [c.x, c.y, c.z] };
+}

@@ -1334,6 +1334,38 @@ describe('M4.7 patterns (LinearPattern / PolarPattern)', () => {
     const v = translateObject(mir, () => undefined, [mir]);
     expect(v).toMatchObject({ kind: 'baked', reason: 'mirrored-missing-plane' });
   });
+
+  // GOTCHA（2026-10-05, Inserto tapa lboxx 等 5 文件）：MirrorPlane 引用实体
+  // 特征的面（<Feature>.FaceN）——翻译层是同步的、拿不到 kernel，面法向必须
+  // 在转换期由 resolveMirrorPlaneFace 从冻结 .brp 静态读出（UV 中点法向 + 面
+  // 质心），经 mirrorPlanes map 注入。旧代码直接 bake
+  // mirrored-plane-ref-unsupported。无预解析条目时仍显式 gap（不猜）。
+  it('GOTCHA: Mirrored with a FaceN MirrorPlane uses the pre-resolved mirrorPlanes entry', () => {
+    const mir = obj('PartDesign::Mirrored', 'Mirrored', [
+      prop('BaseFeature', { name: 'Link', attrs: { value: '' } }),
+      linkSubProp('MirrorPlane', 'Pad', ['Face3']),
+      prop('Originals', { name: 'LinkList', attrs: { count: '0' } }, []),
+    ]);
+    const pad = obj('PartDesign::Pad', 'Pad', []);
+    const mirrorPlanes = new Map([['Pad', { normal: [0, 1, 0] as [number, number, number], at: [0, 0, 0] as [number, number, number] }]]);
+    const v = translateObject(mir, () => undefined, [pad, mir], undefined, undefined, undefined, mirrorPlanes);
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls[0]!.op).toBe('cad.mirrorJoin');
+      expect(v.calls[0]!.params).toMatchObject({ normal: [0, 1, 0] });
+    }
+  });
+
+  it('GOTCHA: Mirrored with a FaceN MirrorPlane and NO pre-resolved entry still bakes (no guessing)', () => {
+    const mir = obj('PartDesign::Mirrored', 'Mirrored', [
+      prop('BaseFeature', { name: 'Link', attrs: { value: '' } }),
+      linkSubProp('MirrorPlane', 'Pad', ['Face3']),
+      prop('Originals', { name: 'LinkList', attrs: { count: '0' } }, []),
+    ]);
+    const pad = obj('PartDesign::Pad', 'Pad', []);
+    const v = translateObject(mir, () => undefined, [pad, mir]);
+    expect(v).toMatchObject({ kind: 'baked', reason: 'mirrored-plane-ref-unsupported:Pad' });
+  });
 });
 
 describe('M6.1 Fillet / Chamfer (edge anchors via cad.edgeRef)', () => {
