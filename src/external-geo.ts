@@ -267,6 +267,12 @@ export async function resolveExternalGeometry(
  * sub-element is not a face, the ordinal is out of range, or the face is not
  * planar (surfaceNormal at the UV centre is only trustworthy for planes; a
  * curved mirror face stays an explicit gap).
+ *
+ * @param featureName the PartDesign feature owning the referenced face (used to locate its frozen `.brp`)
+ * @param faceSub the sub-element selector, e.g. `FaceN`
+ * @param doc the parsed FCStd object graph (source of the feature's shape)
+ * @param archive the FCStd ZIP archive (provides the frozen `.brp` member text)
+ * @returns the resolved mirror plane `{ normal, at }`, or `{ failure }` with the reason
  */
 export async function resolveMirrorPlaneFace(
   featureName: string,

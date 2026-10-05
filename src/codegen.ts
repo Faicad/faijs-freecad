@@ -138,6 +138,7 @@ function bodyFeatureNames(obj: FcstdDocument['objects'][number]): string[] {
  * @param prePlacedAssets pre-placed .brp assets (embedded Locations ≠ identity) that must not be re-placed
  * @param sketchInputs canonical geoms+constraints per parameterizable sketch (cad.sketch emission)
  * @param draftDrawings rebuilt Draft drawings per Part::Part2DObjectPython (cad.sketchOnPlane ProfileLoop emission)
+ * @param mirrorPlanes Pre-resolved PartDesign::Mirrored face-reference planes (see `resolveMirrorPlaneFace`) — the translator is synchronous, so face normals arrive pre-resolved.
  * @param params the document's leaf parameters, emitted as `const p_*` headers in the
  *   modules that reference them (C1/C2/C4)
  * @returns the lowered call plan, per-object dispositions and generated code
