@@ -216,6 +216,16 @@ function docReferenceValue(
   if (alias !== undefined) return alias;
   const target = docObjects.find((o) => fcstdObjectLabel(o) === label || o.name === label);
   if (!target) return undefined;
+  // GOTCHA (2026-10-05, Fan_Parametric Pad): `Spreadsheet.B6` references a
+  // CELL ADDRESS, not an alias — the alias lookup above fails and the old
+  // code fell through to objectPropertyValue('B6') → undefined → the binding
+  // baked as pad-length-expression-non-constant. A Spreadsheet target whose
+  // segment is a cell address resolves statically via the same-sheet address
+  // reader (exact cell content, no guessing).
+  if (target.type === 'Spreadsheet::Sheet' && /^[A-Za-z]{1,2}[0-9]+$/.test(seg)) {
+    const v = spreadsheetAddressValue(target, seg, docObjects);
+    if (v !== undefined) return v;
+  }
   if (sub !== undefined && (seg === 'Constraints' || target.type === 'Sketcher::SketchObject')) {
     return sketchConstraintValue(target, sub);
   }

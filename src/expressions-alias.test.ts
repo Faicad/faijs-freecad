@@ -129,4 +129,37 @@ describe('P1-1: Spreadsheet alias three-hop resolution', () => {
       expect(isNonModelingType('PartDesign::Groove')).toBe(false);
     });
   });
+
+  // GOTCHA (2026-10-05, Fan_Parametric Pad): `Spreadsheet.B6 - 1` 引用的是
+  // **单元格地址**（无别名），不是 `<<Data>>.Wt` 形态的别名引用——旧链路
+  // spreadsheetAliasValue 查不到、objectPropertyValue('B6') 也查不到 →
+  // 绑定不可解析 → pad-length-expression-non-constant bake。修正：目标是
+  // Spreadsheet::Sheet 且段是地址形态时走同表地址读取（静态求值，不猜）。
+  it('GOTCHA: Spreadsheet cell-address reference (Sheet.B6, no alias) resolves statically', () => {
+    const pad: FcstdObject = {
+      name: 'Pad', type: 'PartDesign::Pad',
+      properties: new Map([
+        prop('Length', { value: '0' }) as [string, FcstdProperty],
+        ['ExpressionEngine', {
+          name: 'ExpressionEngine', type: '', tagName: 'Property',
+          children: [{
+            name: 'ExpressionEngine', type: '', tagName: 'ExpressionEngine', valueXml: '', valueText: '',
+            attributes: { count: '1' },
+            children: [
+              // 引用形态是 `Spreadsheet.B2`（对象 name + 单元格地址，无别名；
+              // 表 fixture 里 B2=6.4mm）
+              { name: 'Expression', type: '', tagName: 'Expression', children: [], valueXml: '', valueText: '', attributes: { path: 'Length', expression: 'Spreadsheet.B2 - 1' } },
+            ],
+          }],
+          valueXml: '', valueText: '', attributes: {},
+        } as FcstdProperty] as [string, FcstdProperty],
+      ]),
+    };
+    // expressionBindingOf 的跨对象解析需要 docContext —— 经 translateObject
+    // 注入（模块级上下文，与上面 Sprocket 测试同一模式）。
+    translateObject(pad, () => undefined, DOC);
+    const b = expressionBindingOf(pad, 'Length');
+    expect(b?.value).toBeCloseTo(5.4, 9); // B2 = 6.4mm → 6.4 - 1
+    expect(hasNonConstantBinding(pad, 'Length')).toBe(false);
+  });
 });

@@ -57,6 +57,8 @@ describe('parseGeometryList: GeomPoint / ArcOfEllipse（unsupported-geometry 修
       startAngle: 1.07014161439, endAngle: 5.213043692789,
     });
     // 与默认降级形态（NaN point）的判据：焦点坐标必须有限
-    expect(Number.isFinite(geoms[0]!.fx1)).toBe(true);
+    const g = geoms[0]!;
+    expect(g.kind).toBe('ellipse');
+    if (g.kind === 'ellipse') expect(Number.isFinite(g.fx1)).toBe(true);
   });
 });
