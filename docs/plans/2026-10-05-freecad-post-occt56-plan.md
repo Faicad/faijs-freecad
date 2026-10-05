@@ -1,7 +1,7 @@
 # faijs-freecad 独立后开发计划（occt-wasm 5.6 重估版）
 
 - 日期：2026-10-05
-- 状态：**执行中 —— G0、G1 已完成（2026-10-05）；G2 起未开工，卡在 G0-C（fcstd-port 的 occt-wasm 仍是 3.8.4）**
+- 状态：**执行中 —— G0 + G1 + G0-C 已完成（2026-10-06）；G2 起未开工，卡在 G0-D（core 0.29.5 导出终端集合变宽，污染 parity 的 area）**
 - 仓库：`D:\Faicad\faijs-freecad`（`@faicad/faijs-freecad`，已从 faijs monorepo 拆出为独立 git 仓）
 - 语料：`D:\Faicad\FreeCAD-library`（3,201 个 `.FCStd`）
 - 转换工程（工具侧，非本仓）：`D:\Faicad\fcstd-port`（`run-sweep` / `step-invariants.py` / `parity-judge.py` / truth）
@@ -207,7 +207,7 @@
 |---|---|---|---|---|
 | **G0** | 独立仓自举 + 测量门复验 | 小 | ✅ **已完成**（见 §5.1 结果） | 无 |
 | **G1** | bbox 口径假设验证（§3.5） | 小 | ✅ **已完成：不成立**，转出一条「假 PASS」风险 | G0 |
-| **G2** | H 组 sweep-transition 26（X-1） | 中 | 26 回到可翻译 | G0 + core |
+| **G2** | H 组 sweep-transition 26（X-1） | 中 | 26 回到可翻译 | G0 + core + **G0-D 处置**（未解则只能走选项 C：单测自证，不上全量 parity） |
 | **G3** | kernel-boolean 7（X-3）+ wireframe 崩溃（X-7） | 中 | 7 + 2 | G0 + core |
 | **G4** | G3 拓扑身份 105（X-4），分子批 | 特大 | 分批解锁 | G0 + core |
 | **G5** | fillet/chamfer 39（X-5/X-6 + 静态 bake） | 中 | 部分 | G0 |
@@ -231,9 +231,56 @@
 |---|---|---|
 | **G0-A** | **拆分当天就埋了一颗静默雷**：`src/**` 里 14 处语料/fixture 路径仍是 monorepo 的 4 级上跳（`join(here,'..','..','..','..','FreeCAD-library')`）。独立仓 `src` 只需 2 级 ⇒ 实际解析成 `D:\FreeCAD-library`（不存在）⇒ 12 个 e2e suite 全部 `describe.skipIf(!existsSync(...))` **静默跳过**，19 个用例死掉而 `npm test` 仍绿。`scripts/rebased-sweep.ts` / `probe-a2-exec-sweep.ts` 的 `repoRoot` 同样错位（`out/` 报告写到 `D:\out`） | **已修并留档**（commit `e802886`）：独立仓深度 2 级；README 记录「再改包层级必须同步改，否则 e2e 静默 skip 而非 fail」 |
 | **G0-B** | `fcstd-port/package.json` 依赖 `file:../faijs/packages/faijs-freecad/faicad-faijs-freecad-0.29.2.tgz`，而该目录**已不在 monorepo 的 git 里**（只剩未跟踪的 `dist/` + `node_modules/` + 旧 tgz） | **未处置，转独立议题**：本仓已改用 `rebased-sweep.ts` 在进程内直跑 `src`，不经 tgz ⇒ **不阻塞后续开发**。真正需要 fcstd-port 侧 `run-sweep` 时再立项（同时要把它的 tgz 指向本仓 `npm pack` 产物） |
-| **G0-C** | **内核版本错位**：本仓 `occt-wasm` = **5.6.0**，`fcstd-port` 侧安装的是 **3.8.4** | ⚠ 直接决定了 §4 的 X-# 清单：只要走 fcstd-port 侧执行，5.6 的新 API 全不可用。**必须先升级 fcstd-port 的 occt-wasm 到 5.6，否则 H 组 26 条（X-1）等解封项无法在语料上验证**。列为 G2 的硬前置 |
+| **G0-C** | **内核版本错位**：本仓 `occt-wasm` = **5.6.0**，`fcstd-port` 侧安装的是 **3.8.4** | ✅ **已解（2026-10-06）**：`fcstd-port` 升到 `occt-wasm 5.6.0` + `@faicad/{faijs,faijs-freecad,faijs-sketch} 0.29.5`（本仓 `npm pack` 产物）。实测见 §5.2 |
 
-> G0 的净结论：**本仓内的测量门已恢复可用**（G0-1/G0-2/G0-4 达标）；**跨仓链路（G0-3）未恢复**，且卡在 fcstd-port 的内核版本上。后续凡「需要 fcstd-port 侧执行」的批次（G2/G3/G4 的语料复测）都必须先解 G0-C。
+> G0 的净结论：**本仓内的测量门已恢复可用**（G0-1/G0-2/G0-4 达标）；**跨仓链路已在新内核上打通，但暴露出一个 core 侧回归（G0-D）**，它阻塞所有依赖全量 parity 的批次。
+
+#### 5.2 G0-C 升级与 A/B 复验（2026-10-06 实测）
+
+**升级动作**：主仓 `npm run pack -- --only @faicad/faijs,@faicad/faijs-sketch` 产出 0.29.5 tgz；本仓 `npm pack` 产出 `faicad-faijs-freecad-0.29.5.tgz`；`fcstd-port` 的四个 `file:` 依赖改指 0.29.5，`occt-wasm` 改 `^5.6.0`。
+
+- ⚠ **npm 自身故障**：`npm install` 崩在 arborist `#loadPeerSet`（`Cannot read properties of null (reading 'edgesOut')`，npm 10.9.7，解析 `node_modules/vitest` 时）。与本次依赖改动无关，用 `--legacy-peer-deps` 绕过；原 lock 已备份到 `out/package-lock.backup-20261005.json`。
+- ⚠ **顺带发现**：`fcstd-port` 装的是 `three@0.186.1`，不满足 core peer `^0.162.0 \|\| ^0.184.0`（0.29.2 起就违反，之前靠 lock 绕过）。该仓 **0 处 import three**（纯遗留依赖）⇒ 降到 `^0.184.0`，零风险。
+
+**A/B 复验**（`fcstd-port/tools/_g0c-ab-compare.py`，结果 `out/_g0c-ab.txt`）：A = 旧栈（occt 3.8.4 + 0.27.0），B = 新栈（occt 5.6.0 + 0.29.5），同一批 `.fai.zip`（0.27.0 时代的固定转换产物），8 个样本 `--force` 重跑。
+
+| 指标 | 结果 |
+|---|---|
+| 执行成功率 | **8/8 RUN-OK**，无 run-fail / timeout（排除 449 个 Sprocket） |
+| 同名 STEP 几何（8 个） | **solids 数全一致；volume 相对差 0.00e+00；bbox 相对差 0.00e+00** ⇒ **5.6 内核零回归** |
+| 终端集合 | ⚠ **变了**（见 G0-D） |
+
+> ⇒ **occt-wasm 3.8.4 → 5.6.0 对既有翻译产物是几何逐位零回归。** 这一条是本轮最有价值的结论：它意味着 §4 里所有「5.6 解封项」可以放心往上叠，不必担心内核升级把已 PASS 的 860 条打回去。
+
+| # | 发现 | 处置 |
+|---|---|---|
+| **G0-D** | **core 0.27.0 → 0.29.5 的导出终端集合变宽**：同一份 `.fai.zip`（只声明 1 个终端 `assembly`，另有游离的 `let Sketch = cad.sketch(...)`），新栈导出 5 个 STEP（`0_Fillet` / `0_Sketch` / `1_Fillet` / `1_assembly` / `2_assembly`），旧栈只导出 2 个。最小复现：`00300e4653b7-Sliding_door` | ⚠ **阻塞所有依赖全量 parity 的批次**。见 §5.3 |
+
+#### 5.3 G0-D 根因与影响（**判定属 core 侧，本仓不擅自改**）
+
+**归属判定（有代码证据，非推测）**：
+1. `.fai.zip` 是 0.27.0 时代的**固定产物**，A/B 执行的是**同一份** zip ⇒ 与本仓 `codegen` 无关。
+2. 本仓 `src/cli.ts` 只是转换入口（`.FCStd → .fai.zip`），**不参与执行导出**。
+3. `fcstd-port/tools/run-sweep-worker.ts:31` 调用的是 `cliRun` from **`@faicad/faijs/node`** ⇒ 终端集合完全由 **core** 决定。
+
+**为什么它会破坏 parity**（`tools/parity-judge.py:72 merge_parts`）：多终端按 *volume/area 相加、bbox 求并、solids 求和* 合并成一个 record。实测多出的 `Sliding_door__0_Sketch` 是 2D 面片：
+
+| 文件 | volume | area | solids | faces |
+|---|---|---|---|---|
+| `Sliding_door__0_Sketch`（多出） | 1.17e-10 | **5.04e+06** | 0 | 3 |
+| `Sliding_door__1_assembly`（真实件） | 7.19e+07 | 5.50e+06 | 6 | 50 |
+
+⇒ 合并后 area 由 5.50e+06 变成 ~1.05e+07，**相对误差 ~91%**，远超 1e-5 容差 ⇒ **area 判定必然 FAIL**（bbox 因并集被真实件覆盖，不受影响）。
+
+**处置选项**（须用户定夺，本仓不改 core）：
+
+| 选项 | 说明 |
+|---|---|
+| **A（推荐）** | 在 **core** 侧修：恢复「游离 profile / 非终端中间特征不进导出面」的过滤（`selectExportableTerminals` 的 roots 过滤 `PROFILE_OPS` 语义）。需 core 授权，属跨仓 |
+| B | `fcstd-port` 侧过滤掉 2D/solids==0 的终端 —— **旁路开关，违反「能力缺口正解是补能力不是加旁路」铁律，不推荐** |
+| C | 绕开 parity，G2/G3 只用单测（本仓 `src/*.test.ts`）+ 单样本 STEP 不变量自证，**不跑全量 parity** |
+
+> 在 G0-D 解决前，**G2（H 组 26 条）的语料复测只能走 C**；全量 parity 的「零回归」尺子暂不可用。
 
 ### G1 · bbox 口径假设（低成本，先做）
 
@@ -321,6 +368,7 @@
 | R3 | `fuzzyValue` 合并近重合 ⇒ 静默改体积（假 pass） | G3-1 判据要求「run-ok **且** volume 不漂移」 |
 | R4 | ~~bbox 口径假设被当结论，据此改 truth~~ | ✅ **已消解**：G1 实测「不成立」，§3.5 已改为终态 |
 | **R9** | **松盒假 PASS**：`Add_s(...,True)` 敏感度不足，23/100 样本的精确盒差异 >10× ⇒ bbox 可能掩盖真实几何差（与原假设方向相反） | 登记不立项；若要动判据走 L 组（G7-5，**须用户批准**），且判「零回归」时必须意识到 bbox 通过**不等于**几何一致 |
+| **R10** | **core 0.29.5 导出终端集合变宽**（G0-D，§5.3）：游离 `cad.sketch` 与中间特征被导出为独立 STEP ⇒ `merge_parts` 的 area 相加被 2D 面片污染（实测 ~91% 误差）⇒ **全量 parity 的 area 判定系统性 FAIL** | 归 core，本仓不改；处置选项 A/B/C 须用户定夺。**在解决前，任何「parity %」数字都不可信** |
 | R5 | 为用新 API 造需求（无语料仍立项） | G5-1 的普查判据：占比 0 就不立项 |
 | R6 | 重踩已被实测否决的 I 组修法（剥 location / 按类型跳过 / E==P 跳过） | G7-1 明确列出三条否决项，禁止重试 |
 | R7 | 长 sweep 单进程 wasm 堆增长导致静默退出 | 分片 `--skip/--limit` 或子进程隔离 |
