@@ -1274,6 +1274,42 @@ export function translateObject(
             ];
             return { kind: 'translated', reason: 'pocket-uptoface-via-datum-plane', calls };
           }
+          // Solid-face target (`<Feature>.FaceN`): resolved statically at
+          // convert time (resolveMirrorPlaneFace → mirrorPlanes map, key
+          // `<feature>:<FaceN>`) — same contract as the Mirrored face refs.
+          // No entry = pre-resolution failed (not planar / not loadable) →
+          // keep the explicit gap, never guess.
+          const pre = upTo ? mirrorPlanes?.get(`${upTo.obj}:${upTo.subs[0] ?? ''}`) : undefined;
+          if (upTo && pre && docObjects) {
+            const skPl = placementOf(docObjects.find((o) => o.name === (profile ?? '')) ?? obj);
+            const skM = quatToMatrix(skPl.q);
+            const dir: [number, number, number] = [skM[2]!, skM[5]!, skM[8]!];
+            const denom = dir[0] * pre.normal[0] + dir[1] * pre.normal[1] + dir[2] * pre.normal[2];
+            if (!Number.isFinite(denom) || Math.abs(denom) < 1e-9) {
+              return { kind: 'baked', reason: 'pocket-uptoface-datum-plane-parallel' };
+            }
+            const inv = [0, 1, 2].map((c) => [skM[c]!, skM[3 + c]!, skM[6 + c]!]);
+            const d = [pre.at[0] - skPl.p[0], pre.at[1] - skPl.p[1], pre.at[2] - skPl.p[2]] as [number, number, number];
+            const ptLocal: [number, number, number] = [
+              inv[0]![0]! * d[0] + inv[0]![1]! * d[1] + inv[0]![2]! * d[2],
+              inv[1]![0]! * d[0] + inv[1]![1]! * d[1] + inv[1]![2]! * d[2],
+              inv[2]![0]! * d[0] + inv[2]![1]! * d[1] + inv[2]![2]! * d[2],
+            ];
+            const nLocal: [number, number, number] = [
+              inv[0]![0]! * pre.normal[0] + inv[0]![1]! * pre.normal[1] + inv[0]![2]! * pre.normal[2],
+              inv[1]![0]! * pre.normal[0] + inv[1]![1]! * pre.normal[1] + inv[1]![2]! * pre.normal[2],
+              inv[2]![0]! * pre.normal[0] + inv[2]![1]! * pre.normal[1] + inv[2]![2]! * pre.normal[2],
+            ];
+            const cutVar = `${out}_cut`;
+            const calls: CadCall[] = [
+              {
+                out: cutVar, op: 'cad.extrude', source: obj.name, inputs: [profileVar],
+                params: { upTo: { plane: { point: ptLocal, normal: nLocal } } },
+              },
+              { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, cutVar], params: {} },
+            ];
+            return { kind: 'translated', reason: 'pocket-uptoface-via-preresolved-face', calls };
+          }
           return { kind: 'baked', reason: 'pocket-uptoface-solid-face-unsupported' };
         }
         return { kind: 'baked', reason: 'pocket-uptoface-sub-unparseable' };

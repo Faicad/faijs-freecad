@@ -363,6 +363,17 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     if ('normal' in resolved) mirrorPlanes.set(planeRef.obj, resolved);
   }
 
+  // Pocket UpToFace face references: same static pre-resolution (kernel read
+  // of the frozen .brp), keyed `<feature>:<FaceN>` in the SAME map — the
+  // translator is synchronous, both consumers just look up their key shape.
+  for (const obj of doc.value.objects) {
+    if (obj.type !== 'PartDesign::Pocket') continue;
+    const upTo = linkSubOf(obj, 'UpToFace');
+    if (!upTo || !/^Face\d+$/.test(upTo.subs[0] ?? '')) continue;
+    const resolved = await resolveMirrorPlaneFace(upTo.obj, upTo.subs[0]!, doc.value, unpacked.value);
+    if ('normal' in resolved) mirrorPlanes.set(`${upTo.obj}:${upTo.subs[0]}`, resolved);
+  }
+
   // C1/C2/C4 (2026-09-28 plan): lift the document's leaf parameters BEFORE
   // codegen — the translator must know them to keep bound properties symbolic
   // (C3), and codegen emits them as `const p_*` headers in the modules that
