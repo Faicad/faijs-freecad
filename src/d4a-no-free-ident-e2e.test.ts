@@ -36,8 +36,8 @@ import { readZipEntries } from '@faicad/faijs/io/zip';
 import { convertFcstdFile } from './convert.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-// src → packages/faijs-freecad → packages → repo root → D:/Faicad (sibling checkout).
-const CORPUS = join(here, '..', '..', '..', '..', 'FreeCAD-library');
+// src → repo root → D:/Faicad (sibling checkout).
+const CORPUS = join(here, '..', '..', 'FreeCAD-library');
 const dec = new TextDecoder();
 
 /** Names the faijs execution sandbox provides (K5: `cad` is injected). */

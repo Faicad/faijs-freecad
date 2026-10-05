@@ -31,8 +31,8 @@
  * recursive deletions per turn and refuses past 50, so corpus scratch never
  * lives in the repo.
  *
- * Usage (from packages/faijs-freecad, no npx needed):
- *   node ../../node_modules/tsx/dist/cli.mjs scripts/rebased-sweep.ts \
+ * Usage (from the repo root, no npx needed):
+ *   node node_modules/tsx/dist/cli.mjs scripts/rebased-sweep.ts \
  *     --only <list.txt> [--out <stepsDir>] [--limit N] [--report <json>]
  *
  * The `--only` list holds corpus-relative paths (either separator); products
@@ -54,7 +54,9 @@ installSketchSolver(createNodePlanegcsSolver);
 const CAD_NS = mergeSketchNamespace(createApiNamespace());
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repoRoot = join(here, '..', '..', '..');
+// Standalone repo: scripts/ → repo root. (Was `..`,`..`,`..` when this package
+// lived at packages/faijs-freecad inside the faijs monorepo.)
+const repoRoot = join(here, '..');
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);

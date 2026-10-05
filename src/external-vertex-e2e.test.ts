@@ -23,8 +23,8 @@ import { dirname, join } from 'node:path';
 import { convertFcstdFile } from './convert.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-// src → packages/faijs-freecad → packages → repo root → D:/Faicad (sibling checkout).
-const CORPUS = join(here, '..', '..', '..', '..', 'FreeCAD-library');
+// src → repo root → D:/Faicad (sibling checkout).
+const CORPUS = join(here, '..', '..', 'FreeCAD-library');
 
 const CASES = [
   {

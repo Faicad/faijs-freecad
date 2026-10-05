@@ -40,8 +40,8 @@ installSketchSolver(createNodePlanegcsSolver);
 const CAD_NS = mergeSketchNamespace(createApiNamespace());
 
 const here = dirname(fileURLToPath(import.meta.url));
-// src → packages/faijs-freecad → packages → repo root → D:/Faicad (sibling checkout).
-const CORPUS = join(here, '..', '..', '..', '..', 'FreeCAD-library');
+// src → repo root → D:/Faicad (sibling checkout).
+const CORPUS = join(here, '..', '..', 'FreeCAD-library');
 const REL = join(
   'Mechanical Parts', 'Chains', 'Sprocket', 'ISO 606', 'Simplex 1¾x1¼',
   'Sprocket ANSI simplex 1¾x1¼ z21.FCStd',

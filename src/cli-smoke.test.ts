@@ -24,8 +24,8 @@ import { ALLOWED_DISPOSITIONS } from './convert.js';
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
-// src → packages/faijs-freecad → packages → repo root → D:/Faicad (sibling checkout).
-const FIXTURE_DIR = join(here, '..', '..', '..', '..', 'fcstd-port', 'test', 'FreeCAD', 'fixtures');
+// src → repo root → D:/Faicad (sibling checkout).
+const FIXTURE_DIR = join(here, '..', '..', 'fcstd-port', 'test', 'FreeCAD', 'fixtures');
 const SAMPLE = join(FIXTURE_DIR, 'taperedballnose.fcstd');
 
 const sampleAvailable = existsSync(SAMPLE);

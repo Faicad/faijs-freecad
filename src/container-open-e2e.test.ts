@@ -32,7 +32,7 @@ const CAD_NS = mergeSketchNamespace(createApiNamespace());
  * from the sibling fcstd-port repository; when it is absent the suite skips.
  */
 const here = dirname(fileURLToPath(import.meta.url));
-const FIXTURE_DIR = join(here, '..', '..', '..', '..', 'fcstd-port', 'test', 'FreeCAD', 'fixtures');
+const FIXTURE_DIR = join(here, '..', '..', 'fcstd-port', 'test', 'FreeCAD', 'fixtures');
 const SAMPLE = join(FIXTURE_DIR, 'taperedballnose.fcstd');
 const sampleAvailable = existsSync(SAMPLE);
 

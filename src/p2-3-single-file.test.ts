@@ -26,8 +26,8 @@ import { cliRun } from '@faicad/faijs/node';
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
-// src → packages/faijs-freecad → packages → repo root → D:/Faicad (sibling checkout).
-const CORPUS = join(here, '..', '..', '..', '..', 'FreeCAD-library');
+// src → repo root → D:/Faicad (sibling checkout).
+const CORPUS = join(here, '..', '..', 'FreeCAD-library');
 const TARGET_TYPES = new Set(['Part::Sweep', 'Part::Loft', 'Part::Helix']);
 
 const CASES = [

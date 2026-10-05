@@ -57,7 +57,7 @@ installSketchSolver(createNodePlanegcsSolver);
 const CAD_NS = mergeSketchNamespace(createApiNamespace());
 
 const here = dirname(fileURLToPath(import.meta.url));
-const LIB = join(here, '..', '..', '..', '..', 'FreeCAD-library');
+const LIB = join(here, '..', '..', 'FreeCAD-library');
 
 const SAMPLES = [
   {

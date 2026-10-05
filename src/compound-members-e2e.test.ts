@@ -30,8 +30,8 @@ import { readZipEntries } from '@faicad/faijs/io/zip';
 import { convertFcstdFile } from './convert.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-// src → packages/faijs-freecad → packages → repo root → D:/Faicad (sibling checkout).
-const CORPUS = join(here, '..', '..', '..', '..', 'FreeCAD-library');
+// src → repo root → D:/Faicad (sibling checkout).
+const CORPUS = join(here, '..', '..', 'FreeCAD-library');
 
 const CASES = [
   { name: 'FCBL_curtain (1 VarSet + 1 Extrusion)', rel: join('Architectural Parts', 'Miscellaneous', 'FCBL_curtain.FCStd'), members: 1 },

@@ -41,7 +41,7 @@ const CAD_NS = mergeSketchNamespace(createApiNamespace());
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SAMPLE = join(
-  here, '..', '..', '..', '..',
+  here, '..', '..',
   'FreeCAD-library', 'Electrical Parts', 'Winch', 'Winch-Model1-Parts',
   'Winch-Model1-Roll-Vertical.fcstd',
 );

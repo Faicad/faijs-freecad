@@ -12,7 +12,7 @@
  *
  * 串行、只读仓库（草稿目录落 `os.tmpdir()`）。
  *
- * Usage: npx tsx packages/faijs-freecad/scripts/probe-a2-exec-sweep.ts [limit]
+ * Usage: npx tsx scripts/probe-a2-exec-sweep.ts [limit]
  */
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,7 +29,8 @@ installSketchSolver(createNodePlanegcsSolver);
 const CAD_NS = mergeSketchNamespace(createApiNamespace());
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repoRoot = join(here, '..', '..', '..');
+// Standalone repo: scripts/ → repo root. (Was `..`,`..`,`..` inside the monorepo.)
+const repoRoot = join(here, '..');
 const CORPUS = join(repoRoot, '..', 'FreeCAD-library');
 const AUDIT = join(repoRoot, 'out', 'draft-kinds-audit.json');
 const REPORT = join(repoRoot, 'out', 'a2-exec-sweep.json');

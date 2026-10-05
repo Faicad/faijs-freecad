@@ -33,7 +33,7 @@ import { createApiNamespace } from '@faicad/faijs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SAMPLE = join(
-  here, '..', '..', '..', '..',
+  here, '..', '..',
   'FreeCAD-library', 'Mechanical Parts', 'Enclosures', 'HBS', 'HBS_assembly.FCStd',
 );
 const sampleAvailable = existsSync(SAMPLE);
