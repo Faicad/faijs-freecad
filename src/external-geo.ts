@@ -246,7 +246,15 @@ export async function resolveExternalGeometry(
       (pt, i) => i === 0 || Math.hypot(pt[0] - polyline[i - 1]![0], pt[1] - polyline[i - 1]![1]) > 1e-9,
     );
     if (deduped.length >= 2) links.push({ obj, sub, linkIndex, polyline: deduped });
-    else failures.push({ obj, sub, reason: 'degenerate polyline' });
+    else if (deduped.length === 1) {
+      // GOTCHA (2026-10-05, Metal_Box): an external edge PERPENDICULAR to the
+      // sketch plane projects to a single point — that is the TRUE geometry,
+      // not a resolution failure (the old code rejected it as `degenerate
+      // polyline` and gapped the sketch). Downgrade to a 1-point link: the
+      // backend pins single-point polylines as fixed vertices (pos 1), so
+      // endpoint refs resolve statically.
+      links.push({ obj, sub, linkIndex, polyline: deduped });
+    } else failures.push({ obj, sub, reason: 'degenerate polyline' });
   }
   return { links, failures };
 }
