@@ -163,7 +163,15 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
         break;
       }
       case tag === 'GeomPoint' || tag === 'Point' || gtype.includes('GeomPoint'): {
-        geoms.push({ kind: 'point', index, x: num(a, 'X'), y: num(a, 'Y'), z: num(a, 'Z'), construction: isConstruction });
+        // GOTCHA (2026-10-05, Doors_windows Sketch031): FreeCAD serializes
+        // Part::GeomPoint with the coordinates on a CHILD <GeomPoint X=… Y=…/>
+        // element, NOT as attributes of the <Geometry> wrapper (the other
+        // geometry kinds carry StartX/EndX etc. directly on <Geometry>).
+        // Reading `a` alone yielded x/y/z = null → unsupported-geometry gap
+        // for otherwise-clean sketches. Read the child element when present.
+        const ptEl = inner.children.find((c) => c.tagName === 'GeomPoint' || c.tagName === 'Point');
+        const pa = ptEl ? ptEl.attributes : a;
+        geoms.push({ kind: 'point', index, x: num(pa, 'X'), y: num(pa, 'Y'), z: num(pa, 'Z'), construction: isConstruction });
         break;
       }
       case tag === 'Ellipse' || gtype.includes('GeomEllipse'): {
@@ -231,6 +239,29 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
           x2: last ? last.x : NaN,
           y2: last ? last.y : NaN,
           z2: 0,
+          construction: isConstruction,
+        });
+        break;
+      }
+      case tag === 'ArcOfEllipse' || gtype.includes('GeomArcOfEllipse'): {
+        // GOTCHA (2026-10-05, soft-drink-can Sketch001/007): FreeCAD serializes
+        // partial ellipse arcs as a child <ArcOfEllipse …/> element with the
+        // SAME attribute vocabulary as the full Ellipse plus StartAngle /
+        // EndAngle. The old default branch degraded it to a NaN point →
+        // unsupported-geometry gap. Canonical `ellipse` carries a0/a1, so the
+        // arc projects statically.
+        const pa = inner.children.find((c) => c.tagName === 'ArcOfEllipse')?.attributes ?? a;
+        const cx = num(pa, 'CenterX');
+        const cy = num(pa, 'CenterY');
+        const major = num(pa, 'MajorRadius');
+        const minor = num(pa, 'MinorRadius');
+        const ang = num(pa, 'AngleXU');
+        geoms.push({
+          kind: 'ellipse', index, cx, cy, cz: num(pa, 'CenterZ'),
+          majorRadius: major, minorRadius: minor, angleXU: ang,
+          startAngle: num(pa, 'StartAngle'), endAngle: num(pa, 'EndAngle'),
+          fx1: cx + major * Math.cos(ang), fy1: cy + major * Math.sin(ang),
+          fx2: cx - major * Math.cos(ang), fy2: cy - major * Math.sin(ang),
           construction: isConstruction,
         });
         break;
