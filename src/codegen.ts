@@ -1345,9 +1345,30 @@ function lower(
   // above. Fixing it at the roots filter keeps `lower()`'s single source of
   // truth for "what ends up in the product".
   const consumed = new Set(calls.flatMap((c) => c.inputs));
-  const roots = calls
-    .filter((c) => !consumed.has(c.out) && !PROFILE_OPS.has(c.op))
-    .map((c) => c.out);
+  // D-1 (2026-10-06, Sliding_door / C_0603): mirror/clone keep their SOURCE
+  // visible per CAD-operator semantics (FreeCAD keeps the original object in
+  // the tree after Part::Mirroring / Clone), so a variable consumed ONLY by
+  // cad.mirror / cad.clone is still a root — it must join the assembly
+  // members, not leak as a standalone terminal outside the compound (core's
+  // replicate ops keep(input) the source, which otherwise revives it as an
+  // extra exported STEP). Once a member, the compound's arg scan consumes it
+  // and the standalone terminal disappears.
+  const MIRROR_SOURCE_OPS = new Set(['cad.mirror', 'cad.clone']);
+  const consumers = new Map<string, Set<string>>();
+  for (const c of calls) {
+    if (!c.inputs) continue;
+    for (const i of c.inputs) {
+      if (!consumers.has(i)) consumers.set(i, new Set());
+      consumers.get(i)!.add(c.op);
+    }
+  }
+  const isRootOut = (c: (typeof calls)[number]) => {
+    if (consumed.has(c.out) && !(consumers.get(c.out)?.size && [...consumers.get(c.out)!].every((op) => MIRROR_SOURCE_OPS.has(op)))) {
+      return false;
+    }
+    return !PROFILE_OPS.has(c.op);
+  };
+  const roots = calls.filter(isRootOut).map((c) => c.out);
   if (roots.length > 1) {
     lines.push(`let assembly = cad.compound({ members: [${roots.join(', ')}] });`);
   } else if (roots.length === 0) {
