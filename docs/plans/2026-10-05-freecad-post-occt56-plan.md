@@ -1,7 +1,7 @@
 # faijs-freecad 独立后开发计划（occt-wasm 5.6 重估版）
 
 - 日期：2026-10-05
-- 状态：**执行中 —— G0 + G1 + G0-C 已完成（2026-10-06）；G2 起未开工，卡在 G0-D（core 0.29.5 导出终端集合变宽，污染 parity 的 area）**
+- 状态：**执行中 —— G0 + G1 + G0-C 已完成（2026-10-06）；G0-D 修复已实施，V-2 通过（60 样本差分零差异，2026-10-06），V-3 全量 parity 待跑；G2 起未开工**
 - 仓库：`D:\Faicad\faijs-freecad`（`@faicad/faijs-freecad`，已从 faijs monorepo 拆出为独立 git 仓）
 - 语料：`D:\Faicad\FreeCAD-library`（3,201 个 `.FCStd`）
 - 转换工程（工具侧，非本仓）：`D:\Faicad\fcstd-port`（`run-sweep` / `step-invariants.py` / `parity-judge.py` / truth）
