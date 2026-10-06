@@ -339,7 +339,7 @@
 | 序 | 项 | 判据 |
 |---|---|---|
 | **G7-1** | I 组：185 个 `B==A` 与 34 个 neither 的根因分析（8 个帧候选修法未定，见前置文档 §3 I 组的三次否决，**别重试已否决的三条**） | 出根因分类，不强行修 |
-| **G7-2** | I-ext 残留：5 个 sketch 独立 live 终端（需单独立项，会改 profile 语义） | 立项 or 明确登记 |
+| **G7-2** | I-ext 残留：5 个 sketch 独立 live 终端（需单独立项，会改 profile 语义） | ✅ **已解决，登记关闭（2026-10-06）**：原始 5 样本现场重建（旧栈累积目录 10-04 批次含 `Sketch` 独立终端的 stems）+ 新栈 rebased-sweep 复测 6/6（含 10-03 批次两个 Profile Bosh）全部 RUN-OK 且**收敛为单 STEP**——泄漏已被后续三层修复叠加消解（G0-D 导出层「须含 ≥1 solid」判据 + D-1 的 codegen roots 收口 + core keepHidden），**无需单独立项**；live-shapes 层不动 profile 语义 |
 | **G7-3** | gap 余量清零：`multifuse-missing-dependency` 11 / `fillet-missing-base` 7 / 其余 | ✅ **现状测量完成（2026-10-06，fcstd-port `out/g7-3-gap-census.json` / `g7-3-gap-drift.json`）**：gap 总数仍 151，但构成已显著漂移——`sweep-transition-unsupported` **93**（旧记 26，H 组 bake 判定在后续批次下扩大） / `cut-missing-dependency` **49**（未记过，实际第二大桶） / `multifuse-missing-dependency` **34**（旧 11） / `extrusion-zero-length` 15（旧 19，已降） / `shape-asset-broken` 11（旧 27，已降） / `fillet-missing-base` 10（旧 7，微升）。**清零优先级建议**：cut/multifuse/pattern 缺依赖三桶（49+34+5+5≈93，过半）是「依赖断链」一族，宜合并立项；sweep-transition 93 条归 G2（X-1 解封后自然消失） |
 | **G7-4** | timeout 46 分桶（真慢 vs 卡死） | ✅ **已完成（2026-10-06，fcstd-port `out/g7-4-timeout-buckets.json`）**：timeout 实测 **47**（旧记 46），**47/47 全部贴 120s 硬上限**（durationMs ≥115s，错误文本均一 `timeout after 120000ms`），**早夭/卡死形态 0 个** ⇒ 全桶定性「真慢候选」（Sprocket 族本就在 sweep 之外）；后续若优化应走性能向（网格/采样量），不是死锁排查 |
 | **G7-5** | L 组 promote / truth 口径变更 | **须用户批准后才执行** |
