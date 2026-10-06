@@ -341,7 +341,7 @@
 | **G7-1** | I 组：185 个 `B==A` 与 34 个 neither 的根因分析（8 个帧候选修法未定，见前置文档 §3 I 组的三次否决，**别重试已否决的三条**） | 出根因分类，不强行修 |
 | **G7-2** | I-ext 残留：5 个 sketch 独立 live 终端（需单独立项，会改 profile 语义） | 立项 or 明确登记 |
 | **G7-3** | gap 余量清零：`multifuse-missing-dependency` 11 / `fillet-missing-base` 7 / 其余 | gap 151 逐类下降 |
-| **G7-4** | timeout 46 分桶（真慢 vs 卡死） | 出分桶 |
+| **G7-4** | timeout 46 分桶（真慢 vs 卡死） | ✅ **已完成（2026-10-06，fcstd-port `out/g7-4-timeout-buckets.json`）**：timeout 实测 **47**（旧记 46），**47/47 全部贴 120s 硬上限**（durationMs ≥115s，错误文本均一 `timeout after 120000ms`），**早夭/卡死形态 0 个** ⇒ 全桶定性「真慢候选」（Sprocket 族本就在 sweep 之外）；后续若优化应走性能向（网格/采样量），不是死锁排查 |
 | **G7-5** | L 组 promote / truth 口径变更 | **须用户批准后才执行** |
 
 ---
