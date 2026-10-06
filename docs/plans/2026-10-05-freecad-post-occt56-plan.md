@@ -322,7 +322,7 @@
 
 | 序 | 项 | 判据 |
 |---|---|---|
-| **G5-1** | 语料普查：FreeCAD 变半径 fillet / 非对称 chamfer 的实际占比 | 出数字；**占比为 0 就不立项**（不许为用新 API 造需求） |
+| **G5-1** | 语料普查：FreeCAD 变半径 fillet / 非对称 chamfer 的实际占比 | ✅ **已完成（2026-10-06，fcstd-port `out/g5-1-census.json`）**：全量 3,136 产品的生成码扫描——fillet 306 处 / chamfer 166 处中，**变半径 fillet 0 处、非对称 chamfer 0 处** ⇒ 按 R5 判据（占比 0 就不立项），**X-5（`filletVariable`）/ X-6（`chamferAsymmetric`）两条 core 解封路线关闭，不立项**。附带（G5-3 范围，`out/g5-3-too-large.json`）：`E_FILLET_RADIUS_TOO_LARGE` run-fail 实测 **43**（fillet 22 + chamfer 18 + revolve 4 等依赖断链另计），维持「转换期静态判定 + bake」路线 |
 | **G5-2** | 有语料 ⇒ X-5/X-6 走 core；无 ⇒ 维持 bake | 与 G5-1 结论一致 |
 | **G5-3** | `E_FILLET_RADIUS_TOO_LARGE` 转**转换期静态判定 + bake**（不运行期重试） | 从 run-fail 前移为 stage1 gap，与 H 组同形态 |
 
