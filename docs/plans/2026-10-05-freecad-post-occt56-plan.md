@@ -330,7 +330,7 @@
 
 | 序 | 项 | 判据 |
 |---|---|---|
-| **G6-1** | 按错误再分桶（`E_SKETCHC_NO_CONTOUR` / `CONFLICTING` / 投影残量 / 外部几何） | 出分桶数字（**当前 110 未分桶，不许整批开工**） |
+| **G6-1** | 按错误再分桶（`E_SKETCHC_NO_CONTOUR` / `CONFLICTING` / 投影残量 / 外部几何） | ✅ **已完成（2026-10-06）**：sketch 相关 run-fail 实测 **112**（旧记 110，按错误文本含 sketch 筛选），分桶（fcstd-port `out/g6-1-sketch-buckets.json`，清单 `g6-1-sketch-stems.txt`）：`E_SKETCHC_NO_CONTOUR` **67** / `E_SKETCHC_NO_GEOMS` **19** / solver-fail **13** / `CONFLICTING` **11** / sketch 依赖断链 **2**。**前两桶（86，占 77%）同为「无可用轮廓/几何」形态**，是 G6-2 首选攻坚点 |
 | **G6-2** | 逐桶取点；约束投影不完 ⇒ 按铁律判 gap（**不「带伤发射」**） | 每桶一个取点转 ok 或显式 gap |
 | **G6-3** | 留档测试 + 变异 | 承重 |
 
