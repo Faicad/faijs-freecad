@@ -392,13 +392,45 @@ export async function computeEdgeOrdinalRemap(deps: {
   const replay = looseTreeRoot
     ? buildLooseReplayOps(doc, archive, kernel, looseTreeRoot)
     : buildReplayOps(doc, archive, kernel, chainFeatureNames, baseFeatureName);
-  if (!replay.ok) return replay;
+  if (!replay.ok) {
+    // G3-5 zero-regression (T8_antibacklash_nut / DIN463_M4TabWasher): a
+    // replay that CANNOT RUN (Revolution/Groove unsupported, Pad without
+    // Profile link…) is an infrastructure failure of the predictor — no
+    // evidence the ordinals are wrong. Identity fallback (empty map) keeps
+    // the G3-1 emission that ran these products OK. The one semantic loose-
+    // tree verdict (G3-2e: chained fillet/chamfer as cumulative intermediate
+    // node — frozen self-comparison is meaningless) stays an honest bake.
+    const semantic = replay.reason.includes('cumulative intermediate node');
+    if (!semantic) return { ok: true, map: new Map() };
+    return replay;
+  }
 
   let chain: unknown;
   for (const op of replay.ops) {
     if (op.op === 'base') chain = op.shape;
-    else if (op.op === 'add') chain = kernel.fuse(chain!, op.shape, [], 1e-7);
-    else if (op.op === 'cut') chain = kernel.cut(chain!, op.shape, [], 1e-7);
+    else if (op.op === 'add') {
+      // G3-5 regression guard (Fridge_600x600x2000mm / T8_antibacklash_nut /
+      // DIN463_M4TabWasher, all previously RUN-OK): OCCT booleans can fail
+      // outright (BOOLEAN_FAILED) on shapes the runtime rebuild also fuses.
+      // The remap is a convert-time PRE-play, not the product itself. A failed
+      // pre-play boolean is an INFRASTRUCTURE failure of the predictor, not a
+      // semantic verdict on the ordinals — falling back to the G3-1 identity
+      // emission (frozen ordinals on the redirected chain domain, the state
+      // these products ran OK in) beats baking a whole convertible file.
+      // Semantic failures (fingerprint 0/≥2 hits) still bake via ok:false.
+      try {
+        chain = kernel.fuse(chain!, op.shape, [], 1e-7);
+      } catch (e) {
+        return { ok: true, map: new Map() };
+      }
+    }
+    else if (op.op === 'cut') {
+      try {
+        chain = kernel.cut(chain!, op.shape, [], 1e-7);
+      } catch (e) {
+        return { ok: true, map: new Map() }; // same G3-1 identity fallback
+      }
+    }
     if (!chain) return { ok: false, reason: `replay ${op.op} produced no shape` };
   }
 

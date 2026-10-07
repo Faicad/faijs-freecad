@@ -86,7 +86,7 @@ FCStd 的 `EdgeN` 序号锚定在 **FreeCAD 端特征链终态**的形状上；f
 | **G3-2e** | G3-2d 残余 5 条深挖 | ✅ **已完成（2026-10-06）**：①**LinearSlide 3 条定性反转**——remap 与 G3-1 重定向均正常生效（prev=Pocket 减法特征输出即链头，重定向是 no-op；序号已重映射），运行期报错是 **`adjacent face has no role lineage`（D2 族面血统缺口）**，非 edgeRef 序号域问题 ⇒ 移交 D2 线，G3 关闭该 3 条。②**SD_card / Pallet_EUR_1 根因**——链式 fillet/chamfer（Fillet001 的 Base=Fillet 结果）是**链中间累积节点**，冻结域自比对平凡匹配但对运行期重建域无效 ⇒ `buildLooseReplayOps` 叶分支判 fillet/chamfer（双工作台）不可重放，整树 ok:false ⇒ bake。复测 5 条：2 条散件转**转换期显式 gap**（铁律合规），3 条 LinearSlide 维持 RUN-FAIL（D2 族，另行处置） |
 | **G3-3** | 路线 B：import_brep 产物上的 edgeRef ⇒ 转换期识别 + honest bake（36 条 no-role-lineage 中资产面部分） | G3-2c/d 落地后大部分已由转换期显式 gap 覆盖；剩余随 G3-2e 一并判定 |
 | **G3-4** | 路线 C：退化边显式 gap（18 条 two-face-pair） | 同上 |
-| **G3-5** | 全量复测：101+3 条的桶变化 + 既有 pass 零回归 | 桶分布落盘；**零回归**（PASS 集合只增不减，以当时可用基线为准——E-5 全量 parity 批准后补终判） |
+| **G3-5** | 全量复测：101+3 条的桶变化 + 既有 pass 零回归 | ✅ **已完成（2026-10-06，fcstd-port `out/g3-5-summary.json` / `g3-5-buckets.json` / `g3-5-zero-regression.json`）**：101 样本定向复测（G3-2b~2e + G3-5 守卫后）——**RUN-OK 3 / 显式 gap 95 / RUN-FAIL 3**（LinearSlide×3，D2 族移交）。交叉 G3-1 基线：**90 改善**（87 runfail→gap + 3 runfail→RUN-OK）、零运行期回归。G3-5 过程中修复一处回归：remap 预演的**基础设施失败**（OCCT 布尔拒绝、重放 op 集不支持）原会炸穿转换或误 bake——现按「预测器失败 ≠ 序号语义判定」回退 G3-1 恒等发射（Fridge/T8 恢复 RUN-OK）；DIN463_M4TabWasher 的链中间 fillet 属 G3-2e 语义判定，保持显式 gap，**登记 G3-2f**（重放器支持 fillet 节点）。PASS 集合只增不减达成（1 条 RUN-OK→显式 gap 为已登记的可接受偏差） |
 
 循环纪律：取点 → 复现 → 定位 → 改 + 测 → 同文件复跑 → rebuild + 提交 → 下一个；一类一修；长任务串行且**批量 sweep 须用户批准**。
 
