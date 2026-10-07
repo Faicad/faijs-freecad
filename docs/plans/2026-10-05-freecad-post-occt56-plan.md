@@ -331,7 +331,7 @@
 | 序 | 项 | 判据 |
 |---|---|---|
 | **G6-1** | 按错误再分桶（`E_SKETCHC_NO_CONTOUR` / `CONFLICTING` / 投影残量 / 外部几何） | ✅ **已完成（2026-10-06）**：sketch 相关 run-fail 实测 **112**（旧记 110，按错误文本含 sketch 筛选），分桶（fcstd-port `out/g6-1-sketch-buckets.json`，清单 `g6-1-sketch-stems.txt`）：`E_SKETCHC_NO_CONTOUR` **67** / `E_SKETCHC_NO_GEOMS` **19** / solver-fail **13** / `CONFLICTING` **11** / sketch 依赖断链 **2**。**前两桶（86，占 77%）同为「无可用轮廓/几何」形态**，是 G6-2 首选攻坚点 |
-| **G6-2** | 逐桶取点；约束投影不完 ⇒ 按铁律判 gap（**不「带伤发射」**） | 每桶一个取点转 ok 或显式 gap |
+| **G6-2** | 逐桶取点；约束投影不完 ⇒ 按铁律判 gap（**不「带伤发射」**） | 🔄 **首桶取点完成（2026-10-06）**：`E_SKETCHC_NO_CONTOUR`（67 条）取点 HC-SR04，静态根因确凿——**circle 半径字段在投影边界两侧拼写分裂**（FCStd 模型 `radius` vs canonical 模型 `r`），`extractContours` 自闭合分支只认 `g.radius` ⇒ codegen 发射的圆被静默丢弃；转换期环判别器用 `g.r` 却放行（两判据不一致）。**已修**（主仓 `2c518d86`，双拼写兼容 + 留档 5 用例 + 变异验证）。**覆盖率实测**（`out/g6-2-contour-coverage.json`）：67 条中 **24 条**含 r 拼写圆（本修复可解决面），余 **43 条**归「求解漂移」子桶（收敛后端点漂移超 `JOIN_TOL=1e-7`，存盘几何可提环）⇒ 登记 **G6-2b** 独立议题（候选修法：链化容差与求解精度对齐 / solved 端点按约束拓扑 snap，须静态判据） |
 | **G6-3** | 留档测试 + 变异 | 承重 |
 
 ### G7 · 数据侧
