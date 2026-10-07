@@ -90,6 +90,8 @@ export interface EdgeRemapKernel {
   extrude(shape: unknown, dx: number, dy: number, dz: number): unknown;
   fuse(a: unknown, b: unknown, tools: unknown[], tol: number): unknown;
   cut(a: unknown, b: unknown, tools: unknown[], tol: number): unknown;
+  /** occt-wasm L1: constant-radius fillet on edge handles (G3-2f replay). */
+  fillet(solid: unknown, edges: unknown[], radius: number): unknown;
   release(shape: unknown): void;
 }
 
@@ -102,7 +104,9 @@ interface ReplayState {
 export type ReplayOp =
   | { op: 'add'; shape: unknown; kind: 'fuse' }
   | { op: 'cut'; shape: unknown }
-  | { op: 'base'; shape: unknown };
+  | { op: 'base'; shape: unknown }
+  /** G3-2f: constant-radius fillet on edges matched by frozen fingerprint. */
+  | { op: 'fillet'; radius: number; edgeFps: EdgeFp[] };
 
 /**
  * 从 doc 对象图提取重放指令序列（Base 起到 fillet 的 BaseFeature 为止）。
@@ -150,6 +154,60 @@ export function buildReplayOps(
 /** Part-workbench boolean nodes: their frozen Shape is cumulative, so they
  *  contribute no leaf material of their own — their children do. */
 const LOOSE_BOOLEAN_TYPES = new Set(['Part::Fuse', 'Part::MultiFuse', 'Part::Cut']);
+
+/**
+ * G3-2f: replay the ops built SO FAR (base/add/cut/fillet) into a shape —
+ * shared by the final replay executor in computeEdgeOrdinalRemap.
+ */
+function replayChain(
+  ops: readonly ReplayOp[],
+  kernel: EdgeRemapKernel,
+): { ok: true; chain: unknown } | { ok: false; reason: string } {
+  let chain: unknown;
+  for (const op of ops) {
+    if (op.op === 'base') {
+      chain = op.shape;
+    } else if (op.op === 'add') {
+      try {
+        chain = kernel.fuse(chain!, op.shape, [], 1e-7);
+      } catch (e) {
+        return { ok: false, reason: `chain replay fuse failed: ${String(e).slice(0, 80)}` };
+      }
+    } else if (op.op === 'cut') {
+      try {
+        chain = kernel.cut(chain!, op.shape, [], 1e-7);
+      } catch (e) {
+        return { ok: false, reason: `chain replay cut failed: ${String(e).slice(0, 80)}` };
+      }
+    } else if (op.op === 'fillet') {
+      // select current-chain edges matching the stored frozen fingerprints;
+      // multi-hits on symmetric geometry => fail (the whole tree bakes)
+      const edges = kernel.getSubShapes(chain!, 'edge');
+      const handles: unknown[] = [];
+      for (const fp of op.edgeFps) {
+        const hits = edges.filter((h) => sameFp(edgeFingerprint(kernel, h), fp));
+        if (hits.length !== 1) {
+          return { ok: false, reason: `fillet replay: a referenced edge matched ${hits.length} chain edges (need 1)` };
+        }
+        handles.push(hits[0]);
+      }
+      try {
+        chain = kernel.fillet(chain!, handles, op.radius);
+      } catch (e) {
+        return { ok: false, reason: `chain replay fillet failed: ${String(e).slice(0, 80)}` };
+      }
+    }
+    if (!chain) return { ok: false, reason: `chain replay ${op.op} produced no shape` };
+  }
+  if (!chain) return { ok: false, reason: 'chain replay produced no shape' };
+  return { ok: true, chain };
+}
+
+/** unordered endpoint-set equality for fingerprints */
+function sameFp(a: EdgeFp, b: EdgeFp): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((p, i) => b[i]!.every((c, j) => Math.abs(c - p[j]!) < 1e-9));
+}
 
 function looseLink(obj: FcstdObject, prop: string): string | undefined {
   return obj.properties.get(prop)?.children[0]?.attributes['value'];
@@ -213,14 +271,14 @@ export function buildLooseReplayOps(
       }
       return { ok: true };
     }
-    // G3-2e (SD_card / Pallet_EUR_1): a fillet/chamfer INSIDE a loose chain is
-    // a cumulative intermediate node — its frozen Shape is the post-fillet
-    // result, so a frozen-vs-frozen self-comparison trivially "matches" while
-    // mapping onto a domain the runtime rebuild cannot reproduce (the runtime
-    // fillet re-enumerates edges; SD_card's Edge42 > [1,28]). v1 cannot replay
-    // fillets at convert time ⇒ fail the whole tree (bake, iron rule).
-    if (obj.type === 'PartDesign::Fillet' || obj.type === 'PartDesign::Chamfer'
-      || obj.type === 'Part::Fillet' || obj.type === 'Part::Chamfer') {
+    // G3-2e/G3-2f verdict (SD_card retest evidence): a fillet/chamfer INSIDE a
+    // loose chain is a cumulative intermediate node. G3-2f TRIED replaying
+    // chained fillets (frozen-base fingerprint edge selection + kernel.fillet)
+    // — the SD_card retest refuted it: the predicted domain diverges from the
+    // runtime rebuild (Edge42 predicted vs [1,28] at runtime), so the ordinal
+    // map is statically UNDECIDABLE for this shape. Honest bake stays.
+    if (obj.type === 'PartDesign::Fillet' || obj.type === 'Part::Fillet'
+      || obj.type === 'PartDesign::Chamfer' || obj.type === 'Part::Chamfer') {
       return { ok: false, reason: `loose-chain ${obj.type} ${name} is a cumulative intermediate node — not replayable (G3-2e)` };
     }
     // leaf: single-step frozen shape
@@ -405,34 +463,20 @@ export async function computeEdgeOrdinalRemap(deps: {
     return replay;
   }
 
-  let chain: unknown;
-  for (const op of replay.ops) {
-    if (op.op === 'base') chain = op.shape;
-    else if (op.op === 'add') {
-      // G3-5 regression guard (Fridge_600x600x2000mm / T8_antibacklash_nut /
-      // DIN463_M4TabWasher, all previously RUN-OK): OCCT booleans can fail
-      // outright (BOOLEAN_FAILED) on shapes the runtime rebuild also fuses.
-      // The remap is a convert-time PRE-play, not the product itself. A failed
-      // pre-play boolean is an INFRASTRUCTURE failure of the predictor, not a
-      // semantic verdict on the ordinals — falling back to the G3-1 identity
-      // emission (frozen ordinals on the redirected chain domain, the state
-      // these products ran OK in) beats baking a whole convertible file.
-      // Semantic failures (fingerprint 0/≥2 hits) still bake via ok:false.
-      try {
-        chain = kernel.fuse(chain!, op.shape, [], 1e-7);
-      } catch (e) {
-        return { ok: true, map: new Map() };
-      }
-    }
-    else if (op.op === 'cut') {
-      try {
-        chain = kernel.cut(chain!, op.shape, [], 1e-7);
-      } catch (e) {
-        return { ok: true, map: new Map() }; // same G3-1 identity fallback
-      }
-    }
-    if (!chain) return { ok: false, reason: `replay ${op.op} produced no shape` };
+  // G3-2f: unified executor (base/add/cut/fillet). Infrastructure failures
+  // (OCCT boolean/fillet rejects, fingerprint multi-hits on symmetric
+  // geometry) fall back to the G3-1 identity emission — the predictor failed,
+  // not the ordinals. G3-2f retest correction: that fallback is ONLY sound
+  // for Body chains (their G3-1 identity emission ran OK); a LOOSE tree whose
+  // replay fails mid-way had a run-fail G3-1 state too (SD_card Edge42) —
+  // identity there would restore the failure instead of the honest bake.
+  // (Semantic loose-tree verdicts already returned above.)
+  const exec = replayChain(replay.ops, kernel);
+  if (!exec.ok) {
+    if (looseTreeRoot) return { ok: false, reason: `loose-tree replay failed: ${exec.reason}` };
+    return { ok: true, map: new Map() };
   }
+  const chain = exec.chain;
 
   const frozenPrints = kernel.getSubShapes(frozenShape, 'edge').map((h) => edgeFingerprint(kernel, h));
   const replayPrints = kernel.getSubShapes(chain, 'edge').map((h) => edgeFingerprint(kernel, h));

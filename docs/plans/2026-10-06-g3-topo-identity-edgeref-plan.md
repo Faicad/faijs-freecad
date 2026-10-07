@@ -100,6 +100,16 @@ FCStd 的 `EdgeN` 序号锚定在 **FreeCAD 端特征链终态**的形状上；f
 
 **本批实施**（铁律：转换期静态判定，不发射带伤代码）：feature-translate 的 PartDesign Fillet/Chamfer 双分支新增判据——**Base 为减法特征（Pocket/Cut）⇒ 发射前显式 bake**（`fillet/chamfer-on-subtractive-base:<name>`）。判据有区分度：RUN-OK 取点（Yellow_gearmotor）的 Base 是 Pad（加法），不受影响。复测 5 条：LinearSlide×3 RUN-FAIL→显式 gap，SD_card/Pallet_EUR_1 维持 gap 无回归。**留档**：`edge-remap.test.ts` D2 describe（2 用例）+ 变异（禁用判据 ⇒ 红）。core 侧根治（boolean 降级路径保留 roleTable）登记 G2 待批清单。
 
+---
+
+## G3-2f（链式 fillet 节点重放）— 负结果收口 2026-10-06
+
+立项背景：DIN463_M4TabWasher 等链式圆角产品因「链中间 fillet 节点不可重放」留显式 gap，尝试在 `buildLooseReplayOps` 支持 fillet 节点（XML Radius + 冻结 Base 指纹选边 + `kernel.fillet` 统一执行器 `replayChain`）以恢复参数化路径。
+
+**实施后复测证伪**（SD_card，`out/g32f-verify.log`）：预测域与运行期重建域**发散**——预测 ≥42 边、运行期 [1,28]，`Edge42 out of range` 重现。链式 fillet 的运行期边枚举对转换期**静态不可判定**（SD_card 显式转 RUN-FAIL 回归）。
+
+**处置**：整体回退为 G3-2e 诚实 bake（链中间 fillet/chamfer 双工作台一律显式 gap，注释留档证伪过程）；复测 5/5 无回归（SD_card 恢复 gap、Pallet/LinearSlide×3 维持 gap）；tsc 0、9/9 绿。执行器统一化（`replayChain` 含 fillet op + 散件执行失败 ⇒ bake 而非恒等回退）作为结构性改进保留。**结论：DIN463 类产品维持显式 gap 为终态**——除非未来实现「运行期 fillet 结果域」的确定性枚举对齐（超出转换期静态判定能力）。
+
 ## 7. 风险与守卫
 
 | ID | 风险 | 守卫 |
