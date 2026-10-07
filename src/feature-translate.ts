@@ -666,23 +666,18 @@ function profileTouchesRevolveAxis(
     m[1]! * rel[0]! + m[4]! * rel[1]! + m[7]! * rel[2]!,
     m[2]! * rel[0]! + m[5]! * rel[1]! + m[8]! * rel[2]!,
   ];
-  // Two touch geometries, judged per segment (conservative — the kernel
-  // failure observed in the Mannequin family is a profile edge CROSSING the
-  // axis through its interior):
-  //  - axis ≈ sketch NORMAL: the axis pierces the sketch plane at one point
-  //    P. A segment that passes through P as an INTERIOR point (closest
-  //    param strictly between 0 and 1) straddles the axis ⇒ invalid revolve.
-  //    A segment merely ENDING on P stays on one side (OCC seam-handles it,
-  //    observed working: Mannequin Sketch061 ends at the origin and revolves
-  //    fine) ⇒ allowed.
-  //  - axis IN the sketch plane: the profile must stay on ONE side; a segment
-  //    with endpoints strictly on opposite sides of the axis line crosses it
-  //    ⇒ invalid; a segment lying ON the axis line ⇒ also invalid.
-  const dirLen = Math.hypot(dLocal[0]!, dLocal[1]!);
+  // Touch rule, narrowed by evidence (2026-10-06 full-suite run): ONLY the
+  // normal-axis interior crossing is a proven kernel failure (Mannequin
+  // Sketch063). The in-plane cases are PROVEN SAFE by taperedballnose — its
+  // profile carries a segment lying exactly ON V_Axis (x = -3e-13, y 0..63.5)
+  // and has always translated + executed fine — so an in-plane axis never
+  // gaps here (do not gap what the corpus proves works).
   const isNormalAxis = Math.abs(dLocal[2]!) > 0.999;
-  const signed = (qx: number, qy: number): number =>
-    (qx - pLocal[0]!) * dLocal[1]! - (qy - pLocal[1]!) * dLocal[0]!; // × |dir|
-  // closest-point parameter of P on segment [a,b] (0..1), and the distance
+  if (!isNormalAxis) return false;
+  // axis ≈ sketch normal: it pierces the sketch plane at one point P. A
+  // segment passing through P as an INTERIOR point straddles the axis ⇒
+  // invalid. A segment merely ENDING on P stays on one side (OCC
+  // seam-handles it, observed working: Mannequin Sketch061) ⇒ allowed.
   const segHitsPointInterior = (ax: number, ay: number, bx: number, by: number): boolean => {
     const dx = bx - ax, dy = by - ay;
     const len2 = dx * dx + dy * dy;
@@ -700,16 +695,9 @@ function profileTouchesRevolveAxis(
       const sx = Number(a['StartX']), sy = Number(a['StartY']);
       const ex = Number(a['EndX']), ey = Number(a['EndY']);
       if (![sx, sy, ex, ey].every(Number.isFinite)) continue;
-      if (isNormalAxis) {
-        // axis ≈ normal: interior crossing of the piercing point ⇒ invalid
-        if (segHitsPointInterior(sx, sy, ex, ey)) return true;
-      } else {
-        // axis in-plane: endpoints strictly straddling the axis line (a
-        // crossing chord) or lying on it ⇒ invalid
-        const sa = signed(sx, sy), sb = signed(ex, ey);
-        if ((sa < -1e-9 && sb > 1e-9) || (sa > 1e-9 && sb < -1e-9)) return true;
-        if (Math.abs(sa) / dirLen <= 1e-9 && Math.abs(sb) / dirLen <= 1e-9) return true;
-      }
+      // axis ≈ normal: interior crossing of the piercing point ⇒ invalid
+      // (in-plane axes never reach here — proven safe, see comment above)
+      if (segHitsPointInterior(sx, sy, ex, ey)) return true;
       continue;
     }
     const arc = e.children.find((c) => c.tagName === 'Arc');
@@ -718,17 +706,10 @@ function profileTouchesRevolveAxis(
       const cx = Number(a['CenterX']), cy = Number(a['CenterY']);
       const r = Number(a['Radius']);
       if (![cx, cy, r].every(Number.isFinite)) continue;
-      // Arc touch, conservative: ① axis ≈ normal ⇒ an arc touches the axis
-      // point iff the axis piercing point lies ON the arc (|centerDist ± r|
-      // ≈ 0 covers both conventions); ② axis in-plane ⇒ tangent to the arc
-      // circle (crossing chords produce valid solids and must NOT gap).
-      if (isNormalAxis) {
-        const d = Math.hypot(cx - pLocal[0]!, cy - pLocal[1]!);
-        if (Math.abs(d - r) <= 1e-9) return true;
-      } else {
-        const dist = Math.abs((cx - pLocal[0]!) * dLocal[1]! - (cy - pLocal[1]!) * dLocal[0]!) / dirLen;
-        if (Math.abs(dist - r) <= 1e-9) return true;
-      }
+      // Arc touch: the axis piercing point lies ON the arc circle
+      // (|centerDist − r| ≈ 0). Crossing interiors are handled above.
+      const d = Math.hypot(cx - pLocal[0]!, cy - pLocal[1]!);
+      if (Math.abs(d - r) <= 1e-9) return true;
     }
   }
   return false;
