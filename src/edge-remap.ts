@@ -1,0 +1,307 @@
+/**
+ * edge-remap — G3-2b：FCStd EdgeN → faijs 重建链序号的转换期重映射
+ *
+ * 背景（G3-1 探针实证，Yellow_gearmotor_L）：PartDesign 特征形状是**累积语义**
+ * ——FCStd 的 `Fillet.Base = Pad003 的 Edge16/4` 锚定在链累积体（冻结 .brp，
+ * 30 条边）上；faijs 发射的 `edgeRef(Pad003, N)` 先前解析在 6 条边的单步形状
+ * 上（域错，G3-1 已把基座重定向到链累积变量）；但域对了之后**枚举顺序仍漂移**
+ * （TopExp::MapShapes 顺序随构建史/版本变化，运行期 edgeRef 解析到错误的边
+ * ——取点产品 RUN-OK 但 volume 偏 12.7%）。
+ *
+ * 本模块在**转换期**重放运行期链的构造史（同一 kernel、同一 op 序、几何等价
+ * 的输入——冻结 sketch/资产 .brp 已带全局坐标），对重放链与冻结累积体分别
+ * 指纹（边端点坐标集），按**唯一对应**把 FCStd EdgeN 映射到重放序号 == 运行期
+ * 序号。铁律：映射必须逐步唯一对应；任何一步一对多/丢失 ⇒ 显式失败（调用方
+ * 判 bake），绝不静默取近似序号。
+ *
+ * v1 重放 op 集（实测 still-failing 语料的链上 op 分布后定型）：Pad/Revolution
+ * 的面挤出/旋转（fromBREP 冻结 sketch 面 + Length/Reversed）、Pocket/Cut 的
+ * 减（同上）、非累积体的 fromBREP（Part::Box/Cylinder 等图元与 import_brep
+ * 资产——它们的冻结 Shape 即单步形状）。Midplane/UpTo/镜像族 ⇒ 重放失败 ⇒ bake。
+ */
+
+import type { FcstdDocument, FcstdObject } from './document.js';
+import { memberText, type FcstdArchive } from './unpack.js';
+import { shapeBrpFile } from './external-geo.js';
+import { placementOf, quatToMatrix } from './placement.js';
+
+/** 一条边的指纹：两端顶点坐标（0.1 nm 量化、排序），构造史无关。 */
+export type EdgeFp = [number, number, number][];
+
+/** 重映射判定（computeEdgeOrdinalRemap 的结果；失败 ⇒ 调用方对该特征 bake）。 */
+export type EdgeOrdinalRemap = { ok: true; map: Map<number, number> } | { ok: false; reason: string };
+
+/**
+ * 从 kernel 句柄提取边指纹（两端顶点；退化边顶点数 < 2 ⇒ 空数组，匹配自然失败）。
+ */
+export function edgeFingerprint(kernel: EdgeRemapKernel, edgeHandle: unknown): EdgeFp {
+  const verts = kernel.getSubShapes(edgeHandle, 'vertex');
+  const pts: EdgeFp = [];
+  for (const v of verts) {
+    try {
+      const p = kernel.vertexPosition(v);
+      pts.push([Number(p.x.toFixed(7)), Number(p.y.toFixed(7)), Number(p.z.toFixed(7))]);
+    } catch {
+      return [];
+    }
+  }
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  return pts;
+}
+
+/**
+ * 纯匹配器：冻结侧 EdgeN（1 起）× 重放侧序号（1 起）按指纹一一对应。
+ * `only` 限定需要判定的冻结序号（1 起）——只要求**被引用的边**唯一对应；
+ * 未引用边的重复/丢失不阻断（对称几何在 fuse 后常产生同指纹边，G3-2b 取点
+ * 实证：Edge21 一对多但 Edge16/4 唯一——全量唯一判据过度保守，违反 R-C）。
+ * 被引用边命中 0 个或 ≥2 个同指纹重放边 ⇒ 失败（调用方 bake）。
+ */
+export function matchEdgeOrdinals(
+  frozen: EdgeFp[],
+  replay: EdgeFp[],
+  only?: readonly number[],
+): { ok: true; map: Map<number, number> } | { ok: false; reason: string } {
+  const map = new Map<number, number>();
+  const wanted = only ?? frozen.map((_, i) => i + 1);
+  for (const n of wanted) {
+    const fp = frozen[n - 1];
+    if (!fp || fp.length < 2) return { ok: false, reason: `frozen edge ${n} degenerate (vertex count ${fp?.length ?? 0})` };
+    const hits: number[] = [];
+    for (let j = 0; j < replay.length; j++) {
+      const rp = replay[j]!;
+      if (rp.length !== fp.length) continue;
+      if (fp.every((p, k) => Math.abs(p[0] - rp[k]![0]!) < 1e-6 && Math.abs(p[1] - rp[k]![1]!) < 1e-6 && Math.abs(p[2] - rp[k]![2]!) < 1e-6)) {
+        hits.push(j + 1);
+      }
+    }
+    if (hits.length !== 1) {
+      return { ok: false, reason: `frozen edge ${n} matched ${hits.length} replay edges (need exactly 1)` };
+    }
+    map.set(n, hits[0]!);
+  }
+  return { ok: true, map };
+}
+
+/** 重放器的最小 kernel 面（EdgeRemapKernel）：只列实际调用的方法。 */
+export interface EdgeRemapKernel {
+  fromBREP(brp: string): unknown;
+  getSubShapes(shape: unknown, type: 'edge' | 'vertex' | 'face' | 'solid'): unknown[];
+  vertexPosition(v: unknown): { x: number; y: number; z: number };
+  extrude(shape: unknown, dx: number, dy: number, dz: number): unknown;
+  fuse(a: unknown, b: unknown, tools: unknown[], tol: number): unknown;
+  cut(a: unknown, b: unknown, tools: unknown[], tol: number): unknown;
+  release(shape: unknown): void;
+}
+
+interface ReplayState {
+  chain: unknown;
+  edges: EdgeFp[];
+}
+
+/** 链上单个特征的重放指令（由 `buildReplayOps` 从 doc 对象图提取）。 */
+export type ReplayOp =
+  | { op: 'add'; shape: unknown; kind: 'fuse' }
+  | { op: 'cut'; shape: unknown }
+  | { op: 'base'; shape: unknown };
+
+/**
+ * 从 doc 对象图提取重放指令序列（Base 起到 fillet 的 BaseFeature 为止）。
+ * 语义对齐 codegen M9.4 链折叠：首个特征 = base；加法特征 fuse；减法特征 cut。
+ * 不支持的特征形态（Midplane/UpTo/镜像/复合）返回失败（调用方 bake）。
+ */
+export function buildReplayOps(
+  doc: FcstdDocument,
+  archive: FcstdArchive,
+  kernel: EdgeRemapKernel,
+  chainFeatureNames: readonly string[],
+  uptoFeatureName: string,
+): { ok: true; ops: ReplayOp[] } | { ok: false; reason: string } {
+  const byName = new Map(doc.objects.map((o) => [o.name, o]));
+  const ops: ReplayOp[] = [];
+  // Datum/profile carriers live in the Body Group too but contribute no chain
+  // material — skip them; unknown FEATURES fail (missing material ⇒ the
+  // fingerprint match below fails ⇒ bake, which is the honest outcome).
+  const SKIP_TYPES = new Set([
+    'Sketcher::SketchObject', 'Part::Part2DObjectPython', 'Sketcher::SketchObjectPython',
+    'App::Origin', 'App::Plane', 'App::Line', 'PartDesign::Plane', 'PartDesign::Line',
+  ]);
+  // Replay from the CHAIN BASE (first feature) up to and including the
+  // anchoring feature — the frozen cumulative Shape of `uptoFeatureName` is
+  // the accumulated result of exactly that prefix (M9.4 chain semantics).
+  for (const name of chainFeatureNames) {
+    if (SKIP_TYPES.has(byName.get(name)?.type ?? '')) continue;
+    const obj = byName.get(name);
+    if (!obj) return { ok: false, reason: `chain feature ${name} missing from document` };
+    const prism = singleStepShape(obj, doc, archive, kernel);
+    if (!prism.ok) return { ok: false, reason: `${name}: ${prism.reason}` };
+    if (ops.length === 0 && obj.type !== 'PartDesign::Pocket' && obj.type !== 'Part::Cut') {
+      ops.push({ op: 'base', shape: prism.shape });
+    } else if (obj.type === 'PartDesign::Pocket' || obj.type === 'Part::Cut') {
+      ops.push({ op: 'cut', shape: prism.shape });
+    } else {
+      ops.push({ op: 'add', shape: prism.shape, kind: 'fuse' });
+    }
+    if (name === uptoFeatureName) break;
+  }
+  if (ops.length === 0) return { ok: false, reason: `chain feature ${uptoFeatureName} not found in chain` };
+  return { ok: true, ops };
+}
+
+/**
+ * 单步形状：一个特征「自己这一步」贡献的几何（非累积）。
+ * - Pad/Revolution：冻结 profile sketch 面（.brp 已带全局坐标）挤出/旋转；
+ * - Pocket/Cut 的工具棱柱：同上（调用方决定 add/cut）；
+ * - 图元/资产（Part::Box、import_brep 等）：fromBREP 自身冻结 Shape（非累积）。
+ */
+function singleStepShape(
+  obj: FcstdObject,
+  doc: FcstdDocument,
+  archive: FcstdArchive,
+  kernel: EdgeRemapKernel,
+): { ok: true; shape: unknown } | { ok: false; reason: string } {
+  // profile-driven features: find the profile sketch / source shape
+  const profileProp = obj.properties.get('Profile') ?? obj.properties.get('Sections');
+  const profileLink = profileProp?.children[0]?.attributes['value'];
+  switch (obj.type) {
+    case 'PartDesign::Pad':
+    case 'PartDesign::Pocket': {
+      if (!profileLink) return { ok: false, reason: 'no Profile link' };
+      // Type: only Length is replayable (UpTo*/TwoLengths/Midplane ⇒ bake).
+      // GOTCHA: `Type` is an App::PropertyEnumeration — the parser stores the
+      // integer in the child element's `value` attribute (e.g. <Integer value="0"/>),
+      // with an empty valueText; "0" == "Length" (FreeCAD's default). An absent
+      // property is also Length (same default the chamfer branch already relies on).
+      const typeEl = obj.properties.get('Type')?.children[0];
+      const type = typeEl?.attributes['value'] ?? typeEl?.valueText ?? 'Length';
+      if (type !== 'Length' && type !== '0' && type !== '') return { ok: false, reason: `Pad/Pocket Type=${type} not replayable` };
+      if (propBool(obj, 'Midplane')) return { ok: false, reason: 'Midplane not replayable' };
+      const len = propNum(obj, 'Length');
+      if (len === undefined || len === 0) return { ok: false, reason: 'missing/zero Length' };
+      // Pad grows along +normal (Reversed flips); Pocket cuts INTO the
+      // material, i.e. along −normal by default (Reversed flips back).
+      const intoMaterial = obj.type === 'PartDesign::Pocket';
+      const reversed = propBool(obj, 'Reversed');
+      const sign = (intoMaterial !== reversed ? -1 : 1);
+      const face = frozenFace(profileLink, doc, archive, kernel);
+      if (!face.ok) return { ok: false, reason: face.reason };
+      const n = sketchNormal(face.sketch);
+      const shape = kernel.extrude(face.shape, n[0] * len * sign, n[1] * len * sign, n[2] * len * sign);
+      if (!shape) return { ok: false, reason: 'kernel extrude returned nothing' };
+      return { ok: true, shape };
+    }
+    case 'PartDesign::Revolution':
+    case 'PartDesign::Groove': {
+      // v1 不重放旋转：角度/轴语义的转换期复刻风险高，先 bake（保守、显式）
+      return { ok: false, reason: 'Revolution/Groove replay not supported in v1' };
+    }
+    default: {
+      // 非累积体（图元/资产/ShapeBinder）：自身冻结 Shape 即单步形状
+      const brpFile = shapeBrpFile(obj);
+      if (!brpFile) return { ok: false, reason: `${obj.type}: no frozen Shape and not a profile feature` };
+      const brp = memberText(archive, brpFile);
+      if (!brp) return { ok: false, reason: `frozen member ${brpFile} missing` };
+      let shape: unknown;
+      try {
+        shape = kernel.fromBREP(brp);
+      } catch (e) {
+        return { ok: false, reason: `fromBREP(${brpFile}) threw: ${String(e).slice(0, 80)}` };
+      }
+      if (!shape) return { ok: false, reason: `fromBREP(${brpFile}) returned nothing` };
+      return { ok: true, shape };
+    }
+  }
+}
+
+function frozenFace(
+  sketchName: string,
+  doc: FcstdDocument,
+  archive: FcstdArchive,
+  kernel: EdgeRemapKernel,
+): { ok: true; shape: unknown; sketch: FcstdObject } | { ok: false; reason: string } {
+  const sketch = doc.objects.find((o) => o.name === sketchName);
+  if (!sketch) return { ok: false, reason: `profile sketch ${sketchName} missing` };
+  const brpFile = shapeBrpFile(sketch);
+  if (!brpFile) return { ok: false, reason: `sketch ${sketchName} has no frozen Shape` };
+  const brp = memberText(archive, brpFile);
+  if (!brp) return { ok: false, reason: `frozen member ${brpFile} missing` };
+  let shape: unknown;
+  try {
+    shape = kernel.fromBREP(brp);
+  } catch (e) {
+    return { ok: false, reason: `fromBREP(${brpFile}) threw: ${String(e).slice(0, 80)}` };
+  }
+  if (!shape) return { ok: false, reason: `fromBREP(${brpFile}) returned nothing` };
+  return { ok: true, shape, sketch };
+}
+
+/** 草图平面法向（全局）：placement 旋转作用于局部 +Z。 */
+function sketchNormal(sketch: FcstdObject): [number, number, number] {
+  const plc = placementOf(sketch);
+  const m = quatToMatrix(plc.q);
+  // m 为行主序旋转矩阵（feature-translate 同款约定）：global = m · local
+  return [m[2]!, m[5]!, m[8]!];
+}
+
+function propNum(obj: FcstdObject, name: string): number | undefined {
+  // Value lives in the child element's `value` attribute (<Float value="5"/>);
+  // valueText is routinely an EMPTY STRING (not nullish — `??` would keep it,
+  // and Number('') === 0 would misreport every length as zero).
+  const el = obj.properties.get(name)?.children[0];
+  const v = el?.attributes['value'];
+  if (v === undefined || v === '') return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function propBool(obj: FcstdObject, name: string): boolean {
+  const el = obj.properties.get(name)?.children[0];
+  const v = el?.attributes['value'] ?? el?.valueText;
+  return v === 'true' || v === '1';
+}
+
+/**
+ * 编排器：重放链构造 → 重放序号域指纹 → 与冻结累积体（fillet Base 的
+ * `Shape.brp`，EdgeN 的锚定域）指纹匹配 → EdgeN→重放序号映射。
+ * 任何一步不唯一 ⇒ { ok:false, reason }（调用方对该 fillet/chamfer 判 bake）。
+ */
+export async function computeEdgeOrdinalRemap(deps: {
+  kernel: EdgeRemapKernel;
+  doc: FcstdDocument;
+  archive: FcstdArchive;
+  /** Body 的 Group/Model 特征序（codegen `bodyFeatureNames` 同源）；散件（无 Body）传 [baseFeatureName] */
+  chainFeatureNames: readonly string[];
+  /** fillet/chamfer 的 BaseFeature 名（EdgeN 的锚定特征） */
+  baseFeatureName: string;
+  /** 该 Base 的冻结累积 Shape 成员（Shape.brp）；缺 ⇒ 失败 */
+  baseBrpFile?: string;
+  /** 需要判定的冻结 EdgeN 序号（1 起，fillet/chamfer 的 Base.subs 引用集）；
+   *  缺省 = 全部边（过度保守，见 matchEdgeOrdinals 的 R-C 注）。 */
+  only?: readonly number[];
+}): Promise<EdgeOrdinalRemap> {
+  const { kernel, doc, archive, chainFeatureNames, baseFeatureName, baseBrpFile, only } = deps;
+  if (!baseBrpFile) return { ok: false, reason: `base ${baseFeatureName} has no frozen cumulative Shape` };
+  const brp = memberText(archive, baseBrpFile);
+  if (!brp) return { ok: false, reason: `frozen member ${baseBrpFile} missing` };
+  let frozenShape: unknown;
+  try {
+    frozenShape = kernel.fromBREP(brp);
+  } catch (e) {
+    return { ok: false, reason: `fromBREP(${baseBrpFile}) threw: ${String(e).slice(0, 80)}` };
+  }
+  if (!frozenShape) return { ok: false, reason: `fromBREP(${baseBrpFile}) returned nothing` };
+
+  const replay = buildReplayOps(doc, archive, kernel, chainFeatureNames, baseFeatureName);
+  if (!replay.ok) return replay;
+
+  let chain: unknown;
+  for (const op of replay.ops) {
+    if (op.op === 'base') chain = op.shape;
+    else if (op.op === 'add') chain = kernel.fuse(chain!, op.shape, [], 1e-7);
+    else if (op.op === 'cut') chain = kernel.cut(chain!, op.shape, [], 1e-7);
+    if (!chain) return { ok: false, reason: `replay ${op.op} produced no shape` };
+  }
+
+  const frozenPrints = kernel.getSubShapes(frozenShape, 'edge').map((h) => edgeFingerprint(kernel, h));
+  const replayPrints = kernel.getSubShapes(chain, 'edge').map((h) => edgeFingerprint(kernel, h));
+  return matchEdgeOrdinals(frozenPrints, replayPrints, only);
+}

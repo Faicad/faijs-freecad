@@ -16,6 +16,7 @@ import { isIdentityPlacement, placementOf, quatToMatrix } from './placement.js';
 import { shapeBrpFile } from './external-geo.js';
 import { isNonModelingType } from './structural-types.js';
 import type { FilletEdgeEntry } from './fillet-edges.js';
+import type { EdgeOrdinalRemap } from './edge-remap.js';
 
 /**
  * One cad-op call in the M4 call plan (lowered to .fai.js by M5).
@@ -800,6 +801,11 @@ export function translateObject(
    *  convert-time kernel reads of the frozen .brp (resolveMirrorPlaneFace) —
    *  the translator is synchronous, so face normals must arrive resolved. */
   mirrorPlanes?: ReadonlyMap<string, { normal: [number, number, number]; at: [number, number, number] }>,
+  /** G3-2b: FCStd EdgeN → rebuilt-chain ordinal remaps per PartDesign fillet/chamfer
+   *  (convert-time fingerprint pre-play on the frozen cumulative Base shape vs the
+   *  kernel-replayed chain — see edge-remap.ts). ok:false ⇒ the lineage is
+   *  unresolvable ⇒ the feature bakes (iron rule: no unverified emission). */
+  edgeRemaps?: ReadonlyMap<string, EdgeOrdinalRemap>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -1899,11 +1905,17 @@ export function translateObject(
       }
       const radius = propNum(obj, 'Radius');
       if (radius === undefined || !(radius > 0)) return { kind: 'baked', reason: 'fillet-bad-radius' };
+      // G3-2b: the FCStd EdgeN ordinals anchor the CUMULATIVE Base shape; the
+      // runtime resolves against the rebuilt chain. Remap via the convert-time
+      // fingerprint pre-play (edge-remap.ts); unresolvable ⇒ bake (iron rule).
+      const remap = edgeRemaps?.get(obj.name);
+      if (remap && !remap.ok) return { kind: 'baked', reason: `fillet-edge-lineage-unresolvable: ${remap.reason}` };
+      const mapped = ordinals.map((n) => (remap?.ok ? (remap.map.get(n) ?? n) : n));
       return {
         kind: 'translated',
         calls: [{
           out, op: 'cad.fillet', source: obj.name, inputs: [baseVar],
-          params: { edges: edgeRefArgs(baseVar, ordinals), radius },
+          params: { edges: edgeRefArgs(baseVar, mapped), radius },
         }],
       };
     }
@@ -1926,7 +1938,11 @@ export function translateObject(
         }
         return { kind: 'baked', reason: 'chamfer-non-edge-sub' };
       }
-      const edges = edgeRefArgs(baseVar, ordinals);
+      // G3-2b: same cumulative-ordinal remap as the Fillet branch above.
+      const chRemap = edgeRemaps?.get(obj.name);
+      if (chRemap && !chRemap.ok) return { kind: 'baked', reason: `chamfer-edge-lineage-unresolvable: ${chRemap.reason}` };
+      const chMapped = ordinals.map((n) => (chRemap?.ok ? (chRemap.map.get(n) ?? n) : n));
+      const edges = edgeRefArgs(baseVar, chMapped);
       // ChamferType enum (FeatureChamfer.cpp:55): 0 "Equal distance" (the
       // default when the property is absent, i.e. files predating it),
       // 1 "Two distances", 2 "Distance and Angle".

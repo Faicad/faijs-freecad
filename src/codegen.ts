@@ -15,6 +15,7 @@
  */
 import type { FcstdDocument } from './document.js';
 import type { CadCall, JsExpr, TranslateVerdict } from './feature-translate.js';
+import type { EdgeOrdinalRemap } from './edge-remap.js';
 import {
   translateObject, isJsExpr, jsExpr, BODY_CHAIN_BASE,
   LINK_INPUT_PROPS, LINK_LIST_INPUT_PROPS,
@@ -108,7 +109,7 @@ function depsOf(obj: FcstdDocument['objects'][number]): string[] {
  * `cad.group` of overlapping siblings (PadTest rebuilt volume ≈ 5.2× the Tip's,
  * bboxDiag ≈ 2×). Prefer `Model`, fall back to `Group`.
  */
-function bodyFeatureNames(obj: FcstdDocument['objects'][number]): string[] {
+export function bodyFeatureNames(obj: FcstdDocument['objects'][number]): string[] {
   for (const prop of ['Model', 'Group']) {
     const list = obj.properties.get(prop)?.children[0];
     if (!list) continue;
@@ -171,6 +172,9 @@ export function generateModel(
   /** Pre-resolved PartDesign::Mirrored face-reference planes (resolveMirrorPlaneFace) —
    *  the translator is synchronous, so face normals arrive pre-resolved. */
   mirrorPlanes?: ReadonlyMap<string, { normal: [number, number, number]; at: [number, number, number] }>,
+  /** G3-2b: FCStd EdgeN → rebuilt-chain ordinal remaps per PartDesign fillet/chamfer
+   *  (convert-time fingerprint pre-play, edge-remap.ts); ok:false ⇒ bake. */
+  edgeRemaps?: ReadonlyMap<string, EdgeOrdinalRemap>,
   /** C1/C2/C4: the document's leaf parameters, emitted as top-level `const p_*`
    *  headers in the modules that reference them. */
   params?: readonly LeafParam[],
@@ -595,7 +599,7 @@ export function generateModel(
       // accumulated chain head, not `variables` — the container name is
       // never registered there (its result lives in chainVar).
       return variables.get(dep) ?? chainVar.get(dep);
-    }, doc.objects, shapeCarriers, brokenShapeAssets, filletEdgesData, mirrorPlanes);
+    }, doc.objects, shapeCarriers, brokenShapeAssets, filletEdgesData, mirrorPlanes, edgeRemaps);
     if (process.env.FAIJS_DEBUG_VAR && verdict.kind !== 'translated') {
       console.error(`[dbg] ${name} (${obj.type}) -> ${verdict.kind} ${verdict.reason ?? ''}`);
     }

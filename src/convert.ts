@@ -20,7 +20,10 @@ import { parseDocumentXml, type FcstdObject } from './document.js';
 import { parseSketchObject } from './sketch-parse.js';
 import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
 import { classifySketch } from '@faicad/faijs-sketch';
-import { resolveExternalGeometry, resolveMirrorPlaneFace } from './external-geo.js';
+import { resolveExternalGeometry, resolveMirrorPlaneFace, shapeBrpFile } from './external-geo.js';
+import { computeEdgeOrdinalRemap, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
+import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
+import { bodyFeatureNames } from './codegen.js';
 import { extractContours } from '@faicad/faijs-sketch';
 import type { Contour } from '@faicad/faijs-sketch';
 import { fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs-sketch';
@@ -374,6 +377,42 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     if ('normal' in resolved) mirrorPlanes.set(`${upTo.obj}:${upTo.subs[0]}`, resolved);
   }
 
+  // G3-2b: FCStd EdgeN → rebuilt-chain ordinal remaps per PartDesign
+  // fillet/chamfer (convert-time fingerprint pre-play on the frozen
+  // cumulative Base .brp vs the kernel-replayed chain — edge-remap.ts).
+  // The translator is synchronous, so verdicts arrive pre-computed;
+  // ok:false entries stay in the map and mean "bake this feature".
+  const edgeRemaps = new Map<string, EdgeOrdinalRemap>();
+  const g3Targets = doc.value.objects.filter(
+    (o) => o.type === 'PartDesign::Fillet' || o.type === 'PartDesign::Chamfer',
+  );
+  if (g3Targets.length > 0) {
+    const kernel = (await initOcctWasm()) as unknown as EdgeRemapKernel;
+    for (const obj of g3Targets) {
+      const baseRef = linkSubOf(obj, 'Base');
+      if (!baseRef) continue;
+      const baseFeatureName = baseRef.obj;
+      const baseObj = doc.value.objects.find((o) => o.name === baseFeatureName);
+      const baseBrpFile = baseObj ? shapeBrpFile(baseObj) : undefined;
+      // the chain the Base lives in (its Body's feature order), or a
+      // single-feature chain for Body-less loose features
+      const ownerBody = doc.value.objects.find(
+        (o) => o.type === 'PartDesign::Body' && bodyFeatureNames(o).includes(baseFeatureName),
+      );
+      const chainFeatureNames = ownerBody ? bodyFeatureNames(ownerBody) : [baseFeatureName];
+      // only the REFERENCED EdgeN ordinals need a unique match (R-C: the
+      // full-30 uniqueness is over-conservative on symmetric geometry)
+      const only = (baseRef.subs ?? [])
+        .map((s) => /^Edge(\d+)$/.exec(s)?.[1])
+        .filter((n): n is string => n !== undefined)
+        .map(Number);
+      edgeRemaps.set(obj.name, await computeEdgeOrdinalRemap({
+        kernel, doc: doc.value, archive: unpacked.value, chainFeatureNames, baseFeatureName, baseBrpFile,
+        only: only.length > 0 ? only : undefined,
+      }));
+    }
+  }
+
   // C1/C2/C4 (2026-09-28 plan): lift the document's leaf parameters BEFORE
   // codegen — the translator must know them to keep bound properties symbolic
   // (C3), and codegen emits them as `const p_*` headers in the modules that
@@ -436,7 +475,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     gen = generateModel(
       doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
       brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,
-      mirrorPlanes, paramTable.list,
+      mirrorPlanes, edgeRemaps, paramTable.list,
     );
   } catch (e) {
     return fail(`codegen failed: ${(e as Error).message}`);
