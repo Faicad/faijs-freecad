@@ -383,23 +383,49 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // The translator is synchronous, so verdicts arrive pre-computed;
   // ok:false entries stay in the map and mean "bake this feature".
   const edgeRemaps = new Map<string, EdgeOrdinalRemap>();
+  // G3-2d: Part-workbench fillet/chamfer carry the same EdgeN-anchoring
+  // problem as the PartDesign ones (their Base IS the boolean tree result).
   const g3Targets = doc.value.objects.filter(
-    (o) => o.type === 'PartDesign::Fillet' || o.type === 'PartDesign::Chamfer',
+    (o) => o.type === 'PartDesign::Fillet' || o.type === 'PartDesign::Chamfer'
+      || o.type === 'Part::Fillet' || o.type === 'Part::Chamfer',
   );
   if (g3Targets.length > 0) {
     const kernel = (await initOcctWasm()) as unknown as EdgeRemapKernel;
+    // G3-2d: name of the loose boolean tree root a Part-workbench feature
+    // anchors at — walk Base/Tool/Shapes links upward to the last boolean
+    // node (its frozen Shape is the EdgeN domain the ordinals reference).
+    const looseTreeRootOf = (startName: string): string | undefined => {
+      const BOOLEAN = new Set(['Part::Fuse', 'Part::MultiFuse', 'Part::Cut']);
+      let current = startName;
+      const seen = new Set<string>();
+      for (;;) {
+        if (seen.has(current)) return current;
+        seen.add(current);
+        const o = doc.value.objects.find((x) => x.name === current);
+        if (!o) return current;
+        const parent = doc.value.objects.find((x) =>
+          BOOLEAN.has(x.type)
+          && (x.properties.get('Base')?.children[0]?.attributes['value'] === current
+            || x.properties.get('Tool')?.children[0]?.attributes['value'] === current
+            || (x.properties.get('Shapes')?.children[0]?.children.some((c) => c.attributes['value'] === current) ?? false)),
+        );
+        if (!parent) return current;
+        current = parent.name;
+      }
+    };
     for (const obj of g3Targets) {
       const baseRef = linkSubOf(obj, 'Base');
       if (!baseRef) continue;
       const baseFeatureName = baseRef.obj;
       const baseObj = doc.value.objects.find((o) => o.name === baseFeatureName);
       const baseBrpFile = baseObj ? shapeBrpFile(baseObj) : undefined;
-      // the chain the Base lives in (its Body's feature order), or a
-      // single-feature chain for Body-less loose features
+      // the chain the Base lives in (its Body's feature order); a Body-less
+      // Part-workbench Base is a boolean tree — replay the whole tree (G3-2d)
       const ownerBody = doc.value.objects.find(
         (o) => o.type === 'PartDesign::Body' && bodyFeatureNames(o).includes(baseFeatureName),
       );
       const chainFeatureNames = ownerBody ? bodyFeatureNames(ownerBody) : [baseFeatureName];
+      const looseTreeRoot = ownerBody ? undefined : looseTreeRootOf(baseFeatureName);
       // only the REFERENCED EdgeN ordinals need a unique match (R-C: the
       // full-30 uniqueness is over-conservative on symmetric geometry)
       const only = (baseRef.subs ?? [])
@@ -408,7 +434,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         .map(Number);
       edgeRemaps.set(obj.name, await computeEdgeOrdinalRemap({
         kernel, doc: doc.value, archive: unpacked.value, chainFeatureNames, baseFeatureName, baseBrpFile,
-        only: only.length > 0 ? only : undefined,
+        looseTreeRoot, only: only.length > 0 ? only : undefined,
       }));
     }
   }

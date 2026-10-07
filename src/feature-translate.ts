@@ -2004,6 +2004,11 @@ export function translateObject(
       // EdgeN refs would point at the wrong edges (corpus: 1/109 objects).
       const chSizes = new Set(chEntries.map((e) => e.size1));
       if (chSizes.size > 1) return { kind: 'baked', reason: 'chamfer-mixed-sizes' };
+      // G3-2d: same convert-time ordinal remap as the PartDesign branches —
+      // the Part-workbench EdgeN anchors the frozen boolean-tree result.
+      const chLooseRemap = edgeRemaps?.get(obj.name);
+      if (chLooseRemap && !chLooseRemap.ok) return { kind: 'baked', reason: `chamfer-edge-lineage-unresolvable: ${chLooseRemap.reason}` };
+      const chMappedEdges = chEntries.map((e) => (chLooseRemap?.ok ? (chLooseRemap.map.get(e.edge) ?? e.edge) : e.edge));
       // Asymmetric size1 != size2 (two-distance chamfer): 0 corpus
       // occurrences; the Size1/Size2 face-side correspondence to
       // cad.chamfer twoDistances width1/width2 is unverified — honest bake.
@@ -2016,7 +2021,7 @@ export function translateObject(
         kind: 'translated',
         calls: [{
           out, op: 'cad.chamfer', source: obj.name, inputs: [chBaseVar],
-        params: { edges: edgeRefArgs(chBaseVar, chEntries.map((e) => e.edge)), type: 'equal', width: chSize },
+        params: { edges: edgeRefArgs(chBaseVar, chMappedEdges), type: 'equal', width: chSize },
       }],
     };
   }
@@ -2044,11 +2049,15 @@ export function translateObject(
       if (fRadii.size > 1) return { kind: 'baked', reason: 'fillet-variable-radius' };
       const fRadius = fEntries[0]!.size1;
       if (!(fRadius > 0)) return { kind: 'baked', reason: 'fillet-bad-radius' };
+      // G3-2d: same convert-time ordinal remap as the PartDesign branches.
+      const fLooseRemap = edgeRemaps?.get(obj.name);
+      if (fLooseRemap && !fLooseRemap.ok) return { kind: 'baked', reason: `fillet-edge-lineage-unresolvable: ${fLooseRemap.reason}` };
+      const fMappedEdges = fEntries.map((e) => (fLooseRemap?.ok ? (fLooseRemap.map.get(e.edge) ?? e.edge) : e.edge));
       return {
         kind: 'translated',
         calls: [{
           out, op: 'cad.fillet', source: obj.name, inputs: [fBaseVar],
-          params: { edges: edgeRefArgs(fBaseVar, fEntries.map((e) => e.edge)), radius: fRadius },
+          params: { edges: edgeRefArgs(fBaseVar, fMappedEdges), radius: fRadius },
         }],
       };
     }

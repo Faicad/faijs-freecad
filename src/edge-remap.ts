@@ -147,6 +147,92 @@ export function buildReplayOps(
   return { ok: true, ops };
 }
 
+/** Part-workbench boolean nodes: their frozen Shape is cumulative, so they
+ *  contribute no leaf material of their own — their children do. */
+const LOOSE_BOOLEAN_TYPES = new Set(['Part::Fuse', 'Part::MultiFuse', 'Part::Cut']);
+
+function looseLink(obj: FcstdObject, prop: string): string | undefined {
+  return obj.properties.get(prop)?.children[0]?.attributes['value'];
+}
+
+function looseLinkList(obj: FcstdObject, prop: string): string[] {
+  const list = obj.properties.get(prop)?.children[0];
+  if (!list) return [];
+  return list.children.map((c) => c.attributes['value']).filter((v): v is string => !!v);
+}
+
+/**
+ * G3-2d — loose (Body-less) Part-workbench boolean trees: expand the tree
+ * rooted at `rootName` into a linear op sequence matching the EMITTED faijs
+ * execution order (pre-order with mode flip under Cut):
+ *   Cut(Fuse(A,B), C) → base A, add B, cut C
+ *   Fuse(Cut(A,B), C) → base A, cut B, add C
+ * Leaves (primitives / imported assets / PartDesign features) take their
+ * frozen single-step Shape via singleStepShape (Part-workbench shapes are
+ * per-feature results, NOT chain accumulators — only PartDesign::Body
+ * features accumulate). Cycles / unsupported nodes ⇒ ok:false (bake).
+ */
+export function buildLooseReplayOps(
+  doc: FcstdDocument,
+  archive: FcstdArchive,
+  kernel: EdgeRemapKernel,
+  rootName: string,
+): { ok: true; ops: ReplayOp[] } | { ok: false; reason: string } {
+  const byName = new Map(doc.objects.map((o) => [o.name, o]));
+  const ops: ReplayOp[] = [];
+  const visit = (
+    name: string,
+    mode: 'base' | 'add' | 'cut',
+    seen: ReadonlySet<string>,
+  ): { ok: true } | { ok: false; reason: string } => {
+    if (seen.has(name)) return { ok: false, reason: `cyclic boolean link at ${name}` };
+    const obj = byName.get(name);
+    if (!obj) return { ok: false, reason: `loose-chain feature ${name} missing from document` };
+    if (LOOSE_BOOLEAN_TYPES.has(obj.type)) {
+      const seen2 = new Set(seen).add(name);
+      // children in source order; under a Cut the Tool subtree is subtracted
+      const kids: { name: string; flip: boolean }[] = [];
+      const base = looseLink(obj, 'Base');
+      if (base) kids.push({ name: base, flip: false });
+      if (obj.type === 'Part::Cut') {
+        const tool = looseLink(obj, 'Tool');
+        if (tool) kids.push({ name: tool, flip: true });
+      } else {
+        for (const s of looseLinkList(obj, 'Shapes')) kids.push({ name: s, flip: false });
+        const tool = looseLink(obj, 'Tool');
+        if (tool && !kids.some((k) => k.name === tool)) kids.push({ name: tool, flip: false });
+      }
+      if (kids.length === 0) return { ok: false, reason: `${obj.type} ${name} has no operand links` };
+      for (const k of kids) {
+        const childMode: 'base' | 'add' | 'cut' =
+          mode === 'base' ? (k.flip ? 'cut' : 'base')
+          : k.flip ? (mode === 'add' ? 'cut' : 'add')
+          : mode;
+        const r = visit(k.name, childMode, seen2);
+        if (!r.ok) return r;
+      }
+      return { ok: true };
+    }
+    // leaf: single-step frozen shape
+    const prism = singleStepShape(obj, doc, archive, kernel);
+    if (!prism.ok) return { ok: false, reason: `${name}: ${prism.reason}` };
+    // the very first leaf is the chain base regardless of nominal mode —
+    // unless the tree's first leaf is a subtraction target (degenerate:
+    // cut-before-base), which cannot satisfy a base op; fail honestly.
+    if (ops.length === 0 && mode === 'cut') {
+      return { ok: false, reason: `loose tree's first leaf ${name} is a cut operand (no base)` };
+    }
+    if (ops.length === 0) ops.push({ op: 'base', shape: prism.shape });
+    else if (mode === 'cut') ops.push({ op: 'cut', shape: prism.shape });
+    else ops.push({ op: 'add', shape: prism.shape, kind: 'fuse' });
+    return { ok: true };
+  };
+  const r = visit(rootName, 'base', new Set());
+  if (!r.ok) return r;
+  if (ops.length === 0) return { ok: false, reason: `loose tree ${rootName} produced no material` };
+  return { ok: true, ops };
+}
+
 /**
  * 单步形状：一个特征「自己这一步」贡献的几何（非累积）。
  * - Pad/Revolution：冻结 profile sketch 面（.brp 已带全局坐标）挤出/旋转；
@@ -274,11 +360,14 @@ export async function computeEdgeOrdinalRemap(deps: {
   baseFeatureName: string;
   /** 该 Base 的冻结累积 Shape 成员（Shape.brp）；缺 ⇒ 失败 */
   baseBrpFile?: string;
+  /** G3-2d: loose (Body-less) Part-workbench boolean tree root — expand via
+   *  buildLooseReplayOps instead of the PartDesign chain order. */
+  looseTreeRoot?: string;
   /** 需要判定的冻结 EdgeN 序号（1 起，fillet/chamfer 的 Base.subs 引用集）；
    *  缺省 = 全部边（过度保守，见 matchEdgeOrdinals 的 R-C 注）。 */
   only?: readonly number[];
 }): Promise<EdgeOrdinalRemap> {
-  const { kernel, doc, archive, chainFeatureNames, baseFeatureName, baseBrpFile, only } = deps;
+  const { kernel, doc, archive, chainFeatureNames, baseFeatureName, baseBrpFile, looseTreeRoot, only } = deps;
   if (!baseBrpFile) return { ok: false, reason: `base ${baseFeatureName} has no frozen cumulative Shape` };
   const brp = memberText(archive, baseBrpFile);
   if (!brp) return { ok: false, reason: `frozen member ${baseBrpFile} missing` };
@@ -290,7 +379,9 @@ export async function computeEdgeOrdinalRemap(deps: {
   }
   if (!frozenShape) return { ok: false, reason: `fromBREP(${baseBrpFile}) returned nothing` };
 
-  const replay = buildReplayOps(doc, archive, kernel, chainFeatureNames, baseFeatureName);
+  const replay = looseTreeRoot
+    ? buildLooseReplayOps(doc, archive, kernel, looseTreeRoot)
+    : buildReplayOps(doc, archive, kernel, chainFeatureNames, baseFeatureName);
   if (!replay.ok) return replay;
 
   let chain: unknown;
