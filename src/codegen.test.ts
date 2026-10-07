@@ -1679,3 +1679,57 @@ describe('A1 Draft emission — closed contours are faces, open contours are wir
     expect(r.code).not.toContain('cad.compound');
   });
 });
+
+// G3-1 (2026-10-06, Yellow_gearmotor_L): a PartDesign fillet/chamfer selects
+// edges on the CUMULATIVE Body shape (frozen Pad003 .brp: 30 edges; the
+// per-step rebuild: 6; replayed-chain fingerprint overlap 30/30 — probe
+// scripts, fcstd-port). The codegen must retarget both the fillet's input
+// and the cad.edgeRef bases at the chain accumulator, or the run dies with
+// `edge ordinal 16 out of range [1, 6]`.
+describe('G3-1: fillet/chamfer edgeRefs anchor at the chain accumulator', () => {
+  function bodyWith(members: string[]): FcstdObject {
+    const body = simpleObj('PartDesign::Body', 'Body');
+    body.properties.set('Group', {
+      name: 'Group', type: 'App::PropertyLinkList', tagName: 'Property',
+      children: [{
+        name: 'LinkList', type: '', tagName: 'LinkList',
+        children: members.map((m) => ({
+          name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: m },
+        })),
+        valueXml: '', valueText: '', attributes: { count: String(members.length) },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    });
+    return body;
+  }
+
+  it('retargets cad.edgeRef(Fillet base) and the fillet input at the chain head', () => {
+    const doc: FcstdDocument = {
+      objects: [
+        bodyWith(['Pad001', 'Pad003', 'Fillet']),
+        simpleObj('Sketcher::SketchObject', 'Sketch001', {}),
+        simpleObj('PartDesign::Pad', 'Pad001', { Profile: { value: 'Sketch001' }, Length: { value: '5' } }),
+        simpleObj('Sketcher::SketchObject', 'Sketch003', {}),
+        simpleObj('PartDesign::Pad', 'Pad003', { Profile: { value: 'Sketch003' }, BaseFeature: { value: 'Pad001' }, Length: { value: '2' } }),
+        withLinkSub(simpleObj('PartDesign::Fillet', 'Fillet', { Radius: { value: '1.5' } }), 'Base', 'Pad003', ['Edge16', 'Edge4']),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([
+      ['Sketch001', { level: 'L0' as const, loopCount: 1 }],
+      ['Sketch003', { level: 'L0' as const, loopCount: 1 }],
+    ]);
+    const contours = new Map([
+      ['Sketch001', square()],
+      ['Sketch003', square()],
+    ]);
+    const r = generateModel(doc, verdicts, contours, 't');
+    // the fillet input AND both edgeRef bases must name the chain head var
+    // (Body__chain = Pad001 + Pad003 fused), never the 6-edge per-step Pad003.
+    expect(r.code).toMatch(/cad\.edgeRef\(Body__chain, 16\)/);
+    expect(r.code).toMatch(/cad\.edgeRef\(Body__chain, 4\)/);
+    expect(r.code).toMatch(/cad\.fillet\(Body__chain,/);
+    expect(r.code).not.toMatch(/cad\.edgeRef\(Pad003,/);
+  });
+});

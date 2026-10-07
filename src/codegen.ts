@@ -831,6 +831,25 @@ export function generateModel(
             if (c.inputs) {
               c.inputs = c.inputs.map((i) => (i === BODY_CHAIN_BASE ? prev : i));
             }
+            // G3-1 (2026-10-06, Yellow_gearmotor_L): a PartDesign fillet/
+            // chamfer selects edges on the CUMULATIVE Body shape (FreeCAD
+            // feature shapes are cumulative; probe: frozen Pad003 .brp has 30
+            // edges, the per-step rebuild has 6, fingerprint overlap of the
+            // replayed chain 30/30). Retarget BOTH the op input and the
+            // cad.edgeRef base inside params.edges at the chain head — the
+            // per-step shape is the wrong anchoring domain (edge ordinal 16
+            // out of range [1, 6]).
+            if ((c.op === 'cad.fillet' || c.op === 'cad.chamfer') && c.inputs?.[0] !== undefined) {
+              c.inputs[0] = prev;
+              const edgesParam = (c.params as { edges?: unknown } | undefined)?.edges;
+              if (Array.isArray(edgesParam)) {
+                c.params!.edges = edgesParam.map((e) =>
+                  isJsExpr(e)
+                    ? jsExpr(e.__jsExpr.replace(/cad\.edgeRef\(\s*[A-Za-z_$][\w$]*\s*,/g, `cad.edgeRef(${prev},`))
+                    : e,
+                );
+              }
+            }
             if (c.op === 'cad.extrude' && c.params.baseFeature !== undefined) {
               // GOTCHA (PadTest V6 residual): the up-to extrude builds its
               // prism in the SKETCH-LOCAL frame, but the chain head (prev)
