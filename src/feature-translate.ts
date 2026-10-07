@@ -1883,6 +1883,17 @@ export function translateObject(
       const base = propLinkSub(obj, 'Base');
       const baseVar = base ? inputVar(base.obj) : undefined;
       if (!baseVar) return { kind: 'baked', reason: 'fillet-missing-base' };
+      // D2 (2026-10-06, LinearSlide-MGN7C/H/9H): a fillet/chamfer anchored at a
+      // SUBTRACTIVE feature's output (Pocket/Cut) trips the core's face-role
+      // lineage at runtime ("adjacent face ordinal N has no role lineage") —
+      // the cut's new faces register a gap the edgeRef cannot resolve (core
+      // boolean.ts history-fallback path drops the roleTable). No convert-time
+      // map exists for it yet, so per the iron rule: verdict bake HERE, before
+      // emission — the 3 samples were RUN-FAIL, baking changes nothing.
+      const baseObjForSub = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
+      if (base && baseObjForSub && (baseObjForSub.type === 'PartDesign::Pocket' || baseObjForSub.type === 'Part::Cut')) {
+        return { kind: 'baked', reason: `fillet-on-subtractive-base:${base.obj}` };
+      }
       if (propBool(obj, 'UseAllEdges')) return { kind: 'baked', reason: 'fillet-all-edges-unsupported' };
       if (!base || base.subs.length === 0) return { kind: 'baked', reason: 'fillet-no-edges' };
       const ordinals = parseEdgeSubs(base.subs);
@@ -1923,6 +1934,11 @@ export function translateObject(
       const base = propLinkSub(obj, 'Base');
       const baseVar = base ? inputVar(base.obj) : undefined;
       if (!baseVar) return { kind: 'baked', reason: 'chamfer-missing-base' };
+      // D2: same subtractive-base verdict as the Fillet branch above (LinearSlide).
+      const chBaseObjForSub = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
+      if (base && chBaseObjForSub && (chBaseObjForSub.type === 'PartDesign::Pocket' || chBaseObjForSub.type === 'Part::Cut')) {
+        return { kind: 'baked', reason: `chamfer-on-subtractive-base:${base.obj}` };
+      }
       if (propBool(obj, 'UseAllEdges')) return { kind: 'baked', reason: 'chamfer-all-edges-unsupported' };
       if (!base || base.subs.length === 0) return { kind: 'baked', reason: 'chamfer-no-edges' };
       const ordinals = parseEdgeSubs(base.subs);

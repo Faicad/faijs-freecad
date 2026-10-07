@@ -132,4 +132,33 @@ describe('translateObject × edgeRemaps（G3-2b）', () => {
     expect(v.kind).toBe('baked')
     if (v.kind === 'baked') expect(v.reason).toContain('fillet-edge-lineage-unresolvable')
   })
+
+  // D2（2026-10-06，LinearSlide-MGN7C/H/9H）：Base 是减法特征（Pocket/Cut）的
+  // fillet/chamfer，运行期必报 "adjacent face ordinal N has no role lineage"
+  // （core boolean.ts history 降级路径丢 roleTable）。转换期无映射可求 ⇒
+  // 发射前判 bake（铁律：honest gap 优先于运行期失败）。
+  describe('D2: fillet/chamfer on subtractive base → 转换期显式 bake', () => {
+    const d2Objects: FcstdObject[] = [
+      simpleObj('Sketcher::SketchObject', 'Sketch001'),
+      simpleObj('PartDesign::Pad', 'Pad001', { Profile: { value: 'Sketch001' }, Length: { value: '5' } }),
+      simpleObj('PartDesign::Pocket', 'Pocket001', { Profile: { value: 'Sketch001' }, Length: { value: '2' } }),
+      withLinkSub(simpleObj('PartDesign::Chamfer', 'Chamfer', { Size: { value: '1' } }), 'Base', 'Pocket001', ['Edge14', 'Edge22']),
+      withLinkSub(simpleObj('PartDesign::Fillet', 'Fillet', { Radius: { value: '1' } }), 'Base', 'Pad001', ['Edge3']),
+    ]
+    const translateD2 = (o: FcstdObject) =>
+      translateObject(o, () => 'sk', d2Objects, undefined, undefined, undefined, undefined, undefined as never)
+
+    it('Chamfer Base=Pocket001 → bake（chamfer-on-subtractive-base）', () => {
+      const v = translateD2(d2Objects[3]!)
+      expect(v.kind).toBe('baked')
+      if (v.kind === 'baked') expect(v.reason).toBe('chamfer-on-subtractive-base:Pocket001')
+    })
+
+    it('Fillet Base=Pad001（加法）→ 不受判据影响（正常发射路径）', () => {
+      const v = translateD2(d2Objects[4]!)
+      // no remap supplied: falls through the subtractive gate to normal
+      // emission (remap undefined ⇒ identity ordinals)
+      expect(v.kind).toBe('translated')
+    })
+  })
 })

@@ -90,6 +90,16 @@ FCStd 的 `EdgeN` 序号锚定在 **FreeCAD 端特征链终态**的形状上；f
 
 循环纪律：取点 → 复现 → 定位 → 改 + 测 → 同文件复跑 → rebuild + 提交 → 下一个；一类一修；长任务串行且**批量 sweep 须用户批准**。
 
+---
+
+## D2 线（面血统缺口）— 2026-10-06 接手 G3 移交
+
+**取点诊断**（LinearSlide-MGN7C/H/9H，`edge-ref.ts:108` 抛出点）：报错 `adjacent face ordinal 19 has no role lineage` 发生在 Body 模块 chamfer 的 edgeRef 解析——**remap 与 G3-1 重定向均正常**（Pocket 是减法特征、其输出即链头），缺口在 core `boolean.ts` 的 history 降级路径丢弃 roleTable（cut 新建面无血统可查）。修 core 属 G2 范围（须用户批准）。
+
+**普查**（G3-2 no-role 桶 22 条现状）：19 条已随 G3-2b~2e 转显式 gap，唯一残余即 LinearSlide×3。
+
+**本批实施**（铁律：转换期静态判定，不发射带伤代码）：feature-translate 的 PartDesign Fillet/Chamfer 双分支新增判据——**Base 为减法特征（Pocket/Cut）⇒ 发射前显式 bake**（`fillet/chamfer-on-subtractive-base:<name>`）。判据有区分度：RUN-OK 取点（Yellow_gearmotor）的 Base 是 Pad（加法），不受影响。复测 5 条：LinearSlide×3 RUN-FAIL→显式 gap，SD_card/Pallet_EUR_1 维持 gap 无回归。**留档**：`edge-remap.test.ts` D2 describe（2 用例）+ 变异（禁用判据 ⇒ 红）。core 侧根治（boolean 降级路径保留 roleTable）登记 G2 待批清单。
+
 ## 7. 风险与守卫
 
 | ID | 风险 | 守卫 |
