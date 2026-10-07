@@ -213,6 +213,16 @@ export function buildLooseReplayOps(
       }
       return { ok: true };
     }
+    // G3-2e (SD_card / Pallet_EUR_1): a fillet/chamfer INSIDE a loose chain is
+    // a cumulative intermediate node — its frozen Shape is the post-fillet
+    // result, so a frozen-vs-frozen self-comparison trivially "matches" while
+    // mapping onto a domain the runtime rebuild cannot reproduce (the runtime
+    // fillet re-enumerates edges; SD_card's Edge42 > [1,28]). v1 cannot replay
+    // fillets at convert time ⇒ fail the whole tree (bake, iron rule).
+    if (obj.type === 'PartDesign::Fillet' || obj.type === 'PartDesign::Chamfer'
+      || obj.type === 'Part::Fillet' || obj.type === 'Part::Chamfer') {
+      return { ok: false, reason: `loose-chain ${obj.type} ${name} is a cumulative intermediate node — not replayable (G3-2e)` };
+    }
     // leaf: single-step frozen shape
     const prism = singleStepShape(obj, doc, archive, kernel);
     if (!prism.ok) return { ok: false, reason: `${name}: ${prism.reason}` };
