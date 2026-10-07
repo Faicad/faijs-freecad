@@ -612,6 +612,129 @@ function profileLink(obj: FcstdObject): string | undefined {
 }
 
 /**
+ * G6-2c (2026-10-06, Mannequin_mp family, 9 revolve CONSTRUCTION_FAILED):
+ * static convert-time check — does the revolve PROFILE touch the rotation
+ * axis? A profile segment lying ON the axis (e.g. the closing line of a
+ * half-disc profile at x = -1.01e-14, rotationally coincident with x = 0)
+ * makes the kernel's face construction fail (`CONSTRUCTION_FAILED`) at run
+ * time. FreeCAD accepts this shape (OCC rotates the degenerate strip into a
+ * seam); the faijs kernel does not. The verdict must be made HERE, not at
+ * run time (iron rule): profile-touches-axis ⇒ explicit gap, no emission.
+ *
+ * Detection works in SKETCH-LOCAL 2D: a standard body axis (X/Y/Z via
+ * parseReferenceAxis) maps to the sketch plane's horizontal/vertical/normal
+ * direction, so the axis line in sketch coordinates is x=0 (V_Axis → body Z),
+ * y=0 (H_Axis → body X), or degenerate (Z_Axis → sketch normal, profile
+ * cannot touch it from within the plane). Edge axes (resolveSketchEdgeAxis)
+ * return the body-space line; intersect it with the sketch plane and map
+ * back — for the corpus the axis always passes through the sketch origin,
+ * so the in-plane axis line through `at` is used via its 2D projection.
+ * Anything unresolvable returns false (do not gap what we cannot judge).
+ */
+function profileTouchesRevolveAxis(
+  profileName: string,
+  axisInfo: { axis: [number, number, number]; at: [number, number, number] },
+): boolean {
+  const sketch = docContext?.find((o) => o.name === profileName);
+  if (!sketch || sketch.type !== 'Sketcher::SketchObject') return false;
+  const geomProp = sketch.properties.get('Geometry');
+  const list = geomProp?.children[0];
+  if (!list) return false;
+  const edges = list.children.filter((c) => c.tagName === 'Geometry');
+  if (edges.length === 0) return false;
+
+  // The axis line, in SKETCH-LOCAL 2D. Standard body axes are the sketch's
+  // own H/V axes (PartDesign revolves profiles around the sketch's axes);
+  // any geometric axis (`at` + direction) is mapped into sketch-local space
+  // by the INVERSE placement and projected onto the sketch plane.
+  const plc = placementOf(sketch);
+  const m = quatToMatrix(plc.q);
+  // world direction → local direction (transpose of rotation matrix)
+  const dLocal: [number, number, number] = [
+    m[0]! * axisInfo.axis[0]! + m[3]! * axisInfo.axis[1]! + m[6]! * axisInfo.axis[2]!,
+    m[1]! * axisInfo.axis[0]! + m[4]! * axisInfo.axis[1]! + m[7]! * axisInfo.axis[2]!,
+    m[2]! * axisInfo.axis[0]! + m[5]! * axisInfo.axis[1]! + m[8]! * axisInfo.axis[2]!,
+  ];
+  // world point → local point
+  const rel: [number, number, number] = [
+    axisInfo.at[0]! - plc.p[0]!,
+    axisInfo.at[1]! - plc.p[1]!,
+    axisInfo.at[2]! - plc.p[2]!,
+  ];
+  const pLocal: [number, number, number] = [
+    m[0]! * rel[0]! + m[3]! * rel[1]! + m[6]! * rel[2]!,
+    m[1]! * rel[0]! + m[4]! * rel[1]! + m[7]! * rel[2]!,
+    m[2]! * rel[0]! + m[5]! * rel[1]! + m[8]! * rel[2]!,
+  ];
+  // Two touch geometries, judged per segment (conservative — the kernel
+  // failure observed in the Mannequin family is a profile edge CROSSING the
+  // axis through its interior):
+  //  - axis ≈ sketch NORMAL: the axis pierces the sketch plane at one point
+  //    P. A segment that passes through P as an INTERIOR point (closest
+  //    param strictly between 0 and 1) straddles the axis ⇒ invalid revolve.
+  //    A segment merely ENDING on P stays on one side (OCC seam-handles it,
+  //    observed working: Mannequin Sketch061 ends at the origin and revolves
+  //    fine) ⇒ allowed.
+  //  - axis IN the sketch plane: the profile must stay on ONE side; a segment
+  //    with endpoints strictly on opposite sides of the axis line crosses it
+  //    ⇒ invalid; a segment lying ON the axis line ⇒ also invalid.
+  const dirLen = Math.hypot(dLocal[0]!, dLocal[1]!);
+  const isNormalAxis = Math.abs(dLocal[2]!) > 0.999;
+  const signed = (qx: number, qy: number): number =>
+    (qx - pLocal[0]!) * dLocal[1]! - (qy - pLocal[1]!) * dLocal[0]!; // × |dir|
+  // closest-point parameter of P on segment [a,b] (0..1), and the distance
+  const segHitsPointInterior = (ax: number, ay: number, bx: number, by: number): boolean => {
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    if (len2 <= 0) return false;
+    const t = ((pLocal[0]! - ax) * dx + (pLocal[1]! - ay) * dy) / len2;
+    if (t <= 1e-9 || t >= 1 - 1e-9) return false; // endpoint touch is allowed
+    const px = ax + t * dx, py = ay + t * dy;
+    return Math.hypot(px - pLocal[0]!, py - pLocal[1]!) <= 1e-9;
+  };
+
+  for (const e of edges) {
+    const line = e.children.find((c) => c.tagName === 'LineSegment');
+    if (line) {
+      const a = line.attributes;
+      const sx = Number(a['StartX']), sy = Number(a['StartY']);
+      const ex = Number(a['EndX']), ey = Number(a['EndY']);
+      if (![sx, sy, ex, ey].every(Number.isFinite)) continue;
+      if (isNormalAxis) {
+        // axis ≈ normal: interior crossing of the piercing point ⇒ invalid
+        if (segHitsPointInterior(sx, sy, ex, ey)) return true;
+      } else {
+        // axis in-plane: endpoints strictly straddling the axis line (a
+        // crossing chord) or lying on it ⇒ invalid
+        const sa = signed(sx, sy), sb = signed(ex, ey);
+        if ((sa < -1e-9 && sb > 1e-9) || (sa > 1e-9 && sb < -1e-9)) return true;
+        if (Math.abs(sa) / dirLen <= 1e-9 && Math.abs(sb) / dirLen <= 1e-9) return true;
+      }
+      continue;
+    }
+    const arc = e.children.find((c) => c.tagName === 'Arc');
+    if (arc) {
+      const a = arc.attributes;
+      const cx = Number(a['CenterX']), cy = Number(a['CenterY']);
+      const r = Number(a['Radius']);
+      if (![cx, cy, r].every(Number.isFinite)) continue;
+      // Arc touch, conservative: ① axis ≈ normal ⇒ an arc touches the axis
+      // point iff the axis piercing point lies ON the arc (|centerDist ± r|
+      // ≈ 0 covers both conventions); ② axis in-plane ⇒ tangent to the arc
+      // circle (crossing chords produce valid solids and must NOT gap).
+      if (isNormalAxis) {
+        const d = Math.hypot(cx - pLocal[0]!, cy - pLocal[1]!);
+        if (Math.abs(d - r) <= 1e-9) return true;
+      } else {
+        const dist = Math.abs((cx - pLocal[0]!) * dLocal[1]! - (cy - pLocal[1]!) * dLocal[0]!) / dirLen;
+        if (Math.abs(dist - r) <= 1e-9) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
  * Placement position (translation) of an object.
  *
  * @param obj - the FCStd object to read.
@@ -1563,6 +1686,12 @@ export function translateObject(
       // <Sub> child, not the value attribute (which names the linked sketch).
       const axisInfo = resolveAxisRef(obj, 'ReferenceAxis');
       if (!axisInfo) return { kind: 'baked', reason: 'revolution-edge-axis-unsupported' };
+      // G6-2c: profile touching the rotation axis fails kernel face
+      // construction at run time — judge statically NOW and gap instead.
+      // (profile is non-empty here: profileVar above resolved from it.)
+      if (profile && profileTouchesRevolveAxis(profile, axisInfo)) {
+        return { kind: 'baked', reason: 'revolve-profile-touches-axis' };
+      }
       return {
         kind: 'translated',
         calls: [{
@@ -1589,6 +1718,11 @@ export function translateObject(
       const gAngle = (gAngleDeg * Math.PI) / 180;
       const gAxis = resolveAxisRef(obj, 'ReferenceAxis');
       if (!gAxis) return { kind: 'baked', reason: 'groove-edge-axis-unsupported' };
+      // G6-2c: same axis-touch check as Revolution — the Groove profile lies
+      // on the axis in the Mannequin family and fails kernel construction.
+      if (profileTouchesRevolveAxis(grooveProfile!, gAxis)) {
+        return { kind: 'baked', reason: 'groove-profile-touches-axis' };
+      }
       const grooveVar = `${out}_groove`;
       return {
         kind: 'translated',
