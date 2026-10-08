@@ -1,0 +1,90 @@
+/**
+ * rebased-convert-one.ts — FULL per-product worker: convert ONE FCStd
+ * product, run the emitted fai.js to STEP, copy terminals to the sweep OUT
+ * dir, and print the sweep row JSON to stdout.
+ *
+ * Why a child process per product (both stages):
+ * (a) fresh OCCT wasm heap each product — fixes the ~2 GB OOM the first full
+ *     run died of at product 245;
+ * (b) a hard kill point for runaway sketch solving (planegcs redundant-solving
+ *     loop burns CPU forever inside SYNCHRONOUS wasm — the event loop is
+ *     blocked, so no in-process Promise.race can interrupt convert OR run;
+ *     only killing the process stops it).
+ * GOTCHA: summary.zip is a Uint8Array — passing it through stdout as JSON
+ * serializes megabytes of numbers; here we consume it in-process instead.
+ */
+import { convertFcstdFile } from '../src/convert.ts';
+import { cliRun, cliCheck } from '@faicad/faijs/node';
+import { createApiNamespace } from '@faicad/faijs';
+import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { openContainer } from '@faicad/faijs/io/fai-zip';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+installSketchSolver(createNodePlanegcsSolver);
+const CAD_NS = mergeSketchNamespace(createApiNamespace());
+
+// argv: <abs-or-rel path> <stem> <outDir>
+const arg = process.argv[2]!;
+const stem = process.argv[3]!;
+const OUT_DIR = process.argv[4]!;
+const abs = /^[A-Za-z]:[\\/]/.test(arg) ? arg : `D:/Faicad/FreeCAD-library/${arg}`;
+
+const row: Record<string, unknown> = { converted: false, ran: false, steps: [] };
+try {
+  const summary = await convertFcstdFile(abs);
+  row.converted = summary.ok;
+  if (!summary.ok) {
+    row.convertError = (summary as { error?: string }).error ?? '(no error text)';
+    row.gaps = (summary as { gaps?: unknown }).gaps;
+  } else {
+    const zipBytes = summary.zip instanceof Uint8Array ? summary.zip : new Uint8Array(summary.zip as unknown as ArrayBuffer);
+    const { loader, assets, activeModel, manifest: ctrManifest } = openContainer(zipBytes);
+    const scratch = mkdtempSync(join(tmpdir(), 'rebased-'));
+    for (const key of loader.listModules()) {
+      const p = join(scratch, 'model', key);
+      mkdirSync(dirname(p), { recursive: true });
+      writeFileSync(p, await loader.readSource(key));
+    }
+    const assetsDir = join(scratch, 'assets');
+    mkdirSync(assetsDir, { recursive: true });
+    for (const [name, bytes] of Object.entries(assets)) {
+      writeFileSync(join(assetsDir, `${name}.brp`), Buffer.from(bytes));
+    }
+    const model = activeModel ?? ctrManifest.models[0];
+    const entry = join(scratch, model.entry);
+    row.checkErrors = cliCheck(entry, { assetsDir, libs: { cad: CAD_NS } }).errors
+      .map((e) => `${e.stage}: ${e.message}`);
+    const productOut = join(scratch, 'product');
+    mkdirSync(productOut, { recursive: true });
+    try {
+      const r = await cliRun(entry, join(productOut, 'out.step'), {
+        mode: 'brep',
+        assetsDir,
+        projectRoot: scratch,
+        libs: { cad: CAD_NS },
+      });
+      if (!r.ok) {
+        row.runError = String(r.error ?? '(no error text)');
+      } else {
+        mkdirSync(OUT_DIR, { recursive: true });
+        for (const f of readdirSync(productOut)) {
+          if (f !== 'out.step' && !f.startsWith('out.step_')) continue;
+          const dest = f === 'out.step' ? `${stem}.step` : `${stem}__${f.slice('out.step_'.length)}`;
+          copyFileSync(join(productOut, f), join(OUT_DIR, dest));
+          (row.steps as string[]).push(dest);
+        }
+        row.ran = (row.steps as string[]).length > 0;
+        if (!row.ran) row.runError = 'cliRun ok but wrote no STEP terminal';
+      }
+    } catch (e) {
+      row.runError = `THREW: ${String((e as Error)?.message ?? e)}`;
+    }
+  }
+} catch (e) {
+  row.convertError = `THREW: ${String((e as Error)?.message ?? e).slice(0, 200)}`;
+}
+console.log('__WORKER_ROW__' + JSON.stringify(row));
+void existsSync;

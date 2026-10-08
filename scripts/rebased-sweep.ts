@@ -73,10 +73,54 @@ const MANIFEST = resolve(arg('--manifest') ?? 'D:/Faicad/fcstd-port/state/manife
 const OUT = resolve(arg('--out') ?? 'D:/Faicad/fcstd-port/out/rebased-steps');
 const REPORT = resolve(arg('--report') ?? join(repoRoot, 'out', 'rebased-sweep.json'));
 const limit = arg('--limit') ? Number(arg('--limit')) : Infinity;
+// Per-product convert timeout: runaway sketch solving burns CPU forever
+// inside synchronous wasm (planegcs redundant-solving loop) — only a child
+// process kill can stop it. Default 120 s.
+const CONV_TIMEOUT_MS = arg('--timeout') ? Number(arg('--timeout')) * 1000 : 120_000;
 // Sharding: the OCCT wasm heap keeps growing across products inside one
 // process, so a long list is run as several short invocations (`--skip N
 // --limit M`) instead of one — each shard gets a fresh heap.
 const skip = arg('--skip') ? Number(arg('--skip')) : 0;
+
+/**
+ * Run the FULL per-product pipeline (convert + run + STEP copy) in a child
+ * process with a hard timeout — rebased-convert-one.ts does all stages, this
+ * side only spawns/parses. Fresh process per product: fresh OCCT wasm heap
+ * (fixes the ~2 GB OOM at product 245 of the first full run) and a kill point
+ * for runaway sketch solving (synchronous wasm blocks the event loop, so no
+ * in-process race can interrupt convert OR run — only SIGKILL stops it).
+ * Row shape: { converted, ran, steps, convertError?, runError?, checkErrors? }.
+ */
+type WorkerRow = { converted: boolean; ran: boolean; steps: string[]; convertError?: string; runError?: string; checkErrors?: string[] };
+async function runProductWorker(abs: string, stem: string): Promise<WorkerRow | { timedOut: true }> {
+  const { spawn } = await import('node:child_process');
+  return new Promise((resolveP) => {
+    // GOTCHA: the worker is TypeScript — run it through tsx, and .ts imports
+    // resolve (a bare `node <file.ts>` dies with exit 1 for every product).
+    const child = spawn(
+      process.execPath,
+      [join(here, '..', 'node_modules', 'tsx', 'dist', 'cli.mjs'), join(here, 'rebased-convert-one.ts'), abs, stem, OUT],
+      { stdio: ['ignore', 'pipe', 'inherit'] },
+    );
+    let out = '';
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      resolveP({ timedOut: true });
+    }, CONV_TIMEOUT_MS);
+    child.stdout.on('data', (d: Buffer) => { out += d.toString(); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      const marker = out.lastIndexOf('__WORKER_ROW__');
+      if (marker >= 0) {
+        try {
+          resolveP(JSON.parse(out.slice(marker + '__WORKER_ROW__'.length)));
+          return;
+        } catch { /* fall through */ }
+      }
+      resolveP({ converted: false, ran: false, steps: [], convertError: `worker exited ${code}${out ? ` — ${out.slice(-160)}` : ''}` });
+    });
+  });
+}
 
 /** rel (`/`-separated, lowercased) → product stem (`<sha12>-<base>`). */
 const manifest = existsSync(MANIFEST)
@@ -133,67 +177,26 @@ for (const rel of targets) {
     console.log(JSON.stringify({ ...row, status: 'NO-STEM' }));
     continue;
   }
-  try {
-    const summary = await convertFcstdFile(abs);
-    row.converted = summary.ok;
-    row.convertError = summary.error;
-    if (!summary.ok || !summary.zip) {
-      rows.push(row);
-      console.log(JSON.stringify({ ...row, status: 'CONV-FAIL' }));
-      continue;
-    }
-    const { loader, assets, activeModel, manifest: ctrManifest } = openContainer(summary.zip);
-    const scratch = mkdtempSync(join(tmpdir(), 'rebased-'));
-    for (const key of loader.listModules()) {
-      const p = join(scratch, 'model', key);
-      mkdirSync(dirname(p), { recursive: true });
-      writeFileSync(p, await loader.readSource(key));
-    }
-    const assetsDir = join(scratch, 'assets');
-    mkdirSync(assetsDir, { recursive: true });
-    for (const [name, bytes] of Object.entries(assets)) {
-      writeFileSync(join(assetsDir, `${name}.brp`), Buffer.from(bytes));
-    }
-    const model = activeModel ?? ctrManifest.models[0];
-    const entry = join(scratch, model.entry);
-    // Pass the SAME namespace cliRun gets. Without this the unknown-op guard
-    // reads only the static symbol table and reports `cad.sketch` as missing
-    // for every product, so a sweep that trusts checkErrors sees the whole
-    // corpus as broken.
-    row.checkErrors = cliCheck(entry, { assetsDir, libs: { cad: CAD_NS } }).errors
-      .map((e) => `${e.stage}: ${e.message}`);
-    const productOut = join(scratch, 'product');
-    mkdirSync(productOut, { recursive: true });
-    try {
-      const r = await cliRun(entry, join(productOut, 'out.step'), {
-        mode: 'brep',
-        assetsDir,
-        projectRoot: scratch,
-        libs: { cad: CAD_NS },
-      });
-      if (!r.ok) {
-        row.runError = String(r.error ?? '(no error text)');
-      } else {
-        // Mirror run-sweep.ts's collection rule: `out.step` for a single
-        // terminal, `out.step__<i>_<name>.step` for N terminals, copied out as
-        // `<stem>.step` / `<stem>__<i>_<name>.step` so parity-judge's
-        // `startswith(stem + '__')` grouping works unchanged.
-        for (const f of readdirSync(productOut)) {
-          if (f !== 'out.step' && !f.startsWith('out.step_')) continue;
-          const dest =
-            f === 'out.step' ? `${row.stem}.step` : `${row.stem}__${f.slice('out.step_'.length)}`;
-          copyFileSync(join(productOut, f), join(OUT, dest));
-          row.steps.push(dest);
-        }
-        row.ran = row.steps.length > 0;
-        if (!row.ran) row.runError = 'cliRun ok but wrote no STEP terminal';
-      }
-    } catch (e) {
-      row.runError = `THREW: ${String((e as Error)?.message ?? e)}`;
-    }
-  } catch (e) {
-    row.convertError = `THREW: ${String((e as Error)?.message ?? e)}`;
+  // Full per-product pipeline in a hardened child process (2026-10-08):
+  // fresh OCCT wasm heap per product (fixes the ~2 GB OOM at product 245 of
+  // the first full run) and a hard kill point for runaway sketch solving —
+  // synchronous wasm blocks the event loop, so nothing in-process can
+  // interrupt convert OR run (xtal products burned CPU forever in cliRun);
+  // only SIGKILL stops it. TIMEOUT rows are recorded, never retried blindly.
+  const wRow = await runProductWorker(abs, row.stem!);
+  if ('timedOut' in wRow) {
+    row.converted = false;
+    row.convertError = `TIMEOUT after ${CONV_TIMEOUT_MS / 1000}s (convert+run, killed)`;
+    rows.push(row);
+    console.log(JSON.stringify({ rel: row.rel, stem: row.stem, status: 'TIMEOUT' }));
+    continue;
   }
+  row.converted = wRow.converted;
+  row.ran = wRow.ran;
+  row.steps = wRow.steps;
+  row.convertError = wRow.convertError;
+  row.runError = wRow.runError;
+  row.checkErrors = wRow.checkErrors;
   rows.push(row);
   const status = row.ran ? 'RUN-OK' : row.converted ? 'RUN-FAIL' : 'CONV-FAIL';
   console.log(JSON.stringify({ rel: row.rel, stem: row.stem, status, steps: row.steps.length, runError: row.runError, convertError: row.convertError }));
