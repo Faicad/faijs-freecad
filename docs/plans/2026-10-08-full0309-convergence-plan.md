@@ -102,8 +102,11 @@ CONV-FAIL(gap) 324 按 reason 分桶；TIMEOUT 9（xtal/thread/MIT e Vent 等）
 | **R-2** | 螺栓族 411 条静态画像 + 取点 | ✅ **已完成（2026-10-08，见 §10）**：根因 = **不是** core 建面口径，也**不是**贴轴；是 `cad.profile` 丢草图坐标系（与 H14 Beds 同类） |
 | **R-3** | 螺栓族门禁/根因修复 + 批量复测 | ✅ **已完成（2026-10-08，见 §10.5）**：435 样本 **RUN-FAIL→RUN-OK 411**、gap 24 不变；非螺栓回归面 7 个（其中 RUN-OK 仅 1 个）实测零回归 |
 | **R-3b** | `PartDesign::Revolution/Groove` 是否同缺陷 | 未实施：需先画像（全量 `callee: revolve` 非螺栓族仅 4 条），不得凭对称性直接改 |
-| **R-4** | 长尾 #2–#6 逐桶定性 | 🔄 **进行中（2026-10-09，见 §11）**：43 条残余已分桶；「零语句 / 无实体」两桶（27 条）已落地静态门禁 `src/product-viability.ts`，**26 转显式 gap**、残余 1；其余 16 条已定性 |
+| **R-4** | 长尾 #2–#6 逐桶定性 | ✅ **已完成（2026-10-09，见 §11）**：43 条逐条归属入表；「零语句 / 无实体」两桶（27 条）落地静态门禁 `src/product-viability.ts`，**26 转显式 gap**、残余 1；R-3b 假设**证伪**（§11.6）；CF 桶与轴向表定性入册（§11.7–11.8） |
 | **R-5** | gap 324 / TIMEOUT 9 / MISSING 1 画像 | 分桶与可转化项清单 |
+| **R-7** | `profileTouchesRevolveAxis` 从「顶点」扩到「边」 | 未实施：扩判会命中螺栓族（轮廓合法贴轴且 RUN-OK 411 条）。先量「扩判命中集 ∩ 改前 RUN-OK」再决定 |
+| **R-8** | `parseReferenceAxis` 的 `V_Axis`/`N_Axis` 映射与草图局部系不符 | 未实施：两条映射被既有单测钉为 legacy；改动面 427 个 RUN-OK，需全量回归 + 显式裁决 |
+
 | **R-6** | 全量复测（回归门禁） | RUN-FAIL 逐条有裁决；PASS 集合零回归；主计划更新终版 |
 
 ## 7. 风险与负结果登记
@@ -299,7 +302,63 @@ R-1 + R-3 两批落地后，全量投影 RUN-FAIL 剩 **43 条**。逐条按运�
 
 要判掉它需要**维度数据流**（`import_brep` 的 `Fa` 数、`extrude` 输入是否带面、布尔的维度传播、终端集合），不是「有没有成形 op」这个扁平判据能覆盖的。当前按**保守优先**不做：误杀一个真产品的代价高于漏判这一条。登记为 R-4 残余，与 `faceRef` 类一起留待 A2/edge-remap 侧统一处理。
 
-### 11.6 未处理面（登记）
+### 11.6 `CONSTRUCTION_FAILED` 桶：R-3b 假设已被证伪（负结果，入册）
 
-- **R-3b**（4 条 `CONSTRUCTION_FAILED`）：`PartDesign::Revolution/Groove` 的草图 Placement 同类缺陷。画像已给出 **545 条非恒等草图特征**（`PartDesign::Groove` 414 + `PartDesign::Revolution` 131，`out/r3b-nonidentity-s0.json`）——改动面大，需先按「改前是否 RUN-OK」筛出回归面再动，**不得凭对称性直接改**。
+4 条 CF 里只有 2 条是 `revolve`（另 2 条是 `chamferWithHistory`，不同缺陷，见 §11.7）。
+对这 2 条，**「与螺栓族同一缺陷（草图 Placement 丢失）」的假设被证伪**，两条独立证据：
+
+1. **解析证伪**：`PartDesign::Revolution` 的发射形如
+   `place(revolve(profile, axis=Z), R)`。刚体变换下
+   `R·revolve_Z(P) ≡ revolve_{R·Z}(R·P)`，即「先回转再整体 place」与「先 place 轮廓再绕映射后的轴回转」
+   **等价**——当前写法本来就是对的，不需要补 place。
+2. **实证证伪**：全语料画像（含 545 条非恒等草图的 `PartDesign::Revolution/Groove`）里
+   **438 条改前就是 RUN-OK**（`out/r3b-nonidentity-s0.json` × 终版状态交叉）。
+   真爆炸半径是 **427 个 RUN-OK 产品**，而收益只有 2 条 ⇒ 不得凭对称性直接改。
+
+### 11.7 2 条 `revolve: CONSTRUCTION_FAILED` 的逐条定性（已定位，未修）
+
+运行期定向变异（`scripts/r2-revolve-runtime.ts`，DC motor 取点）把参数方言全部排除：
+
+| 变异 | 结果 |
+|---|---|
+| angle = 2π（as emitted）/ 360° / ≈2π | 全部 `CONSTRUCTION_FAILED` |
+| axis = [0,0,1] / [0,1,0] / [1,0,0] | 全部 `CONSTRUCTION_FAILED` |
+
+⇒ **不是角度单位问题，也不是轴朝向问题**。真因在轮廓本身：DC motor 的闭合边从
+`(0,-12.7)` 直连 `(0,12.7)`，即轮廓边界**整段压在 x=0 上、穿过轴点 (0,0)**，轮廓区域
+`x∈[0,4.25]` 只贴在轴的一侧 ⇒ 三种轴向下轮廓都**接触/跨越**回转轴。
+
+`profileTouchesRevolveAxis`（G6-2c）本来就是判这个的，但**没触发**——它只检查
+**顶点**是否落在轴上，而这里的接触发生在**边**上（没有任何顶点恰好在 (0,0)）。
+
+**为什么不顺手改**：把该门禁从「顶点」扩到「边」会同时命中螺栓族——螺栓族轮廓
+**合法地**接触轴且 RUN-OK（411 条）。贸然扩判会把 RUN-OK 打成 gap，回归比漏判贵。
+⇒ 登记 **R-7**：先量「扩判后命中集合 ∩ 改前 RUN-OK」再决定，不得凭单点推广。
+
+### 11.8 附带发现（未改，登记 R-8）
+
+`parseReferenceAxis`（`feature-translate.ts:548-549`）的轴向表与 FreeCAD 草图局部系约定不一致：
+
+| 引用 | 本仓映射 | FreeCAD 草图局部约定 |
+|---|---|---|
+| `H_Axis` / `X_Axis` | `[1,0,0]` | `[1,0,0]` ✅ |
+| `Y_Axis` | `[0,1,0]` | `[0,1,0]` ✅ |
+| `Z_Axis` | `[0,0,1]` | `[0,0,1]` ✅ |
+| **`V_Axis`** | `[0,0,1]` | **`[0,1,0]`** ❌ |
+| **`N_Axis`** | `[1,0,0]`（注释自称 legacy） | **`[0,0,1]`** ❌ |
+
+轮廓是以未 place 的**草图局部系**发射的，所以轴必须在同一系里；把 `V_Axis` 当
+`[0,0,1]`（草图法向）会让轴垂直于轮廓平面 ⇒ 退化为原地自旋。DC motor 的
+`ReferenceAxis` 正是 `Sketch` / `V_Axis`，发射出的 `axis: [0,0,1]` 即由此而来。
+
+**未改**：这两条映射都被既有单测钉住（`feature-translate.test.ts:524-534`、
+`:549` 注释 "legacy mapping, keep stable"），且 `V_Axis` 是全语料高频引用——
+改动面 **427 个 RUN-OK**。⇒ 登记 **R-8**：需全量回归 + 对 legacy 钉子的显式裁决，
+不在本次 R-4 范围内动手。
+
+### 11.9 未处理面（登记）
+
+
+
+- **R-3b**：✅ **已裁决（见 §11.6）**——假设被证伪，不改。
 - 其余 12 条（fillet/extrude/sketch/union/subtract/import_brep/SEC_FREE_IDENT）逐条取点，属既有缺口，不是本批能收口的面。
