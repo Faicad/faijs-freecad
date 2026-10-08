@@ -22,6 +22,7 @@ import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
 import { classifySketch } from '@faicad/faijs-sketch';
 import { resolveExternalGeometry, resolveMirrorPlaneFace, shapeBrpFile } from './external-geo.js';
 import { computeEdgeOrdinalRemap, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
+import { checkProductViability } from './product-viability.js';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { bodyFeatureNames } from './codegen.js';
 import { extractContours } from '@faicad/faijs-sketch';
@@ -568,6 +569,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
 
   // C4 final check: reclassify python-opaque; everything else baked = gap
   const gaps = auditMapping(mapping);
+
   members['mapping.json'] = new TextEncoder().encode(JSON.stringify(mapping, null, 2));
 
   const counts = { translated: 0, pythonBaked: 0, preservedOnly: 0, baked: 0 };
@@ -580,6 +582,32 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     else if (d === 'preserved-only') counts.preservedOnly++;
     else if (d === 'skipped-empty') countsAny.skippedEmpty!++;
     else counts.baked++;
+  }
+
+  // R-4 (2026-10-09): `auditMapping` 只能看见「对象级」的 bake，看不见「产物级」
+  // 的空——零语句 / 无实体这两种情形里每个对象都被合法地重分类了，于是 gaps 为
+  // 空、`ok=true` 发货，运行期才以 `No statements to export` /
+  // `All N live terminal(s) are 2D (no solid)` 炸掉。转换期握有全部事实
+  // （codegen 的调用集 + 冻结 .brp 的实体数），必须静态判掉，不许赌。
+  //
+  // 只在**没有其他 gap** 时才发射：已经有别的 gap ⇒ 产物本来就不发货，再挂一条
+  // 理由只是噪声，还会打破「gap 理由白名单」类契约（FCBL_curtain 早有
+  // `extrusion-missing-base`，被这条冗余理由误伤过）。
+  if (gaps.length === 0) {
+    const vacuousSource =
+      countsAny.skippedEmpty! > 0 &&
+      counts.translated === 0 &&
+      counts.pythonBaked === 0 &&
+      counts.preservedOnly === 0 &&
+      counts.baked === 0;
+    const viability = checkProductViability(
+      gen.calls,
+      (asset) => memberText(unpacked.value, `${asset}.brp`),
+      vacuousSource,
+    );
+    if (!viability.ok) {
+      gaps.push({ name: baseName, type: '*product*', reason: viability.reason });
+    }
   }
   const sketches = { total: sketchVerdict.size, l0: 0, l1: 0, l2: 0 };
   for (const v of sketchVerdict.values()) sketches[v.level.toLowerCase() as 'l0' | 'l1' | 'l2']++;

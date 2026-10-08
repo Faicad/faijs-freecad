@@ -102,7 +102,7 @@ CONV-FAIL(gap) 324 按 reason 分桶；TIMEOUT 9（xtal/thread/MIT e Vent 等）
 | **R-2** | 螺栓族 411 条静态画像 + 取点 | ✅ **已完成（2026-10-08，见 §10）**：根因 = **不是** core 建面口径，也**不是**贴轴；是 `cad.profile` 丢草图坐标系（与 H14 Beds 同类） |
 | **R-3** | 螺栓族门禁/根因修复 + 批量复测 | ✅ **已完成（2026-10-08，见 §10.5）**：435 样本 **RUN-FAIL→RUN-OK 411**、gap 24 不变；非螺栓回归面 7 个（其中 RUN-OK 仅 1 个）实测零回归 |
 | **R-3b** | `PartDesign::Revolution/Groove` 是否同缺陷 | 未实施：需先画像（全量 `callee: revolve` 非螺栓族仅 4 条），不得凭对称性直接改 |
-| **R-4** | 长尾 #2–#6 逐桶定性 | 每桶 (a)/(b)/(c) 归属表；可判 gap 项落地 |
+| **R-4** | 长尾 #2–#6 逐桶定性 | 🔄 **进行中（2026-10-09，见 §11）**：43 条残余已分桶；「零语句 / 无实体」两桶（27 条）已落地静态门禁 `src/product-viability.ts`，**26 转显式 gap**、残余 1；其余 16 条已定性 |
 | **R-5** | gap 324 / TIMEOUT 9 / MISSING 1 画像 | 分桶与可转化项清单 |
 | **R-6** | 全量复测（回归门禁） | RUN-FAIL 逐条有裁决；PASS 集合零回归；主计划更新终版 |
 
@@ -242,3 +242,64 @@ let Revolve = cad.revolve(Revolve__profile, { axis: [0,0,1], at: [0,0,0], angle:
 
 
 重放过程中撞出 `OcctError: extrude: Solids are not Processed` 的**未捕获抛出**（`singleStepShape` 的 `kernel.extrude` 无 try/catch）⇒ 该文件整份转换以裸 OcctError 中止，既不是翻译也不是显式 gap。**预测器必须是全函数**：已在抛点补 try/catch 转 `ok:false`。
+---
+
+## 11. R-4 执行结果（2026-10-09）
+
+### 11.1 残余 43 条的分桶（`scripts/r4-project-remaining.py` → `out/r4-remaining.json`）
+
+R-1 + R-3 两批落地后，全量投影 RUN-FAIL 剩 **43 条**。逐条按运行期错误文本分桶：
+
+| 桶 | 条数 | 定性 |
+|---|---|---|
+| `All N live terminal(s) are 2D (no solid)` | 19 | **(b) 可静态判 gap** — 源档没有实体 |
+| `No statements to export` | 8 | **(b) 可静态判 gap** — codegen 一条语句都没产出 |
+| `CONSTRUCTION_FAILED`（`callee: revolve`） | 4 | 待 R-3b（草图 Placement 同类缺陷，见 §10.6） |
+| `fillet` 的 `edgeRef` 越界 / 邻接面歧义 | 3 | (c) 需逐条取点，属 A2/edge-remap 既有缺口 |
+| `extrude` 的 `faceRef` 越界 | 2 | (c) 同上（`faceRef` 类，与 R-1 残余同源） |
+| `union` / `subtract` 布尔失败 | 2 | (c) OCCT 布尔拒绝，需形状级诊断 |
+| `sketch` 求解/引用失败（`E_SKETCHC_BAD_REF`、`E_SKETCHC_NO_CONTOUR`） | 3 | (c) sketch 求解器缺口 |
+| `import_brep: IMPORT_EXPORT_FAILED` | 1 | (c) 冻结 .brp 内核读不进 |
+| `SEC_FREE_IDENT: unknown identifier "Loft__sec0"` | 1 | (c) loft 截面变量未声明（H14 相邻面） |
+
+**前两桶（27 条）是同一类本质缺陷**：转换期明明握有全部事实，却放行了一个**根本不存在的产物**——每个对象都被合法地重分类成 preserved-only / skipped-empty / python-baked，`auditMapping` 看不见任何对象级 bake，`gaps` 为空 ⇒ `ok=true` 发货，运行期才炸。
+
+### 11.2 落地：产物级静态门禁 `src/product-viability.ts`
+
+两个纯静态判据，不拉内核、不试运行：
+
+- **`no-statements`**：`calls.length === 0`。
+- **`no-solid-geometry`**：既没有成形 op（`extrude/revolve/loft/sweep/box/cylinder/sphere/union/subtract/intersect`），且所有 `cad.import_brep` 引用的冻结 `.brp` 实体数为 0。
+  实体数**不需要内核**：`.brp` 是 **CASCADE Topology V1 文本格式**，`TShapes` 段里每条记录的类型 token 独占一行（`Ve`/`Ed`/`Wi`/`Fa`/`Sh`/`So`/`CS`/`Co`），数 `So` 行即可——比拉内核便宜几个数量级。
+
+保守原则（回归比漏判更贵）：未识别的 op、非 CASCADE 格式、成员缺失、asset 名读不出 ⇒ **一律按「能成形」放行**，绝不因为不认识就把真产品打成 gap。
+
+### 11.3 两条收紧（都是实测打出来的，不是推测）
+
+第一版门禁误伤了 2 个既有测试，逐条取证后收紧：
+
+1. **只在没有其他 gap 时才发射**（`convert.ts`）。`FCBL_curtain` 早已有 `sketch-solved-no-closed-loop` + `extrusion-missing-base`，产物本来就不发货，再挂一条理由只是噪声，还打破了 `compound-members-e2e.test.ts` 的 gap 理由白名单契约。
+2. **源档本就无可建模对象时豁免 `no-statements`**（`vacuousSource`）。K 组契约（`sketch-empty-geoms-skip.test.ts`）明确要求「只有真空草图的文档」`ok=true` 发货——那份空产物是**源档的忠实镜像**，不是漏判。判据：`skippedEmpty > 0` 且 translated / pythonBaked / preservedOnly / baked 全为 0。反例 `quad_robot_*` 是 16 个 preserved-only、0 个 skipped-empty，即源档确有内容却一条语句都没产出 ⇒ 判死。
+
+### 11.4 复测（`r4-gate-27.txt`）
+
+**27 条 → 26 条 CONV-FAIL（显式 gap）、0 RUN-OK 丢失**。
+
+| 子集 | 条数 | 结果 |
+|---|---|---|
+| People symbols / Arduino / Pump / AmboVent（2D 桶） | 18 | 全部转 gap |
+| `quad_robot_*`（零语句桶） | 8 | 全部转 gap |
+| `Generic objects/key-model-1.fcstd` | 1 | **残余 RUN-FAIL**（见 §11.5） |
+
+### 11.5 残余 1 条：`key-model-1`（已定性，不入册为悬案）
+
+`key-model-1` 有成形 op（`cylinder` / `extrude` / `union` / `subtract`），所以门禁按设计放行；但它确实是 2D。根因已定位到数据链上：
+
+`PartShape2.brp` 是**纯 wire**（`Wi=1, Fa=0, So=0`）⇒ `Extrude = cad.extrude(Scale=wire)` 出的是壳不是实体 ⇒ `Cut = subtract(壳, 实体)` 仍是壳 ⇒ `assembly = compound([wire, 壳])` 无子实体 ⇒ 运行期 `isExportableSolid` 判 false。
+
+要判掉它需要**维度数据流**（`import_brep` 的 `Fa` 数、`extrude` 输入是否带面、布尔的维度传播、终端集合），不是「有没有成形 op」这个扁平判据能覆盖的。当前按**保守优先**不做：误杀一个真产品的代价高于漏判这一条。登记为 R-4 残余，与 `faceRef` 类一起留待 A2/edge-remap 侧统一处理。
+
+### 11.6 未处理面（登记）
+
+- **R-3b**（4 条 `CONSTRUCTION_FAILED`）：`PartDesign::Revolution/Groove` 的草图 Placement 同类缺陷。画像已给出 **545 条非恒等草图特征**（`PartDesign::Groove` 414 + `PartDesign::Revolution` 131，`out/r3b-nonidentity-s0.json`）——改动面大，需先按「改前是否 RUN-OK」筛出回归面再动，**不得凭对称性直接改**。
+- 其余 12 条（fillet/extrude/sketch/union/subtract/import_brep/SEC_FREE_IDENT）逐条取点，属既有缺口，不是本批能收口的面。
