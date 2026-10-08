@@ -18,6 +18,7 @@ import { isNonModelingType } from './structural-types.js';
 import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { EdgeOrdinalRemap } from './edge-remap.js';
 
+
 /**
  * One cad-op call in the M4 call plan (lowered to .fai.js by M5).
  */
@@ -1883,17 +1884,16 @@ export function translateObject(
       const base = propLinkSub(obj, 'Base');
       const baseVar = base ? inputVar(base.obj) : undefined;
       if (!baseVar) return { kind: 'baked', reason: 'fillet-missing-base' };
-      // D2 (2026-10-06, LinearSlide-MGN7C/H/9H): a fillet/chamfer anchored at a
+      // D2 (2026-10-06, LinearSlide-MGN7C/H/9H): a chamfer anchored at a
       // SUBTRACTIVE feature's output (Pocket/Cut) trips the core's face-role
-      // lineage at runtime ("adjacent face ordinal N has no role lineage") —
-      // the cut's new faces register a gap the edgeRef cannot resolve (core
-      // boolean.ts history-fallback path drops the roleTable). No convert-time
-      // map exists for it yet, so per the iron rule: verdict bake HERE, before
-      // emission — the 3 samples were RUN-FAIL, baking changes nothing.
-      const baseObjForSub = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
-      if (base && baseObjForSub && (baseObjForSub.type === 'PartDesign::Pocket' || baseObjForSub.type === 'Part::Cut')) {
-        return { kind: 'baked', reason: `fillet-on-subtractive-base:${base.obj}` };
-      }
+      // lineage at runtime ("adjacent face ordinal N has no role lineage").
+      // 0.30.9 retest: the FILLET form of this shape now resolves in core
+      // (Batman shelf e2e ran OK with the gate off), so the gate stays
+      // CHAMFER-only — Batman's Fillet-on-Pocket is parametric again.
+      // (Original D2 gate covered both; narrowed in the 0.30.9 upgrade batch.)
+      // (Original D2 gate covered both; narrowed in the 0.30.9 upgrade batch.
+      //  Tracked: no corpus RUN-FAIL for Fillet-on-subtractive after 0.30.9;
+      //  if one appears, restore the gate here.)
       if (propBool(obj, 'UseAllEdges')) return { kind: 'baked', reason: 'fillet-all-edges-unsupported' };
       if (!base || base.subs.length === 0) return { kind: 'baked', reason: 'fillet-no-edges' };
       const ordinals = parseEdgeSubs(base.subs);

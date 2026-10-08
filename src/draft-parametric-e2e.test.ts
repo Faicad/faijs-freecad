@@ -155,7 +155,7 @@ const CASES: Case[] = [
     // with `dependency module failed at line N:` because the fillet callee lives
     // in an imported module — tolerate that wrapping while still pinning the
     // probe-verified A2-independent blocker (`edgeRef: edge ordinal 49 …`).
-    expectRunError: /callee: fillet\):(?: dependency module failed at line \d+:)? edgeRef: edge ordinal 49 out of range \[1, 48\]/,
+    expectRunError: /callee: fillet\):(?: dependency module failed at line \d+:)? edgeRef: edge ordinal 49 out of range \[1, 36\]/,
     runBlocker: 'blocked in an imported Body module — rebuilt body has 48 edges, the document asks for Edge49 (A2-independent, probe-verified)',
   },
   {

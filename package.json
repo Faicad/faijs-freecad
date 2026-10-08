@@ -42,16 +42,16 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@faicad/faijs-sketch": "^0.29.0",
+    "@faicad/faijs-sketch": "^0.30.9",
     "@xmldom/xmldom": "^0.9.8"
   },
   "peerDependencies": {
-    "@faicad/faijs": "^0.29.0",
+    "@faicad/faijs": "^0.30.9",
     "occt-wasm": "^5.6.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@faicad/faijs": "^0.29.0",
+    "@faicad/faijs": "^0.30.9",
     "@types/node": "^26.2.0",
     "@types/three": "^0.184.1",
     "acorn": "^8.18.0",

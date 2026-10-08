@@ -160,5 +160,18 @@ describe('translateObject × edgeRemaps（G3-2b）', () => {
       // emission (remap undefined ⇒ identity ordinals)
       expect(v.kind).toBe('translated')
     })
+
+    // 0.30.9 升级批（2026-10-07，Batman shelf e2e 证据）：core 已修复 Fillet
+    // 形态的面血统（减法基座后 fillet 正常解析），判据收窄为仅 Chamfer——
+    // Fillet-on-Pocket 恢复参数化发射；Chamfer-on-Pocket 仍诚实 bake
+    // （LinearSlide×3 复测维持 gap）。
+    it('Fillet Base=Pocket001 → 0.30.9 起不再 bake（判据收窄为仅 Chamfer）', () => {
+      const filletOnPocket = withLinkSub(
+        simpleObj('PartDesign::Fillet', 'Fillet002', { Radius: { value: '1' } }),
+        'Base', 'Pocket001', ['Edge3'],
+      )
+      const v = translateD2(filletOnPocket)
+      expect(v.kind).toBe('translated')
+    })
   })
 })
