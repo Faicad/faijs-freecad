@@ -151,6 +151,18 @@ FCStd 的 `EdgeN` 序号锚定在 **FreeCAD 端特征链终态**的形状上；f
 
 **处置**：整体回退为严格守卫（`fp.length < 2` 保留），负结果入册；桶复测回验 16/16 显式 gap 零回归。**结论**：闭合边引用维持诚实 bake 为终态——转换期指纹唯一匹配是该形态可发射的**必要非充分**条件，运行期拒绝原因（面血统/序号漂移）对闭合边静态不可判定。留档测试改为钉住严格守卫语义（闭合边判 degenerate）。
 
+---
+
+## F-1（missing-base 级联 bake 根因）— 不立项收口 2026-10-07
+
+数据：fcstd-port `out/f1-trace.jsonl`（101 产品全量 gaps + counts 采集）/ `f1-cascade.json`（分桶）。
+
+**普查修正**：missing-base 实际 53 条（画像初值 63 含 multi-use 计数口径差），类型分布 Part::Fillet 25 / PartDesign::Chamfer 11 / PartDesign::Fillet 10 / Part::Chamfer 7。
+
+**决定性结论**：**53/53 全部为级联传导（cascade）——每条 missing-base 所在产品均带 ≥1 个 baked/preservedOnly 上游特征；0 条孤立（isolated）、0 个纯 F-1 产品**。即不存在「Base 链接本身不可解」的独立形态：上游特征（多为链中间 fillet/chamfer、sketch 等终态族）被 bake/preserve 后其输出变量消失，下游 fillet/chamfer 因 inputVar 缺失而 missing-base。
+
+**处置**：不立项——F-1 无独立修复空间，其规模随上游终态判定（G3-2e/2f、G6 等）自然收敛；恢复这些产品的参数化路径等价于解上游终态族，已有结论覆盖。**至此画像列出的两个可解族（F-1/F-2）均已处置完毕**：G3 家族 gap 全景 = 终态族 + D2-Chamfer（待 core）+ 级联传导，无遗留可解项。
+
 ## 7. 风险与守卫
 
 | ID | 风险 | 守卫 |
