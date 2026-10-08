@@ -130,6 +130,14 @@ interface Case {
   expectRunError?: RegExp;
   /** Why the run is blocked (rendered in the test name). */
   runBlocker?: string;
+  /**
+   * The honest-gap form: the document must NOT convert (`ok:false`) and the
+   * listed gaps must be the reason — i.e. the blocker was moved out of the
+   * run-time and into a convert-time verdict (AGENTS.md iron rule: a RUN-FAIL
+   * is a convert-time bug). The A2 emission leg still runs against the gapped
+   * container via `keepGappedContainer`.
+   */
+  expectConvertGaps?: { name: string; reason: RegExp }[];
 }
 
 const CASES: Case[] = [
@@ -149,14 +157,19 @@ const CASES: Case[] = [
     rel: join('Industrial Design', 'Shelf', 'Batman shelf.FCStd'),
     label: 'Batman shelf — Draft Shape2DView (edge compound), 8 bspline',
     paramEdges: 8,
-    // The failing selectors are inside the imported Body modules; ES imports are
-    // evaluated before main's first statement, so this leg proves nothing about
-    // the Draft splines and is pinned as a blocker only. The error is wrapped
-    // with `dependency module failed at line N:` because the fillet callee lives
-    // in an imported module — tolerate that wrapping while still pinning the
-    // probe-verified A2-independent blocker (`edgeRef: edge ordinal 49 …`).
-    expectRunError: /callee: fillet\):(?: dependency module failed at line \d+:)? edgeRef: edge ordinal 49 out of range \[1, 36\]/,
-    runBlocker: 'blocked in an imported Body module — rebuilt body has 48 edges, the document asks for Edge49 (A2-independent, probe-verified)',
+    // 2026-10-08 (R-1): promoted from a RUN-TIME blocker to a CONVERT-TIME
+    // honest gap. The old blocker was `edgeRef: edge ordinal 49 out of range
+    // [1, 36]` — the three PartDesign fillets sat on a chain the convert-time
+    // predictor could not replay (Pad003 Midplane / a fuse the kernel rejects),
+    // and the G3-5 identity fallback emitted the frozen ordinals verbatim
+    // anyway. That fallback is refuted (114 RUN-FAIL vs 35 RUN-OK, no reason
+    // separates them — `scripts/rc1-cross-identity-reason.py`), so the fillets
+    // now bake with an explicit reason and the run-time never sees Edge49.
+    expectConvertGaps: [
+      { name: 'Fillet001', reason: /fillet-edge-lineage-unresolvable: Pad003: Midplane not replayable/ },
+      { name: 'Fillet002', reason: /fillet-missing-base/ },
+      { name: 'Fillet', reason: /fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed/ },
+    ],
   },
   {
     rel: join('Architectural Parts', 'Living room', 'Chair.FCStd'),
@@ -170,8 +183,19 @@ describe.skipIf(!existsSync(CORPUS))('A2 parametric Draft edges (real FreeCAD do
     const abs = join(CORPUS, c.rel);
     describe.skipIf(!existsSync(abs))(c.label, () => {
       it('GOTCHA: every parametric edge is emitted as a spline segment with real NURBS data, never sampled', async () => {
-        const summary = await convertFcstdFile(abs);
-        expect(summary.ok, `gaps: ${JSON.stringify(summary.gaps)} error: ${summary.error}`).toBe(true);
+        // A gapped document produces no product (C4) unless the diagnostics
+        // opt-in is set — the A2 emission leg is still observable that way.
+        const summary = await convertFcstdFile(abs, c.expectConvertGaps ? { keepGappedContainer: true } : undefined);
+        if (c.expectConvertGaps) {
+          expect(summary.ok).toBe(false);
+          for (const g of c.expectConvertGaps) {
+            const found = summary.gaps.find((x) => x.name === g.name);
+            expect(found, `gap ${g.name} missing from ${JSON.stringify(summary.gaps)}`).toBeDefined();
+            expect(found!.reason).toMatch(g.reason);
+          }
+        } else {
+          expect(summary.ok, `gaps: ${JSON.stringify(summary.gaps)} error: ${summary.error}`).toBe(true);
+        }
         const src = modelSource(summary.zip!);
         // The superseded shapes must be GONE, not merely outnumbered: a partial
         // regression could reintroduce a sampled contour alongside the good ones.
@@ -188,11 +212,19 @@ describe.skipIf(!existsSync(CORPUS))('A2 parametric Draft edges (real FreeCAD do
         expect(src).toMatch(/"multiplicities":\[/);
       }, 600_000);
 
-      const runName = c.expectRunError
-        ? `KNOWN BLOCKER (unrelated to A2): ${c.runBlocker}`
-        : 'runs the product end to end';
+      const runName = c.expectConvertGaps
+        ? 'HONEST GAP (unrelated to A2): no product is emitted, so the blocked run cannot happen'
+        : c.expectRunError
+          ? `KNOWN BLOCKER (unrelated to A2): ${c.runBlocker}`
+          : 'runs the product end to end';
       it(runName, async () => {
         const summary = await convertFcstdFile(abs);
+        if (c.expectConvertGaps) {
+          // C4: a gapped document produces NO product — the point of the whole
+          // exercise. If a zip appears here, the blocker is back in the run.
+          expect(summary.zip, `gaps: ${JSON.stringify(summary.gaps)}`).toBeUndefined();
+          return;
+        }
         expect(summary.zip).toBeDefined();
         const err = await runProduct(summary.zip!);
         if (c.expectRunError) {

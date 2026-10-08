@@ -15,8 +15,9 @@
  *     （reason 归因），绝不带猜测的序号发射。
  */
 import { describe, it, expect } from 'vitest'
-import { matchEdgeOrdinals } from './edge-remap.js'
+import { matchEdgeOrdinals, computeEdgeOrdinalRemap } from './edge-remap.js'
 import { translateObject } from './feature-translate.js'
+import type { EdgeRemapKernel } from './edge-remap.js'
 import type { FcstdObject } from './document.js'
 
 /** 两个端点的边指纹 */
@@ -117,6 +118,92 @@ function withLinkSub(obj: FcstdObject, prop: string, target: string, subs: strin
   })
   return obj
 }
+
+// ---- computeEdgeOrdinalRemap：G3-5 恒等回退的证伪（R-1, 2026-10-08） ----
+//
+// 旧行为：重放器的**基础设施失败**（重放链构造不出 / 重放执行失败）不算
+// 「序号判定」，于是返回 `{ok:true, map:空}` —— 冻结 EdgeN 原样发射，赌运行期
+// 与冻结域同序。2026-10-08 全量画像证伪（fcstd-port
+// `out/rc1-identity-cost.json`）：433 个含 fillet/chamfer 的产品里恒等回退命
+// 中 **114 RUN-FAIL vs 35 RUN-OK**；原因级交叉
+// （`scripts/rc1-cross-identity-reason.py`）显示 Revolution / Midplane /
+// no-Profile-link / replay-fuse-failed 四类主因**均为混合桶**，没有任何一条可
+// 以静态区分 ⇒ 恒等回退是抛硬币，不是安全默认。铁律（AGENTS.md）只允许「证得
+// 出来」或「诚实 bake」，赌不允许 ⇒ 基础设施失败一律 ok:false。
+//
+// 代价如实登记：最多 35 个产品从 RUN-OK 降为显式 gap。
+
+function fakeKernel(over: Partial<EdgeRemapKernel> = {}): EdgeRemapKernel {
+  return {
+    fromBREP: () => ({ id: 'shape' }),
+    getSubShapes: () => [],
+    vertexPosition: () => ({ x: 0, y: 0, z: 0 }),
+    extrude: () => ({ id: 'extruded' }),
+    fuse: () => ({ id: 'fused' }),
+    cut: () => ({ id: 'cut' }),
+    fillet: () => ({ id: 'filleted' }),
+    release: () => {},
+    ...over,
+  }
+}
+
+describe('computeEdgeOrdinalRemap × G3-5 恒等回退证伪（R-1）', () => {
+  const archiveOf = (...files: string[]) => ({
+    members: new Map(files.map((f) => [f, new TextEncoder().encode('fake brp')])),
+    zipComment: '',
+  })
+
+  it('重放链构造失败（Midplane）→ ok:false 诚实 bake，不再是恒等回退', async () => {
+    const doc = {
+      objects: [
+        simpleObj('Sketcher::SketchObject', 'Sketch001', { Shape: { file: 'Sketch001.Shape.brp' } }),
+        simpleObj('PartDesign::Pad', 'Pad001', {
+          Profile: { value: 'Sketch001' }, Length: { value: '5' },
+          Midplane: { value: 'true' }, Shape: { file: 'Pad001.Shape.brp' },
+        }),
+      ],
+      typeIndex: new Map(), meta: new Map(),
+    } as never
+    const r = await computeEdgeOrdinalRemap({
+      kernel: fakeKernel(),
+      doc: doc as never,
+      archive: archiveOf('Sketch001.Shape.brp', 'Pad001.Shape.brp') as never,
+      chainFeatureNames: ['Pad001'],
+      baseFeatureName: 'Pad001',
+      baseBrpFile: 'Pad001.Shape.brp',
+      only: [1],
+    })
+    // 变异守卫：旧代码在这里返回 {ok:true, map:空}，把冻结序号原样发射
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('Midplane not replayable')
+  })
+
+  it('重放执行失败（fuse 抛错）→ ok:false 诚实 bake，Body 链也不再豁免', async () => {
+    const pad = (name: string) => simpleObj('PartDesign::Pad', name, {
+      Profile: { value: 'Sketch001' }, Length: { value: '5' }, Shape: { file: `${name}.Shape.brp` },
+    })
+    const doc = {
+      objects: [
+        simpleObj('Sketcher::SketchObject', 'Sketch001', { Shape: { file: 'Sketch001.Shape.brp' } }),
+        pad('Pad001'),
+        pad('Pad002'),
+      ],
+      typeIndex: new Map(), meta: new Map(),
+    } as never
+    const r = await computeEdgeOrdinalRemap({
+      kernel: fakeKernel({ fuse: () => { throw new Error('fuse: boolean operation failed') } }),
+      doc: doc as never,
+      archive: archiveOf('Sketch001.Shape.brp', 'Pad001.Shape.brp', 'Pad002.Shape.brp') as never,
+      chainFeatureNames: ['Pad001', 'Pad002'],
+      baseFeatureName: 'Pad002',
+      baseBrpFile: 'Pad002.Shape.brp',
+      only: [1],
+    })
+    // 变异守卫：旧代码对 Body 链（looseTreeRoot 未设）返回恒等空表
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('chain replay failed')
+  })
+})
 
 describe('translateObject × edgeRemaps（G3-2b）', () => {
   const docObjects: FcstdObject[] = [

@@ -103,11 +103,6 @@ export interface EdgeRemapKernel {
   release(shape: unknown): void;
 }
 
-interface ReplayState {
-  chain: unknown;
-  edges: EdgeFp[];
-}
-
 /** 链上单个特征的重放指令（由 `buildReplayOps` 从 doc 对象图提取）。 */
 export type ReplayOp =
   | { op: 'add'; shape: unknown; kind: 'fuse' }
@@ -166,8 +161,13 @@ const LOOSE_BOOLEAN_TYPES = new Set(['Part::Fuse', 'Part::MultiFuse', 'Part::Cut
 /**
  * G3-2f: replay the ops built SO FAR (base/add/cut/fillet) into a shape —
  * shared by the final replay executor in computeEdgeOrdinalRemap.
+ *
+ * Exported (R-1, 2026-10-08): the G3-5 identity fallback SWALLOWS the reason
+ * the replay could not run, and that reason is exactly what decides whether a
+ * sample is fixable (a) or must bake (b). Diagnostic scripts replay the chain
+ * directly to read it instead of guessing from the empty map.
  */
-function replayChain(
+export function replayChain(
   ops: readonly ReplayOp[],
   kernel: EdgeRemapKernel,
 ): { ok: true; chain: unknown } | { ok: false; reason: string } {
@@ -347,7 +347,18 @@ function singleStepShape(
       const face = frozenFace(profileLink, doc, archive, kernel);
       if (!face.ok) return { ok: false, reason: face.reason };
       const n = sketchNormal(face.sketch);
-      const shape = kernel.extrude(face.shape, n[0] * len * sign, n[1] * len * sign, n[2] * len * sign);
+      // R-1 (2026-10-08): the kernel THROWS on an unprofitable profile instead
+      // of returning null (`extrude: Solids are not Processed`, hit while
+      // censusing the corpus). An uncaught throw here is not a verdict — it
+      // aborts the whole conversion of the file with a bare OcctError, which
+      // is neither a translation nor an honest gap. A predictor must be TOTAL:
+      // every kernel entry point either yields a shape or a reason.
+      let shape: unknown;
+      try {
+        shape = kernel.extrude(face.shape, n[0] * len * sign, n[1] * len * sign, n[2] * len * sign);
+      } catch (e) {
+        return { ok: false, reason: `kernel extrude threw: ${String(e).slice(0, 80)}` };
+      }
       if (!shape) return { ok: false, reason: 'kernel extrude returned nothing' };
       return { ok: true, shape };
     }
@@ -459,30 +470,43 @@ export async function computeEdgeOrdinalRemap(deps: {
     ? buildLooseReplayOps(doc, archive, kernel, looseTreeRoot)
     : buildReplayOps(doc, archive, kernel, chainFeatureNames, baseFeatureName);
   if (!replay.ok) {
-    // G3-5 zero-regression (T8_antibacklash_nut / DIN463_M4TabWasher): a
-    // replay that CANNOT RUN (Revolution/Groove unsupported, Pad without
-    // Profile link…) is an infrastructure failure of the predictor — no
-    // evidence the ordinals are wrong. Identity fallback (empty map) keeps
-    // the G3-1 emission that ran these products OK. The one semantic loose-
-    // tree verdict (G3-2e: chained fillet/chamfer as cumulative intermediate
-    // node — frozen self-comparison is meaningless) stays an honest bake.
-    const semantic = replay.reason.includes('cumulative intermediate node');
-    if (!semantic) return { ok: true, map: new Map() };
+    // G3-5 identity fallback — **REFUTED (R-1, 2026-10-08)**. Was: a replay
+    // that CANNOT RUN (Revolution/Groove unsupported, Pad without Profile
+    // link…) is an infrastructure failure of the predictor — no evidence the
+    // ordinals are wrong — so emit the frozen ordinals verbatim (empty map),
+    // which kept T8_antibacklash_nut / DIN463_M4TabWasher RUN-OK.
+    //
+    // Refutation: the 2026-10-08 full-corpus terminal census
+    // (fcstd-port `out/rc1-identity-cost.json`, 433 fillet/chamfer-carrying
+    // products) shows the fallback is a coin flip, not a safe default —
+    // **114 products RUN-FAIL** on a feature whose verdict was `ok-identity`
+    // vs **35 that RUN-OK** (and 258 vs 42 at feature level). The reason-level
+    // cross (`rc1-cross-identity-reason.py`) found NO gate that separates
+    // them: every major failure mode (Revolution/Groove 301, Midplane 187,
+    // no-Profile-link 168, replay-fuse-failed 100) is MIXED. So the ordinal
+    // domain is not decidable whenever the replay cannot run, and emitting
+    // verbatim violates the iron rule (a RUN-FAIL is a convert-time bug).
+    // Per AGENTS.md the only legal verdicts are "prove it" or "bake" — a
+    // gamble is neither. Cost of honesty is documented, not hidden: up to
+    // 35 products drop RUN-OK → explicit gap; up to 114 RUN-FAIL → gap.
     return replay;
   }
 
-  // G3-2f: unified executor (base/add/cut/fillet). Infrastructure failures
-  // (OCCT boolean/fillet rejects, fingerprint multi-hits on symmetric
-  // geometry) fall back to the G3-1 identity emission — the predictor failed,
-  // not the ordinals. G3-2f retest correction: that fallback is ONLY sound
-  // for Body chains (their G3-1 identity emission ran OK); a LOOSE tree whose
-  // replay fails mid-way had a run-fail G3-1 state too (SD_card Edge42) —
-  // identity there would restore the failure instead of the honest bake.
-  // (Semantic loose-tree verdicts already returned above.)
+  // G3-2f: unified executor (base/add/cut/fillet). Same refutation as above:
+  // a replay that cannot EXECUTE (OCCT boolean reject, fingerprint multi-hit
+  // on symmetric geometry) has no ordinal evidence either, so it bakes too —
+  // the old Body-chain carve-out that fell back to the G3-1 identity emission
+  // is gone with the fallback itself. The loose-tree verdict keeps its own
+  // reason prefix (G3-2f retest: SD_card Edge42 — a loose tree that fails
+  // mid-replay had a run-fail G3-1 state as well).
   const exec = replayChain(replay.ops, kernel);
   if (!exec.ok) {
-    if (looseTreeRoot) return { ok: false, reason: `loose-tree replay failed: ${exec.reason}` };
-    return { ok: true, map: new Map() };
+    return {
+      ok: false,
+      reason: looseTreeRoot
+        ? `loose-tree replay failed: ${exec.reason}`
+        : `chain replay failed: ${exec.reason}`,
+    };
   }
   const chain = exec.chain;
 
