@@ -120,6 +120,25 @@ FCStd 的 `EdgeN` 序号锚定在 **FreeCAD 端特征链终态**的形状上；f
 
 **处置**：不实施——无残余失败点可解，新增 op 只会扩大预测器面积；验证基线（tsc 0、9/9 绿）与零回归均确认。后续若 core 侧（G2 待批）实现 roleTable 保留后重开 revolve 需求，应基于新一轮画像数据立项。
 
+---
+
+## 显式 gap 桶画像（101 样本全量 reason 普查）— 2026-10-06
+
+数据：fcstd-port `out/g3-gap-reasons.jsonl`（101 条全量进程内直转采集）/ `g3-gap-census.json`（分桶）。转换 OK 27 / 显式 gap 74（按产品），gap 条目共 186。
+
+| 桶（按产品数） | 条目 | 定性 |
+|---|---|---|
+| 链中间 fillet/chamfer 节点 | 34 | **终态**（G3-2e/2f 证伪，静态不可判定） |
+| fillet/chamfer on subtractive base | 28 | **可解族·core 根治**（D2，boolean.ts 降级路径保 roleTable，G2 待批——25 产品） |
+| fillet/chamfer-missing-base | 63 | **新立项候选 F-1**：Base 链接缺失多为上游特征已 baked/preservedOnly 后 inputVar 消失的**级联 bake**——需分析其中「上游恢复即消失」的比例 |
+| degenerate edge（顶点数不符） | 23 | **新立项候选 F-2**：冻结边 1 顶点（闭合圆/椭圆单顶点边）vs 重放 2 顶点的**指纹口径不匹配**——可能是纯指纹规范化问题，可解 |
+| cut/multifuse-missing-dependency | 21 | 级联 bake（依赖链上游 gap 传导），非独立族 |
+| sketch-solved-no-closed-loop | 7 | G6 线（sketch 显式 gap），已终态 |
+| sweep-transition-unsupported | 6 | sweep 变换过渡形态，终态 |
+| 其他零星（delta-exceeds-t1 等） | 4 | 个案 |
+
+**结论**：终态族约占 60%；真正值得评估的新立项仅两个——**F-1 级联 bake 根因**（missing-base 63 条里有多少是上游被误 bake 的传导）与 **F-2 退化边指纹规范化**（闭合边 1 顶点 vs 2 顶点口径）。两者均在本仓 src 范围、可自动推进；D2 的 25 产品随 G2 core 修复一并恢复。
+
 ## 7. 风险与守卫
 
 | ID | 风险 | 守卫 |
