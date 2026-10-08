@@ -99,8 +99,9 @@ CONV-FAIL(gap) 324 按 reason 分桶；TIMEOUT 9（xtal/thread/MIT e Vent 等）
 | **R-0** | 终版报告与分桶固化 | ✅ **已完成（2026-10-08）**：`scripts/export-fcstd-full0309-final.py` → `out/full-0309-final.json`（3202 全覆盖） |
 | **R-1** | G3 家族 30 条专项复查（P0，铁律合规） | ✅ **已完成（2026-10-08，见 §9）**：30/30 转显式 gap、`g3family` RUN-FAIL 归零；根因 = G3-5 恒等回退，已证伪并拆除；主计划 G 行冲突收口 |
 | **R-1b** | 夺回 R-1 的 32 条诚实代价（补全重放器） | 21/32 为旧档 `Sketch` 拼写（`singleStepShape` 只读 `Profile`/`Sections`）；每条只有在重放补全后**指纹匹配成功**才恢复，匹配失败仍 bake——禁止以「放宽」换数字 |
-| **R-2** | 螺栓族 411 条静态画像 + 取点 | 产出根因定性（门禁缺陷 vs core 口径）；1 条取点给出可判据 |
-| **R-3** | 螺栓族门禁/根因修复 + 批量复测 | 该族 435 样本：RUN-OK 提升至 N，或全部 honest bake；`Part::Revolution` 门禁带单测 |
+| **R-2** | 螺栓族 411 条静态画像 + 取点 | ✅ **已完成（2026-10-08，见 §10）**：根因 = **不是** core 建面口径，也**不是**贴轴；是 `cad.profile` 丢草图坐标系（与 H14 Beds 同类） |
+| **R-3** | 螺栓族门禁/根因修复 + 批量复测 | ✅ **已完成（2026-10-08，见 §10.5）**：435 样本 **RUN-FAIL→RUN-OK 411**、gap 24 不变；非螺栓回归面 7 个（其中 RUN-OK 仅 1 个）实测零回归 |
+| **R-3b** | `PartDesign::Revolution/Groove` 是否同缺陷 | 未实施：需先画像（全量 `callee: revolve` 非螺栓族仅 4 条），不得凭对称性直接改 |
 | **R-4** | 长尾 #2–#6 逐桶定性 | 每桶 (a)/(b)/(c) 归属表；可判 gap 项落地 |
 | **R-5** | gap 324 / TIMEOUT 9 / MISSING 1 画像 | 分桶与可转化项清单 |
 | **R-6** | 全量复测（回归门禁） | RUN-FAIL 逐条有裁决；PASS 集合零回归；主计划更新终版 |
@@ -179,5 +180,65 @@ CONV-FAIL(gap) 324 按 reason 分桶；TIMEOUT 9（xtal/thread/MIT e Vent 等）
 32 条回归按所依赖的恒等原因分桶：**`no Profile link` 21 / `Revolution` 3 / `Midplane` 3 / `fuse failed` 3 / `Type=3` 1**。其中 21 条是同一个可修点——重放器的 `singleStepShape` 只读 `Profile`/`Sections`，而发射端 `feature-translate.ts:613` 的 `profileLink()` 早已双拼写（`Profile ?? Sketch`），旧档 Pad/Pocket 用 `Sketch` 属性存轮廓 ⇒ 预测器不认识、发射器认识。旧回退当初的命名保护对象（`Fridge_600x600x2000mm`、`DIN463_M3/M3.5TabWasher`、`Yellow_gearmotor_straight`）均在此代价内——**旧回退当初就是为它们加的，证伪后它们回到显式 gap，如实登记，不为保数字回退**。
 
 ### 9.6 附带发现（已修）
+
+重放过程中撞出 `OcctError: extrude: Solids are not Processed` 的**未捕获抛出**（`singleStepShape` 的 `kernel.extrude` 无 try/catch）⇒ 该文件整份转换以裸 OcctError 中止，既不是翻译也不是显式 gap。**预测器必须是全函数**：已在抛点补 try/catch 转 `ok:false`。
+
+---
+
+## 10. R-2 执行结果（2026-10-08）
+
+### 10.1 静态画像（`scripts/r2-bolts-profile.py`）
+
+435 样本 = CONV-FAIL 24 / RUN-FAIL 411，且 **411 条 RUN-FAIL 是同一个错误前缀**。抽 6 条画像，结构**完全一致**：
+
+```
+objects: Sketcher::SketchObject ×2, Part::Revolution ×1, PartDesign::Pocket ×1
+Revolve (Part::Revolution): Source=Sketch  Base=(0,0,0)  Axis=(0,0,1)  Angle=360  Solid=true
+```
+
+⇒ 不是分布差异问题，是**单形态整族**。
+
+### 10.2 根因：`cad.profile` 丢草图坐标系（与 H14 同类），不是 core 建面口径
+
+排除过程（三条假设逐一证伪/证实）：
+
+1. **「轮廓贴轴」假设（§3.1 原假设）— 证伪**：轮廓是闭合半剖面，`x=0` 那条边**就是**轴（贴轴是回转体的合法常态，G6-2c 的"内部穿越轴"判据本就不该命中），补 `Part::Revolution` 的 `profileTouchesRevolveAxis` 门禁不会拦下任何一条。
+2. **「内核不能转 / 角度单位」假设 — 证伪**：`scripts/r2-revolve-probe.ts` 用**冻结 .brp**（已在正确全局平面）复刻：`makeFace(wire)` → `revolve(angle=2π)` 得到 **1 实体 9 面**（冻结真值 8 面 1 体）；传 360（core 现在给内核的值）也得 1 实体。内核能转，`occt-wasm` 文档写弧度而 core `api/revolve.js:136` 传度这一点**不是**本族的失败原因（登记为独立疑点）。
+3. **真正根因（已证实）**：螺栓草图的 Placement 是 **120° 循环旋转 Q=(0.5,0.5,0.5,0.5)**（非恒等）。而 `cad.profile` **没有 `plane` 参数**（`codegen.ts:440` 明确记录），codegen 的 M8.3 只给**特征结果**落 `cad.place`、**从不给特征的轮廓**落 ⇒ 轮廓被钉死在全局 z=0 平面，而 `axis`/`at` 仍是全局值 ⇒ **绕一条垂直于（错误的）轮廓平面的轴回转 = 退化** ⇒ `CONSTRUCTION_FAILED`。与 **H14（Beds 的 loft 截面，`feature-translate.ts:2154`）是同一个缺陷类**，H14 已在 loft 分支修过，revolve 分支没修。
+
+### 10.3 取点验证（`scripts/r2-revolve-runtime.ts`）
+
+`Screw M1,6x10 ISO4762 8,8 A2K.FCStd` 修复前：`cad.revolve(Sketch, …)` → `CONSTRUCTION_FAILED`。修复后发射：
+
+```js
+let Revolve__profile = cad.place(Sketch, { rotation: [0.5,0.5,0.5,0.5], position: [0,0,0] });
+let Revolve = cad.revolve(Revolve__profile, { axis: [0,0,1], at: [0,0,0], angle: 6.283185307179586 });
+```
+
+→ **RUN-OK，导出 STEP**（1243 ents）。单测：`feature-translate.test.ts` 新增 2 条（非恒等 ⇒ 先 place 再 revolve；恒等 ⇒ 不重复 place）。
+
+### 10.4 归类：(a) 可修，且是**静态判据**
+
+判据是纯静态的：Source 若是 `Sketcher::SketchObject` 且 `placementOf` 非恒等 ⇒ 先 `cad.place` 该草图自身 Placement，再 revolve；恒等 ⇒ 不动（避免双重 place）。无需运行期试探。
+
+### 10.5 全族复测（R-3）
+
+`scripts/rebased-sweep.ts --only r2-bolts-435.txt`（435 样本，进程内直跑本仓 src）：
+
+| before → after | 条数 |
+|---|---|
+| **RUN-FAIL → RUN-OK** | **411** |
+| CONV-FAIL(gap) → CONV-FAIL(gap) | 24（不变） |
+
+**该族 RUN-OK：0 → 411（94.3%），整族解封，零新增 gap。**
+
+回归面：全语料含 `Part::Revolution` 的非螺栓产品**只有 7 个**（`r2-other-partrevolve.txt`），其中改前 RUN-OK 的只有 **1 个**（`FCBL_tree_entourage.FCStd`）⇒ 实测仍 RUN-OK，**零回归**。（另注：复测这 7 个时 `Doors_windows_module_01.FCStd` 的 worker 以 3221225786 / 0xC0000005 崩溃——改前也是 CONV-FAIL，非本次引入，登记为独立的内核崩溃样本。）
+
+全量投影（叠加 R-1）：RUN-OK 2267 + 411 = **2678**，RUN-FAIL 454 − 411 = **43**。
+
+### 10.6 未处理的相邻面（登记）
+
+`PartDesign::Revolution` / `PartDesign::Groove` 用的是 `profileLink()`（同样可能是 `cad.profile` 局部系），**同一个缺陷类可能潜伏**；但全量 RUN-FAIL 里 `callee: revolve` 非螺栓族的只有 4 条（Futaba3003×2、DC motor×2），说明该分支当前并非主要失败面 ⇒ 登记 **R-3b**，需先画像再动（不得凭对称性直接改）。
+
 
 重放过程中撞出 `OcctError: extrude: Solids are not Processed` 的**未捕获抛出**（`singleStepShape` 的 `kernel.extrude` 无 try/catch）⇒ 该文件整份转换以裸 OcctError 中止，既不是翻译也不是显式 gap。**预测器必须是全函数**：已在抛点补 try/catch 转 `ok:false`。

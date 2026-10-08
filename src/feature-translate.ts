@@ -1644,18 +1644,44 @@ export function translateObject(
       if (propStr(obj, 'Symmetric') === 'true') {
         return { kind: 'baked', reason: 'part-revolution-symmetric-unsupported' };
       }
-      return {
-        kind: 'translated',
-        calls: [{
-          // GOTCHA (2026-09-25, A3 revolve REVOLVE_FAILED): same root cause as
-          // the mirror branch — `cad.revolve(input, { axis, at, angle })` takes
-          // the source shape as a POSITIONAL arg. `noPositionalArgs: true` made
-          // renderArgs drop `inputs[0]`, emitting `cad.revolve({ axis, at, angle })`
-          // with no geometry → REVOLVE_FAILED at run.
-          out, op: 'cad.revolve', source: obj.name, inputs: [revVar],
-          params: { axis, at, angle: revAngle },
-        }],
-      };
+      // R-2 (2026-10-08, bolt family 411/435): the Source sketch is emitted as a
+      // bare `cad.profile` face in SKETCH-LOCAL frame — `cad.profile` has no
+      // `plane` parameter (codegen.ts:440), and codegen's M8.3 step places only
+      // the FEATURE result, never a feature's profile. So a sketch whose
+      // Placement is not identity collapses onto the global XY plane (z=0)
+      // while `axis`/`at` stay in the global frame — and revolving a face about
+      // an axis PERPENDICULAR to that (wrong) plane is degenerate:
+      // `CONSTRUCTION_FAILED: revolve: construction failed`, 411 samples strong
+      // (all `Part::Revolution`, Base=(0,0,0), Axis=(0,0,1), Angle=360, Source=a
+      // sketch whose Placement is the 120° cyclic rotation Q=(.5,.5,.5,.5)).
+      // Same defect class as H14 (Beds loft sections, feature-translate.ts:2154):
+      // place the profile by its OWN sketch Placement before revolving.
+      // Non-sketch sources (shape assets / features) are already placed by their
+      // own emitting statement — leave them untouched (no double-place).
+      const calls: CadCall[] = [];
+      let profileVar = revVar;
+      const srcObj = revSrc ? docObjects?.find((o) => o.name === revSrc) : undefined;
+      if (srcObj && srcObj.type === 'Sketcher::SketchObject') {
+        const pl = placementOf(srcObj);
+        if (!isIdentityPlacement(pl)) {
+          const pv = `${out}__profile`;
+          calls.push({
+            out: pv, op: 'cad.place', source: obj.name, inputs: [revVar],
+            params: { rotation: [...pl.q] as [number, number, number, number], position: [...pl.p] as [number, number, number] },
+          });
+          profileVar = pv;
+        }
+      }
+      calls.push({
+        // GOTCHA (2026-09-25, A3 revolve REVOLVE_FAILED): same root cause as
+        // the mirror branch — `cad.revolve(input, { axis, at, angle })` takes
+        // the source shape as a POSITIONAL arg. `noPositionalArgs: true` made
+        // renderArgs drop `inputs[0]`, emitting `cad.revolve({ axis, at, angle })`
+        // with no geometry → REVOLVE_FAILED at run.
+        out, op: 'cad.revolve', source: obj.name, inputs: [profileVar],
+        params: { axis, at, angle: revAngle },
+      });
+      return { kind: 'translated', calls };
     }
     case 'PartDesign::Revolution': {
       const profile = profileLink(obj);

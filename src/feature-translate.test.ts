@@ -416,6 +416,52 @@ describe('P6 Part::Revolution', () => {
     expect(p.at).toEqual([0, -5, 712.877]);
   });
 
+  // R-2 (2026-10-08, bolt family 411/435 RUN-FAIL): `cad.profile` has no
+  // `plane` parameter (codegen.ts:440) and codegen's M8.3 step places only the
+  // FEATURE result, never a feature's profile — so a Source sketch whose
+  // Placement is not identity collapsed onto the global XY plane while
+  // `axis`/`at` stayed global, and revolving a face about an axis PERPENDICULAR
+  // to its (wrong) plane is degenerate: `CONSTRUCTION_FAILED`. Same defect class
+  // as H14 (Beds loft sections). The profile must be placed by its own sketch
+  // Placement before it is revolved.
+  it('R-2: places a non-identity-placed Source sketch before revolving', () => {
+    const sketch = obj('Sketcher::SketchObject', 'Sketch1242', [
+      prop('Placement', { name: 'PropertyPlacement', attrs: { Px: '0', Py: '0', Pz: '0', Q0: '0.5', Q1: '0.5', Q2: '0.5', Q3: '0.5' } }),
+    ]);
+    const rev = obj('Part::Revolution', 'Revolve', [
+      prop('Source', { name: 'Link', attrs: { value: 'Sketch1242' } }),
+      vecXYZ('Base', 0, 0, 0),
+      vecXYZ('Axis', 0, 0, 1),
+      prop('Angle', { name: 'Float', attrs: { value: '360' } }),
+    ]);
+    const v = translateObject(rev, (dep) => (dep === 'Sketch1242' ? 'sk0' : undefined), [sketch]);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    // 变异守卫：旧代码只发射一条 cad.revolve，输入是未定位的 sk0
+    expect(v.calls.map((c) => c.op)).toEqual(['cad.place', 'cad.revolve']);
+    const place = v.calls[0]!;
+    expect(place.inputs).toEqual(['sk0']);
+    expect((place.params as { rotation: number[] }).rotation).toEqual([0.5, 0.5, 0.5, 0.5]);
+    expect(v.calls[1]!.inputs).toEqual([place.out]);
+  });
+
+  it('R-2: an identity-placed Source sketch is NOT placed twice', () => {
+    const sketch = obj('Sketcher::SketchObject', 'Sketch1242', [
+      prop('Placement', { name: 'PropertyPlacement', attrs: { Px: '0', Py: '0', Pz: '0', Q0: '0', Q1: '0', Q2: '0', Q3: '1' } }),
+    ]);
+    const rev = obj('Part::Revolution', 'Revolve', [
+      prop('Source', { name: 'Link', attrs: { value: 'Sketch1242' } }),
+      vecXYZ('Base', 0, 0, 0),
+      vecXYZ('Axis', 0, 0, 1),
+      prop('Angle', { name: 'Float', attrs: { value: '360' } }),
+    ]);
+    const v = translateObject(rev, (dep) => (dep === 'Sketch1242' ? 'sk0' : undefined), [sketch]);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.calls.map((c) => c.op)).toEqual(['cad.revolve']);
+    expect(v.calls[0]!.inputs).toEqual(['sk0']);
+  });
+
   it('bakes with explicit reason when Source is missing', () => {
     const rev = obj('Part::Revolution', 'Revolve', [
       vecXYZ('Base', 0, 0, 0),
