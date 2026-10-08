@@ -110,6 +110,16 @@ FCStd 的 `EdgeN` 序号锚定在 **FreeCAD 端特征链终态**的形状上；f
 
 **处置**：整体回退为 G3-2e 诚实 bake（链中间 fillet/chamfer 双工作台一律显式 gap，注释留档证伪过程）；复测 5/5 无回归（SD_card 恢复 gap、Pallet/LinearSlide×3 维持 gap）；tsc 0、9/9 绿。执行器统一化（`replayChain` 含 fillet op + 散件执行失败 ⇒ bake 而非恒等回退）作为结构性改进保留。**结论：DIN463 类产品维持显式 gap 为终态**——除非未来实现「运行期 fillet 结果域」的确定性枚举对齐（超出转换期静态判定能力）。
 
+---
+
+## revolve 重放扩展 — 不实施收口 2026-10-06
+
+立项背景：G3-2c 交叉分析曾有 16 条「下游 revolve 失败」样本，拟为重放器补 Revolution/Groove op。
+
+**诊断结论（动机消失）**：①这 16 条在 G3-5 已全部转为显式 gap（`out/g3-5-sweep.log` 现状分布 gap 16/16），零运行期残余；②取点复核（ISO4762 螺钉族 / SK8 轴承座）显示其残余 gap reason 均为**链中间 Chamfer 不可重放**（G3-2e/2f 已定终态），而非 Revolution 语义本身；③Revolution 链的 remap 基础设施失败已由 G3-5 恒等回退覆盖（T8_antibacklash RUN-OK 证据）。
+
+**处置**：不实施——无残余失败点可解，新增 op 只会扩大预测器面积；验证基线（tsc 0、9/9 绿）与零回归均确认。后续若 core 侧（G2 待批）实现 roleTable 保留后重开 revolve 需求，应基于新一轮画像数据立项。
+
 ## 7. 风险与守卫
 
 | ID | 风险 | 守卫 |
