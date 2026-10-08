@@ -65,6 +65,14 @@ export function matchEdgeOrdinals(
   const wanted = only ?? frozen.map((_, i) => i + 1);
   for (const n of wanted) {
     const fp = frozen[n - 1];
+    // F-2 (2026-10-07, door-rod-ring probe + bucket retest): a CLOSED edge
+    // (full circle) has ONE seam vertex and its 1-point fingerprint DOES match
+    // uniquely at convert time — but the bucket retest refuted the relaxed
+    // guard: 8/16 products regressed gap->RUN-FAIL (runtime edgeRef rejects
+    // those refs: no-role-lineage / ordinal drift the static match cannot
+    // see), vs only 2 RUN-OK improvements. Per the iron rule the strict
+    // guard stays: closed-edge refs keep the honest bake until the runtime
+    // rejection cause is statically decidable.
     if (!fp || fp.length < 2) return { ok: false, reason: `frozen edge ${n} degenerate (vertex count ${fp?.length ?? 0})` };
     const hits: number[] = [];
     for (let j = 0; j < replay.length; j++) {

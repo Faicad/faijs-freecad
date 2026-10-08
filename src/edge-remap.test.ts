@@ -61,6 +61,24 @@ describe('matchEdgeOrdinals（G3-2b）', () => {
     if (!r.ok) expect(r.reason).toContain('matched 2')
   })
 
+  // F-2 负结果（2026-10-07，door-rod-ring 探针 + 退化桶复测）：闭合边只有
+  // 1 个缝顶点，转换期指纹确能唯一匹配，但桶复测证伪放宽——16 条中 8 条
+  // gap→RUN-FAIL 回归（运行期 edgeRef 拒绝：no-role / 序号漂移，静态不可
+  // 见），仅 2 条改善。铁律裁定：严格守卫保留，闭合边引用维持诚实 bake。
+  it('闭合边 1 顶点指纹 → 严格守卫判 degenerate（F-2 负结果，诚实 bake）', () => {
+    const closed = [[16.85, 0, 5]] as unknown as ReturnType<typeof seg>
+    const r = matchEdgeOrdinals([closed], [closed], [1])
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('degenerate')
+  })
+
+  it('0 顶点指纹 → 真退化，失败（bake）', () => {
+    const empty = [] as unknown as ReturnType<typeof seg>
+    const r = matchEdgeOrdinals([empty], [seg([0, 0, 0], [1, 0, 0])], [1])
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('degenerate')
+  })
+
   it('重放边顶点数不同（退化边）→ 该边失败', () => {
     const frozen = [seg([0, 0, 0], [1, 0, 0])]
     const replay = [[0, 0, 0]] as unknown as ReturnType<typeof seg>[]
