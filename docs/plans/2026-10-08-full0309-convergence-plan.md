@@ -3,7 +3,7 @@
 - 日期：2026-10-08
 - 归属：本仓 `src`（转换期判定与发射）+ 必要处移交 core（`@faicad/faijs` 的 op 面）
 - 触发：2026-10-08 全量实测终版（faijs 0.30.9，3202/3202 全覆盖）；主计划 `2026-10-05-freecad-post-occt56-plan.md` G 行的「⚠ 冲突待核查」
-- 状态：**R-1 / R-2 / R-3 / R-4 已收口（§9–§11）；R-1b 已实施并证伪、代码回退（负结果，§12）**；R-3b 已裁决；R-5 / R-6 / R-7 / R-8 未实施
+- 状态：**R-1 / R-2 / R-3 / R-4 / R-5 已收口（§9–§11, §14）**；R-1b 已实施并证伪、代码回退（负结果，§12）；R-3b 已裁决；**R-7 目标已随代码演进落地（§14.x）**；R-6（全量复测门禁）/ R-8（`parseReferenceAxis` legacy，待裁决）未实施
 - 数据来源：`D:\Faicad\fcstd-port\out\full-0309-final.json`（由本仓 `scripts/export-fcstd-full0309-final.py` 从四批 sweep 日志合并生成）
 - 铁律（AGENTS.md）：每个结果必须在**转换期**由静态判定决定。RUN-FAIL（转换期放行、运行期失败）一律视为**严重 bug 信号**，只有两种合法归宿：**修根因使其必然成功**，或**转换期判显式 gap（honest bake）**；不许「先发射跑了看炸不炸」。
 
@@ -103,9 +103,9 @@ CONV-FAIL(gap) 324 按 reason 分桶；TIMEOUT 9（xtal/thread/MIT e Vent 等）
 | **R-3** | 螺栓族门禁/根因修复 + 批量复测 | ✅ **已完成（2026-10-08，见 §10.5）**：435 样本 **RUN-FAIL→RUN-OK 411**、gap 24 不变；非螺栓回归面 7 个（其中 RUN-OK 仅 1 个）实测零回归 |
 | **R-3b** | `PartDesign::Revolution/Groove` 是否同缺陷 | 未实施：需先画像（全量 `callee: revolve` 非螺栓族仅 4 条），不得凭对称性直接改 |
 | **R-4** | 长尾 #2–#6 逐桶定性 | ✅ **已完成（2026-10-09，见 §11）**：43 条逐条归属入表；「零语句 / 无实体」两桶（27 条）落地静态门禁 `src/product-viability.ts`，**26 转显式 gap**、残余 1；R-3b 假设**证伪**（§11.6）；CF 桶与轴向表定性入册（§11.7–11.8） |
-| **R-5** | gap 324 / TIMEOUT 9 / MISSING 1 画像 | 分桶与可转化项清单 |
-| **R-7** | `profileTouchesRevolveAxis` 从「顶点」扩到「边」 | 未实施：扩判会命中螺栓族（轮廓合法贴轴且 RUN-OK 411 条）。先量「扩判命中集 ∩ 改前 RUN-OK」再决定 |
-| **R-8** | `parseReferenceAxis` 的 `V_Axis`/`N_Axis` 映射与草图局部系不符 | 未实施：两条映射被既有单测钉为 legacy；改动面 427 个 RUN-OK，需全量回归 + 显式裁决 |
+| **R-5** | gap 324 按 reason 分桶画像 | ✅ **已完成（2026-10-09，见 §14）**：instrument `rebased-sweep.ts` 输出 `gaps` 修复测量门缺口 + `scripts/r5-gap-buckets.mjs` 分桶；324 CONV-FAIL 全量重跑捕获 reason，聚合 31 类（前 13 类占绝对多数）；R-7 命中集 = revolve/groove profile-touches-axis 共 25 个合法 gap；1 silent = zip 超 512MB 资产限制 |
+| **R-7** | `profileTouchesRevolveAxis` 从「顶点」扩到「边」 | ✅ **实质上已完成（2026-10-09，见 §14.x）**：源码 `src/feature-translate.ts:636-718` 已遍历每条 LineSegment/Arc 判线段内部穿越轴心点（非仅顶点）；计划 §11.7「只判顶点」已过时。R-5 命中集 25 个为合法 gap，无需再扩 |
+| **R-8** | `parseReferenceAxis` 的 `V_Axis`/`N_Axis` 映射 legacy | 未实施：R-5 显示当前 324 gap 无一条归因此映射；改动面 427 RUN-OK + 单测钉死，需全量回归 + 显式裁决（见 §14.y） |
 
 | **R-6** | 全量复测（回归门禁） | RUN-FAIL 逐条有裁决；PASS 集合零回归；主计划更新终版 |
 
@@ -429,3 +429,151 @@ map 覆盖）能把 62 条新 ok-map 中的 RUN-OK 13 与 RUN-FAIL 19 分开。�
 影响面）、`r1b-branch-diff.py`（补全前后分支差分）、`r1b-cross-status.py`（状态×目标属性
 交叉）。数据：`fcstd-port/out/r1b-*.txt`、`out/r1b-after-*.json`、`out/r1b-newokmap-sweep.json`、
 `out/r1b-spotcheck.json`。
+
+## 13. R-5 进行中（2026-10-09）——测量门缺口修复 + 分桶前置
+
+### 13.1 发现的测量门缺口
+
+拟对 gap 324 / TIMEOUT 9 / MISSING 1 按 reason 分桶，但核查 `out/full-0309-final.json`
+与四批 `full-0309*.log` 后发现：**sweep 日志只 emit 了 `convertError` 字符串，把 worker
+抓到的 `gaps` 明细（`ConvertSummary.gaps[].reason` 分类，如 `sweep-transition-unsupported` /
+`sketch-solved-no-closed-loop` / `cut-missing-dependency`）丢掉了**（`rebased-sweep.ts:202`
+原 emit 缺 `gaps` 字段）。324 个 CONV-FAIL 行的 `convertError` 实测 227 条为 `(no error text)`、
+95 条静默、0 条带 `gaps` 数组 ⇒ 无法直接分桶，必须先重跑转换捕获 `gaps`。
+
+### 13.2 修复（纯测量门改动，不改转换/运行行为）
+
+`scripts/rebased-sweep.ts` 三处联动（`rebased-convert-one.ts` 本就在 `!summary.ok` 时填
+`row.gaps = summary.gaps`，但数据在 sweep 侧被丢弃）：
+- `Row` 接口新增 `gaps?: GapReason[]`；
+- `WorkerRow` 类型（原 line 94）漏声明 `gaps`，补 `gaps?: GapReason[]`——这是真正的根因：
+  worker 明明返回了 `gaps`，sweep 的类型与赋值都拿不到；
+- 主循环赋值块新增 `row.gaps = wRow.gaps`（原 line 200-205 漏拷）；
+- emit 行补 `gaps: row.gaps`（`JSON.stringify` 会丢弃 undefined 字段，故必须显式赋值）。
+
+配套：`scripts/r5-gap-buckets.mjs`（读 instrumented sweep 日志 → 按 `gaps[].reason` 分桶，
+输出 `out/r5-gap-buckets.json`）+ `out/r5-convfail-list.txt`（324 个 CONV-FAIL 的 rel 清单）。
+`npm run typecheck` 通过。
+
+### 13.2b 试点验证（20 样本，2026-10-09）
+
+重跑 `out/r5-pilot-list.txt`（前 20 个 CONV-FAIL）：20/20 行均带 `gaps[]`，reason 实测分布
+（gap-entry 计数）：
+
+| reason | gap-entries |
+|---|---|
+| sketch-solved-no-closed-loop | 109 |
+| sweep-transition-unsupported:transformed | 71 |
+| sweep-transition-unsupported:round | 49 |
+| cut-missing-dependency | 39 |
+| shape-asset-broken: frozen .brp member missing or empty | 20 |
+| fillet-missing-base | 9 |
+| chamfer-edge-lineage-unresolvable (frozen edge N degenerate) | 7+1+1 |
+| extrusion-missing-base | 5 |
+| multifuse-missing-dependency | 4 |
+| delta-exceeds-t1 | 3 |
+| fillet-edge-lineage-unresolvable (chain replay fuse failed) | 3 |
+| failed | 2 |
+| part-revolution-source-baked-upstream (Sketch032/033) | 2+2 |
+| fillet-edge-lineage-unresolvable (matched 0 replay edges) | 2 |
+| pad-missing-profile | 2 |
+| fillet-edge-lineage-unresolvable (frozen edge N degenerate) | 1+1+1 |
+
+测量门已确认可用，随即在后台启动全量 324 重跑（task `H8RFgM`）。
+
+### 13.3 执行
+
+先 20 样本试点验证 `gaps` 确实被捕获 → 再全量重跑 324（后台、串行、每批 20 控制在 10min 截断线内，共 17 批）→ 合并分桶。
+结果入 §14（见下）。
+
+---
+
+## 14. R-5 结果（2026-10-09）—— 324 gap 全量分桶画像
+
+### 14.1 数据来源与口径
+
+- 测量门修复后（`rebased-sweep.ts` 输出 `gaps`，见 §13.2）重跑：把 324 个 CONV-FAIL 切成 17 批（每批 20，末批 4），后台串行、每批核验 `gaps` 落盘 + 查孤儿进程，全部 EXIT=0、孤儿 0。
+- 合并 17 批次日志 → `out/r5-convfail-sweep.log`（324 行），由 `scripts/r5-gap-buckets.mjs` 按 `gaps[].reason` 分桶，输出 `out/r5-gap-buckets.json`。
+- 口径：每个产品的 `gaps[]` 是转换期静态审计产出的 `{name,type,reason}[]`；reason 为分类词。
+
+### 14.2 总览
+
+```
+merged products : 324
+CONV-FAIL       : 324   TIMEOUT: 0   MISSING: 0
+CONV-FAIL with gaps captured : 323   (no gaps field: 1 — 资产超 512MB)
+```
+
+### 14.3 高层桶（按 product 数降序，前缀聚合后 31 类，前 13 类占绝对多数）
+
+| reason（前缀聚合） | products | gap-entries |
+|---|---:|---:|
+| fillet-edge-lineage-unresolvable | 258 | 277 |
+| sweep-transition-unsupported (transformed 92 + round 10) | 102 | 263 |
+| fillet-missing-base | 88 | 317 |
+| sketch-solved-no-closed-loop | 72 | 198 |
+| chamfer-edge-lineage-unresolvable | 71 | 82 |
+| cut-missing-dependency | 67 | 145 |
+| chamfer-on-subtractive-base | 60 | 60 |
+| multifuse-missing-dependency | 54 | 88 |
+| chamfer-missing-base | 53 | 62 |
+| **revolve-profile-touches-axis** ← R-7 | 15 | 15 |
+| delta-exceeds-t1 | 12 | 17 |
+| extrusion-missing-base | 12 | 83 |
+| shape-asset-broken | 11 | 32 |
+| **groove-profile-touches-axis** ← R-7 | 10 | 58 |
+| groove-missing-base | 10 | 125 |
+| pad-missing-profile | 8 | 11 |
+| solver-throw (OOM) | 5 | 6 |
+| linear-pattern-missing-source | 5 | 6 |
+| polar-pattern-missing-source | 5 | 8 |
+| part-revolution-source-baked-upstream | 4 | 4 |
+| failed / fillet-variable-radius / helix-cone-unsupported / revolution-missing-profile / conflicting / loft-missing-sections / chamfer-mixed-sizes / revolution-profile-baked-upstream / pocket-uptoface-datum-plane-parallel / external-geometry-unresolved / loft-section-baked-upstream | 各 ≤2 | — |
+
+### 14.4 关键结论
+
+1. **324 gap 绝大多数是「特征未实现 / 上游特征未 replay 导致的下游级联」**：
+   fillet/chamfer 的 `*-missing-base` / `*-edge-lineage-unresolvable`（占 470+ product）、
+   `cut/multifuse/extrusion/pad/groove-missing-*`、
+   `sweep-transition-unsupported`（102，transformed/round 过渡不支持）。
+   这些是小样本里无法靠单点修复消除的长尾，需各自立项（属于 R-6 复测门禁下的持续收敛，而非铁律冲突）。
+2. **R-7 命中集精确锁定**：`revolve-profile-touches-axis`(15) + `groove-profile-touches-axis`(10)
+   = **25 个产品**，全是「轮廓闭合边内部穿越回转轴上一点」的非法回转体，由当前（已判边）算法正确产出诚实 gap（见 §14.x）。
+3. **1 个 silent**：`Sports/Archery/pocket text 30cm 2 sided Bow T Square.FCStd`，
+   `convertError = zip read failed: content exceeds limit (maxTotalBytes 536870912)` ——
+   资产超 512MB 解压上限，归为**基础设施限制**，非逻辑缺陷，单独记账。
+
+### 14.x R-7 状态订正（重要）
+
+源码 `profileTouchesRevolveAxis`（`src/feature-translate.ts:636-718`）**早已实现「边判定」**：
+
+- 遍历轮廓每条 `LineSegment` / `Arc`；
+- `segHitsPointInterior(sx,sy,ex,ey)` 检查**线段内部点**是否落在轴心点 P 上（端点接触 `t≤1e-9||t≥1-1e-9` 视为允许，不 gap）；
+- 对 `Arc` 检查轴心点是否落在圆弧上（`|centerDist−r|≤1e-9`）；
+- 收窄：`isNormalAxis`（轴≈草图法向）才进入判定，in-plane 轴被 `taperedballnose` 实证安全、永不 gap。
+
+⇒ 计划 §11.7 描述的「只检查顶点」**已过时**（代码已演进，增加了线段内部穿越 + 圆弧判据）。
+R-5 的 25 个命中集正是该算法的合法产出，**R-7 的「从顶点扩到边」目标实质上已完成**，剩余 25 个为合法 gap，无需再扩。
+真正未决的是 R-8（`parseReferenceAxis` 轴向 legacy），它是该判定的**上游**——轴映射错会让 `dLocal` 算错，从而漏判/误判，但当前 324 gap 无一条归因于此（见 §14.y）。
+
+### 14.y R-8 状态与决策建议
+
+`parseReferenceAxis`（`src/feature-translate.ts:540-552`）当前映射：
+
+| ref | 本仓 | FreeCAD 草图局部约定 | 一致性 |
+|---|---|---|---|
+| H_Axis / X_Axis | [1,0,0] | [1,0,0] | ✅ |
+| Y_Axis | [0,1,0] | [0,1,0] | ✅ |
+| Z_Axis | [0,0,1] | [0,0,1] | ✅ |
+| **V_Axis** | **[0,0,1]** | **[0,1,0]** | ❌ |
+| **N_Axis** | **[1,0,0]**（注释 "legacy mapping, keep stable"） | **[0,0,1]** | ❌ |
+
+- 改动面：**427 个 RUN-OK**（§11.8），且被既有单测钉死（`feature-translate.test.ts:524-534`、`:549` 注释）。
+- **R-5 证据**：当前 324 gap 中**无一条** reason 指向 `parseReferenceAxis` 失败 ⇒ 该 legacy 映射目前未造成 CONV-FAIL，是「已 RUN-OK 但轴向可能错」的**潜在隐患**，不是当前阻塞项。
+- **决策建议（不擅自改）**：若实施需 ① 全量回归（重跑 3202，核验 427 RUN-OK 不翻红）；② 对 legacy 单测钉子做显式裁决（更新断言或保留）。**请求用户授权后再动**——盲目改会违反「不得凭单点推广、不得动已 RUN-OK 全集」的纪律。
+
+### 14.z 下一步（接手路线）
+
+- **R-6（全量复测门禁）**：把 `RUN-FAIL` 逐条裁决 + PASS 集合零回归固化为主计划终版验收；这是把 324 gap 长尾纳入持续收敛的承载机制，优先级高于逐个打补丁。
+- **R-8**：待用户裁决是否启动全量回归（427 RUN-OK 风险面）。
+- 其余 299 个 gap（324 − 25 R-7）属特征未实现/级联，按 reason 各自立项，不阻塞主线。

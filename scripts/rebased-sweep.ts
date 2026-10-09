@@ -91,7 +91,7 @@ const skip = arg('--skip') ? Number(arg('--skip')) : 0;
  * in-process race can interrupt convert OR run — only SIGKILL stops it).
  * Row shape: { converted, ran, steps, convertError?, runError?, checkErrors? }.
  */
-type WorkerRow = { converted: boolean; ran: boolean; steps: string[]; convertError?: string; runError?: string; checkErrors?: string[] };
+type WorkerRow = { converted: boolean; ran: boolean; steps: string[]; convertError?: string; runError?: string; checkErrors?: string[]; gaps?: GapReason[] };
 async function runProductWorker(abs: string, stem: string): Promise<WorkerRow | { timedOut: true }> {
   const { spawn } = await import('node:child_process');
   return new Promise((resolveP) => {
@@ -147,6 +147,11 @@ const targets = readFileSync(onlyList, 'utf8')
 
 mkdirSync(OUT, { recursive: true });
 
+interface GapReason {
+  name: string;
+  type: string;
+  reason: string;
+}
 interface Row {
   rel: string;
   stem?: string;
@@ -156,6 +161,7 @@ interface Row {
   convertError?: string;
   runError?: string;
   checkErrors?: string[];
+  gaps?: GapReason[];
 }
 
 const rows: Row[] = [];
@@ -197,9 +203,14 @@ for (const rel of targets) {
   row.convertError = wRow.convertError;
   row.runError = wRow.runError;
   row.checkErrors = wRow.checkErrors;
+  row.gaps = wRow.gaps;
   rows.push(row);
   const status = row.ran ? 'RUN-OK' : row.converted ? 'RUN-FAIL' : 'CONV-FAIL';
-  console.log(JSON.stringify({ rel: row.rel, stem: row.stem, status, steps: row.steps.length, runError: row.runError, convertError: row.convertError }));
+  // Emit the structured gap reasons (ConvertSummary.gaps[].reason) so a later
+  // pass can bucket CONV-FAIL products without re-deriving them. The earlier
+  // 2026-10-08 full run dropped this field from the sweep log, which is why
+  // R-5 could not be bucketed from `out/full-0309-final.json`.
+  console.log(JSON.stringify({ rel: row.rel, stem: row.stem, status, steps: row.steps.length, runError: row.runError, convertError: row.convertError, gaps: row.gaps }));
 }
 
 writeFileSync(REPORT, JSON.stringify(rows, null, 2));
