@@ -627,3 +627,93 @@ GATE: PASS (no RUN-OK regression)   exit 0
 
 - 增量（每次改动后）：`node scripts/r6-regression-gate.mjs <本次受影响产品 sweep 日志>`
 - 全量（建议定期）：先 `node scripts/r6-build-baseline.mjs` 刷新 baseline，再对全量 sweep 跑门禁。
+
+---
+
+## 16. R-5b 结果（2026-10-09）—— `sketch-solved-no-closed-loop` 根因钻取
+
+### 16.1 桶规模更正
+
+R-5 画像里 `sketch-solved-no-closed-loop` 的**实体计数为 72 个产品（198 个 sketch 出现次数）**，非 72 次——单产品可含多 sketch（如 `Bathroom_cabinet_sink.FCStd` 含 11+ 个）。这是 31 类 reason 里**唯一「非级联依赖」的高频桶**：其余 `cut/multifuse/fillet-*missing-*` 均为上游 feature 未生成变量的级联失败（feature-translate.ts 注释明示 "cascades … downstream"），单点改 Cut/Fuse 无效；而本桶是 sketch 求解器**自身**判定，根因最可能落在可单点修的翻译逻辑或资产本身。
+
+### 16.2 结构性根因（代码级，已确证）
+
+`sketch-solved-no-closed-loop` 在 `codegen.ts:469` 是 **"verdict.level==='L0' && loopCount===0" 的兜底 catch-all**，只有走 bake 分支（`codegen.ts:455-475`）才会落到它。bake 分支的前置是**未走参数化 `cad.sketch` 路径**（`codegen.ts:380-418`），后者要求：
+
+```
+inputs && inputs.geoms.length > 0 && !provablyOpen
+provablyOpen = !!inputs && verdict.loopCount===0 && !hasConstraintClosedLoop(inputs.geoms, inputs.constraints)
+```
+
+因此每个被 bake 成 `sketch-solved-no-closed-loop` 的 sketch 必属二者之一：
+
+- **(A) `sketchInputs` 未设置**：约束投影失败（`fromFreeCadConstraints` 返回 `unmapped.length>0`，见 `convert.ts:255`）。此时 verdict 的 L0/loopCount0 是**误标**——真正原因被掩盖，属潜在可修项。
+- **(B) `provablyOpen` 为真**：约束拓扑无环（Maxim Air Sketch188 式真开放轮廓，见 `sketch-loop-topology.ts` 注释）——**资产问题**，正确 gap。
+
+> 关键参照：`sketch-loop-topology.ts` 的设计意图正是区分二者——`hasConstraintClosedLoop`（≤1e-7 容差，与运行时闭合链一致）在转换期即判定"零环但约束拓扑闭合"的 sketch（Kitchen_cabinet Sketch037 等）应走参数化发射；只有"约束拓扑也开口"的才 bake。本桶的 (A)/(B) 之分即该判别器的两种结论。
+
+### 16.3 诊断脚本（忠实复现，无 occt）
+
+`scripts/r5b-sketch-diagnose.ts`：对每个产品 `unpackFcstd → parseDocumentXml → 遍历 Sketcher 对象 → 复现 convert.ts:181-280 + codegen.ts:357-476 全判定`（planegcs 求解，**不依赖 occt**），逐 sketch 输出决策元组 `{level, loopCount, hadInputs, provablyOpen, decision, unmapped[]}`，并聚合 (A)/(B) 占比与 (A) 的 `unmapped` reason 分布。**外部几何 sketch 跳过**（标 `external-skipped`，因 `resolveExternalGeometry` 需 occt，单独归类，不影响非外部判定）。
+
+**忠实性交叉核验**：取 2 产品 62 sketch，把诊断决策与 `r5-convfail-sweep.log` 的 gap 按 `(rel, sketch)` 对齐——诊断判定 `would-emit-parametric` 的 30 个 sketch 在真实日志里**无一**是 gap（mismatch=0），证明本脚本与真实 convert/codegen 路径一致，结论可信。
+
+### 16.4 初步聚合（2 产品 POC）
+
+| 决策 | 计数 | 含义 |
+|---|---|---|
+| B-provably-open | 10 | 真开放轮廓（资产问题） |
+| A-projection-failed | 2 | 约束投影失败（被 L0/loopCount0 误标） |
+| external-skipped | 20 | 含外部几何，本脚本未解（需 occt） |
+| would-emit-parametric | 30 | 正常参数化（非 gap，佐证忠实性） |
+
+→ **POC 指向"以资产问题 (B) 为主、投影失败 (A) 为小尾巴"**。需全量 72 产品确认分布稳定性；外部几何 sketch 的归属待补 occt 路径后定。
+
+### 16.5 全量钻取（进行中）
+
+72 产品（排除巨型 `Bathroom_cabinet_sink` 单独成批）切成 6 产品/批后台串行续跑，`out/r5b-bNN-summary.json` 收聚合、`out/r5b-bNN-rows.txt` 收逐行。完成后补 §16.6 全量聚合 + (A) 的 `unmapped` reason Top-N（单点修复候选）。
+
+### 16.6 全量聚合（72 产品，2026-10-09 完成）
+
+`scripts/r5b-aggregate.mjs` 合并 13 个批次（01–12 + bathroom）。**覆盖全部 72 个命中 `sketch-solved-no-closed-loop` 的产品**。
+
+**全量决策分布**（扫描 1235 sketch，其中 314 个 external-geometry 跳过 → occt 路径，本诊断不覆盖）：
+
+| 决策 | 计数 | 含义 |
+|---|---|---|
+| would-emit-parametric | 608 | 正常参数化发射（非 gap，佐证忠实性） |
+| external-skipped | 314 | 含外部几何，需 occt，单独归类 |
+| **B-provably-open** | **137** | 约束拓扑无环 = 真开放轮廓（**资产问题**） |
+| **A-projection-failed** | **176** | 约束投影失败 → bake → gap（**投影层缺口**） |
+
+→ **与 §16.4 POC 预期相反**：全量下 (A) 投影失败（176）**超过** (B) 资产问题（137）。可修份额比 POC 估计更大，但修复点不在 faijs-freecad 翻译逻辑（见下）。
+
+**(A) 桶的 `unmapped` reason Top-N（全局，176 sketch 上的 532 个原因实例，单点修复候选）**：
+
+| 原因（来自密封包 `fromFreeCadConstraints`） | 实例数 | 性质 |
+|---|---|---|
+| `InternalAlignment:unsupported-type` | 211 | 投影 switch `default:` 不处理的约束类型 |
+| `DistanceX:ambiguous-refs` | 134 | 1-ref DistanceX（隐式轴） |
+| `DistanceY:ambiguous-refs` | 117 | 1-ref DistanceY（隐式轴） |
+| `Angle:ambiguous-refs` | 38 | 1-ref Angle（单线朝向角） |
+| `Weight:unsupported-type` | 17 | 同上，switch 未覆盖 |
+| `DistanceY:reference-driven` | 7 | `isDriving===false` 从动约束 |
+| `Block:unsupported-type` | 6 | 同上，switch 未覆盖 |
+| `DistanceX:reference-driven` | 2 | `isDriving===false` 从动约束 |
+
+**关键校验**：`A-projection-failed` 中 **EMPTY unmapped 数 = 0**——每个 (A) 都有具体标注原因，**不存在"无标签的纯投影脱落"误标掩盖**。即 `sketch-solved-no-closed-loop` 的 gap 判定是忠实的，(A) 是真实的投影层能力缺口，而非被 L0/loopCount0 掩盖的其它 bug。
+
+**代码级证据（密封包，需授权才能改）** — `node_modules/@faicad/faijs-sketch/dist/project.js` 中 `fromFreeCadConstraints`：
+- `unsupported-type`：`L561-562` `default:` 分支，处理 `InternalAlignment / SnellsLaw / Block / Weight / Group / Text …`（投影 switch 未列的类型）。
+- `ambiguous-refs`：`L453-454` 引用数 `< REFS_REQUIRED[type]`（见 `L369-385` 表，DistanceX/Y 需 2 ref、Angle 需 1 ref 但 `L534-535` 单线朝向角再判 ambiguous）；FreeCAD 把隐式轴 DistanceX/Y/Angle 写成 1-ref，投影层不展开。
+- `reference-driven`：`L430-431` `!c.isDriving` 的从动/参考约束不含求解信息。
+
+**结论与修复路径**：
+1. **(B) 137 个 = 资产问题**：FreeCAD sketch 本身无闭合约束环，正确 gap，非代码可修。
+2. **(A) 176 个 = 100% 由密封包 `@faicad/faijs-sketch` 投影层能力缺口造成**，集中在 3 族：(i) `InternalAlignment/Block/Weight` 等 switch 未覆盖类型（234 实例）；(ii) 隐式轴 `DistanceX/Y/Angle` 1-ref（289 实例）；(iii) 从动 `reference-driven`（9 实例）。
+3. **修复点不在 faijs-freecad**——它在密封的外部 npm 包内（非 workspace symlink）。两条落地路线，均需用户授权：
+   - **路线 α（改密封包）**：在 `fromFreeCadConstraints` 补 `InternalAlignment`（解析为对称/重合约束）、展开 1-ref DistanceX/Y/Angle 到显式 2-ref、保留 `reference-driven` 为求解期可忽略项。改动落在 `@faicad/faijs-sketch`，须先获授权再动。
+   - **路线 β（faijs-freecad 侧 workaround）**：在 `convert.ts` 调 `fromFreeCadConstraints` 之前对 `Sketcher::SketchObject` 做预展开（把 1-ref DistanceX/Y/Angle 展开为带显式轴几何的 2-ref；把 `InternalAlignment` 降级为等价 `Coincident/PointOnObject`），使投影层不再吐 `unmapped`。不碰密封包，但属于转换器侧 hack，需评估与运行时 `cad.sketch` 语义一致性。
+4. **(A) 的"高价值单产品"**（纯投影失败、零资产问题，修复收益最直接）：`mini-usb-b-female-smd`(A20/B0)、`HC-SR04`(A10/B0)、`Digital_caliper`(A13/B7)、`Electronic_Button`(A6/B4)、`Potentiometer`(A8/B0)；这些产品的 gap 可随路线 α/β 一举消除。
+
+> **对 §16.1 的修正**：原文"根因最可能落在可单点修的翻译逻辑或资产本身"需收紧——可修部分 (A) 的修复点**不在 faijs-freecad 翻译逻辑**，而在密封的 `@faicad/faijs-sketch` 投影层（或转换器侧预展开 workaround）。在获授权前，本桶保持为已知、已画像、未修复状态。
