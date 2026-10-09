@@ -3,7 +3,7 @@
 - 日期：2026-10-08
 - 归属：本仓 `src`（转换期判定与发射）+ 必要处移交 core（`@faicad/faijs` 的 op 面）
 - 触发：2026-10-08 全量实测终版（faijs 0.30.9，3202/3202 全覆盖）；主计划 `2026-10-05-freecad-post-occt56-plan.md` G 行的「⚠ 冲突待核查」
-- 状态：**R-1 已实施并收口（2026-10-08，见 §9）**；R-1b / R-2 及以后未实施
+- 状态：**R-1 / R-2 / R-3 / R-4 已收口（§9–§11）；R-1b 已实施并证伪、代码回退（负结果，§12）**；R-3b 已裁决；R-5 / R-6 / R-7 / R-8 未实施
 - 数据来源：`D:\Faicad\fcstd-port\out\full-0309-final.json`（由本仓 `scripts/export-fcstd-full0309-final.py` 从四批 sweep 日志合并生成）
 - 铁律（AGENTS.md）：每个结果必须在**转换期**由静态判定决定。RUN-FAIL（转换期放行、运行期失败）一律视为**严重 bug 信号**，只有两种合法归宿：**修根因使其必然成功**，或**转换期判显式 gap（honest bake）**；不许「先发射跑了看炸不炸」。
 
@@ -98,7 +98,7 @@ CONV-FAIL(gap) 324 按 reason 分桶；TIMEOUT 9（xtal/thread/MIT e Vent 等）
 |---|---|---|
 | **R-0** | 终版报告与分桶固化 | ✅ **已完成（2026-10-08）**：`scripts/export-fcstd-full0309-final.py` → `out/full-0309-final.json`（3202 全覆盖） |
 | **R-1** | G3 家族 30 条专项复查（P0，铁律合规） | ✅ **已完成（2026-10-08，见 §9）**：30/30 转显式 gap、`g3family` RUN-FAIL 归零；根因 = G3-5 恒等回退，已证伪并拆除；主计划 G 行冲突收口 |
-| **R-1b** | 夺回 R-1 的 32 条诚实代价（补全重放器） | 21/32 为旧档 `Sketch` 拼写（`singleStepShape` 只读 `Profile`/`Sections`）；每条只有在重放补全后**指纹匹配成功**才恢复，匹配失败仍 bake——禁止以「放宽」换数字 |
+| **R-1b** | 夺回 R-1 的 32 条诚实代价（补全重放器） | ✅ **已实施并证伪（2026-10-09，见 §12）**：补全 `Sketch` 拼写后 21 条代价中 **12 条恢复 RUN-OK**，但同一改动把 **19 条 gap→RUN-FAIL**（17 条 `role lineage` 属 (c)），且**无静态分隔判据** ⇒ **不采纳，代码已回退**，负结果入册 |
 | **R-2** | 螺栓族 411 条静态画像 + 取点 | ✅ **已完成（2026-10-08，见 §10）**：根因 = **不是** core 建面口径，也**不是**贴轴；是 `cad.profile` 丢草图坐标系（与 H14 Beds 同类） |
 | **R-3** | 螺栓族门禁/根因修复 + 批量复测 | ✅ **已完成（2026-10-08，见 §10.5）**：435 样本 **RUN-FAIL→RUN-OK 411**、gap 24 不变；非螺栓回归面 7 个（其中 RUN-OK 仅 1 个）实测零回归 |
 | **R-3b** | `PartDesign::Revolution/Groove` 是否同缺陷 | 未实施：需先画像（全量 `callee: revolve` 非螺栓族仅 4 条），不得凭对称性直接改 |
@@ -362,3 +362,70 @@ R-1 + R-3 两批落地后，全量投影 RUN-FAIL 剩 **43 条**。逐条按运�
 
 - **R-3b**：✅ **已裁决（见 §11.6）**——假设被证伪，不改。
 - 其余 12 条（fillet/extrude/sketch/union/subtract/import_brep/SEC_FREE_IDENT）逐条取点，属既有缺口，不是本批能收口的面。
+---
+
+## 12. R-1b 执行结果（2026-10-09）—— 判据被证伪，不采纳（负结果入册）
+
+### 12.1 动机与判据
+
+R-1 诚实代价 32 条（RUN-OK→gap）中，**21 条同一可修点**：重放器 `singleStepShape`
+（`src/edge-remap.ts:325`）只读 `Profile`/`Sections`，而发射端 `profileLink()`
+（`src/feature-translate.ts:612-614`）早已双拼写 `Profile ?? Sketch`——FreeCAD ≤ 0.19
+旧档把 Pad/Pocket 轮廓存在 `Sketch` 属性，于是「能发射却重放不了」。
+计划 §6 立 R-1b 判据：补全后**指纹匹配成功**才恢复，匹配失败仍 bake。
+
+### 12.2 实施与影响面图像
+
+- 代码：`singleStepShape` 补 `?? obj.properties.get('Sketch')`（对齐发射端双拼写）。
+- 影响面（`scripts/r1b-nolink-products.py`）：全量画像中 **168 个 `no Profile link`
+  目标、132 个产品**会因本次补全改变重放判定。
+- 补全后重放（`scripts/r1b-branch-diff.py`，逐 target 对比 R-1 census）：
+  168 目标中 **68 → ok-map**（跨 **62 个产品**），100 仍 fail。
+- 对 **21 条代价**单独复测（`rebased-sweep`）：**12 条恢复 RUN-OK**，
+  9 条仍 gap（degenerate / matched-0 / `Type` 不可重放——非本补全能救）。
+
+### 12.3 判据被证伪：ok-map ≠ 运行期成功（gap→RUN-FAIL）
+
+对 **62 个新 ok-map 产品**跑产品级复测（`out/r1b-newokmap-sweep.json`）：
+
+| 结果 | 条数 |
+|---|---|
+| RUN-OK（合法恢复） | **13** |
+| **RUN-FAIL（gap→RUN-FAIL 回归）** | **19** |
+| CONV-FAIL(gap)（重放仍失败 / 链上其他 bake） | ~29 |
+| worker OOM | 1 |
+
+19 条 RUN-FAIL 的错误签名：
+
+| 签名 | 条数 | 归属 |
+|---|---|---|
+| `edgeRef: adjacent face ordinal N has no role lineage` | 15 | (c) core 域，转换期不可判 |
+| `edgeRef: input shape has no role table (nameless shape)` | 1（DIN471_M22 的 Mirror fillet） | (c) |
+| `revolve: CONSTRUCTION_FAILED` | 1（Futaba horn-bolt） | R-2/R-7 别类 |
+| `sketch: E_SKETCHC_NO_CONTOUR` | 1（USB-micro-B） | G6 别类 |
+| 合计 | **19** | |
+
+**关键反例（无静态分隔）**：`DIN93_M10` 与 `DIN471_M10` 是**结构相同**的
+「单 `PartDesign::Fillet` on `Pad`、补全后 ok-map」，却一个运行期 `role lineage`
+失败、一个 RUN-OK。⇒ 没有任何转换期静态属性（特征类型 / base 类型 / 是否 loose /
+map 覆盖）能把 62 条新 ok-map 中的 RUN-OK 13 与 RUN-FAIL 19 分开。这与 R-1 §9.2
+「ok-map 也 RUN-FAIL、无可分离判据」**同源**：`role lineage` / `no role table`
+依赖运行期 roleTable，转换期当前不可判。
+
+### 12.4 裁决：不采纳，代码回退（铁律）
+
+补全会把 19 条**已被 R-1 安全 bake** 的产品重新暴露为 RUN-FAIL（gap→RUN-FAIL），
+且无静态门禁可分离 ⇒ 违反 AGENTS.md 铁律，**不得为追 13 条 RUN-OK 而带伤发射**。
+代码已回退（`edge-remap.ts` 恢复只读 `Profile`/`Sections`）；实证 spot-check
+（`out/r1b-spotcheck.json`）确认回退后代表产品（DIN93_M10 / DIN471_M22 / 2x1 header /
+2-5inch / DIN471_M10 / DIN463_M10）**全部回到 CONV-FAIL(gap)**。
+
+**R-1b 定性：负结果入册。** 「指纹匹配成功 ⇒ 可恢复」判据被实测证伪；
+`role lineage` 类仍是 (c)（移交 core 暴露 roleTable 血统）。**R-1 的诚实 bake 维持不变。**
+
+### 12.5 保留的语料/工具
+
+`scripts/r1b-select-targets.py`（21 条代价子集）、`r1b-nolink-products.py`（132 产品
+影响面）、`r1b-branch-diff.py`（补全前后分支差分）、`r1b-cross-status.py`（状态×目标属性
+交叉）。数据：`fcstd-port/out/r1b-*.txt`、`out/r1b-after-*.json`、`out/r1b-newokmap-sweep.json`、
+`out/r1b-spotcheck.json`。
