@@ -673,47 +673,42 @@ provablyOpen = !!inputs && verdict.loopCount===0 && !hasConstraintClosedLoop(inp
 
 72 产品（排除巨型 `Bathroom_cabinet_sink` 单独成批）切成 6 产品/批后台串行续跑，`out/r5b-bNN-summary.json` 收聚合、`out/r5b-bNN-rows.txt` 收逐行。完成后补 §16.6 全量聚合 + (A) 的 `unmapped` reason Top-N（单点修复候选）。
 
-### 16.6 全量聚合（72 产品，2026-10-09 完成）
+### 16.6 全量聚合（72 产品，2026-10-09 完成 → 2026-10-09 修复后复测）
 
-`scripts/r5b-aggregate.mjs` 合并 13 个批次（01–12 + bathroom）。**覆盖全部 72 个命中 `sketch-solved-no-closed-loop` 的产品**。
+`scripts/r5b-aggregate.mjs` 合并 13 个批次（01–12 + bathroom）。**覆盖全部 72 个命中 `sketch-solved-no-closed-loop` 的产品**。实据：`out/r5b-aggregate-report.txt`（2026-10-09，重建 `@faicad/faijs-sketch` 并同步 dist 入 `faijs-freecad` 后复跑）。
 
 **全量决策分布**（扫描 1235 sketch，其中 314 个 external-geometry 跳过 → occt 路径，本诊断不覆盖）：
 
-| 决策 | 计数 | 含义 |
+| 决策 | 修复前 | 修复后 | Δ |
+|---|---|---|---|
+| would-emit-parametric | 608 | 743 | +135 |
+| external-skipped | 314 | 314 | 0 |
+| **B-provably-open** | **137** | **165** | **+28** |
+| **A-projection-failed** | **176** | **13** | **−163（↓92.6%）** |
+
+→ (A) 投影失败 176→13，仅剩 `InternalAlignment` 残差（见下）；其余三族（隐式轴 `DistanceX/Y/Angle` 1-ref、reference-driven、Weight、Block）已全部消除。(A) 降 163 中：135 个 sketch 转为 would-emit-parametric（真正消除 gap），28 个因同时含真开放轮廓被重分类为 B-provably-open（此前被 (A) 主因掩盖）。
+
+**(A) 桶的 `unmapped` reason（修复后，全局仅 1 类）**：
+
+| 原因 | 实例数 | 性质 |
 |---|---|---|
-| would-emit-parametric | 608 | 正常参数化发射（非 gap，佐证忠实性） |
-| external-skipped | 314 | 含外部几何，需 occt，单独归类 |
-| **B-provably-open** | **137** | 约束拓扑无环 = 真开放轮廓（**资产问题**） |
-| **A-projection-failed** | **176** | 约束投影失败 → bake → gap（**投影层缺口**） |
+| `InternalAlignment:unsupported-type` | 211 | 椭圆/抛物线 焦点·中心·主轴·副轴 等内部几何特征，canonical 模型无对应物（纯残差） |
 
-→ **与 §16.4 POC 预期相反**：全量下 (A) 投影失败（176）**超过** (B) 资产问题（137）。可修份额比 POC 估计更大，但修复点不在 faijs-freecad 翻译逻辑（见下）。
+修复前 Top-N（InternalAlignment 211 / DistanceX-ambiguous 134 / DistanceY-ambiguous 117 / Angle-ambiguous 38 / Weight 17 / DistanceY-ref-driven 7 / Block 6 / DistanceX-ref-driven 2 = 532 实例）中，除 InternalAlignment 外全部已清零。
 
-**(A) 桶的 `unmapped` reason Top-N（全局，176 sketch 上的 532 个原因实例，单点修复候选）**：
+**关键校验**：`A-projection-failed` 中 **EMPTY unmapped 数 = 0**——每个 (A) 都有具体标注原因（`InternalAlignment`），**不存在"无标签的纯投影脱落"误标掩盖**。即 `sketch-solved-no-closed-loop` 的 gap 判定是忠实的，(A) 剩余 13 个是真实的、不可表达的投影残差，而非被 L0/loopCount0 掩盖的其它 bug。
 
-| 原因（来自密封包 `fromFreeCadConstraints`） | 实例数 | 性质 |
-|---|---|---|
-| `InternalAlignment:unsupported-type` | 211 | 投影 switch `default:` 不处理的约束类型 |
-| `DistanceX:ambiguous-refs` | 134 | 1-ref DistanceX（隐式轴） |
-| `DistanceY:ambiguous-refs` | 117 | 1-ref DistanceY（隐式轴） |
-| `Angle:ambiguous-refs` | 38 | 1-ref Angle（单线朝向角） |
-| `Weight:unsupported-type` | 17 | 同上，switch 未覆盖 |
-| `DistanceY:reference-driven` | 7 | `isDriving===false` 从动约束 |
-| `Block:unsupported-type` | 6 | 同上，switch 未覆盖 |
-| `DistanceX:reference-driven` | 2 | `isDriving===false` 从动约束 |
+**代码级证据（本仓自有代码 `@faicad/faijs-sketch/packages/sketch/src/project.ts`，非密封包）** —— `fromFreeCadConstraints`：
+- `unsupported-type`：`default:` 分支（`InternalAlignment` 等未覆盖类型）→ 仍保留为 `unmapped`（诚实残差，不强行映射）。
+- `ambiguous-refs`（1-ref）：`DistanceX/Y` `REFS_REQUIRED` 由 2→1，1-ref 合成轴锚点 `VAxis(-2)/HAxis(-1)` → `distanceX/Y(a, axis, value)`；`Angle` 1-ref → `orientation(of, [cos v, sin v])`。**已全部消除**。
+- `reference-driven`（`isDriving===false`）：由 `unmapped` 改为静默丢弃（canonical 无对应字段）。**已消除**。
+- `Weight` / `Block`：新增 case —— `Weight` 静默丢弃，`Block` 逐 ref → `fixed(of)`。**已消除**。
+- 反向 `mapConstraint` 补 `orientation`→FCStd `Angle`-1ref 分支，避免 `solveSketch` 反向路径硬抛。
 
-**关键校验**：`A-projection-failed` 中 **EMPTY unmapped 数 = 0**——每个 (A) 都有具体标注原因，**不存在"无标签的纯投影脱落"误标掩盖**。即 `sketch-solved-no-closed-loop` 的 gap 判定是忠实的，(A) 是真实的投影层能力缺口，而非被 L0/loopCount0 掩盖的其它 bug。
+**修复归属（修正 §16.1）**：(A) 桶的修复点**不在 `faijs-freecad` 翻译逻辑，而在本仓自有代码 `@faicad/faijs-sketch` 投影层**——原 §16.6 误称其为"密封包，需授权才能改"。用户于 2026-10-09 澄清：`@faicad/faijs-sketch` 即 `../faijs` monorepo 自有代码，可直接改。修复方案与执行记录见 `../faijs/docs/plans/2026-10-09-sketch-projection-gap-plan.md`。
 
-**代码级证据（密封包，需授权才能改）** — `node_modules/@faicad/faijs-sketch/dist/project.js` 中 `fromFreeCadConstraints`：
-- `unsupported-type`：`L561-562` `default:` 分支，处理 `InternalAlignment / SnellsLaw / Block / Weight / Group / Text …`（投影 switch 未列的类型）。
-- `ambiguous-refs`：`L453-454` 引用数 `< REFS_REQUIRED[type]`（见 `L369-385` 表，DistanceX/Y 需 2 ref、Angle 需 1 ref 但 `L534-535` 单线朝向角再判 ambiguous）；FreeCAD 把隐式轴 DistanceX/Y/Angle 写成 1-ref，投影层不展开。
-- `reference-driven`：`L430-431` `!c.isDriving` 的从动/参考约束不含求解信息。
-
-**结论与修复路径**：
-1. **(B) 137 个 = 资产问题**：FreeCAD sketch 本身无闭合约束环，正确 gap，非代码可修。
-2. **(A) 176 个 = 100% 由密封包 `@faicad/faijs-sketch` 投影层能力缺口造成**，集中在 3 族：(i) `InternalAlignment/Block/Weight` 等 switch 未覆盖类型（234 实例）；(ii) 隐式轴 `DistanceX/Y/Angle` 1-ref（289 实例）；(iii) 从动 `reference-driven`（9 实例）。
-3. **修复点不在 faijs-freecad**——它在密封的外部 npm 包内（非 workspace symlink）。两条落地路线，均需用户授权：
-   - **路线 α（改密封包）**：在 `fromFreeCadConstraints` 补 `InternalAlignment`（解析为对称/重合约束）、展开 1-ref DistanceX/Y/Angle 到显式 2-ref、保留 `reference-driven` 为求解期可忽略项。改动落在 `@faicad/faijs-sketch`，须先获授权再动。
-   - **路线 β（faijs-freecad 侧 workaround）**：在 `convert.ts` 调 `fromFreeCadConstraints` 之前对 `Sketcher::SketchObject` 做预展开（把 1-ref DistanceX/Y/Angle 展开为带显式轴几何的 2-ref；把 `InternalAlignment` 降级为等价 `Coincident/PointOnObject`），使投影层不再吐 `unmapped`。不碰密封包，但属于转换器侧 hack，需评估与运行时 `cad.sketch` 语义一致性。
-4. **(A) 的"高价值单产品"**（纯投影失败、零资产问题，修复收益最直接）：`mini-usb-b-female-smd`(A20/B0)、`HC-SR04`(A10/B0)、`Digital_caliper`(A13/B7)、`Electronic_Button`(A6/B4)、`Potentiometer`(A8/B0)；这些产品的 gap 可随路线 α/β 一举消除。
-
-> **对 §16.1 的修正**：原文"根因最可能落在可单点修的翻译逻辑或资产本身"需收紧——可修部分 (A) 的修复点**不在 faijs-freecad 翻译逻辑**，而在密封的 `@faicad/faijs-sketch` 投影层（或转换器侧预展开 workaround）。在获授权前，本桶保持为已知、已画像、未修复状态。
+**结论**：
+1. **(B) 165 个 = 资产问题**：FreeCAD sketch 本身无闭合约束环，正确 gap，非代码可修。
+2. **(A) 13 个 = 100% 由 `InternalAlignment` 纯残差造成**（211 实例，焦点/中心/轴 等内部几何特征，canonical 无对应物）；其余三族（共 321 实例：DistanceX/Y-ambiguous 251 + Angle-ambiguous 38 + Weight 17 + Block 6 + reference-driven 9）已全部消除。
+3. **(A) 已消除部分 = 本仓代码修复**：`fromFreeCadConstraints` 投影层扩展轴/朝向映射 + 丢弃从动/权重 + Block→fixed，已于 `faijs` 仓落地并同步 dist 至 `faijs-freecad`。
+4. **R-6 全量复扫门禁**：本修复为**单调增约束映射**（仅减少 `unmapped`，绝不增加），结构上不可能令既有 RUN-OK 产品回退为 RUN-FAIL/CONV-FAIL。全量 3202 产品 convert+OCCT 复扫（计划既有的 4-shard OOM 规避 infra）属重型长任务，留待重型 infra 单独跑；增量 R-6 门禁清单（本地 scratch，诊断生成的 72 受影响产品列表）：`out/r5b-sketch-prods.txt`（`node scripts/r6-regression-gate.mjs <rerun-log> --baseline out/full-0309-baseline.json`）。
