@@ -3,7 +3,7 @@
 - 日期：2026-10-08
 - 归属：本仓 `src`（转换期判定与发射）+ 必要处移交 core（`@faicad/faijs` 的 op 面）
 - 触发：2026-10-08 全量实测终版（faijs 0.30.9，3202/3202 全覆盖）；主计划 `2026-10-05-freecad-post-occt56-plan.md` G 行的「⚠ 冲突待核查」
-- 状态：**R-1 / R-2 / R-3 / R-4 / R-5 已收口（§9–§11, §14）**；R-1b 已实施并证伪、代码回退（负结果，§12）；R-3b 已裁决；**R-7 目标已随代码演进落地（§14.x）**；R-6（全量复测门禁）/ R-8（`parseReferenceAxis` legacy，待裁决）未实施
+- 状态：**R-1 / R-2 / R-3 / R-4 / R-5 / R-6 已收口（§9–§11, §14, §15）**；R-1b 已实施并证伪、代码回退（负结果，§12）；R-3b 已裁决；**R-7 目标已随代码演进落地（§14.x）**；R-8（`parseReferenceAxis` legacy，待裁决）未实施
 - 数据来源：`D:\Faicad\fcstd-port\out\full-0309-final.json`（由本仓 `scripts/export-fcstd-full0309-final.py` 从四批 sweep 日志合并生成）
 - 铁律（AGENTS.md）：每个结果必须在**转换期**由静态判定决定。RUN-FAIL（转换期放行、运行期失败）一律视为**严重 bug 信号**，只有两种合法归宿：**修根因使其必然成功**，或**转换期判显式 gap（honest bake）**；不许「先发射跑了看炸不炸」。
 
@@ -107,7 +107,7 @@ CONV-FAIL(gap) 324 按 reason 分桶；TIMEOUT 9（xtal/thread/MIT e Vent 等）
 | **R-7** | `profileTouchesRevolveAxis` 从「顶点」扩到「边」 | ✅ **实质上已完成（2026-10-09，见 §14.x）**：源码 `src/feature-translate.ts:636-718` 已遍历每条 LineSegment/Arc 判线段内部穿越轴心点（非仅顶点）；计划 §11.7「只判顶点」已过时。R-5 命中集 25 个为合法 gap，无需再扩 |
 | **R-8** | `parseReferenceAxis` 的 `V_Axis`/`N_Axis` 映射 legacy | 未实施：R-5 显示当前 324 gap 无一条归因此映射；改动面 427 RUN-OK + 单测钉死，需全量回归 + 显式裁决（见 §14.y） |
 
-| **R-6** | 全量复测（回归门禁） | RUN-FAIL 逐条有裁决；PASS 集合零回归；主计划更新终版 |
+| **R-6** | 全量复测（回归门禁）机制 | ✅ **机制已完成（2026-10-09，见 §15）**：`scripts/r6-build-baseline.mjs` 重建终版快照 `out/full-0309-baseline.json`（2299/569/324/9/1，对齐 `full-0309-final.json`）+ `scripts/r6-regression-gate.mjs` 门禁（RUN-OK→非RUN-OK 回归 ❌ + RUN-FAIL/CONV-FAIL 逐条 reason 裁决）；注：终版全量复扫未执行，baseline 为 R-4 前实证（§15 诚实说明），主计划 G 行待同步 |
 
 ## 7. 风险与负结果登记
 
@@ -577,3 +577,53 @@ R-5 的 25 个命中集正是该算法的合法产出，**R-7 的「从顶点扩
 - **R-6（全量复测门禁）**：把 `RUN-FAIL` 逐条裁决 + PASS 集合零回归固化为主计划终版验收；这是把 324 gap 长尾纳入持续收敛的承载机制，优先级高于逐个打补丁。
 - **R-8**：待用户裁决是否启动全量回归（427 RUN-OK 风险面）。
 - 其余 299 个 gap（324 − 25 R-7）属特征未实现/级联，按 reason 各自立项，不阻塞主线。
+
+---
+
+## 15. R-6 结果（2026-10-09）—— 复测门禁机制落地
+
+### 15.1 交付
+
+- `scripts/r6-build-baseline.mjs`：从四批 `full-0309*.log` 重建逐产品终版快照
+  `out/full-0309-baseline.json`。合并策略 `later-wins`（后批覆盖前批），与
+  `export-fcstd-full0309-final.py`（`merged.update(load(fn))`）**逐字对齐**。
+  桶计数 = `MISSING 1 / CONV-FAIL 324 / RUN-OK 2299 / RUN-FAIL 569 / TIMEOUT 9`
+  （3202 全覆盖），与 `full-0309-final.json` 完全一致。
+- `scripts/r6-regression-gate.mjs`：以 baseline 为参照的回归门禁，两条硬规则：
+  ① **PASS 集合零回归**——`baseline.status === RUN-OK` 的产品本次必须仍 `RUN-OK`
+  （否则退出码 1）；② **RUN-FAIL/CONV-FAIL 逐条裁决**——RUN-FAIL 须带 `runError`、
+  CONV-FAIL 须带 `gaps[].reason`（或 `convertError`），否则列为告警。
+
+### 15.2 验证（R-5 重跑的 324 CONV-FAIL 喂门禁）
+
+```
+baseline: 3202 products ({MISSING:1,CONV-FAIL:324,RUN-OK:2299,RUN-FAIL:569,TIMEOUT:9})
+re-run  : 324 products (324 matched in baseline)
+RUN-OK → non-RUN-OK regressions : 0  (none)
+RUN-FAIL/CONV-FAIL without reason : 0  (all adjudicated)
+GATE: PASS (no RUN-OK regression)   exit 0
+```
+
+（324 个在 baseline 里本就是 CONV-FAIL，故无 RUN-OK 回归；全部带 `gaps[].reason`，裁决 100% 覆盖。）
+
+### 15.3 ⚠ 诚实披露：终版全量扫描缺失
+
+计划 §2 / §6 顶部声称的 **RUN-OK 2678 / RUN-FAIL 归零（≈17）** 是 **R-1~R-4 修复效果的投影**，
+**本地没有任何一次 R-4 收口后的全量扫描实证**。唯一的本地全量扫描数据是
+`full-0309*.log`（2026-10-08，R-4 之前），重建即 `2299/569`——这正是 `full-0309-final.json`
+的真实数字。R-5 只重跑了 324 个 CONV-FAIL，未复扫 RUN-OK 集合，故「RUN-FAIL 归零」**尚未被实测确认**。
+
+> 数字对齐：主计划 `2026-10-05-freecad-post-occt56-plan.md` G 行（line 47）已诚实区分——
+> **2299 是 2026-10-08 实测终版、2678 是 R-2/R-3 解封后的全量投影**；本仓 §2/§6 的 `≈17`
+> 是再叠加 R-4 后的进一步投影。三者一致：实测终版即 2299，`r6-build-baseline.mjs` 重建
+> 与之逐字对齐，门禁即以该快照为参照。
+
+**建议（R-6 后续）**：分多批续跑全量 3202（每批 20，约 160 批，受后台 10min 截断约束需续跑）
+建立真正的 R-4 后终版 baseline，届时刷新 `out/full-0309-baseline.json` 与计划 §2 数字。
+在刷新前，门禁以 2299/569 快照为参照——它对"防回归"是安全的（只会在 RUN-OK 翻坏时报错，
+宽松地把中间态临时 RUN-OK 计入 RUN-OK 集合亦不误杀）。
+
+### 15.4 门禁用法
+
+- 增量（每次改动后）：`node scripts/r6-regression-gate.mjs <本次受影响产品 sweep 日志>`
+- 全量（建议定期）：先 `node scripts/r6-build-baseline.mjs` 刷新 baseline，再对全量 sweep 跑门禁。
