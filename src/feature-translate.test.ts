@@ -531,7 +531,8 @@ describe('W1 (2026-09-27): PartDesign::Revolution ReferenceAxis LinkSub', () => 
     expect(v.kind).toBe('translated');
     if (v.kind !== 'translated') return;
     const p = v.calls[0]!.params as { axis: number[] };
-    expect(p.axis[2]).toBeCloseTo(1, 10); // V_Axis → +Z
+    expect(p.axis[1]).toBeCloseTo(1, 10); // R-8: V_Axis → +Y (sketch vertical axis), not +Z
+    expect(p.axis[2]).toBeCloseTo(0, 10);
   });
 
   it('falls back to +Z only when the LinkSub carries no <Sub> child', () => {
@@ -905,7 +906,7 @@ describe('M4.6 Pad/Pocket', () => {
     const rev = obj('PartDesign::Revolution', 'Rev', [
       prop('Profile', { name: 'Link', attrs: { value: 'Sketch' } }),
       prop('Angle', { name: 'Float', attrs: { value: '360' } }),
-      prop('ReferenceAxis', { name: 'LinkSub', attrs: { value: 'V_Axis' } }),
+      prop('ReferenceAxis', { name: 'LinkSub', attrs: { value: 'Z_Axis' } }),
     ]);
     const v = translateObject(rev, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined));
     expect(v.kind).toBe('translated');
@@ -949,7 +950,7 @@ describe('M4.6 Pad/Pocket', () => {
       prop('Profile', { name: 'LinkSub', attrs: { value: 'Sketch' } }),
       prop('BaseFeature', { name: 'Link', attrs: { value: 'Pad' } }),
       prop('Angle', { name: 'Angle', attrs: { value: '360' } }),
-      prop('ReferenceAxis', { name: 'LinkSub', attrs: { value: 'V_Axis' } }),
+      prop('ReferenceAxis', { name: 'LinkSub', attrs: { value: 'Z_Axis' } }),
     ]);
     const v = translateObject(groove, (dep) => (dep === 'Sketch' ? 'Sketch' : dep === 'Pad' ? 'Pad' : undefined));
     expect(v.kind).toBe('translated');
@@ -966,7 +967,7 @@ describe('M4.6 Pad/Pocket', () => {
     const groove = obj('PartDesign::Groove', 'Groove', [
       prop('Profile', { name: 'LinkSub', attrs: { value: 'Sketch' } }),
       prop('Angle', { name: 'Angle', attrs: { value: '360' } }),
-      prop('ReferenceAxis', { name: 'LinkSub', attrs: { value: 'V_Axis' } }),
+      prop('ReferenceAxis', { name: 'LinkSub', attrs: { value: 'Z_Axis' } }),
     ]);
     const v = translateObject(groove, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined));
     expect(v).toMatchObject({ kind: 'baked', reason: 'groove-missing-base' });
@@ -1324,7 +1325,7 @@ describe('M4.7 patterns (LinearPattern / PolarPattern)', () => {
   it('translates PolarPattern over a source around the Z axis', () => {
     const pp = obj('PartDesign::PolarPattern', 'PP', [
       prop('Source', { name: 'Link', attrs: { value: 'Pad' } }),
-      prop('Axis', { name: 'LinkSub', attrs: { value: 'V_Axis' } }),
+      prop('Axis', { name: 'LinkSub', attrs: { value: 'Z_Axis' } }),
       prop('Angle', { name: 'Float', attrs: { value: '360' } }),
       prop('Occurrences', { name: 'Integer', attrs: { value: '4' } }),
     ]);

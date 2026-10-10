@@ -25,7 +25,7 @@ function sketchObj(name: string, geoms: unknown[]): FcstdObject {
   } as never
 }
 
-function revolveObj(name: string, profile: string, axisRef = 'V_Axis'): FcstdObject {
+function revolveObj(name: string, profile: string, axisRef = 'Z_Axis'): FcstdObject {
   return {
     name,
     type: 'PartDesign::Revolution',

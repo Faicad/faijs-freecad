@@ -392,10 +392,47 @@ function resolveAxisRef(obj: FcstdObject, name: string): { axis: [number, number
     if (sub) {
       const edge = /Edge(\d+)/i.exec(sub);
       if (edge) return resolveSketchEdgeAxis(ls.obj, Number(edge[1]));
+      // V_Axis/H_Axis/N_Axis name the LINKED sketch's LOCAL axes. Their true
+      // world direction is the local axis rotated by the sketch's placement —
+      // a fixed world vector is wrong for any rotated sketch and makes
+      // profileTouchesRevolveAxis mis-classify an in-plane axis as a normal
+      // axis, falsely gapping the revolve (see Tapon/Caisson e2e regressions
+      // from the R-8 table fix). MirrorPlane (below) already does this; bring
+      // Revolution/Groove/LinearPattern/PolarPattern to parity.
+      const local = sketchAxisLocal(sub);
+      if (local) {
+        const sketch = docContext?.find((o) => o.name === ls.obj);
+        if (sketch && /Sketch/.test(sketch.type)) {
+          const m = quatToMatrix(placementOf(sketch).q);
+          const axis: [number, number, number] = [
+            m[0]! * local[0]! + m[1]! * local[1]! + m[2]! * local[2]!,
+            m[3]! * local[0]! + m[4]! * local[1]! + m[5]! * local[2]!,
+            m[6]! * local[0]! + m[7]! * local[1]! + m[8]! * local[2]!,
+          ];
+          return { axis, at: placementOf(sketch).p };
+        }
+        // No sketch context (e.g. unit test with a value-only LinkSub): the
+        // sketch-local axis IS the best-effort world vector.
+        return { axis: local, at: [0, 0, 0] };
+      }
       return parseReferenceAxis(sub);
     }
   }
   return parseReferenceAxis(propStr(obj, name));
+}
+
+/**
+ * Sketch-local axis vectors for the H/V/N axis names (NOT the body X/Y/Z
+ * axes). A revolve/groove/pattern referencing `V_Axis` means the sketch's
+ * local vertical line — which, after the sketch's placement, points along an
+ * arbitrary world direction. The corresponding body axes (X_Axis/Y_Axis/
+ * Z_Axis) are returned by {@link parseReferenceAxis} as fixed world vectors.
+ */
+function sketchAxisLocal(sub: string): [number, number, number] | undefined {
+  if (/V_Axis/i.test(sub)) return [0, 1, 0];
+  if (/H_Axis/i.test(sub)) return [1, 0, 0];
+  if (/N_Axis/i.test(sub)) return [0, 0, 1];
+  return undefined;
 }
 
 /**
@@ -545,8 +582,14 @@ export function parseReferenceAxis(ref: string | undefined): { axis: [number, nu
   // naming X_Axis/Y_Axis/Z_Axis; older ReferenceAxis uses V_Axis/H_Axis/N_Axis.
   if (/X_Axis|H_Axis/i.test(ref)) return { axis: [1, 0, 0], at };
   if (/Y_Axis/i.test(ref)) return { axis: [0, 1, 0], at };
-  if (/Z_Axis|V_Axis/i.test(ref)) return { axis: [0, 0, 1], at };
-  if (/N_Axis/i.test(ref)) return { axis: [1, 0, 0], at }; // legacy mapping, keep stable
+  if (/Z_Axis/i.test(ref)) return { axis: [0, 0, 1], at };
+  // R-8 (2026-10-09): V_Axis is the sketch's vertical (local Y) axis, NOT +Z.
+  // The prior V_Axis→+Z merge with Z_Axis was a legacy error (see §14.y). The
+  // correct sketch-local convention (H=+X, V=+Y, N=+Z) is already used inline
+  // by the MirrorPlane path at the bottom of this file; this table now matches.
+  if (/V_Axis/i.test(ref)) return { axis: [0, 1, 0], at };
+  // N_Axis is the sketch's normal (local Z) axis — was wrongly mapped to +X.
+  if (/N_Axis/i.test(ref)) return { axis: [0, 0, 1], at };
   // The generic "Axis" or anything else defaults to +Z (sketch normal)
   return { axis: [0, 0, 1], at };
 }
