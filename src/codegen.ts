@@ -28,6 +28,33 @@ import { type Placement, isIdentityPlacement, invertApplyPlacement, planeBasis }
 import { isNonModelingType } from './structural-types.js';
 import type { DraftDrawing } from './draft-draw.js';
 
+/**
+ * FreeCAD 减法特征（从基体上移除材料）：这些特征必须 `cad.subtract` 进 Body 链，而非
+ * `cad.union`。漏判会把被挖掉的材料当独立实体导出——这正是 parity 里 293 个
+ * "+1 额外实体" 产品（truth = |outer − inner|）的根因：减性特征被 union，被减实体泄漏。
+ *
+ * 覆盖 PartDesign 全部减性特征 + Part 工作台布尔减（Cut）。注意：
+ *  - `PartDesign::Thickness` 是薄壳偏移（不是 base−tool 减法），不在集合内；
+ *  - `Part::Common` / `Part::Section` 是交集语义、由自身布尔 op 发射，不在集合内；
+ *  - `PartDesign::Boolean` 按 op 分流（Cut/Fuse/Common），其减性由 verdict.calls 里的
+ *    `cad.subtract` 在 line 901 分支接管，无需在此按 type 预判。
+ */
+function isSubtractiveFeature(type: string): boolean {
+  switch (type) {
+    case 'PartDesign::Pocket':
+    case 'PartDesign::Hole':
+    case 'PartDesign::Groove':
+    case 'PartDesign::Slot':
+    case 'PartDesign::Thread':
+    case 'PartDesign::SubtractiveLoft':
+    case 'PartDesign::SubtractivePipe':
+    case 'Part::Cut':
+      return true;
+    default:
+      return false;
+  }
+}
+
 /** Per-object codegen outcome: what was emitted for one FCStd object. */
 export interface GenObjectResult {
   /** FCStd object name */
@@ -699,7 +726,7 @@ export function generateModel(
       // then inherits that frame and must NOT be placed again (W2 type②,
       // Wall-Hung-Toilets: placing the subtract result left the cut local at the
       // origin, so the pocket missed and overran the fillet's edge ordinal).
-      const featureIsSubtractive = obj.type === 'PartDesign::Pocket' || obj.type === 'Part::Cut';
+      const featureIsSubtractive = isSubtractiveFeature(obj.type);
       // Locate the cut/tool: it is the subtract's SECOND input (base is first).
       // GOTCHA (W2 type② regression, 2026-09-28): the verdict's `out` values
       // were already rename-remapped at line ~369, so matching `c.out` against
@@ -773,7 +800,43 @@ export function generateModel(
           c.literals = undefined;
         }
       }
+      // C4 (2026-10-12, `Bolt Clearance Hole Cylinders` family — 411/411 products
+      // failing): M4.2 primitives bake their Placement POSITION into the geometry
+      // call's `at:` (feature-translate `placementPos(obj)`, e.g. Part::Cylinder /
+      // Part::Box). The M8.3 `cad.place` below then applies the SAME Placement a
+      // second time, DOUBLING the translation. Measured on 199/1200 re-run
+      // products as a uniform dcom = 0,0,-2.5 (truth bbox z [-2.5,12.5] vs ours
+      // [-5,10]) while volume / area / solids already matched — i.e. shape right,
+      // pose wrong.
+      // `cad.place` is rotate-then-translate (x' = Q·x + P), exactly FreeCAD's
+      // Placement, so zeroing the baked `at:` and letting place carry the whole
+      // Placement is correct for BOTH the identity-rotation and the rotated case;
+      // keeping `at:` while zeroing the place position would instead rotate about
+      // the wrong centre (x' = Q·x + Q·P).
+      // GOTCHA: `at:` is NOT always a position — `cad.mirror` carries the mirror
+      // PLANE's point there (feature-translate:1883) and revolve-ish ops carry an
+      // axis point. Zeroing those would move a plane/axis and corrupt geometry, so
+      // the whitelist is restricted to the three ops that literally bake
+      // `placementPos(obj)` in: cad.box / cad.cylinder / cad.sphere.
+      const POSITION_BAKING_OPS = new Set(['cad.box', 'cad.cylinder', 'cad.sphere']);
+      const bakedAtCall =
+        pl === undefined
+          ? undefined
+          : (() => {
+              const c = verdict.calls.at(-1);
+              if (!c || !POSITION_BAKING_OPS.has(c.op)) return undefined;
+              const at = (c.params as { at?: unknown } | undefined)?.at;
+              if (!Array.isArray(at) || at.length !== 3) return undefined;
+              return at.every(
+                (v, i) => typeof v === 'number' && Math.abs(v - pl.p[i]!) < 1e-9,
+              )
+                ? c
+                : undefined;
+            })();
       if (lastVar && pl && !isIdentityPlacement(pl) && !isPrePlaced && !sketchCarriesFrame && reorientVar) {
+        // C4: neutralise the double-applied translation BEFORE the placed copy is
+        // built, so `cad.place` is the single authority for the Placement.
+        if (bakedAtCall) (bakedAtCall.params as Record<string, unknown>).at = [0, 0, 0];
         // Single rigid placement: rotate (quaternion about local origin) +
         // translate = FreeCAD Placement(P,Q). Emit `cad.place` with the ORIGINAL
         // (unplaced) var as input — do NOT pre-remap `cur` to `rv`, or the place
@@ -816,7 +879,7 @@ export function generateModel(
       // was applied to a separate, unused variable → the exported body spanned
       // both the local and the placed copies (~2× bboxDiag, ~5× volume).
       const body = memberToBody.get(name);
-      const isSubtractive = obj.type === 'PartDesign::Pocket' || obj.type === 'Part::Cut';
+      const isSubtractive = isSubtractiveFeature(obj.type);
       if (body) {
         const prev = chainVar.get(body);
         // UpToLast/UpToFirst: FreeCAD's "up to" support is the Body's ACCUMULATED

@@ -214,6 +214,45 @@ describe('M5 codegen', () => {
     expect(r.code).not.toContain('Pad__place');
   });
 
+  // C4 (2026-10-12, `Bolt Clearance Hole Cylinders` — 411/411 products failing):
+  // a primitive (Part::Cylinder / Box / Sphere) bakes its Placement POSITION into
+  // the geometry call's `at:` (feature-translate `placementPos`), and M8.3's
+  // `cad.place` then applies the SAME placement a SECOND time, doubling the
+  // translation. Measured on 199/1200 re-run products as a uniform
+  // dcom = 0,0,-2.5 (truth bbox z [-2.5,12.5] vs ours [-5,10]) while
+  // volume / area / solids already matched — shape right, pose wrong.
+  // `cad.place` is rotate-then-translate (x' = Q·x + P, FreeCAD's Placement), so
+  // the baked `at:` is zeroed and place carries the whole thing alone.
+  it('C4: zeroes the baked `at:` so cad.place is the single authority for a placed primitive', () => {
+    const cyl = simpleObj('Part::Cylinder', 'Cyl', {
+      Radius: { value: '1' },
+      Height: { value: '15' },
+    });
+    cyl.properties.set('Placement', {
+      name: 'Placement', type: 'App::PropertyPlacement', tagName: 'Property',
+      children: [{
+        name: 'PropertyPlacement', type: '', tagName: 'PropertyPlacement',
+        children: [], valueXml: '', valueText: '',
+        attributes: { Px: '0', Py: '0', Pz: '-2.5', Q0: '0', Q1: '0', Q2: '0', Q3: '1' },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    } as never);
+    const doc: FcstdDocument = { objects: [cyl], typeIndex: new Map(), meta: new Map() };
+    const placements = new Map([['Cyl', {
+      p: [0, 0, -2.5] as [number, number, number],
+      q: [0, 0, 0, 1] as [number, number, number, number],
+    }]]);
+    const r = generateModel(doc, new Map(), NO_CONTOURS, 't', placements);
+    // the primitive must NOT carry the translation itself…
+    const cylCall = r.calls.find((c) => c.op === 'cad.cylinder');
+    expect(cylCall).toBeDefined();
+    expect((cylCall!.params as { at: number[] }).at).toEqual([0, 0, 0]);
+    // …and cad.place must carry the whole Placement exactly once.
+    const placeCall = r.calls.find((c) => c.op === 'cad.place');
+    expect(placeCall).toBeDefined();
+    expect((placeCall!.params as { position: number[] }).position).toEqual([0, 0, -2.5]);
+  });
+
   // C3 counterpart: the suppression is licensed by the PARAMETRIC sketch
   // emission only. The A5 `cad.profile` fallback builds in local coordinates and
   // still needs the M8.3 re-orientation — dropping it would strand the solid at
