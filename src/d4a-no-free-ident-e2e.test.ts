@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { parse as acornParse } from 'acorn';
 import { readZipEntries } from '@faicad/faijs/io/zip';
+import { SCRIPT_UNIT_CONSTANTS } from '@faicad/faijs/units';
 import { convertFcstdFile } from './convert.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -40,8 +41,21 @@ const here = dirname(fileURLToPath(import.meta.url));
 const CORPUS = join(here, '..', '..', 'FreeCAD-library');
 const dec = new TextDecoder();
 
-/** Names the faijs execution sandbox provides (K5: `cad` is injected). */
-const GLOBALS = new Set(['cad', 'undefined', 'NaN', 'Infinity', 'globalThis']);
+/**
+ * Names the faijs execution sandbox provides.
+ * - `cad` is injected (K5 facade).
+ * - `undefined`/`NaN`/`Infinity` are JS literals (acorn names them).
+ * - `globalThis` is the host bridge.
+ * - `SCRIPT_UNIT_CONSTANTS` (MM, CM, INCH, DEGREE, RADIAN, …) are registered on
+ *   `globalThis` by the runtime (runtime.js) so emitted dimension literals like
+ *   `n * RADIAN` resolve — they are NOT free identifiers. Keeping this set in
+ *   sync with the runtime's global namespace is the contract; the converter may
+ *   emit any of them when declaring a dimension.
+ */
+const GLOBALS = new Set([
+  'cad', 'undefined', 'NaN', 'Infinity', 'globalThis',
+  ...Object.keys(SCRIPT_UNIT_CONSTANTS),
+]);
 
 interface Node {
   type: string;
