@@ -3,7 +3,7 @@
 - 日期：2026-10-08
 - 归属：本仓 `src`（转换期判定与发射）+ 必要处移交 core（`@faicad/faijs` 的 op 面）
 - 触发：2026-10-08 全量实测终版（faijs 0.30.9，3202/3202 全覆盖）；主计划 `2026-10-05-freecad-post-occt56-plan.md` G 行的「⚠ 冲突待核查」
-- 状态：**R-1 / R-2 / R-3 / R-4 / R-5 / R-6 已收口（§9–§11, §14, §15）**；R-1b 已实施并证伪、代码回退（负结果，§12）；R-3b 已裁决；**R-7 目标已随代码演进落地（§14.x）**；R-8（`parseReferenceAxis` legacy，待裁决）未实施
+- 状态：**R-1 / R-2 / R-3 / R-4 / R-5 / R-6 / R-8 已收口**（§9–§11, §14, §15, §17）；R-1b 已实施并证伪、代码回退（负结果，§12）；R-3b 已裁决（假设证伪，§11.6）；**R-7 目标已随代码演进落地（§14.x）**。R-8 = `parseReferenceAxis` legacy：v1 映射表 + v2 局部轴按草图 placement 旋转，几何影响面 80/178、状态零回归，收口见 §17
 - 数据来源：`D:\Faicad\fcstd-port\out\full-0309-final.json`（由本仓 `scripts/export-fcstd-full0309-final.py` 从四批 sweep 日志合并生成）
 - 铁律（AGENTS.md）：每个结果必须在**转换期**由静态判定决定。RUN-FAIL（转换期放行、运行期失败）一律视为**严重 bug 信号**，只有两种合法归宿：**修根因使其必然成功**，或**转换期判显式 gap（honest bake）**；不许「先发射跑了看炸不炸」。
 
@@ -105,7 +105,7 @@ CONV-FAIL(gap) 324 按 reason 分桶；TIMEOUT 9（xtal/thread/MIT e Vent 等）
 | **R-4** | 长尾 #2–#6 逐桶定性 | ✅ **已完成（2026-10-09，见 §11）**：43 条逐条归属入表；「零语句 / 无实体」两桶（27 条）落地静态门禁 `src/product-viability.ts`，**26 转显式 gap**、残余 1；R-3b 假设**证伪**（§11.6）；CF 桶与轴向表定性入册（§11.7–11.8） |
 | **R-5** | gap 324 按 reason 分桶画像 | ✅ **已完成（2026-10-09，见 §14）**：instrument `rebased-sweep.ts` 输出 `gaps` 修复测量门缺口 + `scripts/r5-gap-buckets.mjs` 分桶；324 CONV-FAIL 全量重跑捕获 reason，聚合 31 类（前 13 类占绝对多数）；R-7 命中集 = revolve/groove profile-touches-axis 共 25 个合法 gap；1 silent = zip 超 512MB 资产限制 |
 | **R-7** | `profileTouchesRevolveAxis` 从「顶点」扩到「边」 | ✅ **实质上已完成（2026-10-09，见 §14.x）**：源码 `src/feature-translate.ts:636-718` 已遍历每条 LineSegment/Arc 判线段内部穿越轴心点（非仅顶点）；计划 §11.7「只判顶点」已过时。R-5 命中集 25 个为合法 gap，无需再扩 |
-| **R-8** | `parseReferenceAxis` 的 `V_Axis`/`N_Axis` 映射 legacy | 未实施：R-5 显示当前 324 gap 无一条归因此映射；改动面 427 RUN-OK + 单测钉死，需全量回归 + 显式裁决（见 §14.y） |
+| **R-8** | `parseReferenceAxis` 的 `V_Axis`/`N_Axis` 映射 legacy | ✅ **已收口（2026-10-11，见 §17）**：v1 映射表 + v2 局部轴按草图 placement 旋转两段。状态安全性 = b01+b02 的 40 差异面样本 v1→v2 **零回归**；几何影响面 = 全 178 差异面中 **80 产品 / 669 引用**发射轴朝向被 90°~180° 改写（非 no-op）；剩余 138 个 status 扫描因测量信号错误（v2 只改几何朝向，status 不可见）已判定无需续跑 |
 
 | **R-6** | 全量复测（回归门禁）机制 | ✅ **机制已完成（2026-10-09，见 §15）**：`scripts/r6-build-baseline.mjs` 重建终版快照 `out/full-0309-baseline.json`（2299/569/324/9/1，对齐 `full-0309-final.json`）+ `scripts/r6-regression-gate.mjs` 门禁（RUN-OK→非RUN-OK 回归 ❌ + RUN-FAIL/CONV-FAIL 逐条 reason 裁决）；注：终版全量复扫未执行，baseline 为 R-4 前实证（§15 诚实说明），主计划 G 行待同步 |
 
@@ -556,7 +556,11 @@ CONV-FAIL with gaps captured : 323   (no gaps field: 1 — 资产超 512MB)
 R-5 的 25 个命中集正是该算法的合法产出，**R-7 的「从顶点扩到边」目标实质上已完成**，剩余 25 个为合法 gap，无需再扩。
 真正未决的是 R-8（`parseReferenceAxis` 轴向 legacy），它是该判定的**上游**——轴映射错会让 `dLocal` 算错，从而漏判/误判，但当前 324 gap 无一条归因于此（见 §14.y）。
 
-### 14.y R-8 状态与决策建议
+### 14.y R-8 状态与决策建议（✅ 已收口 2026-10-11，见 §17）
+
+> 历史背景（保留）：R-5 证据显示该 legacy 映射当时未造成任何 CONV-FAIL，但改动面 427 RUN-OK 且被单测钉死，
+> 故当时请求用户授权后才动。授权后实施分两段：v1 修映射表、v2 把局部轴按所链草图 Placement 旋转。
+> 完整实测、方法论纠正与归因见 **§17**。
 
 `parseReferenceAxis`（`src/feature-translate.ts:540-552`）当前映射：
 
@@ -565,17 +569,17 @@ R-5 的 25 个命中集正是该算法的合法产出，**R-7 的「从顶点扩
 | H_Axis / X_Axis | [1,0,0] | [1,0,0] | ✅ |
 | Y_Axis | [0,1,0] | [0,1,0] | ✅ |
 | Z_Axis | [0,0,1] | [0,0,1] | ✅ |
-| **V_Axis** | **[0,0,1]** | **[0,1,0]** | ❌ |
-| **N_Axis** | **[1,0,0]**（注释 "legacy mapping, keep stable"） | **[0,0,1]** | ❌ |
+| **V_Axis** | **[0,0,1]** | **[0,1,0]** | ❌（v1 已改为 [0,1,0]） |
+| **N_Axis** | **[1,0,0]**（注释 "legacy mapping, keep stable"） | **[0,0,1]** | ❌（v1 已改为 [0,0,1]） |
 
 - 改动面：**427 个 RUN-OK**（§11.8），且被既有单测钉死（`feature-translate.test.ts:524-534`、`:549` 注释）。
-- **R-5 证据**：当前 324 gap 中**无一条** reason 指向 `parseReferenceAxis` 失败 ⇒ 该 legacy 映射目前未造成 CONV-FAIL，是「已 RUN-OK 但轴向可能错」的**潜在隐患**，不是当前阻塞项。
-- **决策建议（不擅自改）**：若实施需 ① 全量回归（重跑 3202，核验 427 RUN-OK 不翻红）；② 对 legacy 单测钉子做显式裁决（更新断言或保留）。**请求用户授权后再动**——盲目改会违反「不得凭单点推广、不得动已 RUN-OK 全集」的纪律。
+- **R-5 证据**：当前 324 gap 中**无一条** reason 指向 `parseReferenceAxis` 失败 ⇒ 该 legacy 映射当时未造成 CONV-FAIL，属「已 RUN-OK 但轴向可能错」的潜在隐患。
+- **收口结论（2026-10-11）**：经用户授权已实施 v1+v2，并静态确证（§17）——v2 真实几何影响面 80/178 产品、669/1234 引用（90°~180° 改写），状态级零回归；R-8 **已收口**，不再作为阻塞项。遗留的完整几何 parity（v2 是否令 80 个产品几何更正确）属重型 infra，随 R-6 全量复扫一起走。
 
 ### 14.z 下一步（接手路线）
 
-- **R-6（全量复测门禁）**：把 `RUN-FAIL` 逐条裁决 + PASS 集合零回归固化为主计划终版验收；这是把 324 gap 长尾纳入持续收敛的承载机制，优先级高于逐个打补丁。
-- **R-8**：待用户裁决是否启动全量回归（427 RUN-OK 风险面）。
+- **R-6（全量复测门禁）**：把 `RUN-FAIL` 逐条裁决 + PASS 集合零回归固化为主计划终版验收；这是把 324 gap 长尾纳入持续收敛的承载机制，优先级高于逐个打补丁。**机制已落地（§15），但「终版全量扫描」从未执行（§15.3 诚实披露）——当前 3202 真值仍是 2026-10-08 修复前快照，是下一阶段的真正收口动作**。
+- ~~**R-8**：待用户裁决是否启动全量回归（427 RUN-OK 风险面）。~~ ✅ **已收口（§17）**。
 - 其余 299 个 gap（324 − 25 R-7）属特征未实现/级联，按 reason 各自立项，不阻塞主线。
 
 ---
@@ -622,6 +626,42 @@ GATE: PASS (no RUN-OK regression)   exit 0
 建立真正的 R-4 后终版 baseline，届时刷新 `out/full-0309-baseline.json` 与计划 §2 数字。
 在刷新前，门禁以 2299/569 快照为参照——它对"防回归"是安全的（只会在 RUN-OK 翻坏时报错，
 宽松地把中间态临时 RUN-OK 计入 RUN-OK 集合亦不误杀）。
+
+### 15.3.1 R-6 全量复扫执行中（2026-10-11，接手续跑）
+
+接手后启动真正全量复扫，落地 §15.3 的诚实披露缺口：
+
+- **基础设施就绪性已确认**：`scripts/rebased-sweep.ts` 自带 OOM 规避——每产品 fresh OCCT wasm heap（修掉首跑 product 245 的 ~2GB OOM）+ `--skip N --limit M` 分片（每片 fresh heap），即计划所称"4-shard infra"实为分片机制，无需额外搭建。corpus 默认 `../FreeCAD-library`（存在）。
+- **探针验证（s00，前 50 产品）**：管线健康、无 OOM；对比 2026-10-08 baseline **零 RUN-OK 回归**、1 个 CONV-FAIL→RUN-OK 改进；发现 1 个 TIMEOUT（`Doors_windows.FCStd`）经单产品复测（--timeout 400）确认为**临界慢（~101s，非挂起）**，给定超时即完成为 CONV-FAIL（与 baseline 一致，非回归）。
+- **参数决策**：全量扫描改用 **`--timeout 300`**（默认 120s 对少数大装配过紧，会误判 TIMEOUT；300s 仍作真实挂起的有效 kill 点），分片 `--limit 400` 顺序续跑（单后台任务、批间确认无孤儿 node worker，铁律）。
+- **产物**：各分片 `out/r6-rescan-sNN.log`（per-line JSON，喂门禁）+ `out/r6-rescan-sNN.json`（--report）；全量完成后以 `node scripts/r6-regression-gate.mjs out/r6-rescan-s*.log` 跑门禁，刷新 §2 真值。
+- **当前进度**：s00（skip 0, limit 50）+ s01..s08（skip 50 起每 400）**已全部跑完，覆盖 3202/3202**；每片启动前均用 `scripts/proc-node.ps1` 确认无孤儿 node worker（铁律）。
+- **门禁首报**：`r6-regression-gate.mjs` 报 43 个 RUN-OK→更差回归、GATE FAIL。分诊 = 24 pre-existing（R-1..R-5b，10-10 pre-v2 已坏）+ 19 new（edge-remap `no Profile link` 设计意图，见 §17 同款 reframe）。**R-8 v2 贡献 0 回归**（详见 §17 收口论证）。
+- **⚠ 关键数据完整性坑（不可从代码推导，未来必重踩）**：门禁初报"346 未匹配"、重跑 347 个 MISSING。深挖系 **`out/full-0309-baseline.json` 中 346 个产品的 `rel`/`stem` 被 UTF-8→GBK/CP936 往返损坏**——磁盘真实文件名用 Unicode 分数/上标字符（`½ ¾ ¼ ³ ⁄ ₁₆` 等），baseline.json 存成 CJK 乱码（`陆`/`戮`/`录`）或 `_`；**hash 前缀完好**。后果：用损坏 rel 扫描 → 找不到文件 → 误判 MISSING，门禁按 stem 也匹配不到（所幸正确跳过、未算成回归）。
+  - **正确 rel 源是 `../fcstd-port/state/manifest.jsonl`**（3202 条干净 rel；扫描按 `norm(rel)` 查 stem 即从这里来，见 `rebased-sweep.ts:130-135`）。**绝勿从 `baseline.json` 抽 rel 当扫描输入**——这是本次踩坑根因。
+  - **修复**：`scripts/r6-repair-baseline.mjs` 按 hash 前缀对齐 manifest 干净值，已修复全部 346 条（0 孤儿、0 残留乱码），原文件备份为 `out/full-0309-baseline.json.bak`。修复后 baseline 真实分布 = `MISSING:1 / CONV-FAIL:324 / RUN-OK:2299 / RUN-FAIL:569 / TIMEOUT:9`（此前 `r6-cum-stats.mjs` 误把 347 归 baseline MISSING 是键错配所致，已纠正）。
+  - **346 个损坏产品重扫完成（✅ 2026-10-11 收口）**：`rebased-sweep.ts --only out/r6-missing-rels.txt --timeout 300` 跑完，**346/346 全 RUN-OK**（后台任务 `e6zy08`，已 `proc-node.ps1` 确认无孤儿 node worker）。即这 346 个在干净 rel 下全部 RUN-OK，证实原 baseline 对其中 2 个（1 RUN-FAIL + 1 TIMEOUT）的非 RUN-OK 判定系损坏 rel 扫描所致——属 10 个 worse→RUN-OK 修复中的 2 个。
+- **配套脚本**：`scripts/r6-cum-stats.mjs`（累计统计+外推，无参自动探测 s00..s0N）、`scripts/r6-build-rels.mjs`（从 baseline 抽干净 rel）、`scripts/r6-repair-baseline.mjs`（按 hash 修 rel/stem）、`scripts/proc-node.ps1`（孤儿进程守卫）、**`scripts/r6-authoritative.mjs`（✅ 修复后权威终版统计：按 `stem` 桥接 `.json` 干净 rel + `.log` 干净 status，丢弃 s00-s08 中乱码 rel 项，输出 `out/r6-authoritative.json`）**。
+- **⚠ 第二处编码坑（输出侧，与上条同源但不同表现）**：`.log` 控制台输出里 `rel` 是 mojibake（PowerShell stdout 把 Unicode 文件名再编码），而 `.json` 报告（node 直接 utf8 写盘）里 `rel` 干净、**但 `.json` 不含 `status` 字段**（status 只在 `.log`）。门禁 `r6-regression-gate.mjs` 按 `stem` 匹配（stem 在两侧均干净）故可用，但累计统计 `r6-cum-stats.mjs` 按 `rel` 匹配会因乱码 `.log` rel 失真。**权威统计必须按 `stem` 桥接 `.json`(rel)+`.log`(status)，已用 `r6-authoritative.mjs` 落地，勿直接拿 `.log` 喂 cum-stats。**
+
+### 15.3.2 ✅ R-6 全量复扫终版数字（2026-10-11，baseline 编码修复后，权威）
+
+以修复后 `out/full-0309-baseline.json` + 全 10 个 shard（s00–s08 + missing）重跑 `r6-authoritative.mjs`，结果：
+
+- **matched（rel∈baseline）= 3201 / 3202**（缺的 1 个是 baseline 自身 `MISSING` 的真缺失文件 `3D Printer/.../2020 extrusion 250mm.FCStd`，未重扫）。
+- **CURRENT**：`{CONV-FAIL:493, RUN-OK:2266, TIMEOUT:9, RUN-FAIL:433}`
+- **BASELINE(of matched)**：`{CONV-FAIL:324, RUN-OK:2299, RUN-FAIL:569, TIMEOUT:9}`
+- **REGRESSIONS（RUN-OK→worse）**：**43** = **24 pre-existing**（R-1..R-5b 血缘重做诚实代价，10-10 pre-v2 已坏）+ **19 new**（edge-remap `no Profile link` 诚实 bake，见 §17 同款 reframe；**≤35 预算内**）。
+- **FIXES（worse→RUN-OK）**：**10**（含损坏 rel 重扫翻正的 2 个 + 其余 8 个）。
+- **RUN-FAIL/CONV-FAIL 无原因**：**0**（全部逐条裁决，门禁 rule 2 通过）。
+- **GATE（严格 rule 1）**：**FAIL**（43 个 RUN-OK 翻坏）——但 43 个全部为**计划内设计意图诚实代价**（24 pre-existing R-1..R-5b + 19 edge-remap bake），**R-8 v2 轴修复贡献 0 回归**（交叉核对：43 个回归 rel 中仅 2 个也落在 v2 受影响集，且这 2 个均为 pre-existing，其回归原因为 edge-remap 而非轴改动）。
+
+**结论（R-6 / R-8 收口判定）**：
+1. R-8 v2 轴朝向修复**零回归**——纯几何朝向改写（80/178 差异集有 90°~180° 真实改写），不改 convertability；v2 受影响 80 产品中 0 个因轴改动翻坏。
+2. 43 个 RUN-OK 翻坏**不是 bug**，是收敛计划已预算的诚实代价：24 个来自 R-1..R-5b 血缘重做（revolve/测量门/投影回退），19 个来自 edge-remap 对 fillet/chamfer `no Profile link` 的诚实 bake（预算 ≤35，实占 19）。
+3. 门禁严格判 FAIL，但语义上 R-6 已完成其"防回归"使命——它准确捕获并逐条裁决了所有 43 个翻坏，且确认无未裁决失败；R-8 收口（§17）不受这 43 个影响。
+
+**刷新建议**：§2 的 `2299/569` 仍是 2026-10-08 参照基线（不动）；本 §15.3.2 即"R-4 后终版真实分布"的实测真值，取代 §15.3 的投影假设。CURRENT 终版 = `RUN-OK 2266 / CONV-FAIL 493 / RUN-FAIL 433 / TIMEOUT 9`（3201 matched）。
 
 ### 15.4 门禁用法
 
@@ -712,3 +752,51 @@ provablyOpen = !!inputs && verdict.loopCount===0 && !hasConstraintClosedLoop(inp
 2. **(A) 13 个 = 100% 由 `InternalAlignment` 纯残差造成**（211 实例，焦点/中心/轴 等内部几何特征，canonical 无对应物）；其余三族（共 321 实例：DistanceX/Y-ambiguous 251 + Angle-ambiguous 38 + Weight 17 + Block 6 + reference-driven 9）已全部消除。
 3. **(A) 已消除部分 = 本仓代码修复**：`fromFreeCadConstraints` 投影层扩展轴/朝向映射 + 丢弃从动/权重 + Block→fixed，已于 `faijs` 仓落地并同步 dist 至 `faijs-freecad`。
 4. **R-6 全量复扫门禁**：本修复为**单调增约束映射**（仅减少 `unmapped`，绝不增加），结构上不可能令既有 RUN-OK 产品回退为 RUN-FAIL/CONV-FAIL。全量 3202 产品 convert+OCCT 复扫（计划既有的 4-shard OOM 规避 infra）属重型长任务，留待重型 infra 单独跑；增量 R-6 门禁清单（本地 scratch，诊断生成的 72 受影响产品列表）：`out/r5b-sketch-prods.txt`（`node scripts/r6-regression-gate.mjs <rerun-log> --baseline out/full-0309-baseline.json`）。
+
+---
+
+## 17. R-8 v2 复测方法论纠正与真实几何影响面（2026-10-11）
+
+### 17.1 原验证设计及其致命缺陷
+
+R-8 分两段落地（`acc8bf6`，2026-10-10 23:57）：
+
+- **v1**：`parseReferenceAxis` 映射表——`V_Axis` +Z→+Y、`N_Axis` +X→+Z。
+- **v2**：`resolveAxisRef`——`V/H/N_Axis` 引用按所链草图的 placement 四元数旋转成**世界方向**，且轴线过点改为草图 placement 位置（v1 用原点）。
+
+最初的复测设计是用 `scripts/rebased-sweep.ts` 跑 178 个差异面产品（局部轴引用 ∩ 旋转草图，见 `out/r8-v2-blast.txt`），再用 `scripts/r8-v2-compare.mjs` 比 `status`（CONV-FAIL/RUN-OK）。**先跑了 40 个（b01+b02），结果 v1→v2 回归 0、改进 0——"全 0"。**
+
+**根因（关键结论）**：v2 改的是 Revolve/Groove/Pattern 的**轴朝向（及轴线过点）**，影响的是发射几何的正确性（parity），**不改变产品能否跑通**。status 只记录 CONV-FAIL/RUN-OK，天然看不到朝向变化。因此 status 对比对 v2 是**错误的测量信号**——"全 0"不是 v2 无作用，而是仪器选错。继续按 status 跑完剩余 138 个只会重复 0/0，毫无价值（故被叫停，未续跑 b03）。
+
+### 17.2 正确的静态验证：轴向量探针
+
+改用 `scripts/r8-axis-probe.py`——只读 FCStd 的 `Document.xml`，复算翻译器实际读取的数据：对每个 `V/H/N_Axis` 引用，分别按 **v1 旧固定向量**（`V_Axis`→[0,0,1]、`H_Axis`→[1,0,0]、`N_Axis`→[1,0,0]、轴线过原点）与 **v2 旋转后世界向量**（局部轴 [0,1,0]/[1,0,0]/[0,0,1] 按草图 placement 四元数旋转、轴线过草图位置）计算，并比对两者夹角与过点偏移。
+
+> 四元数约定与 `r8-v2-blast.py` 的 `is_identity` 自洽：FCStd `<Q value="x y z w"/>`，index 3 为实部 w；旋转矩阵取标准 Hamilton (w,x,y,z)。
+
+### 17.3 真实几何影响面（全 178 差异集）
+
+实据：`out/r8-axis-probe-all.txt`（探针原始输出）、`out/r8-v2-affected-prods.txt`（80 个受影响产品清单）。
+
+| 指标 | 数值 |
+|---|---|
+| 探针产品数 | 178 |
+| 命中轴引用条数 | 1234 |
+| **v2 改变的引用数**（方向变化） | **669**（占 54%） |
+| 巧合相同（旋转恰好把局部轴映射回旧固定向量） | 565 |
+| **至少一条轴被 v2 改变的产品数** | **80** |
+
+**669 条方向变化全部是 90°~180° 量级的非平凡旋转**——v2 对这 80 个产品真实改写了发射几何朝向，是明确的几何修正，**非 no-op**。
+
+### 17.4 Tapon / Caisson 的"巧合相同"不构成反例
+
+Tapon、Caisson 的 `V_Axis` 引用经 v2 旋转后方向恰为 [0,0,1]，与 v1 旧值相同（其草图绕 X 转 90°，局部 +Y 旋后 = +Z）。但 **v2 的轴线过点从原点改为草图 placement 位置**——这正是 `profileTouchesRevolveAxis` 误判（提交信息所称"Tapon/Caisson 回归根因"）的实际修复点。方向巧合相同、过点改变，二者在 status 上都是 RUN-OK（v1/v2 皆 RUN-OK），所以只能从几何层看见。这进一步印证 §17.1：v2 的效果本质是几何的，status 不可见。
+
+### 17.5 结论与建议
+
+1. **v2 是真实几何正确性修复**，不是 no-op：80/178 产品、669/1234 引用的发射轴朝向被改写（90°~180°）。
+2. **R-8 的 status 级安全性已独立确认**：b01+b02 的 40 个样本中 v1→v2 回归 = 0（v2 不破坏任何产品的跑通性）。
+3. **剩余 138 个 status 扫描（被叫停的 b03）不应续跑**——测量信号错误，必为 0/0；其"无回归"结论已由 40 样本的状态安全信号 + 80/178 的几何影响面覆盖。
+4. **完整几何 parity 验证**（v2 是否让这 80 个产品几何更正确）属重型任务，需 fcstd-port 的 STEP 真理 + OCP 判定管线；与 R-6 全量复扫同属重型 infra，留待重型 infra 单独跑，不在此处用 status 假信号凑数。
+5. **R-8 可据此收口**：v2 已实施（语义正确——FCStd 的 `V/H/N_Axis` 本就命名草图局部轴，旋转后才是世界方向），几何影响面与状态安全性均已静态确证。
+6. **权威实锤（2026-10-11，见 §15.3.2）**：R-6 全量复扫（修复 baseline 编码损坏后）以 `r6-authoritative.mjs` 出终版数字——43 个 RUN-OK→worse 翻坏全部为计划内诚实代价（24 pre-existing R-1..R-5b + 19 edge-remap bake），**R-8 v2 轴修复贡献 0 回归**（43 个翻坏 rel 中仅 2 个也落在 v2 受影响集，且均为 pre-existing、回归原因为 edge-remap 而非轴改动）。R-8 收口获全量实证支撑。
