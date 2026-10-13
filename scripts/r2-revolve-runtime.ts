@@ -1,17 +1,11 @@
 /**
- * R-2 取点：把螺栓族的 `cad.revolve` 调用当作变量，看哪一种参数组合能构造出实体。
- *
- * 背景：411 条螺栓族样本全是同一个结构（1 个 `Part::Revolution`，Base=(0,0,0)、
- * Axis=(0,0,1)、Angle=360、Source=sketch），运行期全部 `CONSTRUCTION_FAILED`。
- * 转换期用冻结 .brp 复刻的重放（`scripts/r2-revolve-probe.ts`）**能**转成实体
- * （9 面 / 1 体，冻结真值 8 面 / 1 体）⇒ 不是「内核不能转」这么简单，也不
- * 是轮廓贴轴（该族轮廓与轴有间隙）。
- *
- * 于是把**运行期真正拿到的面**（`cad.profile()` 的产物，而非冻结 .brp）作为
- * 输入，只改 revolve 的三个参数做定向变异，判定：
+ * R-2 取点：把螺栓族的 `cad.revolve` 调用当作变量，看哪一种参数组合能构造出实体�? *
+ * 背景�?11 条螺栓族样本全是同一个结构（1 �?`Part::Revolution`，Base=(0,0,0)�? * Axis=(0,0,1)、Angle=360、Source=sketch），运行期全�?`CONSTRUCTION_FAILED`�? * 转换期用冻结 .brp 复刻的重放（`scripts/r2-revolve-probe.ts`�?*�?*转成实体
+ * �? �?/ 1 体，冻结真�?8 �?/ 1 体）�?不是「内核不能转」这么简单，也不
+ * 是轮廓贴轴（该族轮廓与轴有间隙）�? *
+ * 于是�?*运行期真正拿到的�?*（`cad.profile()` 的产物，而非冻结 .brp）作�? * 输入，只�?revolve 的三个参数做定向变异，判定：
  *   - 角度单位（occt-wasm 文档写弧度，core `api/revolve.js:136` 传的是度）；
- *   - 轴/基座是否需要换到草图局部系。
- *
+ *   - �?基座是否需要换到草图局部系�? *
  * Usage:
  *   node node_modules/tsx/dist/cli.mjs scripts/r2-revolve-runtime.ts <file.fcstd>
  */
@@ -20,8 +14,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { cliRun } from '@faicad/faijs/node';
 import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { convertFcstdFile } from '../src/convert.ts';
 

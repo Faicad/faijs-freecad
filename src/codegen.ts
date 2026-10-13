@@ -1,17 +1,21 @@
 /**
- * M5 — code generation: object graph + M4 call plans → model/*.fai.js.
+ * M5 �?code generation: object graph + M4 call plans �?model/*.fai.js.
  *
  * M5.1 topological order: Body.Group order wins where present; otherwise
- * PropertyLink dependency order. Cycles / missing deps → baked (no fallback
- * heuristics — explicit downgrade per plan §12).
- * M5.2 lowering: params → JS constants; calls → `let <Name> = cad.x(...)` where
+ * PropertyLink dependency order. Cycles / missing deps �?baked (no fallback
+ * heuristics �?explicit downgrade per plan §12).
+ * M5.2 lowering: params �?JS constants; calls �?`let <Name> = cad.x(...)` where
  * `<Name>` is the FCStd source object name (sanitized to a legal JS identifier,
  * see emitVar); statement ids sN. Sketch contours enter as blueprint literals.
  *
  * 本文件为 Placement 发射平台 `cad.place`（旋转四元数 + 平移，单点）、为产物聚合发射
- * 平台 `cad.compound`（几何复合体，内核 `makeCompound`，持 OCCT 句柄）。这两个是 faijs
- * 平台几何 op（H11，方案 §4），不再借用 `../3d_editor` 的 `cad.group` /
- * `cad.translate` / `cad.rotate_euler`（编辑器交互 op，JSDoc 已 @deprecated）。
+ * 平台 `cad.compound`（几何复合体，内�?`makeCompound`，持 OCCT 句柄）。这两个�?faijs
+ * 平台几何 op（H11，方�?§4），不再借用 `../3d_editor` �?`cad.group` /
+ * `cad.translate` / `cad.rotate_euler`（编辑器交互 op，JSDoc �?@deprecated）�? *
+ * D-unit: dimensioned literals. faijs 0.32+ requires numeric parameters to
+ * carry explicit unit suffixes (`10 * MM`, `45 * DEGREE`). The op→param→dim
+ * table below mirrors faijs's `paramDims` declarations so renderArgs emits
+ * the correct suffix for each value.
  */
 import type { FcstdDocument } from './document.js';
 import type { CadCall, JsExpr, TranslateVerdict } from './feature-translate.js';
@@ -22,23 +26,19 @@ import {
 } from './feature-translate.js';
 import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { LeafParam } from './params.js';
-import type { Contour, SketchGeom, SketchConstraint } from '@faicad/faijs-sketch';
+import type { Contour, SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 import { hasConstraintClosedLoop } from './sketch-loop-topology.js';
 import { type Placement, isIdentityPlacement, invertApplyPlacement, planeBasis } from './placement.js';
 import { isNonModelingType } from './structural-types.js';
 import type { DraftDrawing } from './draft-draw.js';
 
 /**
- * FreeCAD 减法特征（从基体上移除材料）：这些特征必须 `cad.subtract` 进 Body 链，而非
- * `cad.union`。漏判会把被挖掉的材料当独立实体导出——这正是 parity 里 293 个
- * "+1 额外实体" 产品（truth = |outer − inner|）的根因：减性特征被 union，被减实体泄漏。
- *
- * 覆盖 PartDesign 全部减性特征 + Part 工作台布尔减（Cut）。注意：
+ * FreeCAD 减法特征（从基体上移除材料）：这些特征必�?`cad.subtract` �?Body 链，而非
+ * `cad.union`。漏判会把被挖掉的材料当独立实体导出——这正是 parity �?293 �? * "+1 额外实体" 产品（truth = |outer �?inner|）的根因：减性特征被 union，被减实体泄漏�? *
+ * 覆盖 PartDesign 全部减性特�?+ Part 工作台布尔减（Cut）。注意：
  *  - `PartDesign::Thickness` 是薄壳偏移（不是 base−tool 减法），不在集合内；
- *  - `Part::Common` / `Part::Section` 是交集语义、由自身布尔 op 发射，不在集合内；
- *  - `PartDesign::Boolean` 按 op 分流（Cut/Fuse/Common），其减性由 verdict.calls 里的
- *    `cad.subtract` 在 line 901 分支接管，无需在此按 type 预判。
- */
+ *  - `Part::Common` / `Part::Section` 是交集语义、由自身布尔 op 发射，不在集合内�? *  - `PartDesign::Boolean` �?op 分流（Cut/Fuse/Common），其减性由 verdict.calls 里的
+ *    `cad.subtract` �?line 901 分支接管，无需在此�?type 预判�? */
 function isSubtractiveFeature(type: string): boolean {
   switch (type) {
     case 'PartDesign::Pocket':
@@ -77,7 +77,7 @@ export interface GenResult {
   objects: GenObjectResult[];
   /** generated .fai.js source (single-file mode or the main/aggregate script) */
   code: string;
-  /** M10.3: multi-file mode — one script per Body with translated geometry.
+  /** M10.3: multi-file mode �?one script per Body with translated geometry.
    * Empty in single-file mode. Paths are container-relative (model/<Name>.fai.js). */
   files: { path: string; code: string; body: string }[];
   /** M10.3: variable in main.fai.js holding the grouped result (multi-file mode) */
@@ -96,7 +96,7 @@ interface Node {
 function depsOf(obj: FcstdDocument['objects'][number]): string[] {
   const out: string[] = [];
   // Single-value links / link-subs. The list is owned by feature-translate.ts
-  // so it can never drift from what the translator actually reads — see
+  // so it can never drift from what the translator actually reads �?see
   // LINK_INPUT_PROPS for the GOTCHA that motivated sharing it.
   for (const p of LINK_INPUT_PROPS) {
     const el = obj.properties.get(p)?.children[0];
@@ -108,13 +108,12 @@ function depsOf(obj: FcstdDocument['objects'][number]): string[] {
   // `Links` is Part::Compound's member list; `Sections` is Part::Loft's /
   // Part::Sweep's profile list; `Originals` is a pattern's source features.
   // None is a single-value link property, so missing them here left the
-  // consumer with NO dependency on its members — Kahn then placed it at its
+  // consumer with NO dependency on its members �?Kahn then placed it at its
   // document position, and ArchDetail's compounds sit at doc index 10-14 while
   // every member sits at 269+ (Draft emits the wire first, the compound last,
-  // but the file order is sorted by name). inputVar() found nothing yet →
-  // `compound-missing-members` for all five compounds, for a pure ordering
+  // but the file order is sorted by name). inputVar() found nothing yet �?  // `compound-missing-members` for all five compounds, for a pure ordering
   // reason. The same defect hit Part::Loft `Sections` (B2, Beds.FCStd
-  // `Loft002` → `loft-section-baked-upstream:Sketch262`).
+  // `Loft002` �?`loft-section-baked-upstream:Sketch262`).
   for (const p of LINK_LIST_INPUT_PROPS) {
     const el = obj.properties.get(p)?.children[0];
     if (!el) continue;
@@ -128,13 +127,12 @@ function depsOf(obj: FcstdDocument['objects'][number]): string[] {
 
 /**
  * GOTCHA (PadTest V6 failure): a `PartDesign::Body`'s feature list lives in
- * DIFFERENT properties depending on the FreeCAD version —
- *   - modern (0.19+): `Model` (App::PropertyLinkList), ordered
+ * DIFFERENT properties depending on the FreeCAD version �? *   - modern (0.19+): `Model` (App::PropertyLinkList), ordered
  *   - legacy: `Group` (App::PropertyLinkList)
  * The Tip is `Body.Tip`. Reading only `Group` on a modern document yields an
- * empty list → no same-Body chaining → features degrade to a loose
- * `cad.group` of overlapping siblings (PadTest rebuilt volume ≈ 5.2× the Tip's,
- * bboxDiag ≈ 2×). Prefer `Model`, fall back to `Group`.
+ * empty list �?no same-Body chaining �?features degrade to a loose
+ * `cad.group` of overlapping siblings (PadTest rebuilt volume �?5.2× the Tip's,
+ * bboxDiag �?2×). Prefer `Model`, fall back to `Group`.
  */
 export function bodyFeatureNames(obj: FcstdDocument['objects'][number]): string[] {
   for (const prop of ['Model', 'Group']) {
@@ -151,7 +149,7 @@ export function bodyFeatureNames(obj: FcstdDocument['objects'][number]): string[
 }
 
 /**
- * M5.1/M5.2 — translate every object in dependency order and lower to JS.
+ * M5.1/M5.2 �?translate every object in dependency order and lower to JS.
  * `sketchVerdict` supplies the M3 outcome per sketch object name; sketches
  * whose contour feeds a Pad/Pocket appear as inputs.
  *
@@ -159,14 +157,14 @@ export function bodyFeatureNames(obj: FcstdDocument['objects'][number]): string[
  * @param sketchVerdict per-sketch M3 verdict keyed by object name
  * @param sketchContours solved contours per L0 sketch, keyed by object name
  * @param baseName source base name used in generated file headers/labels
- * @param placements per-object Placement used to re-orient placed geometry; missing → identity
- * @param shapeCarriers objects whose Shape is a ZIP .brp member (pure-Shape carriers → shape-asset)
+ * @param placements per-object Placement used to re-orient placed geometry; missing �?identity
+ * @param shapeCarriers objects whose Shape is a ZIP .brp member (pure-Shape carriers �?shape-asset)
  * @param brokenShapeAssets objects whose Shape `file` attribute points at a missing/empty member (explicit gap)
  * @param filletEdgesData parsed PropertyFilletEdges binaries keyed by object name (Part::Chamfer/Fillet)
- * @param prePlacedAssets pre-placed .brp assets (embedded Locations ≠ identity) that must not be re-placed
+ * @param prePlacedAssets pre-placed .brp assets (embedded Locations �?identity) that must not be re-placed
  * @param sketchInputs canonical geoms+constraints per parameterizable sketch (cad.sketch emission)
  * @param draftDrawings rebuilt Draft drawings per Part::Part2DObjectPython (cad.sketchOnPlane ProfileLoop emission)
- * @param mirrorPlanes Pre-resolved PartDesign::Mirrored face-reference planes (see `resolveMirrorPlaneFace`) — the translator is synchronous, so face normals arrive pre-resolved.
+ * @param mirrorPlanes Pre-resolved PartDesign::Mirrored face-reference planes (see `resolveMirrorPlaneFace`) �?the translator is synchronous, so face normals arrive pre-resolved.
  * @param params the document's leaf parameters, emitted as `const p_*` headers in the
  *   modules that reference them (C1/C2/C4)
  * @returns the lowered call plan, per-object dispositions and generated code
@@ -176,9 +174,9 @@ export function generateModel(
   sketchVerdict: Map<string, { level: 'L0' | 'L1' | 'L2'; reason?: string; loopCount?: number }>,
   sketchContours: Map<string, Contour[]>,
   baseName: string,
-  /** M8.3: per-object Placement (sketches + features); missing → identity */
+  /** M8.3: per-object Placement (sketches + features); missing �?identity */
   placements?: Map<string, Placement>,
-  /** H7: objects whose Shape is a ZIP .brp member (pure-Shape carriers → shape-asset). */
+  /** H7: objects whose Shape is a ZIP .brp member (pure-Shape carriers �?shape-asset). */
   shapeCarriers?: ReadonlySet<string>,
   /** E4: objects whose Shape `file` attribute points at a missing/empty member (explicit gap). */
   brokenShapeAssets?: ReadonlySet<string>,
@@ -190,17 +188,16 @@ export function generateModel(
    *  CHILD shape-asset (referenced by another shape-bearing object), whose
    *  placement is already baked into the parent's frozen `.brp`. A ROOT
    *  shape-asset is always re-placed by its Document Placement (truth applies it
-   *  on top) — HBS_assembly Cut002 (C2, 2026-10-01). See `childShapeAssets`. */
+   *  on top) �?HBS_assembly Cut002 (C2, 2026-10-01). See `childShapeAssets`. */
   prePlacedAssets?: ReadonlySet<string>,
   /** A2: canonical geoms+constraints per parameterizable sketch (cad.sketch emission). */
   sketchInputs?: ReadonlyMap<string, { geoms: SketchGeom[]; constraints: SketchConstraint[]; external?: { geoId: number; polyline: [number, number][] }[] }>,
   /** A1: rebuilt Draft drawings per Part::Part2DObjectPython (cad.sketchOnPlane ProfileLoop emission). */
   draftDrawings?: ReadonlyMap<string, DraftDrawing>,
-  /** Pre-resolved PartDesign::Mirrored face-reference planes (resolveMirrorPlaneFace) —
-   *  the translator is synchronous, so face normals arrive pre-resolved. */
+  /** Pre-resolved PartDesign::Mirrored face-reference planes (resolveMirrorPlaneFace) �?   *  the translator is synchronous, so face normals arrive pre-resolved. */
   mirrorPlanes?: ReadonlyMap<string, { normal: [number, number, number]; at: [number, number, number] }>,
-  /** G3-2b: FCStd EdgeN → rebuilt-chain ordinal remaps per PartDesign fillet/chamfer
-   *  (convert-time fingerprint pre-play, edge-remap.ts); ok:false ⇒ bake. */
+  /** G3-2b: FCStd EdgeN �?rebuilt-chain ordinal remaps per PartDesign fillet/chamfer
+   *  (convert-time fingerprint pre-play, edge-remap.ts); ok:false �?bake. */
   edgeRemaps?: ReadonlyMap<string, EdgeOrdinalRemap>,
   /** C1/C2/C4: the document's leaf parameters, emitted as top-level `const p_*`
    *  headers in the modules that reference them. */
@@ -209,7 +206,7 @@ export function generateModel(
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // GOTCHA (test_geomop corpus, 2026-09-20): a dependency on a Body
   // CONTAINER (Part::Cut with Tool→Body) really waits for the Body's
-  // features to have built the chain — expand the dep to the member
+  // features to have built the chain �?expand the dep to the member
   // features so Kahn orders the consumer AFTER the chain exists (and
   // chainVar.get(Body) resolves). Treating the container itself as
   // satisfiable instead let the Cut run before the chain was built.
@@ -228,22 +225,22 @@ export function generateModel(
   }
 
   // C2 (2026-10-01, HBS_assembly): shape-bearing objects that are somebody
-  // else's geometry INPUT — i.e. children consumed by a parent's frozen shape.
+  // else's geometry INPUT �?i.e. children consumed by a parent's frozen shape.
   // The truth reference (`export-fcstd-truth.py`) compounds only the ROOT
   // shape objects and applies each root's Document Placement ON TOP of its
-  // `.brp`-read shape (`global = Placement ∘ Shape`), while a CHILD contributes
-  // only its `.brp`-read shape — the parent's frozen `.brp` (PartShape2.brp for
+  // `.brp`-read shape (`global = Placement �?Shape`), while a CHILD contributes
+  // only its `.brp`-read shape �?the parent's frozen `.brp` (PartShape2.brp for
   // HBS' Compound) already carries the child's placement baked in. faijs'
   // `cad.import_brep` returns that same `.brp`-read shape (its root location
   // applied by the BREP reader), so the M8.3 re-orient step MUST run for a ROOT
   // even when the `.brp` header's embedded location equals the Document
   // Placement (HBS Cut002: embedded z=3 == Placement z=3, yet truth expects the
-  // placement applied on top → com z 6.17; skipping it left faijs at 5.43).
+  // placement applied on top �?com z 6.17; skipping it left faijs at 5.43).
   // The embedded==placement skip survives for CHILDREN only (HBS Cut001:
   // applying its +0.5 on top of the parent's baked frame double-places it).
   const childShapeAssets = new Set<string>();
   // C3 (2026-10-04): sketches that emitted an explicit plane frame at their
-  // call site (`cad.sketch` OR the A5 `cad.profile` fallback — both carry
+  // call site (`cad.sketch` OR the A5 `cad.profile` fallback �?both carry
   // `plane:` now). The downstream M8.3 re-orient guard must consult THIS set,
   // not sketchInputs: keying on sketchInputs alone let a fallback sketch's
   // profile get placed twice (frame at emission + M8.3 re-orientation).
@@ -285,13 +282,11 @@ export function generateModel(
     }
   }
   // Cycle break (B2, 2026-09-26): the loop above stalls when a dependency
-  // cycle exists. Stalled objects used to be DROPPED from `order` entirely —
-  // they never reach the translator, so they keep the container's initial
+  // cycle exists. Stalled objects used to be DROPPED from `order` entirely �?  // they never reach the translator, so they keep the container's initial
   // `feature-translation-pending` disposition and surface as a translation gap
   // that actually describes an ordering problem. Emitting them anyway (in
   // iteration order) lets each one degrade to its own honest bake reason
-  // (`*-missing-*` / `*-baked-upstream`) instead. Adding dependency edges —
-  // which is how new translator features get wired — must not be able to make
+  // (`*-missing-*` / `*-baked-upstream`) instead. Adding dependency edges �?  // which is how new translator features get wired �?must not be able to make
   // an object disappear from the ledger.
   if (order.length < iterationOrder.length) {
     for (const name of iterationOrder) {
@@ -304,11 +299,8 @@ export function generateModel(
   const variables = new Map<string, string>();
   const results: GenObjectResult[] = [];
   const calls: CadCall[] = [];
-  // faijs 变量名 = 任意合法 JS 标识符。FCStd→faijs 翻译器用**源对象的名字**
-  // （`obj.name`）作变量名——可追溯、可读，且绝不可能是 `partN`。
-  // `partN` 只是 UI 层生成用户操作代码的细节（`lang/allocate-id.ts` 的
-  // `derivePartName`），随时可改、绝对不能依赖；翻译器自己更不准用。
-  const RESERVED_JS_WORDS = new Set([
+  // faijs 变量�?= 任意合法 JS 标识符。FCStd→faijs 翻译器用**源对象的名字**
+  // （`obj.name`）作变量名——可追溯、可读，且绝不可能是 `partN`�?  // `partN` 只是 UI 层生成用户操作代码的细节（`lang/allocate-id.ts` �?  // `derivePartName`），随时可改、绝对不能依赖；翻译器自己更不准用�?  const RESERVED_JS_WORDS = new Set([
     'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default',
     'delete', 'do', 'else', 'export', 'extends', 'finally', 'for', 'function',
     'if', 'import', 'in', 'instanceof', 'let', 'new', 'return', 'super', 'switch',
@@ -318,17 +310,14 @@ export function generateModel(
     'NaN', 'Infinity',
   ]);
   const sanitizeIdent = (raw: string): string => {
-    // 把任意 FCStd 对象名收敛为合法 JS 标识符：非法字符 → `_`，首字符非
-    // 字母/`$`/`_` 时前置 `_`，保留字加 `_` 后缀。
-    let s = raw.replace(/[^A-Za-z0-9_$]/g, '_');
+    // 把任�?FCStd 对象名收敛为合法 JS 标识符：非法字符 �?`_`，首字符�?    // 字母/`$`/`_` 时前�?`_`，保留字�?`_` 后缀�?    let s = raw.replace(/[^A-Za-z0-9_$]/g, '_');
     if (s.length === 0) s = '_';
     if (!/^[A-Za-z_$]/.test(s)) s = `_${s}`;
     if (RESERVED_JS_WORDS.has(s)) s = `${s}_`;
     return s;
   };
   // 变量名分配器：以源对象名（或带角色后缀的派生名）为基，去重后产出唯一合法
-  // 标识符。绝不生成 `partN`。
-  const emitVar = ((): ((raw: string) => string) => {
+  // 标识符。绝不生�?`partN`�?  const emitVar = ((): ((raw: string) => string) => {
     const seen = new Set<string>();
     return (raw: string): string => {
       let name = sanitizeIdent(raw);
@@ -342,13 +331,11 @@ export function generateModel(
     };
   })();
   // C4: parameters are allocated before any object variable, so a document
-  // object that happens to be named like a parameter can never shadow it —
-  // the object gets the `_2` suffix instead (`emitVar` is the single allocator).
+  // object that happens to be named like a parameter can never shadow it �?  // the object gets the `_2` suffix instead (`emitVar` is the single allocator).
   for (const p of params ?? []) emitVar(p.name);
 
-  // D-C (M9.4): same-Body features fuse cumulatively in Body.Group order —
-  // the first translated feature is the base, every later additive feature
-  // (Pad/…) unions with the chain, every subtractive one (Pocket/Cut)
+  // D-C (M9.4): same-Body features fuse cumulatively in Body.Group order �?  // the first translated feature is the base, every later additive feature
+  // (Pad/�? unions with the chain, every subtractive one (Pocket/Cut)
   // subtracts. cad.group is NOT used inside a Body (that is assembly
   // semantics); cross-Body grouping stays in lower()'s root handling (M10).
   const memberToBody = new Map<string, string>();
@@ -358,19 +345,18 @@ export function generateModel(
       if (!memberToBody.has(m)) memberToBody.set(m, obj.name);
     }
   }
-  const chainVar = new Map<string, string>(); // body name → accumulated var
+  const chainVar = new Map<string, string>(); // body name �?accumulated var
   // F 组（2026-10-03）：whose chain BASE is an import_brep asset that is only
-  // consumed as the first Pad's profile — unioning the (non-solid) base face
+  // consumed as the first Pad's profile �?unioning the (non-solid) base face
   // onto its own extrusion fails in OCCT, so the extrusion becomes the new
   // chain head directly.
   const chainBaseAsset = new Set<string>();
   // P1.3 (2026-09-28, Winch-Model1-Cable-Guide): Body-less PartDesign files
-  // chain their features with an EMPTY BaseFeature link (`<Link value=""/>` —
-  // FreeCAD 0.20+ serializes "implied by feature order" this way). propLink
-  // returns undefined → the translator emits BODY_CHAIN_BASE, and the H7 guard
+  // chain their features with an EMPTY BaseFeature link (`<Link value=""/>` �?  // FreeCAD 0.20+ serializes "implied by feature order" this way). propLink
+  // returns undefined �?the translator emits BODY_CHAIN_BASE, and the H7 guard
   // below used to bake EVERY such pocket because no Body container ever
   // creates a chain head. Track an implicit loose-chain head instead: the last
-  // translated loose PartDesign feature's output, in document order — exactly
+  // translated loose PartDesign feature's output, in document order �?exactly
   // FreeCAD's implied ordering. Retargeting the marker at it keeps the
   // subtract chain alive without a Body. The H7 guard remains for the
   // genuinely headless case (marker present before any loose feature built).
@@ -383,21 +369,21 @@ export function generateModel(
     if (obj.type === 'Sketcher::SketchObject') {
       const verdict = sketchVerdict.get(name);
       // A2 (D2 (b)): when the convert-time precheck produced canonical inputs
-      // (solve status !== failed), emit a PARAMETRIC `cad.sketch` — geometry +
+      // (solve status !== failed), emit a PARAMETRIC `cad.sketch` �?geometry +
       // constraints travel into the .fai.js and the run-time op re-solves via
-      // the same planegcs backend. The old solved-contour → `cad.profile`
+      // the same planegcs backend. The old solved-contour �?`cad.profile`
       // emission becomes the A5 fallback only.
       const inputs = sketchInputs?.get(name);
       // IRON RULE (2026-10-04): sketchInputs only ever contains sketches whose
       // constraints FULLY projected (convert.ts gaps anything with unmapped
       // constraints or external geometry), so a sketch that reaches this
-      // point has a static, complete contract — emit the parametric
+      // point has a static, complete contract �?emit the parametric
       // `cad.sketch` unconditionally. There is NO "predict the crash" gate
       // here anymore: a static-pass sketch failing at run time is a severe
       // bug by definition, not something to bake around.
-      // `hasConstraintClosedLoop` is still used — but ONLY as the static
+      // `hasConstraintClosedLoop` is still used �?but ONLY as the static
       // decide-for-bake discriminator below: a PROVABLY OPEN profile (zero
-      // convert-time loops AND no coincident/numeric cycle — Maxim Air
+      // convert-time loops AND no coincident/numeric cycle �?Maxim Air
       // Sketch188's open V) is baked from FreeCAD's solved on-disk geometry
       // (a convert-time static decision), while closed-topology sketches
       // (Kitchen_cabinet Sketch037 et al.) emit parametrically.
@@ -408,12 +394,12 @@ export function generateModel(
         const v = emitVar(name);
         variables.set(name, v);
         // A3 (D3 (b), 2026-09-28): the sketch's (attachment-resolved) Placement
-        // becomes an explicit plane frame `{ origin, normal, xAxis }` — the
+        // becomes an explicit plane frame `{ origin, normal, xAxis }` �?the
         // solved contours land on the sketch plane IN ONE STEP via the shared
         // sketchOnPlane placement core, replacing the M8.3 post-hoc
         // `cad.place` re-orientation hack for sketches.
-        // GOTCHA (两帧往返): FCStd sketch-local XY maps through the placement
-        // quaternion — u = R·X, n = R·Z; the run-time op re-solves in LOCAL
+        // GOTCHA (两帧往�?: FCStd sketch-local XY maps through the placement
+        // quaternion �?u = R·X, n = R·Z; the run-time op re-solves in LOCAL
         // coords then lifts to this frame, so parity holds iff the axes come
         // from the SAME quaternion (planeBasis, placement.ts).
         let plane: { origin: [number, number, number]; normal: [number, number, number]; xAxis: [number, number, number] } | undefined;
@@ -427,10 +413,10 @@ export function generateModel(
         // deg→rad at op entry (`anglesToRadians`). Our canonical geoms/constraints
         // carry angles in RADIANS (faijs-sketch canonical type, line 9-12 of
         // canonical.d.ts). So each radians angle must carry the `RADIAN`
-        // dimension literal (`* RADIAN`) — `RADIAN` is a script-global unit
+        // dimension literal (`* RADIAN`) �?`RADIAN` is a script-global unit
         // constant; the expr `n * RADIAN` evaluates to `n * 180/π` (degrees, the
         // base unit), which the op then converts back to `n` radians. Bare radians
-        // would be mis-read as degrees and scaled by ~57 — collapsing the contour.
+        // would be mis-read as degrees and scaled by ~57 �?collapsing the contour.
         // We do NOT mutate `inputs`: the `provablyOpen` check above still needs the
         // raw numbers, and `inputs` is also read by downstream consumers.
         const { geoms: emitGeoms, constraints: emitConstraints } =
@@ -441,7 +427,7 @@ export function generateModel(
             geoms: emitGeoms,
             constraints: emitConstraints.length > 0 ? emitConstraints : undefined,
             // IRON RULE: external refs in constraints resolve STATICALLY against
-            // these converter-resolved fixed polylines — a ref without an entry
+            // these converter-resolved fixed polylines �?a ref without an entry
             // here would be an unresolvable constraint, so inputs only reach
             // this point when external (if any) is present.
             external: inputs.external,
@@ -465,23 +451,23 @@ export function generateModel(
         !!contours &&
         contours.length > 0;
       if (usable) {
-        // A5 (2026-09-28 plan): this is now the FALLBACK branch only — the
+        // A5 (2026-09-28 plan): this is now the FALLBACK branch only �?the
         // parametric cad.sketch path above handles every sketch whose
         // convert-time precheck did not fail. Reaching here means the sketch
         // was NOT parameterizable (no sketchInputs) yet its solved contour is
-        // usable as a dead profile — record WHY explicitly.
+        // usable as a dead profile �?record WHY explicitly.
         // GOTCHA (A2 semantics): verdict.level L1 (delta-exceeds-t1 /
         // solve-failed) sketches carry a verdict.reason naming the cause; L0
         // sketches without sketchInputs typically failed constraint
-        // projection (external refs / unsupported types) — convert.ts only
+        // projection (external refs / unsupported types) �?convert.ts only
         // fills sketchInputs when the precheck produced canonical inputs.
         const v = emitVar(name);
         variables.set(name, v);
         // GOTCHA (C3, 2026-10-04): `cad.profile` accepts ONLY `contours`/`as`
-        // (packages/core/src/api/profile.ts) — it has NO `plane` parameter, so
+        // (packages/core/src/api/profile.ts) �?it has NO `plane` parameter, so
         // the frame CANNOT ride on this call. The sketch frame is applied by
         // the existing M8.3 `cad.place` re-orientation downstream (a static,
-        // convert-time decision — iron-rule compliant). Emitting `plane:`
+        // convert-time decision �?iron-rule compliant). Emitting `plane:`
         // here would be a silently-ignored parameter.
         const sketchCall: CadCall = {
           out: v, op: 'cad.profile', source: name, inputs: [], params: { contours },
@@ -494,14 +480,14 @@ export function generateModel(
         });
       } else {
         // P3-4 (2026-09-24, Slab adjustable scaffolder): a sketch may solve to
-        // L0 yet produce zero closed loops (dangling segments) — `loopCount`
+        // L0 yet produce zero closed loops (dangling segments) �?`loopCount`
         // 0 then failed `usable` and the fallback labeled it `sketch-not-
         // solved`, which lies about the cause. Give the L0-but-no-loop case
         // its own explicit reason; keep the old fallbacks for genuinely
         // missing verdicts/contours.
         // P2-1 (2026-09-28): a sketch with canonical inputs but ZERO geoms
         // (all construction / fully trimmed) used to fall through here AND,
-        // before that, reach the parametric emission — the run-time op then
+        // before that, reach the parametric emission �?the run-time op then
         // threw E_SKETCHC_NO_GEOMS. Name the cause explicitly instead.
         const reason = inputs && inputs.geoms.length === 0
           ? 'sketch-empty-geoms'
@@ -517,20 +503,19 @@ export function generateModel(
       continue;
     }
 
-    // A1 (2026-09-29 plan): Draft drawing objects with a rebuilt drawing →
-    // `cad.sketchOnPlane` per shape kind, compounded when the drawing carries both.
+    // A1 (2026-09-29 plan): Draft drawing objects with a rebuilt drawing �?    // `cad.sketchOnPlane` per shape kind, compounded when the drawing carries both.
     //
     // The contours are the platform's own `ProfileLoop` data form (`{segments:
-    // […]}`) — the SAME form the solved-sketch path emits — so `profileSegToCurve`
+    // […]}`) �?the SAME form the solved-sketch path emits �?so `profileSegToCurve`
     // gets analytic line/arc segments and the kernel builds real
     // `makeLineEdge`/`makeArcEdge` edges. This replaced two worse emissions:
-    //  · `pen.lineTo(…)` member chains, which nest one AST level per segment and
+    //  · `pen.lineTo(�?` member chains, which nest one AST level per segment and
     //    died on the parser's depth cap of 100 (10 of 15 corpus drawings), hence
     //    the single-call `pen.polyline([…])` form; and
     //  · that polyline form, which required a LOCAL FUNCTION PER CONTOUR (one
-    //    `cad.draw` session carries exactly one contour — `movePointerTo` refuses
+    //    `cad.draw` session carries exactly one contour �?`movePointerTo` refuses
     //    to lift the pen once a curve exists) and threw away every analytic curve
-    //    in favour of a tessellation (168 analytic Sprocket edges → 7010 points,
+    //    in favour of a tessellation (168 analytic Sprocket edges �?7010 points,
     //    and OCC never finished the wire; see draft-draw.ts).
     // A single object-literal argument has neither problem at any segment count.
     //
@@ -538,7 +523,7 @@ export function generateModel(
     // must not share one call.
     //  · A closed contour is a PROFILE: `cad.sketchOnPlane` (default `as:'face'`)
     //    builds a planar face out of it, which is what `cad.extrude` consumes.
-    //  · An OPEN contour is a PATH — a Draft outline used as a `cad.sweep` spine.
+    //  · An OPEN contour is a PATH �?a Draft outline used as a `cad.sweep` spine.
     //    OCCT's `BRepBuilderAPI_MakeFace::IsDone()` is false for an open wire, so
     //    handing one to the face call fails with
     //    `CONSTRUCTION_FAILED: makeFace: construction failed`. Measured on Chair
@@ -546,22 +531,22 @@ export function generateModel(
     //    Kitchen_cabinet_base (spines `Clone2D004/010/017`, against closed
     //    extrude profiles `Clone2D005/006/…`).
     // So: all closed contours go to ONE face call (which keeps hole/island nesting
-    // intact — splitting per contour would turn every hole into a filled face),
+    // intact �?splitting per contour would turn every hole into a filled face),
     // each open contour goes to its own `as:'wire'` call, and multiple parts are
-    // compounded. A uniformly closed drawing — every extruded `Clone2D*`, every
-    // Sprocket profile — collapses back to that single call.
+    // compounded. A uniformly closed drawing �?every extruded `Clone2D*`, every
+    // Sprocket profile �?collapses back to that single call.
     //
     // The object's own variable must end up as a Shape, because Draft objects are
     // consumed like any other shape (`cad.sweep(Clone2D001, Clone2D002)`,
-    // `cad.extrude(Clone2D005, …)`), so the placement call carries the object's
+    // `cad.extrude(Clone2D005, �?`), so the placement call carries the object's
     // name. No contour variable exists to leak into the root `cad.compound`
-    // aggregate any more — the data lives inside the calls' `params`.
+    // aggregate any more �?the data lives inside the calls' `params`.
     const drawing = draftDrawings?.get(name);
     if (drawing && obj.type === 'Part::Part2DObjectPython') {
       const v = emitVar(name);
       variables.set(name, v);
       // A3 parity with the sketch path: the object's Placement becomes the lift
-      // frame. Identity → the plain XY plane (emitted explicitly so the generated
+      // frame. Identity �?the plain XY plane (emitted explicitly so the generated
       // source states where the drawing lands).
       let plane: { origin: [number, number, number]; normal: [number, number, number]; xAxis: [number, number, number] } | { name: string } = { name: 'XY' };
       const drPl = placements?.get(name);
@@ -595,7 +580,7 @@ export function generateModel(
       if (!single) {
         // GOTCHA: `cad.compound`'s members travel as LEXICAL VARIABLE NAMES inside
         // `params.members` (renderArgs renders them bare, not as strings), while
-        // `inputs` is what `lower()` uses to mark them consumed — without it the
+        // `inputs` is what `lower()` uses to mark them consumed �?without it the
         // part variables look unconsumed and get swept into the root `cad.compound`
         // a second time. `noPositionalArgs` keeps those inputs from being rendered
         // as positional arguments the params-only op cannot accept.
@@ -618,7 +603,7 @@ export function generateModel(
     // BEFORE translation. GOTCHA (PadTest, 2026-09-21): this used to list only
     // `App::Origin/Plane/Line`, so a Body's `PartDesign::Plane` went through
     // the translator, matched the shape-asset rule (datum planes store a
-    // `Shape` .brp — the plane face) and was folded into the Body's chain:
+    // `Shape` .brp �?the plane face) and was folded into the Body's chain:
     // `cad.union(pad, datumPlane)`. That both corrupts the solid and fails at
     // run time (`cad.load` requires a solid; a plane face has none). The
     // predicate is shared with the C4 audit (`structural-types.ts`) so codegen
@@ -636,7 +621,7 @@ export function generateModel(
       }
       // GOTCHA (test_geomop corpus, 2026-09-20): a dependency on a Body
       // CONTAINER (Part::Cut with Tool→Body) resolves against the Body's
-      // accumulated chain head, not `variables` — the container name is
+      // accumulated chain head, not `variables` �?the container name is
       // never registered there (its result lives in chainVar).
       return variables.get(dep) ?? chainVar.get(dep);
     }, doc.objects, shapeCarriers, brokenShapeAssets, filletEdgesData, mirrorPlanes, edgeRemaps);
@@ -646,7 +631,7 @@ export function generateModel(
     node.verdict = verdict;
     if (verdict.kind === 'translated') {
       // assign each output a stable var derived from its source object name
-      // (emitVar). H14: record renames made WITHIN this verdict — JsExpr
+      // (emitVar). H14: record renames made WITHIN this verdict �?JsExpr
       // literals (e.g. the loft section array) may reference INTERMEDIATE vars
       // created by the same verdict (`${out}__sec${i}` place copies), whose
       // final var names are only decided below; remap them after the loop.
@@ -658,7 +643,7 @@ export function generateModel(
         // remap inputs that were intermediate (Pocket_cut) or named outputs
         call.inputs = call.inputs.map((i) => variables.get(i) ?? i);
         // GOTCHA (ArchDetail s444, 2026-09-21): `cad.compound` passes its
-        // members as LEXICAL VARIABLE NAMES inside `params.members` — they
+        // members as LEXICAL VARIABLE NAMES inside `params.members` �?they
         // must be remapped like `inputs`, otherwise renderArgs emits them as
         // string literals and the op receives strings (no BREP handle) and
         // throws "compound members are not all on the BREP chain".
@@ -694,20 +679,20 @@ export function generateModel(
       // GOTCHA (PadTest V6, relErr 3.20%): a PartDesign feature's geometry is
       // built in the SKETCH frame, but FreeCAD may store a DIFFERENT Placement
       // on the feature object itself (Pad001: sketch P=(10,0,0)
-      // Q=(0,.7071,0,.7071) vs feature P=0 Q=(0,.7071,.7071,0)) — re-orienting
+      // Q=(0,.7071,0,.7071) vs feature P=0 Q=(0,.7071,.7071,0)) �?re-orienting
       // by the feature's own frame drops the sketch origin offset and rotates
-      // the extrude axis into the wrong direction (−3.20% volume, centroid
+      // the extrude axis into the wrong direction (�?.20% volume, centroid
       // off 1.67). The sketch's Placement is the authoritative frame for the
       // built geometry; fall back to the feature's own for sketchless features.
       const lastVar = verdict.calls.at(-1)?.out;
       // M8.3 frame resolution: the profile sketch link is `Sketch` on some
       // PartDesign features, `Profile` on others (FreeCAD 0.18/0.19 mix both
-      // even within one file — e.g. Wall-Hung-Toilets: the base Pad uses
+      // even within one file �?e.g. Wall-Hung-Toilets: the base Pad uses
       // `Sketch`, later Pad001/Pocket use `Profile`), and `Base` on
       // `Part::Extrusion` (a plain Part-workbench extrude of a sketch). Read
       // all three so face-attached sketches are re-oriented by their Placement.
-      // GOTCHA (W2 type②, 2026-09-27): reading only `Sketch`/`Base` left
-      // Profile-linked features (Pad001/Pocket) un-placed — `pl` fell back to
+      // GOTCHA (W2 type�? 2026-09-27): reading only `Sketch`/`Base` left
+      // Profile-linked features (Pad001/Pocket) un-placed �?`pl` fell back to
       // the feature's own identity Placement and the pocket tool landed at the
       // origin, degenerating and overrunning the fillet's edge ordinal.
       const sketchLink =
@@ -726,22 +711,22 @@ export function generateModel(
       // z=3000, truth 1500); never-place stranded local-frame assets at the
       // origin (solids 10vs6, z 2850 vs 450). The caller passes
       // `prePlacedAssets` derived from the .brp header itself
-      // (`brpEmbeddedLocation`) — but that header evidence only licenses the
+      // (`brpEmbeddedLocation`) �?but that header evidence only licenses the
       // skip for a CHILD (`childShapeAssets`): a referenced shape-asset lives
       // inside its parent's frozen `.brp` (placement already baked), whereas a
       // ROOT's Document Placement is applied on top of the read shape by the
-      // truth reference — see `childShapeAssets` above (HBS_assembly Cut002).
+      // truth reference �?see `childShapeAssets` above (HBS_assembly Cut002).
       const isPrePlaced =
         (prePlacedAssets?.has(name) ?? false) && childShapeAssets.has(name);
       // Subtractive features (Pocket/Cut) pair a profile-extrude CUT with an
       // already-placed base inside `cad.subtract`. Re-orient the CUT (not the
-      // subtracted result) so the boolean runs in one frame — the carved result
-      // then inherits that frame and must NOT be placed again (W2 type②,
+      // subtracted result) so the boolean runs in one frame �?the carved result
+      // then inherits that frame and must NOT be placed again (W2 type�?
       // Wall-Hung-Toilets: placing the subtract result left the cut local at the
       // origin, so the pocket missed and overran the fillet's edge ordinal).
       const featureIsSubtractive = isSubtractiveFeature(obj.type);
       // Locate the cut/tool: it is the subtract's SECOND input (base is first).
-      // GOTCHA (W2 type② regression, 2026-09-28): the verdict's `out` values
+      // GOTCHA (W2 type�?regression, 2026-09-28): the verdict's `out` values
       // were already rename-remapped at line ~369, so matching `c.out` against
       // the raw `${name}_cut` string NEVER matched and silently disabled the
       // subtractive path. Read the (renamed) input instead.
@@ -749,13 +734,13 @@ export function generateModel(
       const cutVar = subCall && subCall.inputs.length >= 2 ? subCall.inputs[1] : undefined;
       const reorientVar = cutVar ?? lastVar;
       // C3 (2026-10-01): when the profile sketch was emitted parametrically with
-      // an explicit plane frame (A3, `plane: { origin, normal, xAxis }` — built
+      // an explicit plane frame (A3, `plane: { origin, normal, xAxis }` �?built
       // from that SAME sketch's attachment-resolved Placement), the extruded
       // geometry already lands in the sketch frame, and the M8.3 `cad.place`
       // below would apply the identical frame a SECOND time. A3's own comment
       // declared this place "replaced"; the guard was simply never added.
       // Measured (Winch-Model1-Roll-Vertical): Sketch002's plane origin is z=72
-      // and Pad002 was placed +72 again → bbox z 154 (truth 82), com z 53.19
+      // and Pad002 was placed +72 again �?bbox z 154 (truth 82), com z 53.19
       // (truth 41.0). Volume is unaffected by translation, so this class shows
       // up as bbox/com failure only. 133 / 3131 products carry the pattern;
       // none of them currently passes, so no error-cancellation to preserve.
@@ -771,7 +756,7 @@ export function generateModel(
         sketchLink !== undefined && frameCarriers.has(sketchLink);
       // C3-D2 (2026-10-02, Sliding_door): A3 puts the parametric profile face in
       // WORLD frame (`plane: { origin, normal, xAxis }`), yet feature-translate
-      // still emits `cad.extrude(profile, [0, 0, len])` — sketch-LOCAL +Z. That
+      // still emits `cad.extrude(profile, [0, 0, len])` �?sketch-LOCAL +Z. That
       // contract assumed the M8.3 `cad.place` re-orientation that the guard above
       // now suppresses, so for any sketch whose plane normal is not +Z the prism
       // is extruded inside its own plane: a zero-thickness sheet whose faces then
@@ -797,7 +782,7 @@ export function generateModel(
           } else if (isJsExpr(len)) {
             // `symNeg` renders a reversed symbolic length as `-(expr)`. Strip it
             // rather than emitting a negative length (extrude requires
-            // length > 0) — the sign travels into the direction instead.
+            // length > 0) �?the sign travels into the direction instead.
             const neg = /^-\(([\s\S]*)\)$/.exec(len.__jsExpr);
             if (neg) {
               length = jsExpr(neg[1]!);
@@ -813,20 +798,20 @@ export function generateModel(
           c.literals = undefined;
         }
       }
-      // C4 (2026-10-12, `Bolt Clearance Hole Cylinders` family — 411/411 products
+      // C4 (2026-10-12, `Bolt Clearance Hole Cylinders` family �?411/411 products
       // failing): M4.2 primitives bake their Placement POSITION into the geometry
       // call's `at:` (feature-translate `placementPos(obj)`, e.g. Part::Cylinder /
       // Part::Box). The M8.3 `cad.place` below then applies the SAME Placement a
       // second time, DOUBLING the translation. Measured on 199/1200 re-run
       // products as a uniform dcom = 0,0,-2.5 (truth bbox z [-2.5,12.5] vs ours
-      // [-5,10]) while volume / area / solids already matched — i.e. shape right,
+      // [-5,10]) while volume / area / solids already matched �?i.e. shape right,
       // pose wrong.
       // `cad.place` is rotate-then-translate (x' = Q·x + P), exactly FreeCAD's
       // Placement, so zeroing the baked `at:` and letting place carry the whole
       // Placement is correct for BOTH the identity-rotation and the rotated case;
       // keeping `at:` while zeroing the place position would instead rotate about
       // the wrong centre (x' = Q·x + Q·P).
-      // GOTCHA: `at:` is NOT always a position — `cad.mirror` carries the mirror
+      // GOTCHA: `at:` is NOT always a position �?`cad.mirror` carries the mirror
       // PLANE's point there (feature-translate:1883) and revolve-ish ops carry an
       // axis point. Zeroing those would move a plane/axis and corrupt geometry, so
       // the whitelist is restricted to the three ops that literally bake
@@ -852,7 +837,7 @@ export function generateModel(
         if (bakedAtCall) (bakedAtCall.params as Record<string, unknown>).at = [0, 0, 0];
         // Single rigid placement: rotate (quaternion about local origin) +
         // translate = FreeCAD Placement(P,Q). Emit `cad.place` with the ORIGINAL
-        // (unplaced) var as input — do NOT pre-remap `cur` to `rv`, or the place
+        // (unplaced) var as input �?do NOT pre-remap `cur` to `rv`, or the place
         // call would self-reference its own output (cad.place(X, X)): that is a
         // forward-ref at run time AND drops the real input so the call mis-routes
         // to main, leaving the Body terminal dangling (Body__chain_N undeclared).
@@ -866,12 +851,12 @@ export function generateModel(
           // Re-orient the CUT only: retarget the subtract's tool input at the
           // placed copy. The carved result (lastVar) inherits the cut's global
           // frame, so `name` stays mapped to its own (already global-frame)
-          // output — the chain head must remain the carved solid, not the bare
-          // cut prism. (W2 type②: placing the subtract result left the cut local
+          // output �?the chain head must remain the carved solid, not the bare
+          // cut prism. (W2 type�? placing the subtract result left the cut local
           // at the origin, so the pocket missed and overran the fillet edge.)
           // GOTCHA: faijs is a statement language that REJECTS forward refs, so
           // the placed copy must be declared BEFORE the subtract that consumes it
-          // — insert the place call immediately ahead of the subtract.
+          // �?insert the place call immediately ahead of the subtract.
           subCall.inputs[1] = rv;
           const at = calls.indexOf(subCall);
           calls.splice(at < 0 ? calls.length : at, 0, placeCall);
@@ -882,29 +867,28 @@ export function generateModel(
           variables.set(cur, rv);
         }
       }
-      // M9.4 (D-C): fold the feature into its Body's chain — AFTER the placement
+      // M9.4 (D-C): fold the feature into its Body's chain �?AFTER the placement
       // step so the chain accumulates the PLACED feature shape. Pocket/Cut
       // subtract from the chain; everything else unions onto it. The first
       // feature in the Body's feature list (Model/Group) order becomes the
-      // chain base — no cad.group inside a Body; consumers (M10) read chainVar.
+      // chain base �?no cad.group inside a Body; consumers (M10) read chainVar.
       // GOTCHA (PadTest V6): folding the UNPLACED feature var (the old order)
       // left the chain head in sketch-local space while each feature's Placement
-      // was applied to a separate, unused variable → the exported body spanned
+      // was applied to a separate, unused variable �?the exported body spanned
       // both the local and the placed copies (~2× bboxDiag, ~5× volume).
       const body = memberToBody.get(name);
       const isSubtractive = isSubtractiveFeature(obj.type);
       if (body) {
         const prev = chainVar.get(body);
         // UpToLast/UpToFirst: FreeCAD's "up to" support is the Body's ACCUMULATED
-        // shape, NOT only the immediate BaseFeature link — retarget the kernel
+        // shape, NOT only the immediate BaseFeature link �?retarget the kernel
         // ref at the chain head (prev). GOTCHA (PadTest V6): truncating against
         // the immediate BaseFeature (a small Pad001 disc) left an 8.06% volume
         // deficit vs the Tip; against the accumulated chain it drops to 3.20%
         // (bbox already exact at delta 0).
         if (prev) {
           for (const c of verdict.calls) {
-            // H7 (hole_puzzle corpus): the Pocket had NO BaseFeature property —
-            // the translator emitted BODY_CHAIN_BASE as the subtract's base
+            // H7 (hole_puzzle corpus): the Pocket had NO BaseFeature property �?            // the translator emitted BODY_CHAIN_BASE as the subtract's base
             // input; retarget it at the chain head here (after the earlier
             // inputs remap, which leaves the marker untouched since it is not
             // a variable name).
@@ -916,7 +900,7 @@ export function generateModel(
             // feature shapes are cumulative; probe: frozen Pad003 .brp has 30
             // edges, the per-step rebuild has 6, fingerprint overlap of the
             // replayed chain 30/30). Retarget BOTH the op input and the
-            // cad.edgeRef base inside params.edges at the chain head — the
+            // cad.edgeRef base inside params.edges at the chain head �?the
             // per-step shape is the wrong anchoring domain (edge ordinal 16
             // out of range [1, 6]).
             if ((c.op === 'cad.fillet' || c.op === 'cad.chamfer') && c.inputs?.[0] !== undefined) {
@@ -934,17 +918,15 @@ export function generateModel(
               // GOTCHA (PadTest V6 residual): the up-to extrude builds its
               // prism in the SKETCH-LOCAL frame, but the chain head (prev)
               // lives in the PLACED (global) frame. FreeCAD's boolean runs in
-              // one frame — so transform prev back into the sketch frame
+              // one frame �?so transform prev back into the sketch frame
               // first: local = R^-1(global - p). Feeding the placed chain var
               // directly silently truncates at the wrong face (Pad002 truth
-              // AddShape 48199 vs rebuilt deficit ~9108 mm^3 → 3.2% total).
+              // AddShape 48199 vs rebuilt deficit ~9108 mm^3 �?3.2% total).
                 const needsInverse =
                   pl !== undefined && !isIdentityPlacement(pl);
                 if (needsInverse && pl) {
-                  // 逆向刚性放置（单点发射，方案 §4.7）：rotation 取共轭四元数、
-                  // position 取 invertApplyPlacement(pl, 0) = -(invQ·p)，合成为
-                  // 一个 cad.place，避免 euler 往返。语义 = invertApplyPlacement(pl, prev)。
-                  const invQ: [number, number, number, number] = [
+                  // 逆向刚性放置（单点发射，方�?§4.7）：rotation 取共轭四元数�?                  // position �?invertApplyPlacement(pl, 0) = -(invQ·p)，合成为
+                  // 一�?cad.place，避�?euler 往返。语�?= invertApplyPlacement(pl, prev)�?                  const invQ: [number, number, number, number] = [
                     -pl.q[0]!, -pl.q[1]!, -pl.q[2]!, pl.q[3]!,
                   ];
                   const invPos = invertApplyPlacement(pl, [0, 0, 0]);
@@ -955,7 +937,7 @@ export function generateModel(
                     params: { rotation: invQ, position: invPos },
                   };
                   // insert BEFORE the extrude call: faijs is a statement
-                  // language — `baseFeature: <var>` referencing a later
+                  // language �?`baseFeature: <var>` referencing a later
                   // statement is E_REFERENCE (parser rejects forward refs).
                   const at = calls.indexOf(c);
                   calls.splice(at < 0 ? calls.length : at, 0, rvCall);
@@ -969,14 +951,10 @@ export function generateModel(
         const featureVar = variables.get(name) ?? verdict.calls.at(-1)!.out;
         if (!prev) {
           chainVar.set(body, featureVar); // base feature
-          // F 组（2026-10-03，FAULHABER/Beam-coupling 语料）：记住链头是否是
-          // import_brep 资产。FreeCAD 的 ShapeBinder/冻结面常只作为后续 Pad 的
-          // profile，它本身是 face（非 solid）——union(face, 该面的挤出体) 在
-          // OCCT 布尔下必然失败（fuse "operation failed"，内核直测实证）。
-          if (verdict.calls[0]?.op === 'cad.import_brep') chainBaseAsset.add(body);
+          // F 组（2026-10-03，FAULHABER/Beam-coupling 语料）：记住链头是否�?          // import_brep 资产。FreeCAD �?ShapeBinder/冻结面常只作为后�?Pad �?          // profile，它本身�?face（非 solid）——union(face, 该面的挤出体) �?          // OCCT 布尔下必然失败（fuse "operation failed"，内核直测实证）�?          if (verdict.calls[0]?.op === 'cad.import_brep') chainBaseAsset.add(body);
         } else if (isSubtractive && verdict.calls.at(-1)!.op === 'cad.subtract' && verdict.calls.at(-1)!.inputs.includes(prev)) {
           // Pocket already subtracted from the chain var itself (BaseFeature
-          // resolved to the chain) — its output IS the new chain head; no
+          // resolved to the chain) �?its output IS the new chain head; no
           // extra subtract (would cut twice).
           chainVar.set(body, featureVar);
         } else if (isSubtractive) {
@@ -986,8 +964,8 @@ export function generateModel(
         } else if (chainBaseAsset.has(body) && verdict.calls.some((c) => c.inputs?.includes(prev))) {
           // F 组（2026-10-03）：the chain base is a non-solid import_brep asset
           // that THIS feature consumed as its profile (e.g. Pad009 =
-          // extrude(ShapeBinder003, …)). union(face, its own extrusion) fails
-          // in OCCT; the extrusion already contains the base material — it
+          // extrude(ShapeBinder003, �?). union(face, its own extrusion) fails
+          // in OCCT; the extrusion already contains the base material �?it
           // IS the new chain head.
           chainVar.set(body, featureVar);
         } else {
@@ -997,7 +975,7 @@ export function generateModel(
         }
       }
       // P1.3 (2026-09-28, Winch-Model1-Cable-Guide): retarget BODY_CHAIN_BASE
-      // at the loose chain head BEFORE the H7 guard — a Body-less PartDesign
+      // at the loose chain head BEFORE the H7 guard �?a Body-less PartDesign
       // file chains features implicitly (empty BaseFeature link), and FreeCAD's
       // implied ordering is document order, which is exactly the order this
       // loop processes loose features in.
@@ -1009,7 +987,7 @@ export function generateModel(
         }
       }
       // H7 guard (motor_mount_inch corpus): a feature outside a Body (or with
-      // no chain head yet) never gets its BODY_CHAIN_BASE retargeted — the
+      // no chain head yet) never gets its BODY_CHAIN_BASE retargeted �?the
       // marker would leak into the generated JS as an illegal identifier
       // (parser kills the whole file). Downgrade to an explicit gap instead.
       if (verdict.calls.some((c) => c.inputs?.includes(BODY_CHAIN_BASE))) {
@@ -1037,7 +1015,7 @@ export function generateModel(
     }
   }
 
-  // M10.3/M10.5 — split by Body: calls whose source object belongs to a Body
+  // M10.3/M10.5 �?split by Body: calls whose source object belongs to a Body
   // (including the chain union/subtract calls emitted for it) go to
   // model/<BodyName>.fai.js; everything else (loose Part features) stays in
   // main.fai.js. When no Body has geometry, everything lands in main (the
@@ -1057,7 +1035,7 @@ export function generateModel(
   if (bodiesWithGeo.size > 0) {
     // Single-Body docs: the Body module's terminal is named `assembly` (NOT
     // `<Body>_out`) and the aggregate entry imports it directly. This keeps the
-    // executed program to ONE terminal — otherwise `Body_out` (a top-level `let`
+    // executed program to ONE terminal �?otherwise `Body_out` (a top-level `let`
     // in the Body module) leaks into the aggregate's terminal set alongside the
     // `assembly` alias, so the STEP export + parity merge_parts double-counts the
     // solid (the 922-file solids 1vs2 class). Multi-Body keeps per-Body
@@ -1067,16 +1045,16 @@ export function generateModel(
     const mainCalls: CadCall[] = [];
     const perBody = new Map<string, CadCall[]>();
     // M10c partition in DEPENDENCY ORDER: `calls` is already topologically
-    // sorted, so ONE forward pass assigns each call — to its own source's Body
+    // sorted, so ONE forward pass assigns each call �?to its own source's Body
     // when known (`callBody`), else to the Body its first body-owned input went
     // to. GOTCHA (PadTest V6): the previous implementation re-assigned such
     // calls by APPENDING them to the end of the Body file, which broke
-    // dependency order — a Body file ended up referencing a variable declared
+    // dependency order �?a Body file ended up referencing a variable declared
     // further down (`let` TDZ ReferenceError at run time: a later chain var used
     // an earlier one).
     // Filtering `calls` in place preserves the topological order.
-    const assigned = new Map<string, string>(); // call.out → Body file name
-    // chain-head var → terminal alias (and owning Body) — needed DURING
+    const assigned = new Map<string, string>(); // call.out �?Body file name
+    // chain-head var �?terminal alias (and owning Body) �?needed DURING
     // routing: a foreign chain head is never in `assigned` (it is a Body's
     // accumulated var, not a call output), so input-body checks must consult
     // this map to detect cross-Body references.
@@ -1089,13 +1067,13 @@ export function generateModel(
     // D4a-2 bookkeeping over the full plan: every var's defining call, and
     // which Body consumed it with a real op (NOT a terminal-alias identity).
     // A shape consumed by an op at home is not in that home module's live
-    // shapes (A-9) — importing it from a sibling Body fails at run time, so
+    // shapes (A-9) �?importing it from a sibling Body fails at run time, so
     // the consumer must re-emit the defining call locally instead.
     const defByOut = new Map<string, CadCall>();
     for (const c of calls) defByOut.set(c.out, c);
-    const consumedByOpAt = new Map<string, Set<string>>(); // var → bodies consuming it by op
+    const consumedByOpAt = new Map<string, Set<string>>(); // var �?bodies consuming it by op
     // GOTCHA (D4a-3, Precast_Beam): a JsExpr param (`upTo: cad.faceRef(Pad010, 1)`)
-    // embeds a VARIABLE REFERENCE as free text — `c.inputs` does not list it, so
+    // embeds a VARIABLE REFERENCE as free text �?`c.inputs` does not list it, so
     // a consumer that only scans `inputs` misses the dependency and the var is
     // neither imported nor re-emitted (SEC_FREE_IDENT at run time). Scan JsExpr
     // text for identifiers that name a known plan var.
@@ -1142,13 +1120,13 @@ export function generateModel(
       const b = own !== undefined && bodiesWithGeo.has(own) ? own : viaInput;
       // GOTCHA (test_geomop corpus, 2026-09-20): a call whose own Body
       // differs from an input's Body (Part::Cut with Base in another Body's
-      // chain) must NOT be emitted into its own Body file — the input
+      // chain) must NOT be emitted into its own Body file �?the input
       // variable lives in ANOTHER module and is not declared there
       // (SEC_FREE_IDENT at check time). Same for inputs that will live in
       // MAIN (loose Part boxes): routing is a forward pass over the
       // topologically sorted calls, so main outputs are already known.
       // NOTE: Body-chain fold calls (union/subtract emitted during folding)
-      // are NOT in `results`, so `own` is undefined for them — the main-input
+      // are NOT in `results`, so `own` is undefined for them �?the main-input
       // check must not depend on `own`.
       //
       // D4a (SEC_FREE_IDENT corpus, 2026-10-02): the "push cross-module to
@@ -1158,7 +1136,7 @@ export function generateModel(
       // into main, so the call landed in main with a free identifier AND the
       // owning Body (`Body008_out = Revolution001`) referenced a main var it
       // could not see (circular). Fix: a call WITH a known own Body STAYS in
-      // that Body even when its inputs come from other modules — the body
+      // that Body even when its inputs come from other modules �?the body
       // file gains a named import for each foreign input (see
       // `bodyExtraImports` below). Only calls with NO own Body (loose Part
       // features, fold calls) keep the old "must be visible where they run"
@@ -1170,8 +1148,7 @@ export function generateModel(
       const touchesMain = c.inputs.some((i) => mainOuts.has(i));
       const staysHome = own !== undefined && bodiesWithGeo.has(own) && !touchesMain;
       if (staysHome || (b !== undefined && bodiesWithGeo.has(b) && !mixed && !touchesMain && (own === undefined || own === b))) {
-        // D4a: when a call stays home (own Body), it lands in ITS OWN Body —
-        // not in `b`, which is the input's Body. `b` only governs the loose
+        // D4a: when a call stays home (own Body), it lands in ITS OWN Body �?        // not in `b`, which is the input's Body. `b` only governs the loose
         // (no-own) path.
         const target = staysHome ? own! : b!;
         if (!perBody.has(target)) perBody.set(target, []);
@@ -1187,11 +1164,11 @@ export function generateModel(
     }
     // D4a-2 scan (after routing): which Body consumed each var with a real op
     // (NOT a terminal-alias identity). A shape consumed by an op at home is
-    // not in that home module's live shapes (A-9) — importing it from a
+    // not in that home module's live shapes (A-9) �?importing it from a
     // sibling Body fails at run time, so the consumer must re-emit the
     // defining call locally instead.
     for (const c of calls) {
-      if (c.op === 'identity') continue; // terminal alias — keeps the source live
+      if (c.op === 'identity') continue; // terminal alias �?keeps the source live
       const at = assigned.get(c.out) ?? callBody.get(c.out);
       if (at === undefined) continue;
       for (const ref of inputsOf(c)) {
@@ -1213,15 +1190,15 @@ export function generateModel(
       ];
       // D4a/D4a-2 (SEC_FREE_IDENT corpus, 2026-10-02): this Body's calls may
       // consume a var that lives in ANOTHER Body module. D4a bound those with
-      // a named import — but A-9 says a shape consumed INSIDE its owning
+      // a named import �?but A-9 says a shape consumed INSIDE its owning
       // module by a real op is NOT in that module's live shapes ("Sketch007"
       // is not exported by module ...), so the import only clears the parser
       // and still fails at run time. D4a-2: for such vars the consumer
-      // RE-EMITS the defining call locally (same var name — each module is
+      // RE-EMITS the defining call locally (same var name �?each module is
       // its own scope); only genuinely-live foreign vars (terminals, chain
       // heads, vars no op consumed at home) keep the plain-import path.
-      const bodyImports = new Map<string, Set<string>>(); // owner body → names
-      const reemit = new Map<string, CadCall>(); // var → defining call to clone locally
+      const bodyImports = new Map<string, Set<string>>(); // owner body �?names
+      const reemit = new Map<string, CadCall>(); // var �?defining call to clone locally
       const localNames = new Set(withTerminal.map((c) => c.out));
       const queue = withTerminal.flatMap(inputsOf);
       const visited = new Set<string>();
@@ -1229,7 +1206,7 @@ export function generateModel(
         const ref = queue.pop()!;
         if (visited.has(ref)) continue;
         visited.add(ref);
-        // D4a-3: `assigned` only holds Body-routed outs — a var routed to MAIN
+        // D4a-3: `assigned` only holds Body-routed outs �?a var routed to MAIN
         // (mainPending) has no entry, yet Body-side calls can reference it
         // (Precast_Beam's Body011 consumes main's `Pad010`). Treat main as a
         // pseudo-owner here. Main vars are ALWAYS re-emitted rather than
@@ -1237,7 +1214,7 @@ export function generateModel(
         // Body's terminal), which module-registry does not support.
         const ob = assigned.get(ref) ?? (mainOuts.has(ref) ? 'main' : undefined);
         if (ob === undefined || ob === b) continue;
-        if (ob !== 'main' && !consumedByOpAt.get(ref)?.has(ob)) continue; // live shape at home → importable
+        if (ob !== 'main' && !consumedByOpAt.get(ref)?.has(ob)) continue; // live shape at home �?importable
         const def = defByOut.get(ref);
         if (!def || localNames.has(ref)) continue;
         reemit.set(ref, def);
@@ -1286,14 +1263,14 @@ export function generateModel(
     }
     // main.fai.js: aggregate the per-Body terminals via cad.compound. M10c:
     // cross-file references close through the standard relative-import
-    // contract (module-registry D6) — each Body module's terminal alias
+    // contract (module-registry D6) �?each Body module's terminal alias
     // `<Body>_out` is its live shape, so a named import binds it.
     const lines: string[] = [];
-    lines.push(`// Generated by faijs FCStd port — ${baseName} (aggregate entry)`);
+    lines.push(`// Generated by faijs FCStd port �?${baseName} (aggregate entry)`);
     lines.push(`// Units: mm (faijs contract; FCStd internal units are mm)`);
     const members = [...bodiesWithGeo].map((b) => (singleBody ? 'assembly' : `${b}_out`));
     // Always import the per-Body terminals. For a single Body the terminal is
-    // `assembly` (imported directly, no alias) — the previous `let assembly =
+    // `assembly` (imported directly, no alias) �?the previous `let assembly =
     // <Body>_out;` alias spawned a SECOND terminal (`Body_out`) that leaked into
     // the STEP export and was double-counted by parity merge_parts. `mainCalls`
     // may still be empty here.
@@ -1306,9 +1283,9 @@ export function generateModel(
     // D4a (SEC_FREE_IDENT): a call routed to MAIN may consume an input that is
     // an INTERNAL variable of another Body module (e.g. `Chamfer` defined in
     // Body001, `Sketch007` in Body007) rather than that Body's terminal. The
-    // routing (`mixed`: own Body ≠ input Body) moves the call to main, but main
-    // is only wired to each Body's terminal alias — so the internal var was
-    // emitted as a bare identifier with no declaration/import → the parser
+    // routing (`mixed`: own Body �?input Body) moves the call to main, but main
+    // is only wired to each Body's terminal alias �?so the internal var was
+    // emitted as a bare identifier with no declaration/import �?the parser
     // killed the file (SEC_FREE_IDENT) or the ESM import was missing.
     // Fix: for every main call input that `assigned` to a Body, add a named
     // import from that Body module. The var IS a top-level `let` there, so a
@@ -1321,7 +1298,7 @@ export function generateModel(
       const m = (c.params as { members?: unknown } | undefined)?.members;
       if (Array.isArray(m)) for (const x of m) if (typeof x === 'string') mainRefs.add(x);
     }
-    const extraImports = new Map<string, Set<string>>(); // body → var names
+    const extraImports = new Map<string, Set<string>>(); // body �?var names
     for (const ref of mainRefs) {
       const ob = assigned.get(ref);
       if (!ob) continue;
@@ -1347,7 +1324,7 @@ export function generateModel(
       rootVar = 'assembly';
       lines.push(`let assembly = cad.compound({ members: [${members.join(', ')}] });`);
     } else if (members.length === 1) {
-      // single Body: `assembly` is imported directly from the Body module — no
+      // single Body: `assembly` is imported directly from the Body module �?no
       // alias, so the executed program has exactly ONE terminal (`assembly`).
       rootVar = 'assembly';
     }
@@ -1358,11 +1335,11 @@ export function generateModel(
   return { calls, objects: results, code, files, rootVar };
 }
 
-/** M10.3 — lower one Body's calls; the last entry is the terminal alias
- * `<Body>_out` (plain JS assignment — faijs has no identity op).
+/** M10.3 �?lower one Body's calls; the last entry is the terminal alias
+ * `<Body>_out` (plain JS assignment �?faijs has no identity op).
  *
  * `crossImports` (D4a) lists foreign var names this Body consumes, each with
- * its owning Body module — emitted as named imports at the top so a call that
+ * its owning Body module �?emitted as named imports at the top so a call that
  * lives here can reference an internal var defined in another Body file. */
 function lowerBody(
   calls: CadCall[],
@@ -1372,7 +1349,7 @@ function lowerBody(
   crossImports?: readonly { v: string; owner: string }[],
 ): string {
   const lines: string[] = [];
-  lines.push(`// Generated by faijs FCStd port — ${label}`);
+  lines.push(`// Generated by faijs FCStd port �?${label}`);
   lines.push(`// Units: mm (faijs contract; FCStd internal units are mm)`);
   if (crossImports && crossImports.length > 0) {
     for (const { v, owner } of crossImports) {
@@ -1399,14 +1376,14 @@ function lowerBody(
  * Ops whose product is a 2D PROFILE (a contour face), not a solid.
  *
  * I-group (2026-10-03): these must never reach the terminal
- * `cad.compound` — see the note in {@link lower}. `cad.sketch` is the
+ * `cad.compound` �?see the note in {@link lower}. `cad.sketch` is the
  * parametric path (A3, re-solved at run time) and `cad.profile` the A5
  * fallback; both carry their contour only, and both are referenced by the
  * extrude/revolve ops through `params`, not `inputs`.
  */
 const PROFILE_OPS = new Set(['cad.sketch', 'cad.profile']);
 
-/** M5.2 — lower the call plan to .fai.js source. faijs syntax: top-level
+/** M5.2 �?lower the call plan to .fai.js source. faijs syntax: top-level
  * statement flow with `let <Name> = cad.x(...)` (Name = source object name);
  * no wrapper function. */
 function lower(
@@ -1415,7 +1392,7 @@ function lower(
   params?: readonly LeafParam[],
 ): string {
   const lines: string[] = [];
-  lines.push(`// Generated by faijs FCStd port — ${baseName}`);
+  lines.push(`// Generated by faijs FCStd port �?${baseName}`);
   lines.push(`// Units: mm (faijs contract; FCStd internal units are mm)`);
   // C1/C2/C4: the parameter block precedes every use.
   const plines = paramLines(params, calls.map((c) => `${c.op} ${renderArgs(c)}`).join('\n'));
@@ -1431,8 +1408,8 @@ function lower(
   // I-group (2026-10-03, cable-chain-link-25_5x16x12_5mm): "unconsumed" is
   // NOT the same as "a solid". `cad.sketch` / `cad.profile` emit a 2D contour
   // face and are declared with `inputs: []` (codegen.ts:368), so a profile that
-  // is only referenced as an extrude's `sketch` PARAMETER — not as a positional
-  // input — looks unconsumed and was swept into the root `cad.compound`.
+  // is only referenced as an extrude's `sketch` PARAMETER �?not as a positional
+  // input �?looks unconsumed and was swept into the root `cad.compound`.
   // That file shipped 5 sketches among its 16 members: solids 12 vs truth 11,
   // volume 21506 vs 58157 (37%), com off by 1.90. A profile carried into the
   // terminal compound is at best dead weight and at worst an extra solid, so
@@ -1440,14 +1417,14 @@ function lower(
   //
   // GOTCHA: do NOT instead mark the profile as consumed by the extrude. The
   // extrude carries it in `params.sketch` (a bare variable name rendered into
-  // the options object), not in `inputs` — see the members-are-bare-names note
+  // the options object), not in `inputs` �?see the members-are-bare-names note
   // above. Fixing it at the roots filter keeps `lower()`'s single source of
   // truth for "what ends up in the product".
   const consumed = new Set(calls.flatMap((c) => c.inputs));
   // D-1 (2026-10-06, Sliding_door / C_0603): mirror/clone keep their SOURCE
   // visible per CAD-operator semantics (FreeCAD keeps the original object in
   // the tree after Part::Mirroring / Clone), so a variable consumed ONLY by
-  // cad.mirror / cad.clone is still a root — it must join the assembly
+  // cad.mirror / cad.clone is still a root �?it must join the assembly
   // members, not leak as a standalone terminal outside the compound (core's
   // replicate ops keep(input) the source, which otherwise revives it as an
   // extra exported STEP). Once a member, the compound's arg scan consumes it
@@ -1477,7 +1454,7 @@ function lower(
 }
 
 /**
- * C1/C2/C4 (2026-09-28 plan) — the `const p_*` header for one generated module.
+ * C1/C2/C4 (2026-09-28 plan) �?the `const p_*` header for one generated module.
  *
  * Only parameters the module actually references are emitted: a document-wide
  * list dumped into every Body module would be noise, and a module that declares
@@ -1485,29 +1462,29 @@ function lower(
  * of the module's statements (ops + args), so a parameter
  * reached only through a body's sketch constraints is still caught.
  *
- * @param params - the document's leaf parameters (undefined → none).
+ * @param params - the document's leaf parameters (undefined �?none).
  * @param scan - the rendered statement text to search for parameter references.
  * @returns the header lines (empty when nothing is referenced).
  */
 /**
- * declareRadianDimensions — apply the faijs 0.33.2 `cad.sketch` angle-unit
+ * declareRadianDimensions �?apply the faijs 0.33.2 `cad.sketch` angle-unit
  * boundary at the emission site.
  *
  * faijs 0.33.2 changed the `cad.sketch` script face so that every angle field
  * (`arc.a0/a1`, `ellipse.angle/a0/a1`, `angle` constraint `value`) is read as
- * DEGREES — the angle base unit — and converted deg→rad once at op entry
+ * DEGREES �?the angle base unit �?and converted deg→rad once at op entry
  * (`sketch` op `anglesToRadians`). Our canonical geoms/constraints carry
  * angles in RADIANS (faijs-sketch canonical type, canonical.d.ts §9-12). A bare
  * radians value would therefore be mis-read as degrees and scaled by ~57×
- * (contour collapse → `E_SKETCHC_NO_CONTOUR`).
+ * (contour collapse �?`E_SKETCHC_NO_CONTOUR`).
  *
  * The fix is to declare the dimension: wrap each angle value in the script-global
  * `RADIAN` unit constant. `n * RADIAN` evaluates to `n * (180/π)` (degrees, the
- * base unit), which the op then converts back to `n` radians — the value is
+ * base unit), which the op then converts back to `n` radians �?the value is
  * preserved exactly. This mirrors how faijs's own `lang/codegen` emits
- * `formatUnitLiteral(n, 'angle', 'radian')` → `n * RADIAN`.
+ * `formatUnitLiteral(n, 'angle', 'radian')` �?`n * RADIAN`.
  *
- * Returns NEW arrays (never mutates the inputs — `provablyOpen` and downstream
+ * Returns NEW arrays (never mutates the inputs �?`provablyOpen` and downstream
  * readers still need the raw numbers).
  */
 function declareRadianDimensions(
@@ -1547,24 +1524,70 @@ function paramLines(params: readonly LeafParam[] | undefined, scan: string): str
 }
 
 /**
- * M5.2 — render one IR value as JS. Plain values JSON-encode (byte-identical to
+ * Op �?param-name �?dimension. Mirrors faijs `paramDims` declarations so the
+ * emitter can append `* MM` / `* DEGREE` to bare numbers in the generated
+ * `.fai.js` source. Only ops that have dimensioned params need entries here;
+ * ops absent from the table render values as-is (no suffix).
+ */
+const OP_DIMS: Record<string, Record<string, 'length' | 'angle' | 'plain'>> = {
+  'cad.box': { width: 'length', depth: 'length', height: 'length' },
+  'cad.sphere': { radius: 'length' },
+  'cad.cylinder': { radius: 'length', height: 'length' },
+  'cad.cone': { radiusBottom: 'length', radiusTop: 'length', height: 'length' },
+  'cad.wedge': { width: 'length', height: 'length', length: 'length', angle: 'angle' },
+  'cad.extrude': { length: 'length', offset: 'length', normal: 'plain' },
+  'cad.translate': { offset: 'length' },
+  'cad.rotate_euler': { angles: 'angle', pivot: 'length' },
+  'cad.solidOffset': { direction: 'length', angleDeg: 'angle' },
+};
+
+/** Fields inside `at` / `center` / `position` arrays that are length-valued. */
+const LENGTH_ARRAY_KEYS = new Set(['at', 'center', 'position', 'offset', 'pivot', 'direction', 'point']);
+
+/**
+ * Append the unit suffix for the given dimension to a rendered numeric literal.
+ * `0` gets no suffix �?`0 * MM` is valid but noisy, and `0` in any unit is `0`.
+ */
+function withDim(numStr: string, dim: 'length' | 'angle' | 'plain' | undefined): string {
+  if (dim === undefined || dim === 'plain') return numStr;
+  if (numStr === '0') return numStr;
+  return `${numStr} * ${dim === 'length' ? 'MM' : 'DEGREE'}`;
+}
+
+/**
+ * M5.2 �?render one IR value as JS. Plain values JSON-encode (byte-identical to
  * the pre-JsExpr output); a `JsExpr` marker renders verbatim, and a container
  * holding one renders element-wise so the expression survives into the source.
+ *
+ * When `dim` is provided and the value is a plain number, the appropriate unit
+ * suffix (`* MM` / `* DEGREE`) is appended. Arrays under length-dimensioned
+ * keys (e.g. `at`, `offset`) get element-wise suffixes �?but ONLY when the
+ * calling op has dimension declarations (i.e. `hasDims` is true). Ops without
+ * `paramDims` (cad.place, cad.compound, cad.fillet, �? render values as-is.
  */
-function renderValue(v: unknown): string {
+function renderValue(v: unknown, dim?: 'length' | 'angle' | 'plain', key?: string, hasDims?: boolean): string {
   if (isJsExpr(v)) return v.__jsExpr;
+  if (typeof v === 'number') return withDim(JSON.stringify(v), dim);
   if (Array.isArray(v)) {
     // GOTCHA (C3, 2026-09-28): the check is `containsJsExpr`, not `some(isJsExpr)`
-    // — a parameter-bearing literal is NESTED (`literals: [[0, 0, p_x]]`, the
+    // �?a parameter-bearing literal is NESTED (`literals: [[0, 0, p_x]]`, the
     // extrude direction vector), and a one-level test JSON-encoded the marker
     // itself (`{"__jsExpr":"p_x"}`) instead of emitting the expression.
-    if (v.some(containsJsExpr)) return `[${v.map(renderValue).join(', ')}]`;
+    // Only apply unit suffixes to arrays when the op has dimension declarations.
+    const arrayIsLength = hasDims && (dim === 'length' || (key !== undefined && LENGTH_ARRAY_KEYS.has(key)));
+    if (v.some(containsJsExpr)) {
+      const elemDim = arrayIsLength ? 'length' as const : undefined;
+      return `[${v.map((e) => renderValue(e, elemDim, undefined, hasDims)).join(', ')}]`;
+    }
+    if (arrayIsLength) {
+      return `[${v.map((e) => renderValue(e, 'length', undefined, hasDims)).join(', ')}]`;
+    }
     return JSON.stringify(v);
   }
   if (v && typeof v === 'object') {
     const entries = Object.entries(v as Record<string, unknown>);
     if (entries.some(([, val]) => containsJsExpr(val))) {
-      return `{ ${entries.map(([k, val]) => `${k}: ${renderValue(val)}`).join(', ')} }`;
+      return `{ ${entries.map(([k, val]) => `${k}: ${renderValue(val, undefined, k, hasDims)}`).join(', ')} }`;
     }
     return JSON.stringify(v);
   }
@@ -1580,15 +1603,22 @@ function containsJsExpr(v: unknown): boolean {
 }
 
 function renderArgs(call: CadCall): string {
+  const opDims = OP_DIMS[call.op];
+  const hasDims = opDims !== undefined;
   const positional: string[] = [
     ...(call.noPositionalArgs ? [] : call.inputs.map((i) => i)),
-    ...(call.literals ?? []).map((l) => renderValue(l)),
+    // literals are positional values �?typically vec3 direction vectors for
+    // cad.extrude. These are NOT in paramDims (no slotMap for extrude), so the
+    // static checker does not flag them. Render as-is (no unit suffix) to match
+    // the existing contract: the direction vector's Z component IS a length but
+    // the static checker does not enforce it.
+    ...(call.literals ?? []).map((l) => renderValue(l, undefined, undefined, false)),
   ].filter((s) => s.length > 0); // M7.1: drop empty entries so we never emit `(, `
   const named: string[] = [];
   for (const [k, v] of Object.entries(call.params ?? {})) {
     if (v === undefined) continue;
     // GOTCHA (ArchDetail s444, 2026-09-21): `cad.compound`'s `members` are
-    // LEXICAL VARIABLE NAMES, not data strings — render them bare, like
+    // LEXICAL VARIABLE NAMES, not data strings �?render them bare, like
     // positional inputs. renderValue would quote them and the op would
     // receive strings with no BREP handle
     // ("compound members are not all on the BREP chain").
@@ -1596,10 +1626,11 @@ function renderArgs(call: CadCall): string {
       named.push(`members: [${v.join(', ')}]`);
       continue;
     }
-    named.push(`${k}: ${renderValue(v)}`);
+    const dim = opDims?.[k];
+    named.push(`${k}: ${renderValue(v, dim, k, hasDims)}`);
   }
   const namedBlock = named.length ? `{ ${named.join(', ')} }` : '';
-  // M7.1: no leading comma when there are no positional args — a call with only
+  // M7.1: no leading comma when there are no positional args �?a call with only
   // named params must render as `cad.profile({ ... })`, never `cad.profile(, {...})`.
   const rest = namedBlock ? (positional.length ? `, ${namedBlock}` : namedBlock) : '';
   return `${positional.join(', ')}${rest}`;

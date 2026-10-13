@@ -2,29 +2,26 @@
  * Constraint-topology closed-loop discriminator for the parametric
  * `cad.sketch` emission gate.
  *
- * Background (K ç»„ 2026-10-04): the convert-time zero-loop verdict
- * (`verdict.loopCount === 0`) CANNOT gate the emission by itself â€”
- * Kitchen_cabinet's Sketch037 et al. precheck as zero-loop yet run fine,
+ * Background (K ç»?2026-10-04): the convert-time zero-loop verdict
+ * (`verdict.loopCount === 0`) CANNOT gate the emission by itself â€? * Kitchen_cabinet's Sketch037 et al. precheck as zero-loop yet run fine,
  * because the run-time op RE-SOLVES the constraints first and the coincident
  * endpoints snap together before `extractContours` chains by coordinates.
  * Maxim Air's Sketch188 (a genuinely open 2-line V) throws
  * E_SKETCHC_NO_CONTOUR with the SAME convert-time verdict. The two are
- * separated only by the CONSTRAINT TOPOLOGY: does the profile segment graph â€”
- * endpoints identified through `coincident` constraints and numeric
- * coincidence (â‰¤ 1e-7, the same tolerance the run-time chaining uses) â€”
- * contain a cycle?
+ * separated only by the CONSTRAINT TOPOLOGY: does the profile segment graph â€? * endpoints identified through `coincident` constraints and numeric
+ * coincidence (â‰?1e-7, the same tolerance the run-time chaining uses) â€? * contain a cycle?
  *
  * Connectivity mirrors `contour.ts::extractContours` exactly:
  * - joinable profile segments: non-construction `line` / `arc` / `bspline`
  *   (a bspline chains via its first/last pole);
- * - self-closed: non-construction `circle` â†’ loop by itself;
- * - everything else (points, ellipses â€” `segEnds` returns undefined for them)
+ * - self-closed: non-construction `circle` â†?loop by itself;
+ * - everything else (points, ellipses â€?`segEnds` returns undefined for them)
  *   and construction geometry does NOT participate;
  * - construction-mediated closure does NOT count: a coincident chain THROUGH
  *   a construction line does not make two profile endpoints meet (the
  *   construction segment is not in the run-time contour pool).
  */
-import type { At, Ref, SketchConstraint, SketchGeom } from '@faicad/faijs-sketch';
+import type { At, Ref, SketchConstraint, SketchGeom } from '@faicad/faijs/sketch';
 
 interface P {
   x: number
@@ -66,9 +63,8 @@ function endOrdinal(at: At | undefined): 0 | 1 | undefined {
  *
  * @param geoms canonical sketch geometry (the would-be `cad.sketch` inputs)
  * @param constraints canonical constraints travelling with them
- * @returns true when a closed profile loop is topologically guaranteed â€”
- *   emit the parametric `cad.sketch`; false when the profile is provably open
- *   (the run-time op will throw E_SKETCHC_NO_CONTOUR â€” bake with an explicit
+ * @returns true when a closed profile loop is topologically guaranteed â€? *   emit the parametric `cad.sketch`; false when the profile is provably open
+ *   (the run-time op will throw E_SKETCHC_NO_CONTOUR â€?bake with an explicit
  *   gap instead of shipping a guaranteed run failure).
  */
 export function hasConstraintClosedLoop(geoms: SketchGeom[], constraints: SketchConstraint[]): boolean {
@@ -133,8 +129,7 @@ export function hasConstraintClosedLoop(geoms: SketchGeom[], constraints: Sketch
     union(`${p.i}:${p.end}`, `${q.i}:${q.end}`);
   }
 
-  // 2. numeric coincidence between endpoints of DIFFERENT profile segments â€”
-  //    the run-time chaining joins coordinates within 1e-7 with or without a
+  // 2. numeric coincidence between endpoints of DIFFERENT profile segments â€?  //    the run-time chaining joins coordinates within 1e-7 with or without a
   //    constraint, so the topology check must see the same identity
   const eps = 1e-7;
   for (let x = 0; x < segs.length; x++) {
@@ -153,7 +148,7 @@ export function hasConstraintClosedLoop(geoms: SketchGeom[], constraints: Sketch
 
   // 3. cycle detection: add each profile segment as an edge between its
   //    endpoint classes; an edge whose ends are already connected closes a
-  //    cycle â€” exactly the chain extractContours' DFS would find
+  //    cycle â€?exactly the chain extractContours' DFS would find
   for (const s of segs) {
     if (!union(`${s.i}:0`, `${s.i}:1`)) return true;
   }

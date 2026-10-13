@@ -4,7 +4,7 @@
  * The D2 failure mode is `edgeRef: adjacent face ordinal N has no role lineage`
  * at a `cad.fillet` statement. This probe runs the converted product's emitted
  * source *up to* the failing statement, then asks the public query op
- * `cad.faceRef(shape, i)` for every face ordinal â€” a face without lineage throws
+ * `cad.faceRef(shape, i)` for every face ordinal â€?a face without lineage throws
  * the same error class, so the probe reports exactly the coverage hole the
  * downstream edgeRef hits, plus the surfaceType/normal of every face so the
  * role-assignment rule (`extrudeConstructRoles`) can be judged against reality.
@@ -20,8 +20,8 @@ import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
 import { asPartName } from '@faicad/faijs/identity';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { getBrepApi } from '@faicad/faijs/brep/handle-bridge';
 import { brepOf } from '@faicad/faijs/shape';
 
@@ -85,7 +85,7 @@ const solid = brepOf(shape as object) as unknown as Parameters<typeof kernel.get
 const faceHandles = kernel.getSubShapes(solid, 'face');
 console.log(`solid bbox: ${JSON.stringify(kernel.getBoundingBox(solid))}`);
 
-/** strongest normal over a uv grid â€” a single midpoint sample can land on a degenerate spot. */
+/** strongest normal over a uv grid â€?a single midpoint sample can land on a degenerate spot. */
 function strongestNormal(f: (typeof faceHandles)[number]): { n: number[]; mag: number } {
   const uv = kernel.uvBounds(f);
   let best: number[] = [0, 0, 0];

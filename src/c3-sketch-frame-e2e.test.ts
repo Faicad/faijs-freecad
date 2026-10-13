@@ -1,5 +1,5 @@
 /**
- * C3 e2e (2026-10-01) â€” a profile sketch's plane frame must not be applied twice.
+ * C3 e2e (2026-10-01) â€?a profile sketch's plane frame must not be applied twice.
  *
  * `Electrical Parts/Winch/Winch-Model1-Parts/Winch-Model1-Roll-Vertical.fcstd`
  * is a flat legacy PartDesign document: three pads stacked along +Z
@@ -9,7 +9,7 @@
  * A3 emits the attachment-resolved Placement as the sketch's explicit plane
  * frame (`plane: { origin: [0,0,10] }` / `[0,0,72]`), so the extruded solid
  * ALREADY stands in the sketch frame. M8.3 then emitted a second
- * `cad.place(<pad>, position: [0,0,10])` from that very same Placement â€” the
+ * `cad.place(<pad>, position: [0,0,10])` from that very same Placement â€?the
  * frame applied twice.
  *
  * Corpus measurement of the shipped product (before the fix):
@@ -31,10 +31,10 @@ import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
 import { createApiNamespace } from '@faicad/faijs';
 // A2: converted models emit `cad.sketch`, so the run host must merge the sketch
-// library into the cad namespace and install the planegcs solver â€” the same
+// library into the cad namespace and install the planegcs solver â€?the same
 // assembly container-open-e2e.test.ts uses.
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 
 installSketchSolver(createNodePlanegcsSolver);
 const CAD_NS = mergeSketchNamespace(createApiNamespace());
@@ -79,8 +79,7 @@ describe.skipIf(!sampleAvailable)('C3 sketch plane frame is applied once (Winch 
 
     // GOTCHA (UPDATED 2026-10-04, axis-anchor projection): the sketches now
     // FULLY project (coincident-to-origin rides as a negative Ref anchor), so
-    // they emit PARAMETRIC `cad.sketch` with the frame in the `plane:` block â€”
-    // the A5 `cad.profile` fallback and the M8.3 `cad.place` re-orientation
+    // they emit PARAMETRIC `cad.sketch` with the frame in the `plane:` block â€?    // the A5 `cad.profile` fallback and the M8.3 `cad.place` re-orientation
     // are both gone. Assert the parametric contract: frame origins appear
     // exactly once (in the plane blocks), no place re-applies them.
     expect(src).toContain('"origin":[0,0,10]');

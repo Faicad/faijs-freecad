@@ -1,8 +1,8 @@
 /**
- * P4 â€” B-spline sketch geometry tests (Mannequin corpus, Sketch061 et al.).
+ * P4 â€?B-spline sketch geometry tests (Mannequin corpus, Sketch061 et al.).
  *
  * GOTCHA: FreeCAD stores BSplineCurve poles/knots as CHILD ELEMENTS
- * (<Pole X= Y=/>, <Knot Value= Mult=/>), not attributes â€” the counts
+ * (<Pole X= Y=/>, <Knot Value= Mult=/>), not attributes â€?the counts
  * (PolesCount/KnotsCount) are attributes. Reading attributes for poles
  * returns NaN, which used to cascade into `unsupported-geometry` and bake
  * 75 features across the Mannequin file (13 Revolution + 26 Groove + ...).
@@ -13,17 +13,17 @@
  * its distinct values. See the `Knot` fixtures below (they must use `Mult`).
  */
 import { describe, expect, it } from 'vitest';
-import { evalBSpline, sampleBSpline, bsplineToSegments, type BSplineCurveData } from '@faicad/faijs-sketch';
+import { evalBSpline, sampleBSpline, bsplineToSegments, type BSplineCurveData } from '@faicad/faijs/sketch';
 import { parseGeometryList } from './sketch-parse.js';
-import { extractContours } from '@faicad/faijs-sketch';
-import { anchorPoints } from '@faicad/faijs-sketch';
+import { extractContours } from '@faicad/faijs/sketch';
+import { anchorPoints } from '@faicad/faijs/sketch';
 import type { FcstdProperty } from './document.js';
 
 // â”€â”€ helpers â”€â”€
 
 function quadBezierCtl(): BSplineCurveData {
   // degree-2 "quadratic BÃ©zier" as a B-spline: 3 poles, clamped knots
-  // [0,0,0,1,1,1] â€” evaluation must hit the poles at t=0/1 and midpoint
+  // [0,0,0,1,1,1] â€?evaluation must hit the poles at t=0/1 and midpoint
   // (0.25,0.5) at t=0.5 for poles (0,0),(0,1),(1,1).
   return {
     poles: [
@@ -42,7 +42,7 @@ function quadBezierCtl(): BSplineCurveData {
 /**
  * A MULTI-SPAN cubic (5 poles, degree 3, 2 spans). The existing fixtures are
  * all single-span (`poles.length === degree + 1`), where the last span index is
- * `degree` â€” the value the old span search defaulted to â€” so they could not
+ * `degree` â€?the value the old span search defaulted to â€?so they could not
  * detect the right-boundary bug (see the regression test below).
  */
 function cubicMultiSpan(): BSplineCurveData {
@@ -54,7 +54,7 @@ function cubicMultiSpan(): BSplineCurveData {
       { x: 3, y: 2 },
       { x: 4, y: 0 },
     ],
-    // clamped, len 9 === poles(5) + degree(3) + 1 â†’ spans k = 3 and k = 4
+    // clamped, len 9 === poles(5) + degree(3) + 1 â†?spans k = 3 and k = 4
     knots: [0, 0, 0, 0, 0.5, 1, 1, 1, 1],
     degree: 3,
     periodic: false,
@@ -71,7 +71,7 @@ describe('evalBSpline (Coxâ€“de Boor)', () => {
   it('GOTCHA: right boundary of a MULTI-SPAN spline is the last pole', () => {
     // Regression (2026-09-27): the span search tested `u < knots[i+1]`, which
     // never matches at `u === hi`, so the loop fell through to its `k = degree`
-    // default â€” the FIRST span â€” and `evalBSpline(hi)` extrapolated off the
+    // default â€?the FIRST span â€?and `evalBSpline(hi)` extrapolated off the
     // leading control polygon (here it returned (4,-1) instead of (4,0)).
     // `sampleBSpline` samples t = hi exactly, so every spline's proxy END
     // jumped, line+spline chains in `extractContours` stopped closing, and
@@ -140,7 +140,7 @@ function mkChild(tagName: string, attributes: Record<string, string | number>, c
 describe('parseSketchGeometry: BSplineCurve (P4)', () => {
   it('GOTCHA: poles/knots are child elements, not attributes', () => {
     // mirrors Sketch061 shape: 7 poles, 5 knots (4 + interior mult-1... use
-    // clamped cubic 7 poles â†’ knots [0,0,0,0,1,2,3,3,3,3] = 10 entries)
+    // clamped cubic 7 poles â†?knots [0,0,0,0,1,2,3,3,3,3] = 10 entries)
     const poles = [
       [0, 0], [10, 0], [20, 5], [30, 10], [40, 5], [50, 0], [60, 0],
     ].map(([x, y]) => mkChild('Pole', { X: x, Y: y, Z: 0 }));
@@ -208,8 +208,7 @@ describe('extractContours: bspline flattening (P4)', () => {
     // (0,0), (1,1), (2,4): use interpolation-style poles (deg 3 clamped, 4 poles).
     const spline = {
       kind: 'bspline' as const, index: 0,
-      // cubic BÃ©zier through those points: poles (0,0),(0,2/3),(4/3,8/3)... â€”
-      // simpler: verify structurally instead of exact math: endpoints + closure.
+      // cubic BÃ©zier through those points: poles (0,0),(0,2/3),(4/3,8/3)... â€?      // simpler: verify structurally instead of exact math: endpoints + closure.
       poles: [{ x: 0, y: 0 }, { x: 0.5, y: 0.5 }, { x: 1.5, y: 2.5 }, { x: 2, y: 4 }],
       knots: [0, 0, 0, 0, 1, 1, 1, 1], degree: 3, periodic: false,
       x1: 0, y1: 0, z1: 0, x2: 2, y2: 4, z2: 0,

@@ -42,7 +42,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@faicad/faijs-sketch": "^0.33.2",
+    "@faicad/faijs": "^0.33.2",
     "@xmldom/xmldom": "^0.9.8"
   },
   "peerDependencies": {

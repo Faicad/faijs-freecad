@@ -1,13 +1,13 @@
 /**
- * M3 tests â€” solver channel end-to-end on a synthetic rectangle, mirroring the
- * M0 probe but through the FCStd parse â†’ solve â†’ verify pipeline.
+ * M3 tests â€?solver channel end-to-end on a synthetic rectangle, mirroring the
+ * M0 probe but through the FCStd parse â†?solve â†?verify pipeline.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { parseSketchObject } from './sketch-parse.js';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
-import type { SketchSolver } from '@faicad/faijs-sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
+import type { SketchSolver } from '@faicad/faijs/sketch';
 import { isOk } from '@faicad/faijs/api/result';
-import { maxPointDistance, classifySketch } from '@faicad/faijs-sketch';
+import { maxPointDistance, classifySketch } from '@faicad/faijs/sketch';
 import type { FcstdProperty } from './document.js';
 
 let solver: SketchSolver;
@@ -92,17 +92,17 @@ describe('sketch solver channel (M3)', () => {
     expect(verdict.level).toBe('L0');
   });
 
-  it('flags external geometry (D4 â†’ L2 via preBlocked)', () => {
+  it('flags external geometry (D4 â†?L2 via preBlocked)', () => {
     const verdict = classifySketch(undefined, [], 1e-6, 'external-geometry');
     expect(verdict).toMatchObject({ level: 'L2', reason: 'external-geometry' });
   });
 
   // GOTCHA (corner corpus, 2026-09-28): a sketch may reference an external
-  // VERTEX â€” `VertexN` is projected to a ONE-point polyline at geoId -3, and
+  // VERTEX â€?`VertexN` is projected to a ONE-point polyline at geoId -3, and
   // constraints address it as {geoId: -3, pos: 1}. The backend used to resolve
   // external refs only through its `externalLines` map (2-point edges), so
   // every constraint onto an external vertex compiled away silently: no
-  // dropped-constraint record, no failure â€” just a sketch solved to the wrong
+  // dropped-constraint record, no failure â€?just a sketch solved to the wrong
   // geometry (L1 by delta, or L0 by luck).
   //
   // GOTCHA (fixture design, 2026-09-28): the geometry must NOT start exactly at
@@ -128,13 +128,13 @@ describe('sketch solver channel (M3)', () => {
     ];
 
     // Control: with no external geometry supplied, the constraint must land in
-    // the dropped ledger â€” that is the documented "no silent loss" contract.
+    // the dropped ledger â€?that is the documented "no silent loss" contract.
     const bare = await solver.solve(fixture(), cons);
     expect(isOk(bare)).toBe(true);
     expect((bare as { value: { droppedConstraints: number[] } }).value.droppedConstraints).toContain(2);
 
     // With the external vertex supplied the constraint must actually move the
-    // line's start onto it: (5,5)â†’(10,20) start, end 40 further along.
+    // line's start onto it: (5,5)â†?10,20) start, end 40 further along.
     const geoms = fixture();
     const external = [{ geoId: -3, polyline: [[10, 20]] as [number, number][] }];
     const result = await solver.solve(geoms, cons, external);
@@ -148,11 +148,11 @@ describe('sketch solver channel (M3)', () => {
     expect(line.y2).toBeCloseTo(20, 6);
   });
 
-  // GOTCHA (2026-09-28, second pass â€” a regression the vertex fix could have
+  // GOTCHA (2026-09-28, second pass â€?a regression the vertex fix could have
   // shipped): `pos` is a PointPos on the ORIGINAL curve, NOT a sample index.
   // 0 = the edge, 1/2 = its start/end, 3 = its CENTRE. Resolving a ref onto a
   // discretized multi-point external (an arc: hundreds of samples) by treating
-  // `pos` as a sample index pins the WRONG location â€” measured on
+  // `pos` as a sample index pins the WRONG location â€?measured on
   // FAULHABER_2342L-012CPR, where 6/62 sketches flipped from L1 'failed' to L0
   // once multi-point refs went back to being unresolvable. So the resolver must
   // answer only for a straight 2-point edge and a 1-point vertex.
@@ -182,7 +182,7 @@ describe('sketch solver channel (M3)', () => {
 
   // GOTCHA (P3-2, Mannequin_mp corpus 2026-09-24): constraint types 15
   // (InternalAlignment), 17 (Block) and 19 (Weight) do NOT affect the solved
-  // geometry â€” they used to fail the WHOLE sketch with
+  // geometry â€?they used to fail the WHOLE sketch with
   // `unsupported-constraint`. They must be dropped-and-recorded
   // (droppedConstraints) instead, letting the sketch still solve to L0.
   it('solves a sketch containing ignorable constraint types 15/17/19 (dropped, not fatal)', async () => {

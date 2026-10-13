@@ -1,9 +1,9 @@
 /**
- * A4/A1 Draft drawing chain â€” end to end, and by EXECUTION.
+ * A4/A1 Draft drawing chain â€?end to end, and by EXECUTION.
  *
  * The standing rule for this pipeline is that a gap-free conversion summary proves
  * nothing: the product itself must run. The first implementation chained
- * `pen.moveTo(â€¦).lineTo(â€¦)` â€” an API that does not exist (`moveTo` is
+ * `pen.moveTo(â€?.lineTo(â€?` â€?an API that does not exist (`moveTo` is
  * `movePointerTo`) and a *member chain* that nests one AST level per segment. Draft
  * contours carry hundreds to thousands of segments, so 11 of 15 converted corpus
  * drawings could not execute at all, 10 of them with
@@ -13,13 +13,13 @@
  * A1 (2026-09-29) then replaced the intermediate form entirely: the contour now
  * travels as the platform's own `ProfileLoop` data (`{segments: [â€¦]}`) straight
  * into `cad.sketchOnPlane`, so there is no pen chain, no `cad.draw` session and no
- * local function per contour â€” and analytic source curves stay analytic instead of
+ * local function per contour â€?and analytic source curves stay analytic instead of
  * being tessellated first (see `draft-analytic-e2e.test.ts` for that half, and
  * `draft-draw.ts` for why the tessellating form hung on every Sprocket).
  *
  * This file pins the whole chain on real documents:
- *   draft .brp  â†’  one `ProfileLoop` per wire  â†’  `cad.sketchOnPlane` (the object's
- *   own Placement as the lift frame)  â†’  a Shape the rest of the document consumes
+ *   draft .brp  â†? one `ProfileLoop` per wire  â†? `cad.sketchOnPlane` (the object's
+ *   own Placement as the lift frame)  â†? a Shape the rest of the document consumes
  *   via `cad.extrude` / `cad.sweep`.
  *
  * Corpus-dependent like the sibling e2e files: the FreeCAD library lives in the
@@ -33,20 +33,20 @@ import { dirname, join } from 'node:path';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { cliRun } from '@faicad/faijs/node';
 import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { convertFcstdFile } from './convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 
 installSketchSolver(createNodePlanegcsSolver);
 
 // The host a real `.fai.zip` consumer must provide: platform + sketch. A1
-// (2026-09-29) removed the Draft `cad.draw` emission â€” the contours travel as
-// `ProfileLoop` data â€” so the draw library is no longer part of this host.
+// (2026-09-29) removed the Draft `cad.draw` emission â€?the contours travel as
+// `ProfileLoop` data â€?so the draw library is no longer part of this host.
 const CAD_NS = mergeSketchNamespace(createApiNamespace());
 
 const here = dirname(fileURLToPath(import.meta.url));
-// src â†’ repo root â†’ D:/Faicad (sibling checkout).
+// src â†?repo root â†?D:/Faicad (sibling checkout).
 const CORPUS = join(here, '..', '..', 'FreeCAD-library');
 
 const CASES = [
@@ -55,7 +55,7 @@ const CASES = [
     rel: join('Architectural Parts', 'Kitchen', 'Kitchen_cabinet_base.FCStd'),
     // The drawing chain itself is correct here, but the document ALSO sweeps with
     // FreeCAD's `Transition` = Transformed/Round, which `cad.sweep` deliberately
-    // rejects (`SWEEP_TRANSITION_UNSUPPORTED`, sweepFns.ts â€” "not supported after
+    // rejects (`SWEEP_TRANSITION_UNSUPPORTED`, sweepFns.ts â€?"not supported after
     // selfhosting (only 'right' default)"). That is a separate capability gap, so
     // this document's execution is pinned with `it.fails` below.
     expectRun: false,
@@ -108,20 +108,20 @@ describe.skipIf(!existsSync(CORPUS))('A4 Draft drawing chain (real FreeCAD docum
     describe.skipIf(!existsSync(join(CORPUS, c.rel)))(c.name, () => {
       it('emits one ProfileLoop per wire, lifted by a sketchOnPlane placement', async () => {
         const summary = await convertFcstdFile(join(CORPUS, c.rel));
-        // H ç»„ (2026-10-03): an honest translation-time gap
+        // H ç»?(2026-10-03): an honest translation-time gap
         // (`sweep-transition-unsupported:transformed|round`) makes `ok` false
-        // for docs that carry such sweeps â€” the modules are still emitted and
+        // for docs that carry such sweeps â€?the modules are still emitted and
         // the assertions below are about the DRAW-chain shape, so tolerate a
         // failure whose gap list is exclusively sweep-transition ones.
         const nonSweepGaps = (summary.gaps ?? []).filter(
           (g) =>
             !String(g.reason).startsWith('sweep-transition-unsupported') &&
             // downstream of a baked sweep: the Cut consumed a sweep result
-            // that is now a gap â€” inherited, not an independent regression.
+            // that is now a gap â€?inherited, not an independent regression.
             !(g.reason === 'cut-missing-dependency' &&
               (summary.gaps ?? []).some((s) => String(s.reason).startsWith('sweep-transition-unsupported'))) &&
             // GOTCHA (IRON RULE 2026-10-04): sketches whose constraints do not
-            // fully project (axis refs â€” Kitchen's Sketch037/229/036â€¦) take
+            // fully project (axis refs â€?Kitchen's Sketch037/229/036â€? take
             // the static fallback; when their on-disk contours yield zero
             // closed loops they bake explicitly and dependent Draft lifts gap
             // statically. Those named reasons are the CORRECT static verdict.
@@ -130,7 +130,7 @@ describe.skipIf(!existsSync(CORPUS))('A4 Draft drawing chain (real FreeCAD docum
         );
         if (!summary.ok) {
           expect(nonSweepGaps, `real gaps: ${JSON.stringify(nonSweepGaps)}`).toEqual([]);
-          // a gap-carrier doc produces no container zip â€” the DRAW-chain
+          // a gap-carrier doc produces no container zip â€?the DRAW-chain
           // assertions below only apply to fully-translated documents.
           expect(summary.zip).toBeUndefined();
           return;
@@ -147,8 +147,8 @@ describe.skipIf(!existsSync(CORPUS))('A4 Draft drawing chain (real FreeCAD docum
         expect(src).toMatch(/cad\.sketchOnPlane\(\{ contours: \[\{/);
         // GOTCHA (Chair, 2026-09-28): the raw drawn contours carry NO BREP handle,
         // so they must never leak into the root `cad.compound` aggregate. A1 removed
-        // the per-contour variable entirely â€” the loop data lives inside the call's
-        // `params` â€” so pin that no `__draw` variable exists at all.
+        // the per-contour variable entirely â€?the loop data lives inside the call's
+        // `params` â€?so pin that no `__draw` variable exists at all.
         expect(src).not.toMatch(/__draw/);
       }, 600_000);
 

@@ -1,10 +1,10 @@
 /**
- * I-group frame probe (2026-10-03) â€” the `com >= 100` bucket is a TRUTH-side
+ * I-group frame probe (2026-10-03) â€?the `com >= 100` bucket is a TRUTH-side
  * double-apply, not a faijs frame bug. Frozen so the finding cannot regress
  * into a "fix" on the faijs side.
  *
  * Two independent samples, same signature (`bbox` + `com` fail while `volume`
- * and `area` PASS â‡’ the two shapes are congruent and differ only by a rigid
+ * and `area` PASS â‡?the two shapes are congruent and differ only by a rigid
  * motion):
  *
  *   Tapon.FCStd    volume 3211.434185269908 on BOTH sides
@@ -22,9 +22,9 @@
  * M8.3 `cad.place`), which is why the exported STEP matches the RAW values
  * bit-for-bit and the verdict reports com(1.62e4) / com(5.54e4).
  *
- * A SKETCH's `.brp` is the opposite case â€” `PartShape.brp` reads back in
+ * A SKETCH's `.brp` is the opposite case â€?`PartShape.brp` reads back in
  * sketch-local coordinates (Tapon: raw bbox [0,0,0, 16,0,12.25], i.e.
- * unrotated) â€” so applying the Placement there is correct. Both conventions
+ * unrotated) â€?so applying the Placement there is correct. Both conventions
  * coexist in one document; "apply every root Placement" is only right for the
  * second kind.
  *
@@ -46,11 +46,11 @@ import { convertFcstdFile } from './convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
 import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 
 // The generated code calls `cad.sketch`, which only exists once the sketch
-// namespace is merged and the GCS solver installed â€” same wiring as
+// namespace is merged and the GCS solver installed â€?same wiring as
 // scripts/rebased-sweep.ts. Without it every sample fails at statement 0 with
 // "__ns.cad.sketch is not a function", which says nothing about the frame.
 installSketchSolver(createNodePlanegcsSolver);
@@ -112,7 +112,7 @@ describe.skipIf(available.length === 0)('I-group frame: truth-side double-apply 
       const { src } = await runProduct(sample.rel);
       // GOTCHA (UPDATED 2026-10-04, axis-anchor projection): the sketch now
       // FULLY projects (pointOnObject-on-axis etc. resolve against the fixed
-      // axis lines L-1/L-2), so it emits parametric `cad.sketch` â€” the frame
+      // axis lines L-1/L-2), so it emits parametric `cad.sketch` â€?the frame
       // rides on the sketch's `plane:` block and the M8.3 re-orient is
       // suppressed (frameCarriers). Zero `cad.place` is the parametric
       // contract; the 90deg X rotation arrives through the plane normal.

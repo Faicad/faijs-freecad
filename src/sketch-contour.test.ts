@@ -1,5 +1,5 @@
 /**
- * cad.profile â€” BREP planar-face construction from 2D contours.
+ * cad.profile â€?BREP planar-face construction from 2D contours.
  *
  * Verifies the M6 wiring primitive: a solved sketch contour (lines + arcs)
  * becomes a real planar face that Pad/Pocket/Extrusion/Revolution consume via
@@ -14,7 +14,7 @@ import type { HostPorts } from '@faicad/faijs/cad-runtime/ports'
 import { asPartName } from '@faicad/faijs/identity'
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel'
 import type { Shape } from '@faicad/faijs/mesh/types'
-import type { Contour } from '@faicad/faijs-sketch'
+import type { Contour } from '@faicad/faijs/sketch'
 import { createApiNamespace } from '@faicad/faijs/api/api-namespace'
 
 beforeAll(async () => {
@@ -64,7 +64,7 @@ function volume(s: Shape): number {
   return Math.abs(v6) / 6
 }
 
-/** Planar area of a zâ‰ˆ0 face (sum of |cross|/2 over triangles). */
+/** Planar area of a zâ‰? face (sum of |cross|/2 over triangles). */
 function faceAreaXY(s: Shape): number {
   const { positions, indices } = s
   let area = 0
@@ -116,8 +116,8 @@ function circleAt(cx: number, cy: number, r: number): Contour {
   }
 }
 
-describe('cad.profile â€” BREP planar face construction', () => {
-  it('builds a planar face from a square (area â‰ˆ 100)', async () => {
+describe('cad.profile â€?BREP planar face construction', () => {
+  it('builds a planar face from a square (area â‰?100)', async () => {
     const s = await runSketch([square()])
     expect(Math.abs(faceAreaXY(s) - 100)).toBeLessThan(1.0)
   })
@@ -133,7 +133,7 @@ describe('cad.profile â€” BREP planar face construction', () => {
     expect(Math.abs(b.max[2]!)).toBeLessThan(0.01)
   })
 
-  it('cuts a circular hole out of the square (area â‰ˆ 100 âˆ’ Ï€rÂ²)', async () => {
+  it('cuts a circular hole out of the square (area â‰?100 âˆ?Ï€rÂ²)', async () => {
     const r = 2
     const s = await runSketch([square(), circleAt(5, 5, r)])
     const expected = 100 - Math.PI * r * r
@@ -144,8 +144,8 @@ describe('cad.profile â€” BREP planar face construction', () => {
     await expect(runSketch([])).rejects.toThrow(/E_PROFILE_NO_CONTOURS/)
   })
 
-  it('sketch â†’ extrude produces a prism (volume â‰ˆ area Ã— length)', async () => {
-    // square face (area 100) extruded 10 along +Z â†’ prism volume 1000
+  it('sketch â†?extrude produces a prism (volume â‰?area Ã— length)', async () => {
+    // square face (area 100) extruded 10 along +Z â†?prism volume 1000
     const code =
       `let part0 = cad.profile({ contours: ${JSON.stringify([square()])} })\n` +
       `let part1 = cad.extrude(part0, [0, 0, 10])\n`

@@ -1,6 +1,6 @@
 /**
  * Probe: for each converted product, actually EXECUTE it (the only valid
- * criterion per the project rules â€” a gap-free summary proves nothing).
+ * criterion per the project rules â€?a gap-free summary proves nothing).
  *
  * Usage: npx tsx scripts/probe-products.ts <list.txt>
  *   list.txt: one corpus-relative (or absolute) FCStd path per line.
@@ -12,8 +12,8 @@ import { convertFcstdFile } from '../src/convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
 import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 
 installSketchSolver(createNodePlanegcsSolver);
 const CAD_NS = mergeSketchNamespace(createApiNamespace());

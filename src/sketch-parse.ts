@@ -1,9 +1,9 @@
 /**
- * M3.1 â€” FCStd sketch XML parsing: <GeometryList> â†’ SketchGeom[],
- * <ConstraintList> â†’ SketchCon[].
+ * M3.1 â€?FCStd sketch XML parsing: <GeometryList> â†?SketchGeom[],
+ * <ConstraintList> â†?SketchCon[].
  *
  * The sketch model types and the solve pipeline now live in
- * `@faicad/faijs-sketch`; this module keeps the FCStd-specific XML parsing and
+ * `@faicad/faijs/sketch`; this module keeps the FCStd-specific XML parsing and
  * re-exports the types under their historical names so existing consumers of
  * the read layer keep compiling.
  *
@@ -21,13 +21,13 @@ import {
   CONSTRAINT_NAMES,
   GeoId,
   PointPos,
-} from '@faicad/faijs-sketch';
+} from '@faicad/faijs/sketch';
 import type {
   FcstdSketchGeom as SketchGeom,
   FcstdGeoRef as GeoRef,
   FcstdSketchCon as SketchCon,
   FcstdParsedSketch as ParsedSketch,
-} from '@faicad/faijs-sketch';
+} from '@faicad/faijs/sketch';
 
 export { ConstraintType, CONSTRAINT_NAMES, GeoId, PointPos };
 export type {
@@ -35,7 +35,7 @@ export type {
   FcstdGeoRef as GeoRef,
   FcstdSketchCon as SketchCon,
   FcstdParsedSketch as ParsedSketch,
-} from '@faicad/faijs-sketch';
+} from '@faicad/faijs/sketch';
 
 function num(attrs: Record<string, string>, key: string): number {
   const v = attrs[key];
@@ -45,8 +45,8 @@ function num(attrs: Record<string, string>, key: string): number {
 /**
  * `std::bitset<32>` `geometryModeFlags` (MSB-first string) carries the
  * Sketcher `GeometryMode` bits. FreeCAD's `SketchGeometryExtension.h`:
- * `GeometryMode { Blocked = 0, Construction = 1 }`, so `test(1)` â€” bit index 1
- * â€” is the Construction flag. Indexed from the right so a trimmed
+ * `GeometryMode { Blocked = 0, Construction = 1 }`, so `test(1)` â€?bit index 1
+ * â€?is the Construction flag. Indexed from the right so a trimmed
  * (leading-zero-stripped) string is still read correctly.
  */
 function geometryModeIsConstruction(flags: string): boolean {
@@ -63,8 +63,8 @@ function geometryModeIsConstruction(flags: string): boolean {
  * - (a) legacy sibling `<Construction value="1"/>` (see the Fixed-window
  *   corpus GOTCHA 2026-09-26);
  * - (b) modern `<GeoExtensions><GeoExtension
- *   type="Sketcher::SketchGeometryExtension" geometryModeFlags="â€¦"
- *   internalGeometryType="â€¦"/></GeoExtensions>` â€” the DOMINANT form in the
+ *   type="Sketcher::SketchGeometryExtension" geometryModeFlags="â€?
+ *   internalGeometryType="â€?/></GeoExtensions>` â€?the DOMINANT form in the
  *   Mannequin_mp corpus (Document.xml carries zero `<Construction>` elements
  *   but 310 `geometryModeFlags`). `internalGeometryType != 0` marks
  *   internal-alignment helper geometry (BSpline control/knot points, diameter
@@ -73,7 +73,7 @@ function geometryModeIsConstruction(flags: string): boolean {
  * GOTCHA 2026-09-27 (fillet edgeRef): the Mannequin_mp `Sketch075` carries 6
  * radius-1 CONSTRUCTION circles at its contour vertices. Form-(a)-only parsing
  * left them unflagged, so they entered the revolved solid and shifted its edge
- * ordinals â€” FreeCAD's `Fillet032 Base=Edge2` then resolved to a 1-adjacent-face
+ * ordinals â€?FreeCAD's `Fillet032 Base=Edge2` then resolved to a 1-adjacent-face
  * seam edge and `cad.edgeRef` threw `E_TOPO_NOT_FOUND` ("edge 2 has 1 adjacent
  * face(s)").
  */
@@ -111,12 +111,12 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
   for (const child of listEl.children) {
     const gtype = child.attributes['type'] ?? '';
     // <Geometry> may carry <Construction/>, <GeoExtensions/> or <UID/>
-    // siblings before the actual geometry element â€” pick the first real
+    // siblings before the actual geometry element â€?pick the first real
     // geometry child, and surface the Construction flag (contour.ts filters
-    // reference geometry on it; merging the parse into @faicad/faijs-sketch
+    // reference geometry on it; merging the parse into @faicad/faijs/sketch
     // dropped it, GOTCHA 2026-09-26). Both the legacy `<Construction/>` sibling
     // and the modern `geometryModeFlags`/`internalGeometryType` on
-    // `<GeoExtension>` are honored â€” see isConstructionGeometry (GOTCHA
+    // `<GeoExtension>` are honored â€?see isConstructionGeometry (GOTCHA
     // 2026-09-27).
     const isConstruction = isConstructionGeometry(child);
     const inner = child.children.find(
@@ -164,10 +164,10 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
       }
       case tag === 'GeomPoint' || tag === 'Point' || gtype.includes('GeomPoint'): {
         // GOTCHA (2026-10-05, Doors_windows Sketch031): FreeCAD serializes
-        // Part::GeomPoint with the coordinates on a CHILD <GeomPoint X=â€¦ Y=â€¦/>
+        // Part::GeomPoint with the coordinates on a CHILD <GeomPoint X=â€?Y=â€?>
         // element, NOT as attributes of the <Geometry> wrapper (the other
         // geometry kinds carry StartX/EndX etc. directly on <Geometry>).
-        // Reading `a` alone yielded x/y/z = null â†’ unsupported-geometry gap
+        // Reading `a` alone yielded x/y/z = null â†?unsupported-geometry gap
         // for otherwise-clean sketches. Read the child element when present.
         const ptEl = inner.children.find((c) => c.tagName === 'GeomPoint' || c.tagName === 'Point');
         const pa = ptEl ? ptEl.attributes : a;
@@ -200,7 +200,7 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
         // multiplicity attribute is **`Mult`**, NOT `Multiplicity`. A scan of
         // 500 corpus files / 3190 `<Knot>` elements found `Mult` exclusively.
         // Reading the wrong name silently collapsed every knot vector to its
-        // DISTINCT values (length â‰ª poles + degree + 1), so `bspline.ts`
+        // DISTINCT values (length â‰?poles + degree + 1), so `bspline.ts`
         // evaluated a dimensionally-invalid knot vector: for length < degree+2
         // it degenerated to the control polygon (endpoints happen to be the
         // poles, so short splines *appeared* fine) and for longer splines it
@@ -245,10 +245,9 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
       }
       case tag === 'ArcOfEllipse' || gtype.includes('GeomArcOfEllipse'): {
         // GOTCHA (2026-10-05, soft-drink-can Sketch001/007): FreeCAD serializes
-        // partial ellipse arcs as a child <ArcOfEllipse â€¦/> element with the
+        // partial ellipse arcs as a child <ArcOfEllipse â€?> element with the
         // SAME attribute vocabulary as the full Ellipse plus StartAngle /
-        // EndAngle. The old default branch degraded it to a NaN point â†’
-        // unsupported-geometry gap. Canonical `ellipse` carries a0/a1, so the
+        // EndAngle. The old default branch degraded it to a NaN point â†?        // unsupported-geometry gap. Canonical `ellipse` carries a0/a1, so the
         // arc projects statically.
         const pa = inner.children.find((c) => c.tagName === 'ArcOfEllipse')?.attributes ?? a;
         const cx = num(pa, 'CenterX');
@@ -353,7 +352,7 @@ export function parseSketchObject(
   for (const c of constraints) {
     for (const r of c.refs) {
       // GeoUndef (-2000) is an unused-slot placeholder in old-format triples
-      // and ElementIds â€” it is NOT external geometry. External refs are the
+      // and ElementIds â€?it is NOT external geometry. External refs are the
       // small negative range starting at RefExt (-3).
       if (r.geoId <= GeoId.RefExt && r.geoId > -2000) externalGeoIds.add(r.geoId);
     }

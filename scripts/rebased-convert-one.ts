@@ -1,23 +1,23 @@
 /**
- * rebased-convert-one.ts â€” FULL per-product worker: convert ONE FCStd
+ * rebased-convert-one.ts â€?FULL per-product worker: convert ONE FCStd
  * product, run the emitted fai.js to STEP, copy terminals to the sweep OUT
  * dir, and print the sweep row JSON to stdout.
  *
  * Why a child process per product (both stages):
- * (a) fresh OCCT wasm heap each product â€” fixes the ~2 GB OOM the first full
+ * (a) fresh OCCT wasm heap each product â€?fixes the ~2 GB OOM the first full
  *     run died of at product 245;
  * (b) a hard kill point for runaway sketch solving (planegcs redundant-solving
- *     loop burns CPU forever inside SYNCHRONOUS wasm â€” the event loop is
+ *     loop burns CPU forever inside SYNCHRONOUS wasm â€?the event loop is
  *     blocked, so no in-process Promise.race can interrupt convert OR run;
  *     only killing the process stops it).
- * GOTCHA: summary.zip is a Uint8Array â€” passing it through stdout as JSON
+ * GOTCHA: summary.zip is a Uint8Array â€?passing it through stdout as JSON
  * serializes megabytes of numbers; here we consume it in-process instead.
  */
 import { convertFcstdFile } from '../src/convert.ts';
 import { cliRun, cliCheck } from '@faicad/faijs/node';
 import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -2,8 +2,7 @@
  * Container size probe (plan Phase 3.9): convert the FCStd fixtures and report,
  * per product, the member count and the decompressed byte total.
  *
- * These are the two numbers `io/zip.ts`'s default read caps must accommodate â€”
- * the container layer inherits them, and the container's size is driven by the
+ * These are the two numbers `io/zip.ts`'s default read caps must accommodate â€? * the container layer inherits them, and the container's size is driven by the
  * source document (byte-exact `freecad/` shadow + every baked `.brp` carrier),
  * not by anything the container layer controls.
  *
@@ -14,8 +13,8 @@ import { join } from 'node:path';
 import { unzipSync } from 'fflate';
 import { DEFAULT_MAX_ENTRIES, DEFAULT_MAX_TOTAL_BYTES } from '@faicad/faijs/io';
 import { convertFcstdFile } from '../src/convert.js';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 
 installSketchSolver(createNodePlanegcsSolver);
 void mergeSketchNamespace;

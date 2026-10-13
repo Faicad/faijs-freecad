@@ -9,18 +9,18 @@ import { readZipEntries, DEFAULT_MAX_ENTRIES, DEFAULT_MAX_TOTAL_BYTES } from '@f
 import { cliRun } from '@faicad/faijs/node';
 import { createApiNamespace } from '@faicad/faijs';
 // A2 (2026-09-28): converted models now emit `cad.sketch` (parametric
-// sketches) — the run host must merge the sketch library into the cad
+// sketches) �?the run host must merge the sketch library into the cad
 // namespace and install the planegcs solver, exactly as a real host would.
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 
-// A2: install once for the whole suite — every cliRun below inherits the
+// A2: install once for the whole suite �?every cliRun below inherits the
 // solver through the module-level install.
 installSketchSolver(createNodePlanegcsSolver);
 const CAD_NS = mergeSketchNamespace(createApiNamespace());
 
 /**
- * P2/P3 — unified container acceptance (2026-09-27, format v3).
+ * P2/P3 �?unified container acceptance (2026-09-27, format v3).
  *
  * Replaces the manual materialize-to-temp-directory approach: a converted
  * product is opened with `openContainer`, every model's entry is read through
@@ -46,8 +46,7 @@ describe.skipIf(!sampleAvailable)('unified .fai.zip openContainer acceptance (fo
     const { manifest, activeModel, loader, assets } = openContainer(summary.zip);
 
     // Phase 3.9 (2026-09-30): the container layer inherits io/zip's default read
-    // caps instead of defining its own. A real converted product must fit them —
-    // measured on `hole_puzzle.fcstd`, the largest fixture here: 228 members and
+    // caps instead of defining its own. A real converted product must fit them �?    // measured on `hole_puzzle.fcstd`, the largest fixture here: 228 members and
     // 10.2 MiB uncompressed, i.e. ~2% of the 9999 / 512 MiB budget. The container
     // grows roughly 3x the source document (byte-exact freecad/ shadow + every
     // .brp copied again into assets/), so the headroom is ~50x a document of
@@ -96,8 +95,7 @@ describe.skipIf(!sampleAvailable)('unified .fai.zip openContainer acceptance (fo
       const outStep = join(scratch, 'out.step');
       const run = await cliRun(script, outStep, { mode: 'brep', assetsDir, projectRoot: scratch, libs: { cad: CAD_NS } });
       expect(run.ok, `model "${m.id}" (${m.entry}) failed: ${JSON.stringify((run as { error?: unknown }).error ?? '')}`).toBe(true);
-      // 单终端 → out.step；多终端 → out.step_<i>_<name>.step；两者任一存在且非空即可
-      const stepFiles = readdirSync(scratch).filter((f) => f.endsWith('.step'));
+      // 单终�?�?out.step；多终端 �?out.step_<i>_<name>.step；两者任一存在且非空即�?      const stepFiles = readdirSync(scratch).filter((f) => f.endsWith('.step'));
       expect(stepFiles.length, `model "${m.id}" produced no STEP output (dir: ${readdirSync(scratch).join(', ')})`).toBeGreaterThan(0);
       let totalBytes = 0;
       for (const f of stepFiles) totalBytes += readFileSync(join(scratch, f)).length;
