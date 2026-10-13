@@ -1,5 +1,5 @@
 /**
- * R-5b â€?root-cause drill for the `sketch-solved-no-closed-loop` CONV-FAIL bucket.
+ * R-5b â€” root-cause drill for the `sketch-solved-no-closed-loop` CONV-FAIL bucket.
  *
  * The gap reason `sketch-solved-no-closed-loop` is emitted at codegen.ts:469 as a
  * catch-all for "verdict.level === 'L0' && loopCount === 0". It is reached ONLY
@@ -14,7 +14,7 @@
  *   (B) provablyOpen true -> constraint topology has no cycle (genuinely open
  *                            profile, e.g. Maxim Air Sketch188; asset problem)
  * This script reproduces the exact convert.ts + codegen.ts decision per sketch
- * (no occt needed â€?planegcs solve only) to quantify (A) vs (B) and, for (A),
+ * (no occt needed â€” planegcs solve only) to quantify (A) vs (B) and, for (A),
  * the dominant unmapped-constraint reason (the single-point-fix candidate).
  */
 import { readFileSync } from 'node:fs';
@@ -22,8 +22,8 @@ import { resolve, join } from 'node:path';
 import { unpackFcstd, memberText } from '../src/unpack.js';
 import { parseDocumentXml } from '../src/document.js';
 import { parseSketchObject } from '../src/sketch-parse.js';
-import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
-import { classifySketch, extractContours, fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { classifySketch, extractContours, fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs-sketch';
 import { hasConstraintClosedLoop } from '../src/sketch-loop-topology.js';
 import { isOk } from '@faicad/faijs/api/result';
 

@@ -1,5 +1,5 @@
 /**
- * M5 tests �?dependency ordering (M5.1), code lowering (M5.2), statement
+ * M5 tests — dependency ordering (M5.1), code lowering (M5.2), statement
  * ids sN / variables (FCStd source object names, sanitized), multi-root
  * grouping, and M6 sketch→cad.profile wiring (Pad/Pocket become real
  * cad.extrude / cad.subtract calls).
@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { generateModel } from './codegen.js';
 import { planeBasis } from './placement.js';
-import type { Contour } from '@faicad/faijs/sketch';
+import type { Contour } from '@faicad/faijs-sketch';
 import type { FcstdDocument, FcstdObject, FcstdProperty } from './document.js';
 
 function simpleObj(type: string, name: string, props: Record<string, Record<string, string>> = {}): FcstdObject {
@@ -48,7 +48,7 @@ function withLinkSub(obj: FcstdObject, name: string, target: string, subs: strin
   return obj;
 }
 
-/** An App::PropertyLinkList (`<LinkList><Link value=�?>…`) as FreeCAD saves it. */
+/** An App::PropertyLinkList (`<LinkList><Link value=…/>…`) as FreeCAD saves it. */
 function withLinkList(type: string, name: string, prop: string, members: string[]): FcstdObject {
   const o = simpleObj(type, name, {});
   o.properties.set(prop, {
@@ -82,7 +82,7 @@ function square(): Contour[] {
 const NO_CONTOURS = new Map<string, Contour[]>();
 
 describe('M5 codegen', () => {
-  it('orders Box �?Cut in dependency order and lowers to sN/<source-name>', () => {
+  it('orders Box → Cut in dependency order and lowers to sN/<source-name>', () => {
     const doc: FcstdDocument = {
       objects: [
         // deliberately out of dependency order: Cut first
@@ -107,9 +107,9 @@ describe('M5 codegen', () => {
 
   // A2 (2026-09-28 plan, D2 (b)): when the convert-time precheck produced
   // canonical inputs (solve status !== failed), the sketch emits a PARAMETRIC
-  // `cad.sketch({ geoms, constraints })` �?geometry AND constraints travel
+  // `cad.sketch({ geoms, constraints })` — geometry AND constraints travel
   // into the .fai.js and the run-time op re-solves. The old
-  // solved-contour �?cad.profile emission is the A5 fallback only.
+  // solved-contour → cad.profile emission is the A5 fallback only.
   it('emits parametric cad.sketch (geoms + constraints) when sketch inputs are provided', () => {
     const doc: FcstdDocument = {
       objects: [
@@ -149,10 +149,10 @@ describe('M5 codegen', () => {
   // A3 (D3 (b), 2026-09-28): a parametric sketch with a NON-identity
   // Placement emits the explicit plane frame { origin, normal, xAxis } inside
   // the cad.sketch call itself (one-step placement via the shared
-  // sketchOnPlane core) �?the post-hoc cad.place re-orientation must NOT be
+  // sketchOnPlane core) — the post-hoc cad.place re-orientation must NOT be
   // applied to the sketch statement.
-  // GOTCHA (两帧往�?: the frame axes come from the SAME placement quaternion
-  // the run-time re-solve assumes (u = R·X, n = R·Z) �?mixing frames would
+  // GOTCHA (两帧往返): the frame axes come from the SAME placement quaternion
+  // the run-time re-solve assumes (u = R·X, n = R·Z) — mixing frames would
   // double-rotate the sketch.
   it('emits a rotated sketch as cad.sketch with an explicit plane frame (no cad.place on the sketch)', () => {
     const sketch = simpleObj('Sketcher::SketchObject', 'Sketch199', {});
@@ -177,7 +177,8 @@ describe('M5 codegen', () => {
     const r = generateModel(doc, new Map(), NO_CONTOURS, 't', placements, undefined, undefined, undefined, undefined, inputs);
     const sketchRes = r.objects.find((o) => o.name === 'Sketch199');
     expect(sketchRes).toMatchObject({ disposition: 'translated' });
-    // the frame rides INSIDE the cad.sketch params�?    expect(r.code).toContain('cad.sketch');
+    // the frame rides INSIDE the cad.sketch params…
+    expect(r.code).toContain('cad.sketch');
     expect(r.code).toContain('"normal"');
     expect(r.code).toContain('"origin"');
     // …and the sketch statement is not re-placed afterwards
@@ -188,7 +189,7 @@ describe('M5 codegen', () => {
   // plane already puts the extruded solid in the sketch frame, so M8.3's
   // post-hoc `cad.place` would apply the identical Placement a SECOND time.
   // Measured (Winch-Model1-Roll-Vertical): Sketch002 plane origin z=72 + place
-  // +72 �?bbox z 154 (truth 82), com z 53.19 (truth 41.0). Volume is invariant
+  // +72 → bbox z 154 (truth 82), com z 53.19 (truth 41.0). Volume is invariant
   // under translation, so this class surfaces as bbox/com failure only.
   it('C3: does not re-place the feature when its profile sketch carries the plane frame', () => {
     const sketch = simpleObj('Sketcher::SketchObject', 'Sketch199', {});
@@ -206,19 +207,20 @@ describe('M5 codegen', () => {
     const inputs = new Map([['Sketch199', { geoms: [{ kind: 'line' as const, x1: 0, y1: 0, x2: 40, y2: 0 }], constraints: [] }]]);
     const placements = new Map([['Sketch199', { p: [0, 0, 250] as [number, number, number], q: [0, 0, 0, 1] as [number, number, number, number] }]]);
     const r = generateModel(doc, new Map(), NO_CONTOURS, 't', placements, undefined, undefined, undefined, undefined, inputs);
-    // the frame rides inside cad.sketch's plane�?    expect(r.code).toContain('"origin"');
+    // the frame rides inside cad.sketch's plane…
+    expect(r.code).toContain('"origin"');
     // …so the Pad must NOT be re-placed by the same +250 (double application).
     expect(r.code).not.toMatch(/cad\.place\(/);
     expect(r.code).not.toContain('Pad__place');
   });
 
-  // C4 (2026-10-12, `Bolt Clearance Hole Cylinders` �?411/411 products failing):
+  // C4 (2026-10-12, `Bolt Clearance Hole Cylinders` — 411/411 products failing):
   // a primitive (Part::Cylinder / Box / Sphere) bakes its Placement POSITION into
   // the geometry call's `at:` (feature-translate `placementPos`), and M8.3's
   // `cad.place` then applies the SAME placement a SECOND time, doubling the
   // translation. Measured on 199/1200 re-run products as a uniform
   // dcom = 0,0,-2.5 (truth bbox z [-2.5,12.5] vs ours [-5,10]) while
-  // volume / area / solids already matched �?shape right, pose wrong.
+  // volume / area / solids already matched — shape right, pose wrong.
   // `cad.place` is rotate-then-translate (x' = Q·x + P, FreeCAD's Placement), so
   // the baked `at:` is zeroed and place carries the whole thing alone.
   it('C4: zeroes the baked `at:` so cad.place is the single authority for a placed primitive', () => {
@@ -241,7 +243,8 @@ describe('M5 codegen', () => {
       q: [0, 0, 0, 1] as [number, number, number, number],
     }]]);
     const r = generateModel(doc, new Map(), NO_CONTOURS, 't', placements);
-    // the primitive must NOT carry the translation itself�?    const cylCall = r.calls.find((c) => c.op === 'cad.cylinder');
+    // the primitive must NOT carry the translation itself…
+    const cylCall = r.calls.find((c) => c.op === 'cad.cylinder');
     expect(cylCall).toBeDefined();
     expect((cylCall!.params as { at: number[] }).at).toEqual([0, 0, 0]);
     // …and cad.place must carry the whole Placement exactly once.
@@ -252,13 +255,13 @@ describe('M5 codegen', () => {
 
   // C3 counterpart: the suppression is licensed by the PARAMETRIC sketch
   // emission only. The A5 `cad.profile` fallback builds in local coordinates and
-  // still needs the M8.3 re-orientation �?dropping it would strand the solid at
+  // still needs the M8.3 re-orientation — dropping it would strand the solid at
   // the origin.
   it('C3: still re-places the feature when the profile sketch had no parametric plane', () => {
     const sketch = simpleObj('Sketcher::SketchObject', 'Sketch199', {});
     const pad = simpleObj('PartDesign::Pad', 'Pad', { Profile: { value: 'Sketch199' }, Length: { value: '10' } });
     const doc: FcstdDocument = { objects: [sketch, pad], typeIndex: new Map(), meta: new Map() };
-    // No sketchInputs �?A5 fallback (cad.profile), no plane frame emitted.
+    // No sketchInputs → A5 fallback (cad.profile), no plane frame emitted.
     const placements = new Map([['Sketch199', { p: [0, 0, 250] as [number, number, number], q: [0, 0, 0, 1] as [number, number, number, number] }]]);
     const r = generateModel(
       doc,
@@ -276,7 +279,7 @@ describe('M5 codegen', () => {
   // NORMAL. `feature-translate` emits sketch-local +Z (`[0, 0, len]`), a
   // contract that assumed the M8.3 `cad.place` re-orientation C3a suppresses;
   // for any normal other than +Z the prism is then extruded inside its own
-  // plane �?a zero-thickness sheet whose faces carry no extrude role lineage
+  // plane — a zero-thickness sheet whose faces carry no extrude role lineage
   // (D2: `edgeRef: adjacent face ordinal N has no role lineage`).
   it('C3-D2: extrudes along the profile sketch plane normal, not sketch-local +Z', () => {
     const sketch = simpleObj('Sketcher::SketchObject', 'Sketch199', {});
@@ -295,7 +298,7 @@ describe('M5 codegen', () => {
     const inputs = new Map([['Sketch199', { geoms: [{ kind: 'line' as const, x1: 0, y1: 0, x2: 40, y2: 0 }], constraints: [] }]]);
     const r = generateModel(doc, new Map(), NO_CONTOURS, 't', placements, undefined, undefined, undefined, undefined, inputs);
     const { n } = planeBasis({ p: [0, 0, 250], q: [0, 0.707106781187, 0, 0.707106781187] });
-    // the direction is the plane normal �?NOT the local +Z vector
+    // the direction is the plane normal — NOT the local +Z vector
     expect(r.code).toContain(`normal: [${n.join(',')}]`);
     expect(r.code).toContain('length: 10');
     expect(r.code).not.toMatch(/cad\.extrude\(Sketch199, \[/);
@@ -322,7 +325,7 @@ describe('M5 codegen', () => {
 
   // C3-D2 guard: the rotation is licensed by the PARAMETRIC plane frame only.
   // The A5 `cad.profile` fallback builds in local coordinates and is re-oriented
-  // by M8.3 afterwards �?its extrude must stay on local +Z.
+  // by M8.3 afterwards — its extrude must stay on local +Z.
   it('C3-D2: keeps local +Z when the profile sketch had no parametric plane frame', () => {
     const sketch = simpleObj('Sketcher::SketchObject', 'Sketch199', {});
     const pad = simpleObj('PartDesign::Pad', 'Pad', { Profile: { value: 'Sketch199' }, Length: { value: '10' } });
@@ -339,7 +342,7 @@ describe('M5 codegen', () => {
   });
 
   // A5 (2026-09-28 plan): the cad.profile emission is the FALLBACK branch
-  // only �?it must carry an explicit reason naming why the sketch was not
+  // only — it must carry an explicit reason naming why the sketch was not
   // parameterizable (sketch-profile-fallback[: cause]).
   it('records an explicit reason on the cad.profile fallback branch', () => {
     const doc: FcstdDocument = {
@@ -350,7 +353,7 @@ describe('M5 codegen', () => {
       typeIndex: new Map(),
       meta: new Map(),
     };
-    // L1 verdict (no sketchInputs) with a usable solved contour �?fallback
+    // L1 verdict (no sketchInputs) with a usable solved contour → fallback
     const r = generateModel(
       doc,
       new Map([['Sketch', { level: 'L1' as const, loopCount: 1, reason: 'delta-exceeds-t1' }]]),
@@ -379,12 +382,12 @@ describe('M5 codegen', () => {
       typeIndex: new Map(),
       meta: new Map(),
     };
-    // no verdict, no contours �?sketch baked, Pad can't resolve profile �?baked
+    // no verdict, no contours → sketch baked, Pad can't resolve profile → baked
     const r1 = generateModel(doc, new Map(), NO_CONTOURS, 't');
     const pad1 = r1.objects.find((o) => o.name === 'Pad');
     expect(pad1).toMatchObject({ disposition: 'baked' });
 
-    // L0 verdict + contours �?sketch emits cad.profile, Pad resolves the
+    // L0 verdict + contours → sketch emits cad.profile, Pad resolves the
     // profile face and becomes a real cad.extrude call (M6 wiring).
     const r2 = generateModel(
       doc,
@@ -400,12 +403,13 @@ describe('M5 codegen', () => {
     expect(r2.code).toContain('cad.extrude');
     // 分层红线：FCStd 链路一律落 cad.extrude（up-to 亦在平台 op 上）。历史上
     // 曾把 up-to 落到已废弃的 cad.fai_extrude 路线（M4.6 明确废弃），这条断言
-    // 就是防它回流�?    expect(r2.code).not.toContain('cad.fai_extrude');
+    // 就是防它回流。
+    expect(r2.code).not.toContain('cad.fai_extrude');
   });
 
   // GOTCHA (P3-4, Slab adjustable scaffolder 2026-09-24): an L0 verdict with
-  // ZERO extracted contours (solve succeeded, dangling segments �?no closed
-  // loop) used to fall into the `sketch-not-solved` fallback �?a lie about
+  // ZERO extracted contours (solve succeeded, dangling segments → no closed
+  // loop) used to fall into the `sketch-not-solved` fallback — a lie about
   // the cause (the solver was fine). It must bake with the explicit
   // `sketch-solved-no-closed-loop` reason instead.
   it('bakes an L0 sketch with no closed loop as sketch-solved-no-closed-loop (not sketch-not-solved)', () => {
@@ -429,7 +433,8 @@ describe('M5 codegen', () => {
   });
 
   // P2-1 (2026-09-28): a sketch with canonical inputs but ZERO geoms (all
-  // construction / fully trimmed) must NOT reach the parametric emission �?  // the run-time op throws E_SKETCHC_NO_GEOMS on empty geoms (see the GOTCHA
+  // construction / fully trimmed) must NOT reach the parametric emission —
+  // the run-time op throws E_SKETCHC_NO_GEOMS on empty geoms (see the GOTCHA
   // in packages/sketch/src/op-entry-schema-gotcha.test.ts). The codegen bakes
   // it with an explicit `sketch-empty-geoms` reason instead.
   it('bakes a sketch with canonical inputs but zero geoms as sketch-empty-geoms (no cad.sketch emission)', () => {
@@ -448,11 +453,11 @@ describe('M5 codegen', () => {
     expect(r.code).not.toContain('cad.sketch(');
   });
 
-  // GOTCHA (K �?2026-10-04, Kitchen_cabinet vs Maxim Air): a convert-time
+  // GOTCHA (K 组 2026-10-04, Kitchen_cabinet vs Maxim Air): a convert-time
   // zero-loop verdict ALONE cannot gate the emission (a bake gate on it alone
-  // regressed 2 e2e fixtures �?Kitchen_cabinet Sketch037 et al. precheck
+  // regressed 2 e2e fixtures — Kitchen_cabinet Sketch037 et al. precheck
   // zero-loop yet run fine). The sound gate bakes only a PROVABLY OPEN profile
-  // (zero convert-time loops AND no coincident/numeric cycle �?the constraint
+  // (zero convert-time loops AND no coincident/numeric cycle — the constraint
   // topology check `hasConstraintClosedLoop`): Maxim Air Sketch188's open V.
   it('bakes a PROVABLY OPEN sketch (zero-loop verdict + no constraint cycle) as sketch-solved-no-closed-loop', () => {
     const doc: FcstdDocument = {
@@ -463,7 +468,8 @@ describe('M5 codegen', () => {
       typeIndex: new Map(),
       meta: new Map(),
     };
-    // 开�?V 形（Maxim Air Sketch188 的形态）：geoms 非空、无闭合约束 �?    // 拓扑可证开口，运行期必�?E_SKETCHC_NO_CONTOUR，必�?bake
+    // 开口 V 形（Maxim Air Sketch188 的形态）：geoms 非空、无闭合约束 →
+    // 拓扑可证开口，运行期必抛 E_SKETCHC_NO_CONTOUR，必须 bake
     const inputs = new Map([['Sketch', {
       geoms: [
         { kind: 'line' as const, x1: 0, y1: 0, x2: 10, y2: 20 },
@@ -482,7 +488,9 @@ describe('M5 codegen', () => {
     expect(r.code).not.toContain('cad.sketch(');
   });
 
-  // Kitchen 型反例：转换期零环但 coincident 约束链首尾闭�?�?照常参数化发�?  // （运行期重解吸合端点后能提出环——bake 会误杀）�?  it('emits the parametric cad.sketch for a zero-loop verdict whose constraint topology CLOSES (Kitchen type)', () => {
+  // Kitchen 型反例：转换期零环但 coincident 约束链首尾闭合 → 照常参数化发射
+  // （运行期重解吸合端点后能提出环——bake 会误杀）。
+  it('emits the parametric cad.sketch for a zero-loop verdict whose constraint topology CLOSES (Kitchen type)', () => {
     const doc: FcstdDocument = {
       objects: [
         simpleObj('Sketcher::SketchObject', 'Sketch', {}),
@@ -515,9 +523,10 @@ describe('M5 codegen', () => {
     expect(r.code).toContain('cad.sketch(');
   });
 
-  // reason 三元扩展（P3-4 判据�?loopCount 口径补全）：verdict L0 + loopCount 0
-  // �?contours 条目缺失时，bake fallback 仍如实命名为 sketch-solved-no-closed-loop
-  // （而不是误导性的 sketch-no-contours）�?  it('labels a baked L0 zero-loop sketch sketch-solved-no-closed-loop even without a contours entry', () => {
+  // reason 三元扩展（P3-4 判据的 loopCount 口径补全）：verdict L0 + loopCount 0
+  // 而 contours 条目缺失时，bake fallback 仍如实命名为 sketch-solved-no-closed-loop
+  // （而不是误导性的 sketch-no-contours）。
+  it('labels a baked L0 zero-loop sketch sketch-solved-no-closed-loop even without a contours entry', () => {
     const doc: FcstdDocument = {
       objects: [
         simpleObj('Sketcher::SketchObject', 'Sketch', {}),
@@ -536,8 +545,9 @@ describe('M5 codegen', () => {
     expect(sketch).toMatchObject({ disposition: 'baked', reason: 'sketch-solved-no-closed-loop' });
   });
 
-  // 门禁的反面：loopCount �?1（或 verdict �?loopCount）时，非�?inputs 照常
-  // 参数化发射——门禁只拦「确定的零环」，不惩罚无法判定的情况�?  it('still emits the parametric cad.sketch when the verdict has a loop (loopCount 1)', () => {
+  // 门禁的反面：loopCount ≥ 1（或 verdict 缺 loopCount）时，非空 inputs 照常
+  // 参数化发射——门禁只拦「确定的零环」，不惩罚无法判定的情况。
+  it('still emits the parametric cad.sketch when the verdict has a loop (loopCount 1)', () => {
     const doc: FcstdDocument = {
       objects: [
         simpleObj('Sketcher::SketchObject', 'Sketch', {}),
@@ -610,7 +620,7 @@ describe('M5 codegen', () => {
   // Part::Extrusion links its profile via `Base` (not PartDesign's `Sketch`).
   // The M8.3 placement step read only `Sketch`, so an extrude built in the
   // sketch-local frame was never re-oriented by the sketch's rotated
-  // Placement �?all faces collapsed onto z�? (sketch on XZ). Correct usage:
+  // Placement — all faces collapsed onto z≈0 (sketch on XZ). Correct usage:
   // resolve the sketch through `Base` too (when the linked object IS a
   // sketch) and emit the re-placing cad.place.
   it('re-orients Part::Extrusion results by a rotated sketch Placement (Base link)', () => {
@@ -629,7 +639,7 @@ describe('M5 codegen', () => {
       Dir: { valueX: '0', valueY: '-10', valueZ: '0' },
     });
     // give Dir the PropertyVector child shape via raw attributes is not
-    // needed here �?the translator reads it; this test only pins the
+    // needed here — the translator reads it; this test only pins the
     // placement wiring, so a missing Dir just falls back to [0,0,1].
     const doc: FcstdDocument = {
       objects: [sketch, ext],
@@ -648,12 +658,12 @@ describe('M5 codegen', () => {
     expect(r.code).toMatch(/Extrude_Sketch199__place/);
   });
 
-  // GOTCHA (W2 type�? 2026-09-28, Wall-Hung-Toilets): a subtractive feature
+  // GOTCHA (W2 type②, 2026-09-28, Wall-Hung-Toilets): a subtractive feature
   // (Pocket) whose profile sketch carries a non-identity Placement must be
   // re-oriented by placing its CUT, and the feature's own boolean must consume
-  // the *placed* cut �?NOT the un-placed one (or the pocket lands at the origin
+  // the *placed* cut — NOT the un-placed one (or the pocket lands at the origin
   // and the fillet's edge ordinal is out of range). The placement step must:
-  //   (a) emit `cad.place(<original-cut-var>, �?` �?never a self-reference
+  //   (a) emit `cad.place(<original-cut-var>, …)` — never a self-reference
   //       (`cad.place(X, X)`), which is a forward-ref at parse time and also
   //        drops the real input so the call mis-routes to main;
   //   (b) retarget the subtract's tool input at the placed copy;
@@ -696,7 +706,7 @@ describe('M5 codegen', () => {
       ['Sketch001', { p: [0, 0, 984], q: [0, 0, 0, 1] }],
     ]);
     const r = generateModel(doc, verdicts, contours, 't', placements);
-    // (a) the place call takes the ORIGINAL cut var �?never a self-reference
+    // (a) the place call takes the ORIGINAL cut var — never a self-reference
     expect(r.code).toMatch(/cad\.place\(Pocket_cut,/);
     expect(r.code).not.toMatch(/cad\.place\(Pocket__place, Pocket__place\)/);
     // (b) the feature's own subtract consumes the placed cut (tool retargeted)
@@ -740,7 +750,7 @@ describe('M5 codegen', () => {
   });
 
   // GOTCHA: renderArgs used to emit `cad.profile(, { ... })` for calls with no
-  // positional args (inputs+literals empty) �?a leading comma �?SyntaxError.
+  // positional args (inputs+literals empty) — a leading comma → SyntaxError.
   // Correct form: named-only params render as the first argument, no comma.
   it('emits no leading comma for calls with only named params (M7.1b)', () => {
     const doc: FcstdDocument = {
@@ -759,7 +769,7 @@ describe('M5 codegen', () => {
   });
 
   // M9.4 (D-C): features inside one Body fuse cumulatively in Body.Group
-  // order �?Pad unions onto the chain, Pocket subtracts from it. Product
+  // order — Pad unions onto the chain, Pocket subtracts from it. Product
   // aggregation (cad.compound) must NOT appear for a single Body's chain.
   it('chains same-Body features via union/subtract, no aggregation (M9.4)', () => {
     const body = simpleObj('PartDesign::Body', 'Body');
@@ -802,7 +812,7 @@ describe('M5 codegen', () => {
     ]);
     const r = generateModel(doc, verdicts, contours, 't');
     // Exactly 2 chain-level ops, no double-subtract: Pocket's own subtract
-    // (base �?cut, BaseFeature resolved to the chain head) advances the chain,
+    // (base − cut, BaseFeature resolved to the chain head) advances the chain,
     // then Pad001 unions onto the new head. The Pocket base feature does NOT
     // get a second cad.subtract against the chain.
     // chain-level union/subtract ops: body folding never uses `__place` /
@@ -817,7 +827,7 @@ describe('M5 codegen', () => {
     expect(r.code).not.toContain('cad.compound(');
   });
 
-  // M10.3: two Bodies with geometry �?one file per Body + aggregate main
+  // M10.3: two Bodies with geometry → one file per Body + aggregate main
   // referencing <Body>_out terminals via cad.compound.
   it('splits multi-Body models into per-Body files + aggregate main (M10.3)', () => {
     const mkBody = (name: string, members: string[]): FcstdObject => {
@@ -872,7 +882,7 @@ describe('M5 codegen', () => {
 
   // D4c (Duct_linear_rectangular_circular_complet, 2026-10-02): an `import`
   // inside the statement flow is a parser error ("import/export at top
-  // level") �?every generated module must keep its imports BEFORE any `let`
+  // level") — every generated module must keep its imports BEFORE any `let`
   // statement (they are, since D4a: imports are the first lines after the
   // generated-by header).
   it('emits imports only at the top of every generated module, never mid-statement (D4c)', () => {
@@ -919,10 +929,10 @@ describe('M5 codegen', () => {
 
   // M-B1 (2026-10-01): single-Body docs must produce EXACTLY ONE terminal.
   // The Body module's terminal is named `assembly` (not `Body_out`) and the
-  // aggregate entry imports it directly �?there is NO `let assembly = Body_out;`
+  // aggregate entry imports it directly — there is NO `let assembly = Body_out;`
   // alias. The alias leaked a second `Body_out` terminal into the STEP export,
-  // which parity merge_parts summed �?solids 1vs2 (the 922-file mismatch class).
-  // GOTCHA: empirically verified �?renaming the terminal to `assembly` collapses
+  // which parity merge_parts summed → solids 1vs2 (the 922-file mismatch class).
+  // GOTCHA: empirically verified — renaming the terminal to `assembly` collapses
   // the executed program to one terminal (cross-module same-named shape var
   // merges), so cliRun exports a single `out.step`.
   it('single-Body emits one terminal: Body terminal is `assembly`, main imports it directly (M-B1)', () => {
@@ -1006,7 +1016,7 @@ describe('M5 codegen', () => {
   });
 
   // GOTCHA (test_geomop corpus, 2026-09-20): a Part::Cut whose Tool is a
-  // PartDesign::Body container �?the dependency resolver used to look only
+  // PartDesign::Body container — the dependency resolver used to look only
   // at `variables`, which never holds a Body name (Body results live in
   // chainVar), so the Cut gapped with cut-missing-dependency even though
   // both Base and Tool were translatable.
@@ -1055,7 +1065,7 @@ describe('M5 codegen', () => {
   // sketch INTERNAL to ANOTHER Body must STAY in its own Body module and gain
   // a named import for the foreign var. The old routing pushed any cross-Body
   // call to main, where the foreign internal var was neither declared nor
-  // imported �?SEC_FREE_IDENT ("Sketch007" / "Chamfer" unknown), and the
+  // imported → SEC_FREE_IDENT ("Sketch007" / "Chamfer" unknown), and the
   // owning Body then referenced a main variable it could not see (cycle).
   // Corpus: ComputerDesk (Sketch007 in Body007, Revolution001 in Body008),
   // Nut Tuerca M3 (Chamfer in Body001), Screw tornillo (Chamfer001 in Body002).
@@ -1099,7 +1109,7 @@ describe('M5 codegen', () => {
     // D4a-2 (A-9 boundary): `Sketch` is consumed by `Revolution` INSIDE Body,
     // so it is not a live shape there and a named import would fail at run
     // time ("Sketch" is not exported by module ...). The consumer re-emits
-    // the defining call locally instead �?no import.
+    // the defining call locally instead — no import.
     expect(body!.code).not.toContain(`import { Sketch }`);
     expect(body!.code).toMatch(/let Sketch = cad\.(sketch|profile)\(/);
     expect(body!.code).toContain('let Revolution001 = cad.revolve(Sketch,');
@@ -1108,7 +1118,8 @@ describe('M5 codegen', () => {
   });
 
   it('a Body consuming a foreign var that IS live at home keeps the plain import (D4a/D4a-2 reverse case)', () => {
-    // Body: Sketch declared, consumed by nothing at home (a loose sketch �?    // its chain head aliases it), so it IS a live shape in Body. Body001 may
+    // Body: Sketch declared, consumed by nothing at home (a loose sketch —
+    // its chain head aliases it), so it IS a live shape in Body. Body001 may
     // import it.
     const mkLooseBody = (name: string, _objs: string[]): FcstdDocument['objects'][number] => {
       const b = simpleObj('PartDesign::Body', name, {});
@@ -1133,13 +1144,13 @@ describe('M5 codegen', () => {
     const body = r.files.find((f) => f.body === 'Body001');
     if (body && body.code.includes('Sketch')) {
       // wherever the revolve landed, its input must be bound by import or a
-      // local re-emit �?never a free identifier.
+      // local re-emit — never a free identifier.
       expect(body.code).toMatch(/import \{ Sketch \}|let Sketch = /);
     }
   });
 
   // GOTCHA (EngineBlock corpus, 2026-09-20): a Part::Extrusion whose Base is
-  // a Draft circle (Part::Part2DObjectPython with a Shape asset) �?the
+  // a Draft circle (Part::Part2DObjectPython with a Shape asset) — the
   // shape-asset import makes the base an addressable variable and the
   // Extrusion must lower to cad.extrude, not gap.
   it('lowers Part::Extrusion over a shape-asset Draft base', () => {
@@ -1155,7 +1166,8 @@ describe('M5 codegen', () => {
     const ext = r.calls.find((c) => c.source === 'Extrude');
     expect(ext, 'Extrude must translate, not gap').toBeDefined();
     expect(ext!.op).toBe('cad.extrude');
-    // The Base resolves to the sanitized source-name variable (Circle003 �?    // faijs variable names are the FCStd object names, never partN).
+    // The Base resolves to the sanitized source-name variable (Circle003 —
+    // faijs variable names are the FCStd object names, never partN).
     expect(ext!.inputs[0]).toBe('Circle003');
   });
 
@@ -1165,7 +1177,7 @@ describe('M5 codegen', () => {
   // five compounds at doc index 10-14 and every member at 269+ (FreeCAD sorts
   // the file by object name, not by build order), so every compound ran before
   // its members, inputVar() found nothing and the whole file gapped with
-  // `compound-missing-members` �?a pure ordering bug, no missing capability.
+  // `compound-missing-members` — a pure ordering bug, no missing capability.
   it('orders Part::Compound after its Links members even when declared first', () => {
     const doc: FcstdDocument = {
       objects: [
@@ -1181,7 +1193,7 @@ describe('M5 codegen', () => {
     const compound = r.calls[2]!;
     expect(compound.source).toBe('Compound');
     expect(compound.inputs).toEqual([r.calls[0]!.out, r.calls[1]!.out]);
-    // inputs are a dependency registration only �?the op is called with named
+    // inputs are a dependency registration only — the op is called with named
     // params, so they must not be rendered positionally (noPositionalArgs).
     expect(compound.noPositionalArgs).toBe(true);
     expect(r.code).toContain('cad.compound({ members: [');
@@ -1189,7 +1201,7 @@ describe('M5 codegen', () => {
   });
 
   // ArchDetail's actual member shape: Draft wires (Part::Part2DObjectPython)
-  // carrying a real Shape .brp �?non-whitelisted, so they lower to a real
+  // carrying a real Shape .brp — non-whitelisted, so they lower to a real
   // `cad.import_brep` of the frozen BREP asset. The compound must consume those
   // variables, which only works once the Links edge exists.
   it('ArchDetail shape: compound over shape-asset Draft wires lowers to cad.compound', () => {
@@ -1207,14 +1219,14 @@ describe('M5 codegen', () => {
     expect(imports.length).toBe(2);
     // GOTCHA: the asset key follows the container's directory-mode rule
     // (basename without extension). No `format` hint and no `allowNonSolid`
-    // switch �?the platform import op goes straight to the OCCT kernel and
+    // switch — the platform import op goes straight to the OCCT kernel and
     // treats non-solid topology as first-class (C6).
     expect(imports[0]!.params).toEqual({ asset: 'Wire045.Shape' });
     const compound = r.calls.find((c) => c.source === 'Compound006')!;
     expect(compound.op).toBe('cad.compound');
     expect(compound.inputs.length).toBe(2);
     // inputs are the sanitized FCStd source-name variables (Wire045 / Wire046),
-    // NOT a partN counter �?pin the real names and guard against regression.
+    // NOT a partN counter — pin the real names and guard against regression.
     expect(compound.inputs).toEqual(['Wire045', 'Wire046']);
     expect(compound.inputs.every((i) => /^part\d+$/.test(i))).toBe(false);
     expect(r.calls.indexOf(compound)).toBe(r.calls.length - 1);
@@ -1223,12 +1235,12 @@ describe('M5 codegen', () => {
   // C6 (non-solid first-class, 2026-09-21): the frozen asset of a Draft wire is
   // a wireframe, not a solid. The lowering used to read the asset TEXT at
   // conversion time (`brepTextHasSolid`) and emit `allowNonSolid: true` for
-  // those 346-of-698 sites �?a per-asset switch at the *import* site. The
+  // those 346-of-698 sites — a per-asset switch at the *import* site. The
   // platform import op needs no such switch: it always imports non-solid
   // topology, and ops that genuinely require a solid fail at the USE site.
   // The point of this test is that the wire and the solid lower IDENTICALLY:
   // a leftover probe or format hint on one of them fails here.
-  it('lowers wire and solid frozen assets identically �?no per-asset non-solid switch', () => {
+  it('lowers wire and solid frozen assets identically — no per-asset non-solid switch', () => {
     const doc: FcstdDocument = {
       objects: [
         simpleObj('Part::Part2DObjectPython', 'Wire045', { Shape: { file: 'Wire045.Shape.brp' } }),
@@ -1252,7 +1264,7 @@ describe('M5 codegen', () => {
   });
 
   // GOTCHA (PadTest, 2026-09-21): a Body's `Model` list contains its datum
-  // planes, and a `PartDesign::Plane` stores a `Shape` .brp �?the plane FACE,
+  // planes, and a `PartDesign::Plane` stores a `Shape` .brp — the plane FACE,
   // not a solid. The "any object with shape evidence is a shape asset" rule
   // therefore imported the datum and folded it into the Body chain
   // (`cad.union(pad, datumPlane)`), which is both semantically wrong and fatal
@@ -1304,7 +1316,7 @@ describe('M5 codegen', () => {
 
   // GOTCHA (H13 REVISED, Beds.FCStd 2026-09-26): the old rule skipped
   // `cad.place` for shape-asset objects (TO92 looked pre-placed). Beds'
-  // root Sections save the .brp in the LOCAL frame �?skipping place left
+  // root Sections save the .brp in the LOCAL frame — skipping place left
   // them at the origin (solids 10vs6, bbox z 2850 vs 450). The truth tool
   // applies the Placement exactly once for every object, so codegen must
   // ALWAYS re-emit `cad.place` for a non-identity Placement, shape asset
@@ -1324,7 +1336,7 @@ describe('M5 codegen', () => {
       new Map(),
       NO_CONTOURS,
       't',
-      // non-identity placement on the object �?must surface as cad.place
+      // non-identity placement on the object — must surface as cad.place
       new Map([['Cut001', { p: [0, 0, 2.8] as [number, number, number], q: [0, 0, 0.7071067811865476, 0.7071067811865476] as [number, number, number, number] }]]),
       new Set(['Cut001']),
     );
@@ -1340,7 +1352,7 @@ describe('M5 codegen', () => {
   // shape-asset contributes only its `.brp`-read shape (the parent's frozen
   // `.brp` already has the child's placement baked). `cad.import_brep` returns
   // the `.brp`-read shape, so a ROOT must ALWAYS re-apply its Document Placement
-  // �?even when the `.brp` header's embedded location equals that placement
+  // — even when the `.brp` header's embedded location equals that placement
   // (the header evidence only licenses the skip for a CHILD). Before the fix
   // both objects carried `prePlacedAssets` and the root's place was dropped.
   it('root shape-asset re-applies Placement; referenced child shape-asset skips it (C2, HBS_assembly)', () => {
@@ -1381,9 +1393,10 @@ describe('M5 codegen', () => {
   // GOTCHA (2026-09-25, A1 mirror E_OP_FAILED / A3 revolve REVOLVE_FAILED):
   // `cad.mirror(input, options)` and `cad.revolve(input, options)` take the
   // SOURCE SHAPE as a POSITIONAL argument. The translate branch must NOT set
-  // `noPositionalArgs` �?that flag is only valid for zero-positional-input ops
+  // `noPositionalArgs` — that flag is only valid for zero-positional-input ops
   // (e.g. cad.compound({ members })). Setting it made renderArgs drop
-  // inputs[0], emitting `cad.mirror({ normal, at })` with no geometry �?  // E_OP_FAILED / REVOLVE_FAILED at run time. The source must stay positional.
+  // inputs[0], emitting `cad.mirror({ normal, at })` with no geometry →
+  // E_OP_FAILED / REVOLVE_FAILED at run time. The source must stay positional.
   it('Part::Mirroring lowers to cad.mirror(<input>, { normal, at }) with the source as a positional arg', () => {
     const doc: FcstdDocument = {
       objects: [
@@ -1427,11 +1440,11 @@ describe('M5 codegen', () => {
   });
 
   // GOTCHA (B2, Beds.FCStd `Loft002`, 2026-09-26): `Sections` is an
-  // App::PropertyLinkList, so it was absent from depsOf() �?exactly the
+  // App::PropertyLinkList, so it was absent from depsOf() — exactly the
   // ArchDetail `Links` defect one layer down. Without that ordering edge Kahn
   // placed the loft at its document position (FreeCAD sorts Document.xml by
   // object name, so `Loft002` precedes `Sketch262`), inputVar() found nothing
-  // and the loft baked as `loft-section-baked-upstream:Sketch262` �?reported as
+  // and the loft baked as `loft-section-baked-upstream:Sketch262` — reported as
   // an upstream gap when the sketch was in fact translated and solved.
   // `Loft002` is the only thing standing between Beds.FCStd and a product.
   it('orders Part::Loft after its Sections profiles even when declared first', () => {
@@ -1459,7 +1472,7 @@ describe('M5 codegen', () => {
   });
 
   // GOTCHA (B2, 2026-09-26): the Kahn loop DROPPED every object caught in a
-  // dependency cycle �?they never reached the translator and kept the
+  // dependency cycle — they never reached the translator and kept the
   // container's initial `feature-translation-pending` disposition, so the
   // ledger blamed translation for an ordering deadlock. Worse, any new
   // dependency edge added to depsOf() (see the Sections/Links GOTCHAs) could
@@ -1477,7 +1490,7 @@ describe('M5 codegen', () => {
     const r = generateModel(doc, new Map(), NO_CONTOURS, 't');
     // Both objects must be accounted for (a dropped object would be missing).
     expect(r.objects.map((o) => o.name).sort()).toEqual(['Cut1', 'Cut2']);
-    // Neither can resolve its base in a cycle �?each bakes with its own reason.
+    // Neither can resolve its base in a cycle → each bakes with its own reason.
     for (const o of r.objects) {
       expect(o.disposition).toBe('baked');
       expect(o.reason).toBe('cut-missing-dependency');
@@ -1486,7 +1499,7 @@ describe('M5 codegen', () => {
 
   // P1.3 GOTCHA (Winch-Model1-Cable-Guide, 2026-09-28): Body-less PartDesign
   // files serialize "implied by feature order" as an EMPTY BaseFeature link
-  // (`<Link value=""/>`). propLink �?undefined �?BODY_CHAIN_BASE marker; with
+  // (`<Link value=""/>`). propLink → undefined → BODY_CHAIN_BASE marker; with
   // no Body container there was never a chain head, so the H7 guard baked
   // EVERY loose Pocket (7/7 in winch). A translated loose feature must become
   // the implicit chain head for the next one (document order = FreeCAD's
@@ -1519,7 +1532,7 @@ describe('M5 codegen', () => {
     const pad = r.objects.find((o) => o.name === 'Pad');
     const pocket = r.objects.find((o) => o.name === 'Pocket');
     expect(pad).toMatchObject({ disposition: 'translated' });
-    // the Pocket resolved its base from the implicit chain head �?no bake
+    // the Pocket resolved its base from the implicit chain head — no bake
     expect(pocket).toMatchObject({ disposition: 'translated' });
     expect(r.calls.some((c) => c.op === 'cad.subtract' && c.inputs.length === 2)).toBe(true);
     // the generated code must not leak the marker as an identifier
@@ -1528,15 +1541,16 @@ describe('M5 codegen', () => {
 });
 
 /**
- * A1 follow-up (2026-09-29) �?a Draft drawing emits ONE shape per KIND.
+ * A1 follow-up (2026-09-29) — a Draft drawing emits ONE shape per KIND.
  *
- * Closed contours are profiles (`cad.sketchOnPlane` �?`makeFace`, what
+ * Closed contours are profiles (`cad.sketchOnPlane` → `makeFace`, what
  * `cad.extrude` consumes); open contours are paths (a `cad.sweep` spine), and
- * OCCT refuses to build a face from an open wire �? * `CONSTRUCTION_FAILED: makeFace: construction failed`, measured on Chair's two
+ * OCCT refuses to build a face from an open wire —
+ * `CONSTRUCTION_FAILED: makeFace: construction failed`, measured on Chair's two
  * `Shape2DView` projections (17 open contours each). They therefore travel as
  * `as:'wire'`, and a drawing that carries both kinds is compounded.
  */
-describe('A1 Draft emission �?closed contours are faces, open contours are wires', () => {
+describe('A1 Draft emission — closed contours are faces, open contours are wires', () => {
   /** A Draft 2D object with a frozen Shape member (the A1 target class). */
   function draftDoc(): FcstdDocument {
     return {
@@ -1582,9 +1596,9 @@ describe('A1 Draft emission �?closed contours are faces, open contours are wire
     const r = gen([square(0, 0, 10), square(20, 0, 5)]);
     const sk = r.calls.filter((c) => c.op === 'cad.sketchOnPlane');
     expect(sk).toHaveLength(1);
-    // No `as` �?the op defaults to 'face'.
+    // No `as` → the op defaults to 'face'.
     expect(sk[0]!.params!.as).toBeUndefined();
-    // A single part IS the object �?no intermediate variable, no compound.
+    // A single part IS the object — no intermediate variable, no compound.
     expect(sk[0]!.out).toBe('Clone2D');
     expect(r.calls.some((c) => c.op === 'cad.compound')).toBe(false);
     expect(r.code).not.toContain('as: "wire"');
@@ -1615,7 +1629,7 @@ describe('A1 Draft emission �?closed contours are faces, open contours are wire
     expect(comp).toBeDefined();
     expect(comp!.out).toBe('Clone2D');
     // GOTCHA: members travel as LEXICAL VAR NAMES in `params.members`, and the
-    // `inputs` registration is what keeps them consumed �?without it `lower()`
+    // `inputs` registration is what keeps them consumed — without it `lower()`
     // sweeps the part variables into the root aggregate a second time.
     expect(comp!.params!.members).toEqual(sk.map((c) => c.out));
     expect(comp!.inputs).toEqual(sk.map((c) => c.out));
@@ -1646,7 +1660,7 @@ describe('A1 Draft emission �?closed contours are faces, open contours are wire
   // The trigger is a LOOSE profile: a sketch whose consuming feature is NOT
   // translated (in the real file the pockets fall back to `cad.import_brep`
   // of a frozen shape, leaving the sketch referenced by nothing). A fixture
-  // whose sketch IS consumed proves nothing �?verified by mutation: reverting
+  // whose sketch IS consumed proves nothing — verified by mutation: reverting
   // the filter kept that variant green.
   it('excludes a LOOSE cad.sketch from the terminal compound', () => {
     const doc: FcstdDocument = {
@@ -1678,7 +1692,7 @@ describe('A1 Draft emission �?closed contours are faces, open contours are wire
     expect(compound, `no terminal compound in:\n${r.code}`).not.toBeNull();
     const members = compound![1]!.split(',').map((s) => s.trim());
     expect(members).not.toContain('Sketch');
-    // the solids are still all there �?the filter removes profiles ONLY
+    // the solids are still all there — the filter removes profiles ONLY
     expect(members).toEqual(expect.arrayContaining(['Box', 'Cyl']));
   });
 
@@ -1707,7 +1721,7 @@ describe('A1 Draft emission �?closed contours are faces, open contours are wire
 
 // G3-1 (2026-10-06, Yellow_gearmotor_L): a PartDesign fillet/chamfer selects
 // edges on the CUMULATIVE Body shape (frozen Pad003 .brp: 30 edges; the
-// per-step rebuild: 6; replayed-chain fingerprint overlap 30/30 �?probe
+// per-step rebuild: 6; replayed-chain fingerprint overlap 30/30 — probe
 // scripts, fcstd-port). The codegen must retarget both the fillet's input
 // and the cad.edgeRef bases at the chain accumulator, or the run dies with
 // `edge ordinal 16 out of range [1, 6]`.

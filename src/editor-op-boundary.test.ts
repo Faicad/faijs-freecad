@@ -6,13 +6,13 @@ import { dirname, join } from 'node:path';
 import { symbolTableNames } from '@faicad/faijs/symbol-table';
 // A2 (2026-09-28): the lowering now emits `cad.sketch` (parametric sketch
 // translation). Its symbols live in the sketch library and join SYMBOL_TABLE
-// only when a host registers them â€?register here so the boundary guard sees
+// only when a host registers them â€” register here so the boundary guard sees
 // the same namespace a real run host has.
-import { registerSketchSymbols, unregisterSketchSymbols } from '@faicad/faijs/sketch';
+import { registerSketchSymbols, unregisterSketchSymbols } from '@faicad/faijs-sketch';
 
 
 /**
- * Editor-owned op boundary guard (2026-09-21) â€?see
+ * Editor-owned op boundary guard (2026-09-21) â€” see
  * .agents/notes/implemented/architecture/2026-09-21-editor-owned-ops-deprecation.md
  *
  * FCStd conversion is a platform capability. The sibling `../3d_editor`
@@ -21,7 +21,7 @@ import { registerSketchSymbols, unregisterSketchSymbols } from '@faicad/faijs/sk
  * JSDoc carries `@deprecated`).
  *
  * 2026-09-21 (H11): the platform now owns the three ops the conversion layer
- * needed â€?`cad.import_brep` (frozen BREP asset â†?Shape), `cad.compound`
+ * needed â€” `cad.import_brep` (frozen BREP asset â†’ Shape), `cad.compound`
  * (geometry compound on the OCCT kernel) and `cad.place` (rigid placement from
  * a quaternion). The FCStd lowering therefore borrows **nothing** from the
  * editor, and this guard pins that from three sides: the deprecation markers
@@ -29,8 +29,8 @@ import { registerSketchSymbols, unregisterSketchSymbols } from '@faicad/faijs/sk
  * lowering emits must be a real member of the cad namespace.
  *
  * 2026-09-23 (D1, editor extension library split): `load`, `group`, `assembly`
- * and `copy` left core entirely into `@faicad/faijs/extra`, so they can no
- * longer be pinned here â€?their boundary is guarded by the extension library's
+ * and `copy` left core entirely into `@faicad/faijs-extra`, so they can no
+ * longer be pinned here â€” their boundary is guarded by the extension library's
  * own membership test. Per D1 option C the four transform ops **stay in core**
  * (`translate` is the only transform op the weapp end side runs), and they are
  * what remains editor-owned on the platform surface.
@@ -43,7 +43,7 @@ import { registerSketchSymbols, unregisterSketchSymbols } from '@faicad/faijs/sk
  * D1 option C: the transform family stays whole. `translate` is a general
  * geometric transform and the only transform op the weapp end side executes;
  * splitting the family would leave the end side without it. `load` /
- * `group` / `assembly` / `copy` moved to `@faicad/faijs/extra` and are no longer
+ * `group` / `assembly` / `copy` moved to `@faicad/faijs-extra` and are no longer
  * reachable from here.
  */
 const EDITOR_OWNED: Record<string, string> = {
@@ -55,9 +55,10 @@ const EDITOR_OWNED: Record<string, string> = {
 
 /**
  * The borrow the FCStd lowering is allowed to keep, with the number of emitted
- * sites per op â€?now EMPTY: platform ops replaced every one of them.
+ * sites per op â€” now EMPTY: platform ops replaced every one of them.
  *
- * GOTCHA: before H11 this had to count `cad.group` THREE times, not one â€? * besides the `Part::Compound` branch in `feature-translate.ts`, `codegen.ts`
+ * GOTCHA: before H11 this had to count `cad.group` THREE times, not one â€”
+ * besides the `Part::Compound` branch in `feature-translate.ts`, `codegen.ts`
  * used it twice as the product-aggregation outlet (multi-Body documents and
  * single-file roots). Grepping `feature-translate.ts` alone finds only a third
  * of it. That is why the scan below walks every non-test file in this
@@ -68,7 +69,7 @@ const DECLARED_BORROW: Record<string, number> = {};
 const here = dirname(fileURLToPath(import.meta.url));
 // Standalone layout (no `../core` sibling): the editor-owned op declarations ship
 // inside the installed @faicad/faijs package. Anchor on an export we already import
-// and read the `.d.ts` â€?tsc keeps JSDoc in declaration output, so `@name` and
+// and read the `.d.ts` â€” tsc keeps JSDoc in declaration output, so `@name` and
 // `@deprecated` survive. Reading the published surface is also the stronger guard:
 // it pins what consumers actually get, not what a monorepo working copy holds.
 const coreDistRoot = dirname(createRequire(import.meta.url).resolve('@faicad/faijs/symbol-table'));
@@ -140,8 +141,8 @@ describe('editor-owned op boundary', () => {
   // has.
   it('every callee the fcstd lowering emits exists in the cad namespace', () => {
     // GOTCHA (A2, 2026-09-28): `Object.keys(SYMBOL_TABLE)` sees only the
-    // GENERATED platform table â€?library ops registered via
-    // registerSymbolTableEntries (e.g. `sketch` from @faicad/faijs/sketch)
+    // GENERATED platform table â€” library ops registered via
+    // registerSymbolTableEntries (e.g. `sketch` from @faicad/faijs-sketch)
     // live in a separate extension map. Use symbolTableNames(), the union
     // view, or every library op the lowering emits is a false unknown.
     const known = new Set(symbolTableNames());

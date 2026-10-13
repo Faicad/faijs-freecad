@@ -1,11 +1,11 @@
 /**
- * M3.6/M3.7 tests â€?contour extraction from solved geometry and the
+ * M3.6/M3.7 tests â€” contour extraction from solved geometry and the
  * three-level downgrade ledger entry (D3).
  */
 import { describe, it, expect } from 'vitest';
-import { extractContours } from '@faicad/faijs/sketch';
-import { classifySketch } from '@faicad/faijs/sketch';
-import type { FcstdSketchGeom as SketchGeom } from '@faicad/faijs/sketch';
+import { extractContours } from '@faicad/faijs-sketch';
+import { classifySketch } from '@faicad/faijs-sketch';
+import type { FcstdSketchGeom as SketchGeom } from '@faicad/faijs-sketch';
 
 describe('contour extraction (M3.6)', () => {
   it('chains a rectangle from 4 line segments into one closed contour', () => {
@@ -28,7 +28,7 @@ describe('contour extraction (M3.6)', () => {
     expect(contours[0]!.segments[0]!.kind).toBe('arc');
   });
 
-  // A6 (2026-09-28 plan) GOTCHA: ellipses were silently DROPPED before â€?the
+  // A6 (2026-09-28 plan) GOTCHA: ellipses were silently DROPPED before â€” the
   // segEnds default branch returned undefined and no other pass picked them
   // up. FCStd stores no partial ellipse arcs in Geometry, so every ellipse is
   // a closed whole: it must yield one self-closed sampled polyline contour.
@@ -69,11 +69,12 @@ describe('contour extraction (M3.6)', () => {
     expect(extractContours(geoms).length).toBe(0);
   });
 
-  it('GOTCHA (slittingsaw/tap corpus 2026-09-20): once the chain closes at the head, STOP â€?free segments touching the head must not break the loop', () => {
+  it('GOTCHA (slittingsaw/tap corpus 2026-09-20): once the chain closes at the head, STOP â€” free segments touching the head must not break the loop', () => {
     // tap profile: segments 0-5 form a closed loop through (0,0)=head, but
-    // seg8 (0,0â†?4,4, free) also touches the head. The linker used to keep
+    // seg8 (0,0â†’-4,4, free) also touches the head. The linker used to keep
     // extending after closure, the free segment stole the chain and the
-    // closed 6-segment loop was dropped (contours: 0, solver was fine â€?    // "sketch-not-solved" was a lie).
+    // closed 6-segment loop was dropped (contours: 0, solver was fine â€”
+    // "sketch-not-solved" was a lie).
     const geoms: SketchGeom[] = [
       { kind: 'line', index: 0, x1: 0, y1: 0, z1: 0, x2: 4, y2: 4, z2: 0 },
       { kind: 'line', index: 1, x1: 4, y1: 4, z1: 0, x2: 4, y2: 29, z2: 0 },
@@ -91,10 +92,11 @@ describe('contour extraction (M3.6)', () => {
     expect(contours[0]!.segments.length).toBe(6);
   });
 
-  it('GOTCHA (slittingsaw corpus 2026-09-20): a dead-end branch must not sink the chain â€?the seed enumerates alternatives until a loop closes', () => {
+  it('GOTCHA (slittingsaw corpus 2026-09-20): a dead-end branch must not sink the chain â€” the seed enumerates alternatives until a loop closes', () => {
     // slittingsaw's 11-line profile: several segments share the y=0 axis with
     // free branches (seg2 spans the whole axis; seg7/seg8 form a notch).
-    // First-come chaining picked seg2's far endpoint (-50,0) â€?a dead end â€?    // and the whole chain died open. The linker must retry alternative
+    // First-come chaining picked seg2's far endpoint (-50,0) â€” a dead end â€”
+    // and the whole chain died open. The linker must retry alternative
     // continuations at junction points until one branch closes the loop.
     const geoms: SketchGeom[] = [
       { kind: 'line', index: 0, x1: 0, y1: 50, z1: 0, x2: 0, y2: -3, z2: 0 },
@@ -126,12 +128,12 @@ describe('contour extraction (M3.6)', () => {
     expect(contours[0]!.closed).toBe(true);
   });
 
-  it('GOTCHA (ballend corpus 2026-09-20): tail must re-scan from the pool start â€?a later-indexed segment touching an INTERMEDIATE tail must not steal the chain', () => {
+  it('GOTCHA (ballend corpus 2026-09-20): tail must re-scan from the pool start â€” a later-indexed segment touching an INTERMEDIATE tail must not steal the chain', () => {
     // Minimal repro of the ballend tool-bit sketch failure: the greedy
     // linker used to keep scanning the pool with a drifted tail in the same
     // pass, so a later-indexed segment whose endpoint coincides with the
     // DRIFTED tail (line6 at y=50) stole the chain before the correct
-    // earlier-indexed continuation (line2, also at y=50) was reached â€?the
+    // earlier-indexed continuation (line2, also at y=50) was reached â€” the
     // loop broke and extractContours returned 0 for a perfectly closed
     // 6-segment profile (arc + 5 lines).
     const geoms: SketchGeom[] = [

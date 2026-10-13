@@ -1,5 +1,5 @@
 /**
- * R-5b Step 0 �?read-only probe of raw FCStd sketch constraints across the 72
+ * R-5b Step 0 — read-only probe of raw FCStd sketch constraints across the 72
  * products that hit `sketch-solved-no-closed-loop`.
  *
  * Goal: gather the empirical distribution that decides 3.2/3.5/3.6 landing
@@ -11,7 +11,7 @@
  *       value against the referenced point's coordinate (sanity for §3.1 axis
  *       mapping: DistanceX→VAxis means value should equal point.x signed).
  *
- * Pure parse only �?no projection, no solve.
+ * Pure parse only — no projection, no solve.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -19,7 +19,7 @@ import { unpackFcstd, memberText } from '../src/unpack.js';
 import { parseDocumentXml } from '../src/document.js';
 import { parseSketchObject } from '../src/sketch-parse.js';
 import { isOk } from '@faicad/faijs/api/result';
-import { CONSTRAINT_NAMES } from '@faicad/faijs/sketch';
+import { CONSTRAINT_NAMES } from '@faicad/faijs-sketch';
 
 const CORPUS = resolve(process.argv[2] ?? join(process.cwd(), '..', 'FreeCAD-library'));
 const OUT = resolve(process.cwd(), 'out');

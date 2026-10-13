@@ -1,5 +1,5 @@
 /**
- * B0 �?THE FCStd �?.fai.zip conversion pipeline (batch CLI and tests share it;
+ * B0 — THE FCStd → .fai.zip conversion pipeline (batch CLI and tests share it;
  * `src/fcstd/cli.ts` is its only CLI). Returns a structured summary; the caller
  * decides exit codes and output formatting (C4: batch driver must never absorb
  * failures).
@@ -10,7 +10,7 @@
  * is the single implementation.
  *
  * Dispositions (plan §2, C4): translated | python-baked | preserved-only.
- * Any other baked reason = translation gap �?result.ok = false, no zip
+ * Any other baked reason = translation gap → result.ok = false, no zip
  * written (final check `auditMapping`).
  */
 import { readFileSync } from 'node:fs';
@@ -18,17 +18,17 @@ import { unpackFcstd, memberText, brpEmbeddedLocation } from './unpack.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
 import { parseDocumentXml, type FcstdObject } from './document.js';
 import { parseSketchObject } from './sketch-parse.js';
-import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
-import { classifySketch } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { classifySketch } from '@faicad/faijs-sketch';
 import { resolveExternalGeometry, resolveMirrorPlaneFace, shapeBrpFile } from './external-geo.js';
 import { computeEdgeOrdinalRemap, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
 import { checkProductViability } from './product-viability.js';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { bodyFeatureNames } from './codegen.js';
-import { extractContours } from '@faicad/faijs/sketch';
-import type { Contour } from '@faicad/faijs/sketch';
-import { fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs/sketch';
-import type { SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
+import { extractContours } from '@faicad/faijs-sketch';
+import type { Contour } from '@faicad/faijs-sketch';
+import { fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs-sketch';
+import type { SketchGeom, SketchConstraint } from '@faicad/faijs-sketch';
 import { isDraft2DObject, extractDraftDrawing } from './draft-draw.js';
 import type { DraftDrawing } from './draft-draw.js';
 import { generateModel } from './codegen.js';
@@ -71,7 +71,7 @@ export interface ConvertOptions {
    * Return the container bytes even when the mapping audit reports gaps.
    *
    * Diagnostics only. C4 requires that a gapped document produces **no
-   * product**, and the CLI never sets this �?`ok` stays false and the exit
+   * product**, and the CLI never sets this — `ok` stays false and the exit
    * code stays 2 regardless. It exists because everything the pipeline built
    * before the audit is otherwise unobservable for exactly the documents that
    * need triage: gaps and non-L0 sketches usually co-occur (a sketch the
@@ -82,13 +82,13 @@ export interface ConvertOptions {
   keepGappedContainer?: boolean;
 }
 
-/** Structured result of one FCStd �?.fai.zip conversion; the caller decides exit codes and formatting. */
+/** Structured result of one FCStd → .fai.zip conversion; the caller decides exit codes and formatting. */
 export interface ConvertSummary {
   /** input file path */
   file: string;
   /** conversion succeeded AND mapping final check passed */
   ok: boolean;
-  /** translation gaps (non-Python baked) �?empty when ok */
+  /** translation gaps (non-Python baked) — empty when ok */
   gaps: { name: string; type: string; reason: string }[];
   counts: { translated: number; pythonBaked: number; preservedOnly: number; baked: number };
   sketches: { total: number; l0: number; l1: number; l2: number };
@@ -115,8 +115,11 @@ function auditMapping(
       if (o.reason === 'python-opaque') {
         o.disposition = 'python-baked';
       } else if (o.reason === 'sketch-empty-geoms') {
-        // K 组（2026-10-03, endstop-v1-2-makerbot）：GeometryList count="0" �?        // 真空草图对几何零贡献（Document.xml 实证），不构成翻译缺口——如实记�?        // skipped-empty，不再把整个产品拉成 gap。消费者（Pad/Pocket 引用空草图）
-        // 会各自按 missing-dependency 记账，不在这里替它们保持红�?        o.disposition = 'skipped-empty';
+        // K 组（2026-10-03, endstop-v1-2-makerbot）：GeometryList count="0" 的
+        // 真空草图对几何零贡献（Document.xml 实证），不构成翻译缺口——如实记为
+        // skipped-empty，不再把整个产品拉成 gap。消费者（Pad/Pocket 引用空草图）
+        // 会各自按 missing-dependency 记账，不在这里替它们保持红。
+        o.disposition = 'skipped-empty';
       } else if (STRUCTURAL_TYPES.has(o.type) || isFemStructural(o.type) || STRUCTURAL_TYPES_EXTENDED.has(o.type)) {
         o.disposition = 'preserved-only';
         o.reason = o.reason
@@ -131,8 +134,8 @@ function auditMapping(
 }
 
 /**
- * Convert one FCStd file through the full pipeline (unpack �?parse �?sketch
- * solving �?codegen �?container build) and return a structured summary.
+ * Convert one FCStd file through the full pipeline (unpack → parse → sketch
+ * solving → codegen → container build) and return a structured summary.
  * @param input path to the .FCStd file to convert
  * @param opts optional knobs (see {@link ConvertOptions}); defaults keep the C4 contract
  * @returns a summary with ok=false (and no zip, unless `keepGappedContainer`) on any pipeline failure or translation gap
@@ -163,7 +166,8 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   const solver = await createNodePlanegcsSolver();
   const sketchVerdict = new Map<string, { level: 'L0' | 'L1' | 'L2'; reason?: string; loopCount?: number }>();
   const sketchContours = new Map<string, Contour[]>();
-  // A2 (2026-09-28 plan): canonical geoms+constraints per parameterizable sketch �?  // the convert-time solve is now only a FIDELITY PRECHECK; the emitted
+  // A2 (2026-09-28 plan): canonical geoms+constraints per parameterizable sketch —
+  // the convert-time solve is now only a FIDELITY PRECHECK; the emitted
   // `cad.sketch` re-solves at run time (D2 decision (b)).
   const sketchInputs = new Map<string, { geoms: SketchGeom[]; constraints: SketchConstraint[]; external?: { geoId: number; polyline: [number, number][] }[] }>();
   // C2 (2026-09-28 plan): named dimensional constraints lifted to `const p_*`.
@@ -195,15 +199,15 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       const ext = await resolveExternalGeometry(
         obj.properties.get('ExternalGeometry'), doc.value, unpacked.value, obj.properties.get('Placement'),
       );
-      // P3-3 (2026-09-24): external EDGES are discretized to polylines �?a
+      // P3-3 (2026-09-24): external EDGES are discretized to polylines — a
       // straight edge yields 2 points, an ARC yields many. The old
       // `length === 2` filter silently dropped every arc link with no
       // failure record (sketch baked `external-geometry-unresolved: no
       // links` while resolveExternalGeometry had actually succeeded). The
       // solver pins multi-point polylines as fixed sampled targets
       // (planegcs-backend M6.3), so any deduped polyline >= 2 is usable.
-      // 2026-09-28: a `VertexN` link resolves to a SINGLE point �?also a
-      // usable fixed target �?so the filter is >= 1 now.
+      // 2026-09-28: a `VertexN` link resolves to a SINGLE point — also a
+      // usable fixed target — so the filter is >= 1 now.
       const usable = ext.links.filter((l) => l.polyline.length >= 1);
       if (usable.length === 0) {
         sketchVerdict.set(obj.name, {
@@ -216,7 +220,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       // position inside `usable`: FreeCAD keeps slot `-3 - i` for the i-th
       // ExternalGeometry entry even when an earlier link fails to resolve, so
       // deriving it from the filtered index shifted every later ref onto a
-      // non-existent geoId �?dropped silently by the solver's unresolvable
+      // non-existent geoId — dropped silently by the solver's unresolvable
       // check, with no failure record anywhere.
       external = usable.map((l) => ({ geoId: -3 - l.linkIndex, polyline: l.polyline }));
     }
@@ -230,10 +234,10 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       const contours = verdict.level === 'L0' ? extractContours(r.value.geoms) : [];
       sketchVerdict.set(obj.name, { ...verdict, loopCount: contours.length });
       if (verdict.level === 'L0') sketchContours.set(obj.name, contours);
-      // D2 (b): non-failed outcomes keep the parametric translation �?the
+      // D2 (b): non-failed outcomes keep the parametric translation — the
       // convert-time solve above stays only as the fidelity precheck; the
       // emitted `cad.sketch` re-solves at run time. GOTCHA: FcstdSolveOutcome
-      // has no `status` field (that is the canonical SolveOutcome) �?failed is
+      // has no `status` field (that is the canonical SolveOutcome) — failed is
       // `!converged && reason === 'failed'`; conflicting/redundant stay
       // parametric per D2.
       const solveFailed = !r.value.converged && r.value.reason === 'failed';
@@ -242,11 +246,12 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         const proj = fromFreeCadConstraints(sk.constraints, geoms);
         // IRON RULE (2026-10-04, see .agents/notes/implemented/process/
         // 2026-10-04-no-runtime-attempts-static-verdicts-only.md): only a
-        // sketch whose constraints FULLY project enters the parametric path �?        // unmapped non-empty means part of the constraint set would silently
+        // sketch whose constraints FULLY project enters the parametric path —
+        // unmapped non-empty means part of the constraint set would silently
         // vanish at run time. External geometry refs DO project now (negative
         // Ref anchors): their polylines were resolved statically above and
         // travel with the inputs as `external`, so every ref resolves at
-        // run time against pinned fixed points �?no run-time attempt.
+        // run time against pinned fixed points — no run-time attempt.
         if (proj.unmapped.length === 0) {
           sketchInputs.set(obj.name, { geoms, constraints: proj.constraints, external });
         }
@@ -275,24 +280,24 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   }
 
   // A1 (2026-09-29): rebuild Draft drawing objects (`Part::Part2DObjectPython`)
-  // from their frozen Shape .brp geometry �?each wire is re-emitted as a
+  // from their frozen Shape .brp geometry — each wire is re-emitted as a
   // `ProfileLoop` and placed by `cad.sketchOnPlane` (see codegen.ts / draft-draw.ts).
   // The superseded `cad.draw` pen-chain emission was removed.
   const draftDrawings = new Map<string, DraftDrawing>();
   for (const obj of doc.value.objects) {
     if (!isDraft2DObject(obj)) continue;
-    if (!obj.properties.get('Shape')?.children[0]?.attributes['file']) continue; // no frozen shape �?not drawable
+    if (!obj.properties.get('Shape')?.children[0]?.attributes['file']) continue; // no frozen shape → not drawable
     try {
       const d = await extractDraftDrawing(obj, unpacked.value);
       if (d) draftDrawings.set(obj.name, d);
     } catch {
-      // leave unbuilt �?the object falls through to its previous handling
+      // leave unbuilt — the object falls through to its previous handling
     }
   }
 
   // M4/M5: translate + codegen
-  // H3: attachment-resolved placements �?an attached sketch's stored Placement
-  // is recomputed by FreeCAD from Support �?AttachmentOffset; resolve the chain
+  // H3: attachment-resolved placements — an attached sketch's stored Placement
+  // is recomputed by FreeCAD from Support ∘ AttachmentOffset; resolve the chain
   // so non-XY-plane sketches land on their support frame (fall back to the
   // stored value when the attachment is deactivated or unresolvable).
   const placements = new Map<string, Placement>();
@@ -300,20 +305,20 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     placements.set(obj.name, effectivePlacement(obj, placements));
   }
   // H7: objects whose Shape is stored as a ZIP .brp member (pure-Shape
-  // carriers, e.g. Part::Feature) �?collected from the archive members so the
+  // carriers, e.g. Part::Feature) — collected from the archive members so the
   // translator can record `shape-asset` instead of a translation gap.
   // H7 follow-up: SubShape carriers (feature result caches in Body-less
-  // PartDesign files) join the same set �?the translator only honors SubShape
+  // PartDesign files) join the same set — the translator only honors SubShape
   // evidence for features whose SubShape .brp member exists.
   // GOTCHA (PadTest, 2026-09-21): non-modeling types are EXCLUDED. A
-  // `PartDesign::Plane` also has a Shape .brp �?the plane face �?so the
+  // `PartDesign::Plane` also has a Shape .brp — the plane face — so the
   // generic rule imported it as a solid and the Body chain unioned the datum
   // plane into the part (a bare face cannot take part in the boolean). A
   // datum's shape is support geometry for attachment/up-to resolution.
   const shapeCarriers = new Set<string>();
   // E4: objects whose Shape/SubShape `file` attribute points at a missing or
   // ZERO-BYTE member (FC_site_simple-102: `Site.Shape.brp` exists but is 0
-  // bytes). They must surface as an explicit convert-time gap �?without this
+  // bytes). They must surface as an explicit convert-time gap — without this
   // the object falls through to python-opaque and the broken-asset fact is
   // silently swallowed into `python-baked` (the product then reports no
   // geometry instead of naming the defect).
@@ -341,13 +346,13 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   }
 
   // Mirrored face references: the translator is synchronous, so any
-  // `MirrorPlane �?<Feature>.FaceN` ref is pre-resolved here (kernel read of
-  // the frozen .brp �?resolveMirrorPlaneFace). Failures stay unmapped: the
+  // `MirrorPlane → <Feature>.FaceN` ref is pre-resolved here (kernel read of
+  // the frozen .brp — resolveMirrorPlaneFace). Failures stay unmapped: the
   // translator then bakes with mirrored-plane-ref-unsupported, and the
   // specific kernel-side reason is not needed twice.
   const mirrorPlanes = new Map<string, { normal: [number, number, number]; at: [number, number, number] }>();
   // inline LinkSub reader (feature-translate's propLinkSub is private):
-  // <LinkSub value="Pad"><Sub value="Face3"/></LinkSub> �?{ obj, subs }
+  // <LinkSub value="Pad"><Sub value="Face3"/></LinkSub> → { obj, subs }
   const linkSubOf = (o: FcstdObject, name: string): { obj: string; subs: string[] } | undefined => {
     const el = o.properties.get(name)?.children[0];
     const objName = el?.attributes['value'];
@@ -363,7 +368,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   }
 
   // Pocket UpToFace face references: same static pre-resolution (kernel read
-  // of the frozen .brp), keyed `<feature>:<FaceN>` in the SAME map �?the
+  // of the frozen .brp), keyed `<feature>:<FaceN>` in the SAME map — the
   // translator is synchronous, both consumers just look up their key shape.
   for (const obj of doc.value.objects) {
     if (obj.type !== 'PartDesign::Pocket') continue;
@@ -373,9 +378,9 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     if ('normal' in resolved) mirrorPlanes.set(`${upTo.obj}:${upTo.subs[0]}`, resolved);
   }
 
-  // G3-2b: FCStd EdgeN �?rebuilt-chain ordinal remaps per PartDesign
+  // G3-2b: FCStd EdgeN → rebuilt-chain ordinal remaps per PartDesign
   // fillet/chamfer (convert-time fingerprint pre-play on the frozen
-  // cumulative Base .brp vs the kernel-replayed chain �?edge-remap.ts).
+  // cumulative Base .brp vs the kernel-replayed chain — edge-remap.ts).
   // The translator is synchronous, so verdicts arrive pre-computed;
   // ok:false entries stay in the map and mean "bake this feature".
   const edgeRemaps = new Map<string, EdgeOrdinalRemap>();
@@ -388,7 +393,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   if (g3Targets.length > 0) {
     const kernel = (await initOcctWasm()) as unknown as EdgeRemapKernel;
     // G3-2d: name of the loose boolean tree root a Part-workbench feature
-    // anchors at �?walk Base/Tool/Shapes links upward to the last boolean
+    // anchors at — walk Base/Tool/Shapes links upward to the last boolean
     // node (its frozen Shape is the EdgeN domain the ordinals reference).
     const looseTreeRootOf = (startName: string): string | undefined => {
       const BOOLEAN = new Set(['Part::Fuse', 'Part::MultiFuse', 'Part::Cut']);
@@ -416,7 +421,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       const baseObj = doc.value.objects.find((o) => o.name === baseFeatureName);
       const baseBrpFile = baseObj ? shapeBrpFile(baseObj) : undefined;
       // the chain the Base lives in (its Body's feature order); a Body-less
-      // Part-workbench Base is a boolean tree �?replay the whole tree (G3-2d)
+      // Part-workbench Base is a boolean tree — replay the whole tree (G3-2d)
       const ownerBody = doc.value.objects.find(
         (o) => o.type === 'PartDesign::Body' && bodyFeatureNames(o).includes(baseFeatureName),
       );
@@ -436,7 +441,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   }
 
   // C1/C2/C4 (2026-09-28 plan): lift the document's leaf parameters BEFORE
-  // codegen �?the translator must know them to keep bound properties symbolic
+  // codegen — the translator must know them to keep bound properties symbolic
   // (C3), and codegen emits them as `const p_*` headers in the modules that
   // reference them (C1). The table is injected as a module context exactly like
   // the existing docContext, because `translateObject`'s signature is shared by
@@ -446,7 +451,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // C2: rewrite each lifted sketch constraint's value to its parameter
   // reference. The canonical type declares `value?: number`; the reference is a
   // JsExpr that the M5 renderer emits verbatim, and the run-time `cad.sketch`
-  // re-solves with the parameter's value �?the geometry is identical to the
+  // re-solves with the parameter's value — the geometry is identical to the
   // convert-time solve (the `const` default IS that value).
   for (const [sketch, lifted] of sketchConParamIdx) {
     const inputs = sketchInputs.get(sketch);
@@ -463,12 +468,13 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   try {
     // Pre-placed assets: skip cad.place ONLY when the .brp's embedded location
     // EQUALS the Document Placement (Section: embedded z=1500 == doc (0,0,1500)
-    // �?already placed once). When they differ (Section002: embedded
-    // (1500,0,600) vs doc (0,600,1500)) the two compose �?the place must still
-    // be emitted, targeting the residual (doc �?embedded) transform.
-    // 2026-10-03 (FCBL_chair_upholstered): equality now covers ROTATION too �?    // the old check compared only the translation, so a pure-rotation embed
+    // → already placed once). When they differ (Section002: embedded
+    // (1500,0,600) vs doc (0,600,1500)) the two compose — the place must still
+    // be emitted, targeting the residual (doc − embedded) transform.
+    // 2026-10-03 (FCBL_chair_upholstered): equality now covers ROTATION too —
+    // the old check compared only the translation, so a pure-rotation embed
     // (90°X, zero translation) read as "no embedding" and the child asset was
-    // `cad.place`-ed a second time (degenerate sheet �?kernel fuse failure).
+    // `cad.place`-ed a second time (degenerate sheet → kernel fuse failure).
     const prePlacedAssets = new Set<string>();
     for (const obj of doc.value.objects) {
       if (!shapeCarriers.has(obj.name)) continue;
@@ -478,7 +484,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       const member = unpacked.value.members.get(shapeFile);
       if (!member) continue;
       const embedded = brpEmbeddedLocation(member);
-      if (!embedded) continue; // identity/absent �?normal place path
+      if (!embedded) continue; // identity/absent → normal place path
       const pl = placements?.get(obj.name);
       if (!pl) continue;
       // embedded rows are [r00 r01 r02 tx]; the placement quaternion gives the
@@ -578,11 +584,16 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     else counts.baked++;
   }
 
-  // R-4 (2026-10-09): `auditMapping` 只能看见「对象级」的 bake，看不见「产物级�?  // 的空——零语句 / 无实体这两种情形里每个对象都被合法地重分类了，于�?gaps �?  // 空、`ok=true` 发货，运行期才以 `No statements to export` /
+  // R-4 (2026-10-09): `auditMapping` 只能看见「对象级」的 bake，看不见「产物级」
+  // 的空——零语句 / 无实体这两种情形里每个对象都被合法地重分类了，于是 gaps 为
+  // 空、`ok=true` 发货，运行期才以 `No statements to export` /
   // `All N live terminal(s) are 2D (no solid)` 炸掉。转换期握有全部事实
-  // （codegen 的调用集 + 冻结 .brp 的实体数），必须静态判掉，不许赌�?  //
-  // 只在**没有其他 gap** 时才发射：已经有别的 gap �?产物本来就不发货，再挂一�?  // 理由只是噪声，还会打破「gap 理由白名单」类契约（FCBL_curtain 早有
-  // `extrusion-missing-base`，被这条冗余理由误伤过）�?  if (gaps.length === 0) {
+  // （codegen 的调用集 + 冻结 .brp 的实体数），必须静态判掉，不许赌。
+  //
+  // 只在**没有其他 gap** 时才发射：已经有别的 gap ⇒ 产物本来就不发货，再挂一条
+  // 理由只是噪声，还会打破「gap 理由白名单」类契约（FCBL_curtain 早有
+  // `extrusion-missing-base`，被这条冗余理由误伤过）。
+  if (gaps.length === 0) {
     const vacuousSource =
       countsAny.skippedEmpty! > 0 &&
       counts.translated === 0 &&
@@ -602,7 +613,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   for (const v of sketchVerdict.values()) sketches[v.level.toLowerCase() as 'l0' | 'l1' | 'l2']++;
 
   if (gaps.length > 0) {
-    // C4: translation gaps �?no container produced (exit contract: 2).
+    // C4: translation gaps → no container produced (exit contract: 2).
     // `keepGappedContainer` is a diagnostics-only escape hatch (see ConvertOptions).
     if (!opts?.keepGappedContainer) {
       return { file: input, ok: false, gaps, counts, sketches, elapsedMs: Date.now() - t0 };
@@ -617,9 +628,9 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
 
 // Public conversion surface re-exports (former top-level `fcstd-convert` barrel).
 // The batch project's tooling consumes these without reaching into `src/`.
-export { createNodePlanegcsSolver as createPlanegcsSolver, planegcsWasmPath } from '@faicad/faijs/sketch/node';
-export { classifySketch, maxPointDistance } from '@faicad/faijs/sketch';
-export type { SketchVerdict } from '@faicad/faijs/sketch';
+export { createNodePlanegcsSolver as createPlanegcsSolver, planegcsWasmPath } from '@faicad/faijs-sketch/node';
+export { classifySketch, maxPointDistance } from '@faicad/faijs-sketch';
+export type { SketchVerdict } from '@faicad/faijs-sketch';
 
 export { resolveExternalGeometry } from './external-geo.js';
 export type { ExternalGeoResult, ExternalLink } from './external-geo.js';

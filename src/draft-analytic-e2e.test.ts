@@ -1,9 +1,9 @@
 /**
- * A1 (2026-09-29 plan) �?the analytic Draft rebuild, end to end and BY EXECUTION.
+ * A1 (2026-09-29 plan) — the analytic Draft rebuild, end to end and BY EXECUTION.
  *
  * The regression this file exists for: `Sprocket ANSI simplex 1¾x1¼ z21` is a
  * Draft object (`Part::Part2DObjectPython`) whose frozen `.brp` holds 1 wire of
- * **168 analytic edges �?126 circle + 42 line, zero param curves** (measured with
+ * **168 analytic edges — 126 circle + 42 line, zero param curves** (measured with
  * `tools/probe-draft-curves.ts` against `PartShape1.brp`). The old rebuild
  * tessellated all of them into one `pen.polyline([…])` of 7010 points and OCC
  * never finished the wire: 420 s, not even a STEP. Every Sprocket in the library
@@ -12,7 +12,7 @@
  * Two facts this file pins, and neither can be faked by a green conversion
  * summary (the standing rule: a gap-free conversion proves nothing, the product
  * must RUN):
- *   · the emitted contour is ANALYTIC �?exactly 126 `arc` + 42 `line` segments,
+ *   · the emitted contour is ANALYTIC — exactly 126 `arc` + 42 `line` segments,
  *     i.e. every edge kept its source curve kind instead of being sampled;
  *   · the product executes and writes a STEP.
  *
@@ -27,8 +27,8 @@ import { dirname, join } from 'node:path';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { cliRun } from '@faicad/faijs/node';
 import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs/sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
+import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
 import { convertFcstdFile } from './convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 
@@ -40,7 +40,7 @@ installSketchSolver(createNodePlanegcsSolver);
 const CAD_NS = mergeSketchNamespace(createApiNamespace());
 
 const here = dirname(fileURLToPath(import.meta.url));
-// src �?repo root �?D:/Faicad (sibling checkout).
+// src → repo root → D:/Faicad (sibling checkout).
 const CORPUS = join(here, '..', '..', 'FreeCAD-library');
 const REL = join(
   'Mechanical Parts', 'Chains', 'Sprocket', 'ISO 606', 'Simplex 1¾x1¼',
@@ -86,21 +86,21 @@ async function runProduct(zip: Uint8Array): Promise<string | undefined> {
 
 describe.skipIf(!existsSync(CORPUS))('A1 analytic Draft rebuild (real FreeCAD documents)', () => {
   describe.skipIf(!existsSync(join(CORPUS, REL)))('Sprocket ANSI simplex 1¾x1¼ z21 (168 analytic Draft edges)', () => {
-    it('GOTCHA: emits one analytic segment per source edge �?126 arc + 42 line, no tessellated polyline', async () => {
+    it('GOTCHA: emits one analytic segment per source edge — 126 arc + 42 line, no tessellated polyline', async () => {
       const summary = await convertFcstdFile(join(CORPUS, REL));
       expect(summary.ok, `gaps: ${JSON.stringify(summary.gaps)} error: ${summary.error}`).toBe(true);
       const src = modelSource(summary.zip!);
-      // The old emission: ONE `pen.polyline([�?010 points…])` per contour. Assert
+      // The old emission: ONE `pen.polyline([…7010 points…])` per contour. Assert
       // the broken shape is GONE, not just that the new one is present, or a
       // regression could reintroduce it alongside.
       expect(src).not.toMatch(/pen\.polyline/);
       expect(src).not.toMatch(/cad\.draw\(/);
       // The drawn loop must reach the run time as a `ProfileLoop`, which is what
-      // `cad.sketchOnPlane` feeds into `profileSegToCurve` �?makeLineEdge/makeArcEdge.
+      // `cad.sketchOnPlane` feeds into `profileSegToCurve` → makeLineEdge/makeArcEdge.
       expect(src).toMatch(/cad\.sketchOnPlane\(\{ contours: \[\{/);
       // GOTCHA: count INSIDE the Draft loop only. The same module also carries a
-      // parametric `cad.sketch({ geoms: [{ "kind": "arc", �?}] })` for the Groove
-      // profile (A2 path) �?a document-wide `"kind":"arc"` grep counts that too and
+      // parametric `cad.sketch({ geoms: [{ "kind": "arc", … }] })` for the Groove
+      // profile (A2 path) — a document-wide `"kind":"arc"` grep counts that too and
       // reads 128 instead of 126.
       const loopStart = src.indexOf('cad.sketchOnPlane(');
       expect(loopStart).toBeGreaterThan(-1);

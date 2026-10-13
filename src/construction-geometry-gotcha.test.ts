@@ -2,7 +2,7 @@
  * GOTCHA: FreeCAD `<Construction value="1"/>` reference geometry is part of the
  * constraint solve but NOT part of the profile.
  *
- * Real evidence â€?`Architectural Parts/Windows/Fixed/Double glazed window with
+ * Real evidence â€” `Architectural Parts/Windows/Fixed/Double glazed window with
  * shutters and simple.FCStd`, `Sketch095` (Base of `Extrude_Sketch094`):
  *
  * ```xml
@@ -12,20 +12,21 @@
  * </Geometry>
  * ```
  *
- * The two real arcs of that sketch sit at y â‰?1151â€?179. FreeCAD never
+ * The two real arcs of that sketch sit at y â‰ˆ 1151â€¦1179. FreeCAD never
  * constrains construction geometry, so its stored coordinates are leftover
- * garbage â€?and the parser used to throw the flag away, making the reference
+ * garbage â€” and the parser used to throw the flag away, making the reference
  * line indistinguishable from profile geometry. `extractContours` documented
  * "non-construction segments only" while filtering nothing, so the line entered
  * the chaining pool with two dangling endpoints.
  *
  * Consequence: the sketch solved (L0) yet produced zero closed loops
  * (`sketch-solved-no-closed-loop`), and the consumer gapped downstream as
- * `extrusion-missing-base` â€?the single largest gap class in the corpus sample
+ * `extrusion-missing-base` â€” the single largest gap class in the corpus sample
  * at the time of the fix.
  */
 import { describe, it, expect } from 'vitest';
-// contour æå–éš?sketch æ‹†åŒ…ç§»è‡³ @faicad/faijs/sketchï¼?026-09-26ï¼?import { extractContours } from '@faicad/faijs/sketch';
+// contour æå–éš sketch æ‹†åŒ…ç§»è‡³ @faicad/faijs-sketchï¼ˆ2026-09-26ï¼‰
+import { extractContours } from '@faicad/faijs-sketch';
 import { parseSketchObject } from './sketch-parse.js';
 import type { FcstdProperty } from './document.js';
 import type { SketchGeom } from './sketch-parse.js';
@@ -55,8 +56,9 @@ const line = (attrs: Record<string, string>, construction?: '0' | '1'): FcstdPro
   ]);
 
 /**
- * Modern FreeCAD encoding (Mannequin_mp corpus): no `<Construction/>` sibling â€? * the flag lives in `<GeoExtensions><GeoExtension type="Sketcher::SketchGeometryExtension"
- * geometryModeFlags="â€? internalGeometryType="â€?/></GeoExtensions>`.
+ * Modern FreeCAD encoding (Mannequin_mp corpus): no `<Construction/>` sibling â€”
+ * the flag lives in `<GeoExtensions><GeoExtension type="Sketcher::SketchGeometryExtension"
+ * geometryModeFlags="â€¦" internalGeometryType="â€¦"/></GeoExtensions>`.
  * `geometryModeFlags` is a `std::bitset<32>` string; bit 1 = Construction.
  */
 const circleWithExtension = (flags: string, internalType = '0'): FcstdProperty =>
@@ -119,19 +121,19 @@ describe('construction geometry (GOTCHA 2026-09-26)', () => {
   });
 
   // GOTCHA 2026-09-27 (Mannequin_mp fillet edgeRef): the corpus FCStds carry
-  // ZERO `<Construction>` elements â€?FreeCAD marks construction via the
+  // ZERO `<Construction>` elements â€” FreeCAD marks construction via the
   // `geometryModeFlags` bitset (bit1) / `internalGeometryType` on the
   // Sketcher::SketchGeometryExtension. Form-(a)-only parsing left Sketch075's 6
-  // radius-1 construction circles unflagged â†?they entered the revolve â†?edge
-  // ordinals shifted â†?FreeCAD `Edge2` fillet ref hit a 1-face seam edge and
+  // radius-1 construction circles unflagged â†’ they entered the revolve â†’ edge
+  // ordinals shifted â†’ FreeCAD `Edge2` fillet ref hit a 1-face seam edge and
   // `cad.edgeRef` threw.
   it('honors modern geometryModeFlags (bit1=Construction) and internalGeometryType', () => {
     const sk = parseSketchObject(
       geometryListProperty([
-        circleWithExtension('00000000000000000000000000000010'), // bit1 set â†?Construction
+        circleWithExtension('00000000000000000000000000000010'), // bit1 set â†’ Construction
         circleWithExtension('00000000000000000000000000000000'), // plain profile circle
         circleWithExtension('00000000000000000000000000000000', '9'), // internal alignment
-        circleWithExtension('00000000000000000000000000000001'), // bit0 (Blocked) â†?NOT construction
+        circleWithExtension('00000000000000000000000000000001'), // bit0 (Blocked) â†’ NOT construction
       ]),
       undefined,
       false,

@@ -1,10 +1,18 @@
 /**
- * A2 归因探针 �?判定 fillet 执行失败是否�?A2（参数边保持解析）引入�? *
- * 做法：把同一份转换产物物化到草稿目录，跑两次�? *   A �?= 产物原样（A2：参数边 �?`spline` 段）�? *   B �?= �?main 模块�?`cad.sketchOnPlane` 的每�?`spline` 段按 de Boor
- *         采样替换成连�?`line` 段（A1：逐边离散）�? * 两版只有「Draft 参数边的发射形态」不同，其余（导入资产、草图、布尔、fillet
+ * A2 归因探针 — 判定 fillet 执行失败是否由 A2（参数边保持解析）引入。
+ *
+ * 做法：把同一份转换产物物化到草稿目录，跑两次：
+ *   A 版 = 产物原样（A2：参数边 → `spline` 段）；
+ *   B 版 = 把 main 模块里 `cad.sketchOnPlane` 的每个 `spline` 段按 de Boor
+ *         采样替换成连续 `line` 段（A1：逐边离散）。
+ * 两版只有「Draft 参数边的发射形态」不同，其余（导入资产、草图、布尔、fillet
  * 选边号）逐字节相同。因此：
- *   - 两版都失�?�?fillet 失败�?A2 无关（既有缺口）�? *   - �?A 版失�?�?A2 回归（重建立体拓扑改变导致选边�?角色血统失效）�? *
- * 只读：不写仓库内文件，草稿目录落�?`os.tmpdir()`（safe-delete shim 对临�? * 目录整体豁免）�? *
+ *   - 两版都失败 → fillet 失败与 A2 无关（既有缺口）；
+ *   - 仅 A 版失败 → A2 回归（重建立体拓扑改变导致选边号/角色血统失效）。
+ *
+ * 只读：不写仓库内文件，草稿目录落在 `os.tmpdir()`（safe-delete shim 对临时
+ * 目录整体豁免）。
+ *
  * Usage: npx tsx scripts/probe-a2-fillet-baseline.ts <file.FCStd>
  */
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -13,8 +21,8 @@ import { join } from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
 import { cliRun } from '@faicad/faijs/node';
 import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs/sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
+import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
 import { convertFcstdFile } from '../src/convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 
@@ -48,7 +56,7 @@ function deBoor(poles: number[], knots: number[], mults: number[], degree: numbe
 }
 
 /**
- * Replace every `spline` segment inside `cad.sketchOnPlane({ contours: �?})` with
+ * Replace every `spline` segment inside `cad.sketchOnPlane({ contours: … })` with
  * consecutive `line` segments sampled from the same control data (the A1 shape).
  *
  * @param src - the emitted module source.

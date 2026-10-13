@@ -1,5 +1,5 @@
 /**
- * A2 (2026-09-29 plan) â€?parametric Draft edges stay parametric, end to end and
+ * A2 (2026-09-29 plan) â€” parametric Draft edges stay parametric, end to end and
  * BY EXECUTION.
  *
  * The gap this file closes: A1 gave the Draft rebuild analytic `line` / `arc`
@@ -9,15 +9,15 @@
  * costs:
  *
  *   kinds: circle=54837 line=21679 **bezier=1339 bspline=912** ellipse=28
- *   â†?2279 parametric Draft edges over 20 documents
+ *   â†’ 2279 parametric Draft edges over 20 documents
  *
  * i.e. ~2.3 k curves were being sampled into polylines. Three documents are
  * pinned here, measured per-kind with `scripts/probe-draft-kinds.ts`:
- *   Â· `Cloud_shelf`  â€?Draft `ShapeString`: bezier=76 line=57
- *   Â· `Batman shelf` â€?Draft `Shape2DView`:  bspline=8 line=26 circle=1
- *   Â· `Chair`        â€?Draft `Shape2DView` Ã—2: bspline=28 ellipse=6 line=48 circle=16
+ *   Â· `Cloud_shelf`  â€” Draft `ShapeString`: bezier=76 line=57
+ *   Â· `Batman shelf` â€” Draft `Shape2DView`:  bspline=8 line=26 circle=1
+ *   Â· `Chair`        â€” Draft `Shape2DView` Ã—2: bspline=28 ellipse=6 line=48 circle=16
  *
- * Every case asserts the SAME first fact â€?one that no green conversion can show:
+ * Every case asserts the SAME first fact â€” one that no green conversion can show:
  * each parametric edge reaches the emitted source as a `spline` SEGMENT carrying
  * its real NURBS control data (poles / knots / multiplicities / degree / weights
  * + the trim), and the sampled-polyline forms are GONE.
@@ -26,30 +26,30 @@
  * A2's risk is a payload the profile chain cannot actually lift, so the emission
  * assertions alone are not enough: the product has to run. Two of the three
  * documents are blocked DOWNSTREAM of the parametric edges by a pre-existing
- * fillet gap that has nothing to do with A2 â€?established, not assumed, by
+ * fillet gap that has nothing to do with A2 â€” established, not assumed, by
  * `scripts/probe-a2-fillet-baseline.ts`, which re-runs the same product with the
  * spline segments replaced by de Boor-sampled `line` segments (the A1 form) and
  * reaches the identical error:
  *
- *   Â· `Cloud_shelf`  â€?`cad.fillet(Cut, â€?`: `Cut` is `subtract(imported BREP,
+ *   Â· `Cloud_shelf`  â€” `cad.fillet(Cut, â€¦)`: `Cut` is `subtract(imported BREP,
  *     extruded ShapeString)` and edge 1's adjacent face has no role lineage.
  *     Both the A2 and the A1 emission fail here, verbatim.
- *   Â· `Batman shelf` â€?the failing edge selectors live in the *imported* Body
+ *   Â· `Batman shelf` â€” the failing edge selectors live in the *imported* Body
  *     modules, and ES imports are evaluated before any main statement: the run
  *     leg never even reaches the Draft statements. Hence it asserts nothing about
  *     A2 and is pinned only as a blocker.
  *
  * Those two are therefore asserted as EXACT expected errors rather than with
- * `it.fails`: `Cloud_shelf`'s error proves everything upstream ran â€?the spline
+ * `it.fails`: `Cloud_shelf`'s error proves everything upstream ran â€” the spline
  * lift (`cad.sketchOnPlane`), the `cad.extrude` of that profile and the boolean
- * that consumes it â€?and any earlier failure (i.e. a real A2 regression) changes
+ * that consumes it â€” and any earlier failure (i.e. a real A2 regression) changes
  * the message and fails the test. `it.fails` would silently accept it.
  *
  * `Chair` is the honest full-run case: it already ran end to end before A2
  * (`draft-chain-e2e.test.ts`, `expectRun: true`) and still does, with 28 `bspline`
  * edges now travelling as splines. Its .brp holds 34 parametric edges of which
- * 6 are `ellipse` â€?a kind A2 deliberately does not cover â€?so the emitted
- * `spline` count is 34 âˆ?6 = 28, which is why the count is asserted as 28 and not
+ * 6 are `ellipse` â€” a kind A2 deliberately does not cover â€” so the emitted
+ * `spline` count is 34 âˆ’ 6 = 28, which is why the count is asserted as 28 and not
  * as the raw histogram.
  *
  * Corpus-dependent like the sibling e2e files: the FreeCAD library lives in the
@@ -63,8 +63,8 @@ import { dirname, join } from 'node:path';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { cliRun } from '@faicad/faijs/node';
 import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs/sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
+import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
 import { convertFcstdFile } from './convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 
@@ -73,7 +73,7 @@ installSketchSolver(createNodePlanegcsSolver);
 const CAD_NS = mergeSketchNamespace(createApiNamespace());
 
 const here = dirname(fileURLToPath(import.meta.url));
-// src â†?repo root â†?D:/Faicad (sibling checkout).
+// src â†’ repo root â†’ D:/Faicad (sibling checkout).
 const CORPUS = join(here, '..', '..', 'FreeCAD-library');
 
 /** Every emitted model module's source, concatenated. */
@@ -118,21 +118,21 @@ interface Case {
   rel: string;
   /** What the document is, for the test name. */
   label: string;
-  /** `spline` segments the emitted source must carry â€?see the header for why it
+  /** `spline` segments the emitted source must carry â€” see the header for why it
    *  is the histogram minus the kinds A2 does not cover. */
   paramEdges: number;
   /**
-   * Omitted â†?the product must run and write a STEP.
-   * Given â†?the exact error the product must fail with: a blocker proven
+   * Omitted â†’ the product must run and write a STEP.
+   * Given â†’ the exact error the product must fail with: a blocker proven
    * downstream of (and independent from) the parametric edges. Asserting the
-   * exact message keeps the leg meaningful â€?see the header.
+   * exact message keeps the leg meaningful â€” see the header.
    */
   expectRunError?: RegExp;
   /** Why the run is blocked (rendered in the test name). */
   runBlocker?: string;
   /**
    * The honest-gap form: the document must NOT convert (`ok:false`) and the
-   * listed gaps must be the reason â€?i.e. the blocker was moved out of the
+   * listed gaps must be the reason â€” i.e. the blocker was moved out of the
    * run-time and into a convert-time verdict (AGENTS.md iron rule: a RUN-FAIL
    * is a convert-time bug). The A2 emission leg still runs against the gapped
    * container via `keepGappedContainer`.
@@ -143,11 +143,11 @@ interface Case {
 const CASES: Case[] = [
   {
     rel: join('Industrial Design', 'Shelf', 'Cloud_shelf.FCStd'),
-    label: 'Cloud_shelf â€?Draft ShapeString, 76 bezier + 57 line',
+    label: 'Cloud_shelf â€” Draft ShapeString, 76 bezier + 57 line',
     paramEdges: 76, // GOTCHA: only bezier/bspline edges emit as spline; the 57 line edges stay as line segments
     // 2026-09-30 promoted from KNOWN BLOCKER to a full-run assertion: the old
     // blocker was `edgeRef: adjacent face ordinal 1 has no role lineage` at s7
-    // `cad.fillet(Cut, â€?` â€?`Cut` is `subtract(imported BREP, extruded
+    // `cad.fillet(Cut, â€¦)` â€” `Cut` is `subtract(imported BREP, extruded
     // ShapeString)` and import_brep was a bare async function, so the defineOp
     // wrapper never registered the part-key roleTable and the imported faces
     // had no role lineage. Fixing that (import-brep.ts GOTCHA) unblocked the
@@ -155,15 +155,15 @@ const CASES: Case[] = [
   },
   {
     rel: join('Industrial Design', 'Shelf', 'Batman shelf.FCStd'),
-    label: 'Batman shelf â€?Draft Shape2DView (edge compound), 8 bspline',
+    label: 'Batman shelf â€” Draft Shape2DView (edge compound), 8 bspline',
     paramEdges: 8,
     // 2026-10-08 (R-1): promoted from a RUN-TIME blocker to a CONVERT-TIME
     // honest gap. The old blocker was `edgeRef: edge ordinal 49 out of range
-    // [1, 36]` â€?the three PartDesign fillets sat on a chain the convert-time
+    // [1, 36]` â€” the three PartDesign fillets sat on a chain the convert-time
     // predictor could not replay (Pad003 Midplane / a fuse the kernel rejects),
     // and the G3-5 identity fallback emitted the frozen ordinals verbatim
     // anyway. That fallback is refuted (114 RUN-FAIL vs 35 RUN-OK, no reason
-    // separates them â€?`scripts/rc1-cross-identity-reason.py`), so the fillets
+    // separates them â€” `scripts/rc1-cross-identity-reason.py`), so the fillets
     // now bake with an explicit reason and the run-time never sees Edge49.
     expectConvertGaps: [
       { name: 'Fillet001', reason: /fillet-edge-lineage-unresolvable: Pad003: Midplane not replayable/ },
@@ -173,7 +173,7 @@ const CASES: Case[] = [
   },
   {
     rel: join('Architectural Parts', 'Living room', 'Chair.FCStd'),
-    label: 'Chair â€?Draft Shape2DView Ã—2, 28 bspline (+6 ellipse not covered by A2)',
+    label: 'Chair â€” Draft Shape2DView Ã—2, 28 bspline (+6 ellipse not covered by A2)',
     paramEdges: 28,
   },
 ];
@@ -184,7 +184,7 @@ describe.skipIf(!existsSync(CORPUS))('A2 parametric Draft edges (real FreeCAD do
     describe.skipIf(!existsSync(abs))(c.label, () => {
       it('GOTCHA: every parametric edge is emitted as a spline segment with real NURBS data, never sampled', async () => {
         // A gapped document produces no product (C4) unless the diagnostics
-        // opt-in is set â€?the A2 emission leg is still observable that way.
+        // opt-in is set â€” the A2 emission leg is still observable that way.
         const summary = await convertFcstdFile(abs, c.expectConvertGaps ? { keepGappedContainer: true } : undefined);
         if (c.expectConvertGaps) {
           expect(summary.ok).toBe(false);
@@ -205,7 +205,7 @@ describe.skipIf(!existsSync(CORPUS))('A2 parametric Draft edges (real FreeCAD do
         // kinds A2 does not cover), so it fails if ANY of them is sampled into a
         // polyline instead (measured per case with `scripts/probe-draft-kinds.ts`).
         expect((src.match(/"kind":"spline"/g) ?? []).length).toBe(c.paramEdges);
-        // A spline segment must carry control data, not a point list â€?the degree,
+        // A spline segment must carry control data, not a point list â€” the degree,
         // the knot pair and the trim are what make it a curve.
         expect(src).toMatch(/"kind":"spline","degree":\d+,"poles":\[/);
         expect(src).toMatch(/"knots":\[/);
@@ -220,7 +220,7 @@ describe.skipIf(!existsSync(CORPUS))('A2 parametric Draft edges (real FreeCAD do
       it(runName, async () => {
         const summary = await convertFcstdFile(abs);
         if (c.expectConvertGaps) {
-          // C4: a gapped document produces NO product â€?the point of the whole
+          // C4: a gapped document produces NO product â€” the point of the whole
           // exercise. If a zip appears here, the blocker is back in the run.
           expect(summary.zip, `gaps: ${JSON.stringify(summary.gaps)}`).toBeUndefined();
           return;
@@ -230,7 +230,7 @@ describe.skipIf(!existsSync(CORPUS))('A2 parametric Draft edges (real FreeCAD do
         if (c.expectRunError) {
           // Not `it.fails`: the exact message proves how far execution got, so a
           // regression that fails EARLIER (e.g. the spline lift) fails this test.
-          expect(err, 'the product is expected to be blocked â€?if it now runs, promote this case to a full-run assertion').toBeDefined();
+          expect(err, 'the product is expected to be blocked â€” if it now runs, promote this case to a full-run assertion').toBeDefined();
           expect(err!).toMatch(c.expectRunError);
         } else {
           expect(err, String(err ?? '')).toBeUndefined();

@@ -1,11 +1,11 @@
 /**
- * Re-baseline sweep â€?the measurement door for the C3c family.
+ * Re-baseline sweep â€” the measurement door for the C3c family.
  *
  * Why it exists: every corpus verdict on disk (`faijs-invariants.jsonl`,
  * `parity-*.json`) was produced from `out/batch/*.fai.zip`, i.e. the codegen of
  * SOME EARLIER faijs revision. A code change in `packages/faijs-freecad/src` is
  * invisible to those artefacts until the corpus is converted AND executed AND
- * re-measured â€?and the fcstd-port side cannot do that from this workspace
+ * re-measured â€” and the fcstd-port side cannot do that from this workspace
  * (its `@faicad/faijs-freecad` is a `file:` tgz, and its worker shells out to
  * `npx tsx`, which this sandbox blocks).
  *
@@ -20,14 +20,14 @@
  * `tools/step-invariants.py --batch <dir> <jsonl>` and
  * `tools/parity-judge.py <truth> <jsonl> <out>`, so the numbers are computed by
  * the same OCP interpreter and judged by the same tolerance as the canonical
- * run â€?only the CODE that produced the STEPs differs. That is exactly the
+ * run â€” only the CODE that produced the STEPs differs. That is exactly the
  * variable under test.
  *
  * STDOUT DISCIPLINE: one JSON line per product, flushed as it finishes, so a
  * long subset run can be watched without waiting for the report file.
  *
  * Serial by construction (one product at a time, one scratch dir each), scratch
- * always under the OS temp dir â€?the workspace safe-delete guard counts
+ * always under the OS temp dir â€” the workspace safe-delete guard counts
  * recursive deletions per turn and refuses past 50, so corpus scratch never
  * lives in the repo.
  *
@@ -45,8 +45,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cliRun, cliCheck } from '@faicad/faijs/node';
 import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs/sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
+import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
 import { convertFcstdFile } from '../src/convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 
@@ -54,7 +54,7 @@ installSketchSolver(createNodePlanegcsSolver);
 const CAD_NS = mergeSketchNamespace(createApiNamespace());
 
 const here = dirname(fileURLToPath(import.meta.url));
-// Standalone repo: scripts/ â†?repo root. (Was `..`,`..`,`..` when this package
+// Standalone repo: scripts/ â†’ repo root. (Was `..`,`..`,`..` when this package
 // lived at packages/faijs-freecad inside the faijs monorepo.)
 const repoRoot = join(here, '..');
 
@@ -74,28 +74,28 @@ const OUT = resolve(arg('--out') ?? 'D:/Faicad/fcstd-port/out/rebased-steps');
 const REPORT = resolve(arg('--report') ?? join(repoRoot, 'out', 'rebased-sweep.json'));
 const limit = arg('--limit') ? Number(arg('--limit')) : Infinity;
 // Per-product convert timeout: runaway sketch solving burns CPU forever
-// inside synchronous wasm (planegcs redundant-solving loop) â€?only a child
+// inside synchronous wasm (planegcs redundant-solving loop) â€” only a child
 // process kill can stop it. Default 120 s.
 const CONV_TIMEOUT_MS = arg('--timeout') ? Number(arg('--timeout')) * 1000 : 120_000;
 // Sharding: the OCCT wasm heap keeps growing across products inside one
 // process, so a long list is run as several short invocations (`--skip N
-// --limit M`) instead of one â€?each shard gets a fresh heap.
+// --limit M`) instead of one â€” each shard gets a fresh heap.
 const skip = arg('--skip') ? Number(arg('--skip')) : 0;
 
 /**
  * Run the FULL per-product pipeline (convert + run + STEP copy) in a child
- * process with a hard timeout â€?rebased-convert-one.ts does all stages, this
+ * process with a hard timeout â€” rebased-convert-one.ts does all stages, this
  * side only spawns/parses. Fresh process per product: fresh OCCT wasm heap
  * (fixes the ~2 GB OOM at product 245 of the first full run) and a kill point
  * for runaway sketch solving (synchronous wasm blocks the event loop, so no
- * in-process race can interrupt convert OR run â€?only SIGKILL stops it).
+ * in-process race can interrupt convert OR run â€” only SIGKILL stops it).
  * Row shape: { converted, ran, steps, convertError?, runError?, checkErrors? }.
  */
 type WorkerRow = { converted: boolean; ran: boolean; steps: string[]; convertError?: string; runError?: string; checkErrors?: string[]; gaps?: GapReason[] };
 async function runProductWorker(abs: string, stem: string): Promise<WorkerRow | { timedOut: true }> {
   const { spawn } = await import('node:child_process');
   return new Promise((resolveP) => {
-    // GOTCHA: the worker is TypeScript â€?run it through tsx, and .ts imports
+    // GOTCHA: the worker is TypeScript â€” run it through tsx, and .ts imports
     // resolve (a bare `node <file.ts>` dies with exit 1 for every product).
     const child = spawn(
       process.execPath,
@@ -117,12 +117,12 @@ async function runProductWorker(abs: string, stem: string): Promise<WorkerRow | 
           return;
         } catch { /* fall through */ }
       }
-      resolveP({ converted: false, ran: false, steps: [], convertError: `worker exited ${code}${out ? ` â€?${out.slice(-160)}` : ''}` });
+      resolveP({ converted: false, ran: false, steps: [], convertError: `worker exited ${code}${out ? ` â€” ${out.slice(-160)}` : ''}` });
     });
   });
 }
 
-/** rel (`/`-separated, lowercased) â†?product stem (`<sha12>-<base>`). */
+/** rel (`/`-separated, lowercased) â†’ product stem (`<sha12>-<base>`). */
 const manifest = existsSync(MANIFEST)
   ? (readFileSync(MANIFEST, 'utf8')
       .split('\n')
@@ -185,7 +185,8 @@ for (const rel of targets) {
   }
   // Full per-product pipeline in a hardened child process (2026-10-08):
   // fresh OCCT wasm heap per product (fixes the ~2 GB OOM at product 245 of
-  // the first full run) and a hard kill point for runaway sketch solving â€?  // synchronous wasm blocks the event loop, so nothing in-process can
+  // the first full run) and a hard kill point for runaway sketch solving â€”
+  // synchronous wasm blocks the event loop, so nothing in-process can
   // interrupt convert OR run (xtal products burned CPU forever in cliRun);
   // only SIGKILL stops it. TIMEOUT rows are recorded, never retried blindly.
   const wRow = await runProductWorker(abs, row.stem!);
