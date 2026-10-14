@@ -1319,20 +1319,80 @@ export function generateModel(
     // named import binds it (module-registry D6 same contract as the terminal).
     // Only identifiers actually referenced by mainCalls are imported, and the
     // terminal names already imported above are skipped (no duplicate binding).
+    //
+    // N-2 (2026-10-14, Hirth-joint-generator.FCStd — the corpus's ONLY
+    // SEC_FREE_IDENT): this collection scanned `c.inputs` + `params.members`
+    // only, but `cad.loft` passes its sections as a JsExpr ARRAY LITERAL
+    // (`cad.loft([Sketch003, DatumPoint__place])`, `inputs: []`) — every
+    // section reference was invisible here, so main emitted a bare identifier
+    // and the parser killed the file (`unknown identifier "Loft__sec0"`). The
+    // Body side fixed exactly this class in D4a-3 via `inputsOf` (inputs +
+    // JsExpr identifier scan + members); main now uses the same helper.
+    //
+    // A-9 (module-registry live-shapes): a var CONSUMED BY AN OP inside its
+    // owning Body module is NOT in that module's liveShapes, so importing it
+    // fails BINDING_NOT_EXPORTED at run time — the Body-side D4a-2 re-emit
+    // rule. Mirror it for main: such refs are RE-EMITTED locally (transitively,
+    // before their first consumer); only vars that are live at home keep the
+    // plain-import path. Unlike the Body-side import loop (which iterates
+    // `withTerminal` only and can miss a clone's own foreign input), imports
+    // here are collected over the FINAL statement list, re-emits included.
     const mainRefs = new Set<string>();
-    for (const c of mainCalls) {
-      for (const inp of c.inputs) mainRefs.add(inp);
-      const m = (c.params as { members?: unknown } | undefined)?.members;
-      if (Array.isArray(m)) for (const x of m) if (typeof x === 'string') mainRefs.add(x);
+    for (const c of mainCalls) for (const ref of inputsOf(c)) mainRefs.add(ref);
+    const mainReemit = new Map<string, CadCall>(); // var → defining call cloned into main
+    const mainLocalNames = new Set(mainCalls.map((c) => c.out));
+    {
+      const queue = [...mainRefs];
+      const seen = new Set<string>();
+      while (queue.length > 0) {
+        const ref = queue.pop()!;
+        if (seen.has(ref)) continue;
+        seen.add(ref);
+        const ob = assigned.get(ref);
+        // Unrouted refs are main-local vars or chain heads (already remapped to
+        // terminal names in `inputs` by the mainPending pass) — nothing to bind.
+        if (ob === undefined) continue;
+        // Live at home → a named import binds it (D4a).
+        if (!consumedByOpAt.get(ref)?.has(ob)) continue;
+        const def = defByOut.get(ref);
+        if (!def || mainLocalNames.has(ref)) continue;
+        // Clone (never mutate the Body-side call object); remap chain-head
+        // inputs to the terminal alias so the clone binds main's imports.
+        mainReemit.set(ref, { ...def, inputs: def.inputs.map((i) => headToTerminal.get(i) ?? i) });
+        mainLocalNames.add(ref);
+        queue.push(...inputsOf(def)); // transitive: the clone's own refs may need the same treatment
+      }
+    }
+    // Interleave each re-emit before its first local consumer (let TDZ).
+    const finalMain: CadCall[] = [];
+    {
+      const emitted = new Set<string>();
+      const ensureReemits = (refs: readonly string[]): void => {
+        for (const ref of refs) {
+          if (emitted.has(ref)) continue;
+          const def = mainReemit.get(ref);
+          if (!def) continue;
+          ensureReemits(inputsOf(def));
+          emitted.add(ref);
+          finalMain.push(def);
+        }
+      };
+      for (const c of mainCalls) {
+        ensureReemits(inputsOf(c));
+        finalMain.push(c);
+      }
     }
     const extraImports = new Map<string, Set<string>>(); // body → var names
-    for (const ref of mainRefs) {
-      const ob = assigned.get(ref);
-      if (!ob) continue;
-      const term = singleBody ? 'assembly' : `${ob}_out`;
-      if (ref === term) continue; // already imported above
-      if (!extraImports.has(ob)) extraImports.set(ob, new Set());
-      extraImports.get(ob)!.add(ref);
+    for (const c of finalMain) {
+      for (const ref of inputsOf(c)) {
+        if (mainReemit.has(ref)) continue; // satisfied by the local re-emit
+        const ob = assigned.get(ref);
+        if (!ob) continue;
+        const term = singleBody ? 'assembly' : `${ob}_out`;
+        if (ref === term) continue; // already imported above
+        if (!extraImports.has(ob)) extraImports.set(ob, new Set());
+        extraImports.get(ob)!.add(ref);
+      }
     }
     for (const [b, vars] of extraImports) {
       for (const v of vars) lines.push(`import { ${v} } from './${b}.fai.js'; // cross-module (D4a)`);
@@ -1340,10 +1400,10 @@ export function generateModel(
     // C1/C2/C4: `const p_*` must precede every use (a `const` is not hoisted? it
     // is, but TDZ still bites), so the block goes after the imports. The id
     // arithmetic subtracts it again so existing documents keep their `sN` ids.
-    const mainScan = mainCalls.map((c) => `${c.op} ${renderArgs(c)}`).join('\n');
+    const mainScan = finalMain.map((c) => `${c.op} ${renderArgs(c)}`).join('\n');
     const mainParams = paramLines(params, mainScan);
     for (const p of mainParams) lines.push(p);
-    for (const c of mainCalls) {
+    for (const c of finalMain) {
       const id = `s${lines.length - 2 - mainParams.length}`;
       lines.push(`let ${c.out} = ${c.op}(${renderArgs(c)}); // ${id} ${c.source}`);
     }

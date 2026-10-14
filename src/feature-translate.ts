@@ -96,6 +96,22 @@ export type TranslateVerdict =
  */
 export const BODY_CHAIN_BASE = '::body-chain-base::';
 
+/**
+ * N-2 (2026-10-14, Hirth-joint-generator.FCStd): FCStd object types whose
+ * Shape is a VERTEX (0D). `cad.loft` adapts every section through
+ * `toProfileWireView` (face → outer wire, curve → borrowed handle) and passes
+ * anything else through untouched — a vertex then reaches OCCT's ThruSections
+ * where a wire is expected and the kernel rejects it
+ * (`E_LOFT_FAILED: loft: TopoDS::Wire`, measured on `Loft.Sections =
+ * [Sketch003, PartDesign::Point]`). faijs exposes no vertex-section loft, so a
+ * point-typed section is statically unsupported (iron rule: no run-time
+ * attempts). A loft with such a section prefers its frozen Shape .brp
+ * (shape-asset fallback, cf. fillet-non-edge-sub) and bakes honestly when the
+ * asset is missing. Datum LINES would fail by the same mechanism (edge ≠ wire)
+ * but no corpus product lofts to one — unobserved, deliberately not gated.
+ */
+const LOFT_POINT_SECTION_TYPES = new Set(['PartDesign::Point', 'Draft::Point']);
+
 /** M4.1 whitelist (plan §5.5.5 measurable types only). */
 const WHITELIST = new Set([
   'Part::Box',
@@ -2238,6 +2254,25 @@ export function translateObject(
       // a property of this object alone, independent of whether its sections
       // resolved (cf. the "Closed=true" test where inputVar is stubbed away).
       if (propBool(obj, 'Closed')) return { kind: 'baked', reason: 'loft-closed-unsupported' };
+      // N-2 audit (2026-10-14, Hirth-joint-generator): a VERTEX section
+      // (PartDesign::Point / Draft::Point — see LOFT_POINT_SECTION_TYPES)
+      // cannot be consumed by cad.loft. Static check on the section TYPES
+      // alone (no dependency resolution needed — same placement discipline as
+      // the Closed check above).
+      const pointSections = sections.filter((s) => {
+        const o = docObjects?.find((x) => x.name === s);
+        return o !== undefined && LOFT_POINT_SECTION_TYPES.has(o.type);
+      });
+      if (pointSections.length > 0) {
+        if (shapeCarriers?.has(obj.name)) {
+          return {
+            kind: 'translated',
+            calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+            reason: `shape-asset: loft-point-section-unsupported fallback (${pointSections.join(',')})`,
+          };
+        }
+        return { kind: 'baked', reason: `loft-point-section-unsupported:${pointSections[0]}` };
+      }
       const sectionVars = sections.map((s) => inputVar(s));
       if (sections.length < 2) {
         // Genuinely fewer than two profiles → not a loft, no upstream involvement.

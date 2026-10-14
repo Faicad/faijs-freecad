@@ -299,6 +299,268 @@ describe('M5 codegen', () => {
     expect(r.code).toContain('cad.revolve(Rev__profile, {');
   });
 
+  // N-2 audit item 2 (Hirth-joint-generator): Loft section places follow the
+  // same rule — a plane-framed section is already in world coordinates.
+  it('N-2: Part::Loft does not place plane-framed sections but keeps the bake-path place', () => {
+    const mkSketch = (name: string, q: [number, number, number, number]): FcstdObject => {
+      const s = simpleObj('Sketcher::SketchObject', name, {});
+      s.properties.set('Placement', {
+        name: 'Placement', type: 'App::PropertyPlacement', tagName: 'Property',
+        children: [{
+          name: 'PropertyPlacement', type: '', tagName: 'PropertyPlacement',
+          children: [], valueXml: '', valueText: '',
+          attributes: { Px: '10', Py: '0', Pz: '0', Q0: String(q[0]), Q1: String(q[1]), Q2: String(q[2]), Q3: String(q[3]) },
+        }],
+        valueXml: '', valueText: '', attributes: {},
+      } as never);
+      return s;
+    };
+    const doc: FcstdDocument = {
+      objects: [
+        mkSketch('SketchA', [0.5, 0.5, 0.5, 0.5]),
+        mkSketch('SketchB', [0.707106781187, 0, 0, 0.707106781187]),
+        withLinkList('Part::Loft', 'Loft', 'Sections', ['SketchA', 'SketchB']),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const inputs = new Map([
+      ['SketchA', { geoms: [{ kind: 'line' as const, x1: 0, y1: 0, x2: 10, y2: 0 }], constraints: [] }],
+      ['SketchB', { geoms: [{ kind: 'line' as const, x1: 0, y1: 0, x2: 10, y2: 0 }], constraints: [] }],
+    ]);
+    const placements = new Map([
+      ['SketchA', { p: [10, 0, 0] as [number, number, number], q: [0.5, 0.5, 0.5, 0.5] as [number, number, number, number] }],
+      ['SketchB', { p: [10, 0, 0] as [number, number, number], q: [0.707106781187, 0, 0, 0.707106781187] as [number, number, number, number] }],
+    ]);
+    const r = generateModel(doc, new Map(), NO_CONTOURS, 't', placements, undefined, undefined, undefined, undefined, inputs);
+    expect(r.code, `unexpected section place:\n${r.code}`).not.toMatch(/cad\.place\(/);
+    expect(r.code).not.toContain('Loft__sec0');
+    // Sections render as the sketch vars themselves.
+    expect(r.code).toContain('cad.loft([SketchA, SketchB]');
+  });
+
+  it('N-2: Part::Loft keeps section places on the bake path (no plane frame)', () => {
+    const mkSketch = (name: string): FcstdObject => {
+      const s = simpleObj('Sketcher::SketchObject', name, {});
+      s.properties.set('Placement', {
+        name: 'Placement', type: 'App::PropertyPlacement', tagName: 'Property',
+        children: [{
+          name: 'PropertyPlacement', type: '', tagName: 'PropertyPlacement',
+          children: [], valueXml: '', valueText: '',
+          attributes: { Px: '10', Py: '0', Pz: '0', Q0: '0.5', Q1: '0.5', Q2: '0.5', Q3: '0.5' },
+        }],
+        valueXml: '', valueText: '', attributes: {},
+      } as never);
+      return s;
+    };
+    const doc: FcstdDocument = {
+      objects: [
+        mkSketch('SketchA'),
+        mkSketch('SketchB'),
+        withLinkList('Part::Loft', 'Loft', 'Sections', ['SketchA', 'SketchB']),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([
+      ['SketchA', { level: 'L0' as const, loopCount: 1 }],
+      ['SketchB', { level: 'L0' as const, loopCount: 1 }],
+    ]);
+    const contours = new Map([['SketchA', square()], ['SketchB', square()]]);
+    const r = generateModel(doc, verdicts, contours, 't');
+    const sec0 = r.calls.find((c) => c.op === 'cad.place' && c.out === 'Loft__sec0');
+    const sec1 = r.calls.find((c) => c.op === 'cad.place' && c.out === 'Loft__sec1');
+    expect(sec0, 'bake-path section 0 must still be placed').toBeDefined();
+    expect(sec1, 'bake-path section 1 must still be placed').toBeDefined();
+    expect(r.code).toContain('cad.loft([Loft__sec0, Loft__sec1]');
+  });
+
+  // N-2 audit item 2 (Hirth-joint-generator.FCStd): `Loft.Sections =
+  // [Sketch003, PartDesign::Point]` — a VERTEX section. `cad.loft` adapts
+  // sections through toProfileWireView (face → outer wire, curve → borrowed
+  // handle) and passes a vertex through untouched; OCCT's ThruSections then
+  // rejects it (`E_LOFT_FAILED: loft: TopoDS::Wire`, measured). Iron rule:
+  // judge statically and prefer the feature's frozen Shape .brp (honest fact,
+  // chain stays alive — the fillet-non-edge-sub precedent).
+  it('N-2: Part::Loft with a point (vertex) section prefers the frozen shape asset', () => {
+    const doc: FcstdDocument = {
+      objects: [
+        simpleObj('Sketcher::SketchObject', 'SketchA', {}),
+        simpleObj('PartDesign::Point', 'DatumPoint', {}),
+        withLinkList('Part::Loft', 'Loft', 'Sections', ['SketchA', 'DatumPoint']),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([['SketchA', { level: 'L0' as const, loopCount: 1 }]]);
+    const contours = new Map([['SketchA', square()]]);
+    const r = generateModel(doc, verdicts, contours, 't', undefined, new Set(['Loft']));
+    const load = r.calls.find((c) => c.op === 'cad.import_brep');
+    expect(load, 'point-section loft must fall back to its frozen shape').toBeDefined();
+    expect(r.objects.find((o) => o.name === 'Loft')!.reason).toContain('loft-point-section-unsupported');
+    expect(r.code).not.toContain('cad.loft');
+  });
+
+  it('N-2: Part::Loft with a point section and no frozen asset bakes honestly', () => {
+    const doc: FcstdDocument = {
+      objects: [
+        simpleObj('Sketcher::SketchObject', 'SketchA', {}),
+        simpleObj('PartDesign::Point', 'DatumPoint', {}),
+        withLinkList('Part::Loft', 'Loft', 'Sections', ['SketchA', 'DatumPoint']),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([['SketchA', { level: 'L0' as const, loopCount: 1 }]]);
+    const contours = new Map([['SketchA', square()]]);
+    const r = generateModel(doc, verdicts, contours, 't');
+    const loft = r.objects.find((o) => o.name === 'Loft')!;
+    expect(loft.disposition).toBe('baked');
+    expect(loft.reason).toBe('loft-point-section-unsupported:DatumPoint');
+  });
+
+  // N-2 audit item 2 (Hirth-joint-generator.FCStd — the corpus's ONLY
+  // SEC_FREE_IDENT): `cad.loft` passes its sections as a JsExpr ARRAY LITERAL
+  // (`inputs: []`), and main.fai.js's cross-module import collection scanned
+  // `inputs` + `params.members` only — every section reference defined in a
+  // Body module was emitted as a bare identifier in main
+  // (`unknown identifier "Loft__sec0"`). The Body side fixed this class in
+  // D4a-3 via `inputsOf` (inputs + JsExpr identifier scan + members); main now
+  // uses the same helper, plus A-9 (a var consumed by an op inside its owning
+  // Body is not in that module's liveShapes → RE-EMIT locally instead of
+  // importing). Three shapes, one per branch:
+  const mkBodyObj = (name: string, members: string[]): FcstdObject => {
+    const b = simpleObj('PartDesign::Body', name);
+    b.properties.set('Group', {
+      name: 'Group', type: 'App::PropertyLinkList', tagName: 'Property',
+      children: [{
+        name: 'LinkList', type: '', tagName: 'LinkList',
+        children: members.map((m) => ({
+          name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: m },
+        })),
+        valueXml: '', valueText: '', attributes: { count: String(members.length) },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    });
+    return b;
+  };
+  const mkPlacedSketch = (name: string, pz: number): FcstdObject => {
+    const s = simpleObj('Sketcher::SketchObject', name, {});
+    s.properties.set('Placement', {
+      name: 'Placement', type: 'App::PropertyPlacement', tagName: 'Property',
+      children: [{
+        name: 'PropertyPlacement', type: '', tagName: 'PropertyPlacement',
+        children: [], valueXml: '', valueText: '',
+        attributes: { Px: '10', Py: '0', Pz: String(pz), Q0: '0.5', Q1: '0.5', Q2: '0.5', Q3: '0.5' },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    } as never);
+    return s;
+  };
+  const geomLine = [{ kind: 'line' as const, x1: 0, y1: 0, x2: 10, y2: 0 }];
+  const placeQ = { p: [10, 0, 0] as [number, number, number], q: [0.5, 0.5, 0.5, 0.5] as [number, number, number, number] };
+
+  it('N-2: main imports JsExpr-referenced section vars that are live in their Body module', () => {
+    // Plane-framed sections (frameCarriers → no section place) that no Body op
+    // consumes: live at home → named imports in main.
+    const doc: FcstdDocument = {
+      objects: [
+        mkBodyObj('Body', ['Pad', 'SketchA', 'SketchB']),
+        mkPlacedSketch('SketchPad', 0),
+        mkPlacedSketch('SketchA', 10),
+        mkPlacedSketch('SketchB', 20),
+        simpleObj('PartDesign::Pad', 'Pad', { Profile: { value: 'SketchPad' }, Length: { value: '10' } }),
+        withLinkList('Part::Loft', 'Loft', 'Sections', ['SketchA', 'SketchB']),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const inputs = new Map([
+      ['SketchPad', { geoms: geomLine, constraints: [] }],
+      ['SketchA', { geoms: geomLine, constraints: [] }],
+      ['SketchB', { geoms: geomLine, constraints: [] }],
+    ]);
+    const placements = new Map([
+      ['SketchPad', { p: [0, 0, 0] as [number, number, number], q: [0, 0, 0, 1] as [number, number, number, number] }],
+      ['SketchA', placeQ],
+      ['SketchB', { ...placeQ, p: [10, 0, 20] as [number, number, number] }],
+    ]);
+    const r = generateModel(doc, new Map(), NO_CONTOURS, 't', placements, undefined, undefined, undefined, undefined, inputs);
+    expect(r.files.map((f) => f.path)).toEqual(['model/Body.fai.js']);
+    // The section vars are bound by named imports — the pre-fix emission left
+    // them as bare identifiers (SEC_FREE_IDENT).
+    expect(r.code).toContain("import { SketchA } from './Body.fai.js'");
+    expect(r.code).toContain("import { SketchB } from './Body.fai.js'");
+    expect(r.code).toContain('cad.loft([SketchA, SketchB]');
+    expect(r.code).not.toContain('Loft__sec0');
+    // The Body module keeps its own chain.
+    expect(r.files[0]!.code).toContain('cad.extrude');
+  });
+
+  it('N-2: main re-emits a JsExpr-referenced section var consumed by an op inside its Body (A-9)', () => {
+    // SketchPad is the Pad's profile — consumed by cad.extrude INSIDE the Body
+    // module, so it is not in the Body's liveShapes and cannot be imported
+    // (BINDING_NOT_EXPORTED); main must re-emit the cad.sketch call locally.
+    const doc: FcstdDocument = {
+      objects: [
+        mkBodyObj('Body', ['Pad', 'SketchPad', 'SketchB']),
+        mkPlacedSketch('SketchPad', 0),
+        mkPlacedSketch('SketchB', 20),
+        simpleObj('PartDesign::Pad', 'Pad', { Profile: { value: 'SketchPad' }, Length: { value: '10' } }),
+        withLinkList('Part::Loft', 'Loft', 'Sections', ['SketchPad', 'SketchB']),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const inputs = new Map([
+      ['SketchPad', { geoms: geomLine, constraints: [] }],
+      ['SketchB', { geoms: geomLine, constraints: [] }],
+    ]);
+    const placements = new Map([['SketchPad', placeQ], ['SketchB', { ...placeQ, p: [10, 0, 20] as [number, number, number] }]]);
+    const r = generateModel(doc, new Map(), NO_CONTOURS, 't', placements, undefined, undefined, undefined, undefined, inputs);
+    // Re-emitted locally (a full cad.sketch statement in main, before the loft)…
+    expect(r.code, `expected a local re-emit of SketchPad:\n${r.code}`).toMatch(/let SketchPad = cad\.sketch\(/);
+    // …and NOT imported (importing a home-consumed shape fails A-9).
+    expect(r.code).not.toContain("import { SketchPad }");
+    // The live-at-home section keeps the import path.
+    expect(r.code).toContain("import { SketchB } from './Body.fai.js'");
+    expect(r.code).toContain('cad.loft([SketchPad, SketchB]');
+  });
+
+  it('N-2: main imports Body-routed section place copies referenced via the loft literal', () => {
+    // Bake-path sections (no plane frame → H14 place copies). The place calls
+    // belong to the root-level Loft verdict but route to the Body module (their
+    // input lives there), so the loft's JsExpr literal references Body vars —
+    // the exact Hirth-joint shape (`Loft__sec0` with no binding).
+    const doc: FcstdDocument = {
+      objects: [
+        mkBodyObj('Body', ['Pad', 'SketchPad', 'SketchA', 'SketchB']),
+        simpleObj('Sketcher::SketchObject', 'SketchPad', {}),
+        mkPlacedSketch('SketchA', 10),
+        mkPlacedSketch('SketchB', 20),
+        simpleObj('PartDesign::Pad', 'Pad', { Profile: { value: 'SketchPad' }, Length: { value: '10' } }),
+        withLinkList('Part::Loft', 'Loft', 'Sections', ['SketchA', 'SketchB']),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([
+      ['SketchPad', { level: 'L0' as const, loopCount: 1 }],
+      ['SketchA', { level: 'L0' as const, loopCount: 1 }],
+      ['SketchB', { level: 'L0' as const, loopCount: 1 }],
+    ]);
+    const contours = new Map([['SketchPad', square()], ['SketchA', square()], ['SketchB', square()]]);
+    const r = generateModel(doc, verdicts, contours, 't');
+    expect(r.files.map((f) => f.path)).toEqual(['model/Body.fai.js']);
+    // The place copies live in the Body module…
+    expect(r.files[0]!.code).toContain('let Loft__sec0 = cad.place(SketchA,');
+    expect(r.files[0]!.code).toContain('let Loft__sec1 = cad.place(SketchB,');
+    // …and main binds them via named imports (pre-fix: bare identifiers).
+    expect(r.code).toContain("import { Loft__sec0 } from './Body.fai.js'");
+    expect(r.code).toContain("import { Loft__sec1 } from './Body.fai.js'");
+    expect(r.code).toContain('cad.loft([Loft__sec0, Loft__sec1]');
+  });
+
   // C4 (2026-10-12, `Bolt Clearance Hole Cylinders` — 411/411 products failing):
   // a primitive (Part::Cylinder / Box / Sphere) bakes its Placement POSITION into
   // the geometry call's `at:` (feature-translate `placementPos`), and M8.3's
