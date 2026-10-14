@@ -214,6 +214,91 @@ describe('M5 codegen', () => {
     expect(r.code).not.toContain('Pad__place');
   });
 
+  // N-2 (2026-10-14, bolt family 411/411 RUN-FAIL): the parametric plane frame
+  // and the Part::Revolution profile `cad.place` must not both apply. R-2's
+  // place exists for the A5 BAKE path (`cad.profile` has no `plane` parameter,
+  // so a baked profile lands sketch-local and must be placed by the sketch's
+  // own Placement before revolving around the world axis). A parameterizable
+  // sketch now emits `cad.sketch({..., plane})` with the SAME Placement baked
+  // into the frame (faijs-sketch 0.30.10 projection fix), so the profile is
+  // already in world coordinates and the place would apply the frame twice —
+  // measured on ISO4762 M1,6x10: `revolve(plane-sketch, Z)` OK vs
+  // `revolve(place(plane-sketch, Q), Z)` → CONSTRUCTION_FAILED.
+  it('N-2: Part::Revolution does not place a profile sketch that carries the plane frame', () => {
+    const sketch = simpleObj('Sketcher::SketchObject', 'Sketch', {});
+    sketch.properties.set('Placement', {
+      name: 'Placement', type: 'App::PropertyPlacement', tagName: 'Property',
+      children: [{
+        name: 'PropertyPlacement', type: '', tagName: 'PropertyPlacement',
+        children: [], valueXml: '', valueText: '',
+        attributes: { Px: '0', Py: '0', Pz: '0', Q0: '0.5', Q1: '0.5', Q2: '0.5', Q3: '0.5' },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    } as never);
+    const doc: FcstdDocument = {
+      objects: [
+        sketch,
+        simpleObj('Part::Revolution', 'Rev', {
+          Source: { value: 'Sketch' },
+          Axis: { valueX: '0', valueY: '0', valueZ: '1' },
+          Angle: { value: '360' },
+        }),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const inputs = new Map([['Sketch', { geoms: [{ kind: 'line' as const, x1: 0, y1: 0, x2: 10, y2: 0 }], constraints: [] }]]);
+    const placements = new Map([['Sketch', { p: [0, 0, 0] as [number, number, number], q: [0.5, 0.5, 0.5, 0.5] as [number, number, number, number] }]]);
+    const r = generateModel(doc, new Map(), NO_CONTOURS, 't', placements, undefined, undefined, undefined, undefined, inputs);
+    // The frame rides inside cad.sketch's plane…
+    expect(r.code).toContain('"normal"');
+    expect(r.code).toContain('"xAxis"');
+    // …so NO profile place may re-apply it, and the revolve consumes the sketch var directly.
+    expect(r.code, `unexpected cad.place:\n${r.code}`).not.toMatch(/cad\.place\(/);
+    expect(r.code).toContain('cad.revolve(Sketch, {');
+    const revolve = r.calls.find((c) => c.op === 'cad.revolve');
+    expect(revolve!.inputs[0]).toBe('Sketch');
+  });
+
+  // N-2 counterpart: the A5 BAKE path (no sketchInputs → `cad.profile`, which
+  // has no `plane` parameter) still needs the R-2 place — suppressing it there
+  // would strand the profile in sketch-local frame while the axis stays world.
+  it('N-2: Part::Revolution keeps the profile place on the bake path (no plane frame)', () => {
+    const sketch = simpleObj('Sketcher::SketchObject', 'Sketch', {});
+    sketch.properties.set('Placement', {
+      name: 'Placement', type: 'App::PropertyPlacement', tagName: 'Property',
+      children: [{
+        name: 'PropertyPlacement', type: '', tagName: 'PropertyPlacement',
+        children: [], valueXml: '', valueText: '',
+        attributes: { Px: '0', Py: '0', Pz: '0', Q0: '0.5', Q1: '0.5', Q2: '0.5', Q3: '0.5' },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    } as never);
+    const doc: FcstdDocument = {
+      objects: [
+        sketch,
+        simpleObj('Part::Revolution', 'Rev', {
+          Source: { value: 'Sketch' },
+          Axis: { valueX: '0', valueY: '0', valueZ: '1' },
+          Angle: { value: '360' },
+        }),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([['Sketch', { level: 'L0' as const, loopCount: 1 }]]);
+    const contours = new Map([['Sketch', square()]]);
+    // No sketchInputs → the A5 fallback emits cad.profile (local frame).
+    const r = generateModel(doc, verdicts, contours, 't');
+    expect(r.code).toContain('cad.profile');
+    const place = r.calls.find((c) => c.op === 'cad.place');
+    expect(place, 'bake-path profile must still be placed').toBeDefined();
+    expect(place!.inputs[0]).toBe('Sketch');
+    const revolve = r.calls.find((c) => c.op === 'cad.revolve');
+    expect(revolve!.inputs[0]).toBe(place!.out);
+    expect(r.code).toContain('cad.revolve(Rev__profile, {');
+  });
+
   // C4 (2026-10-12, `Bolt Clearance Hole Cylinders` — 411/411 products failing):
   // a primitive (Part::Cylinder / Box / Sphere) bakes its Placement POSITION into
   // the geometry call's `at:` (feature-translate `placementPos`), and M8.3's

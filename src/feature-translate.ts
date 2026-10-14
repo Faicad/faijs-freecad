@@ -850,6 +850,20 @@ export function translateObject(
    *  kernel-replayed chain — see edge-remap.ts). ok:false ⇒ the lineage is
    *  unresolvable ⇒ the feature bakes (iron rule: no unverified emission). */
   edgeRemaps?: ReadonlyMap<string, EdgeOrdinalRemap>,
+  /** N-2 (2026-10-14): names of sketch objects codegen emitted PARAMETRICALLY
+   *  with a non-identity `plane` frame (`cad.sketch({..., plane})` — codegen's
+   *  `frameCarriers`). Such a sketch's profile ALREADY lands in world
+   *  coordinates, so a consumer that would rigidly `cad.place` the profile by
+   *  the sketch's own Placement (Part::Revolution, Part::Loft sections) must
+   *  SUPPRESS that place — applying the frame twice throws the profile off its
+   *  revolve axis (bolt family: 411/411 `CONSTRUCTION_FAILED`). Sketches on the
+   *  A5 bake path (`cad.profile`, which has no `plane` parameter) are NOT in
+   *  this set and keep their place. Passed by reference: codegen populates it
+   *  while emitting sketches, and Kahn's topological order guarantees every
+   *  sketch a feature consumes was emitted (and registered) before the feature
+   *  is translated — otherwise `inputVar` resolves undefined and the feature
+   *  bakes upstream without reaching the place decision. */
+  frameCarrierSketchNames?: ReadonlySet<string>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -1706,7 +1720,22 @@ export function translateObject(
       const srcObj = revSrc ? docObjects?.find((o) => o.name === revSrc) : undefined;
       if (srcObj && srcObj.type === 'Sketcher::SketchObject') {
         const pl = placementOf(srcObj);
-        if (!isIdentityPlacement(pl)) {
+        // N-2 (2026-10-14, bolt family 411/411 RUN-FAIL): the place below exists
+        // for the A5 BAKE path — `cad.profile` has no `plane` parameter
+        // (codegen.ts), so a baked profile lands in sketch-LOCAL frame and must
+        // be rigidly placed by the sketch's own Placement before revolving
+        // around the world axis. But a PARAMETERIZABLE sketch now emits
+        // `cad.sketch({..., plane})` (faijs-sketch 0.30.10 projection fix), and
+        // codegen bakes the SAME Placement into that plane frame
+        // (`frameCarriers`) — the profile is ALREADY in world coordinates, so
+        // this place would apply the frame a SECOND time and rotate the contour
+        // off the revolve axis. Measured on ISO4762 M1,6x10:
+        // `revolve(plane-sketch, Z)` OK vs `revolve(place(plane-sketch, Q), Z)`
+        // → `CONSTRUCTION_FAILED: revolve: construction failed`. Suppress the
+        // place exactly when codegen registered the sketch as a frame carrier;
+        // the bake path (not registered) keeps the R-2 place unchanged.
+        const framedByPlane = revSrc !== undefined && (frameCarrierSketchNames?.has(revSrc) ?? false);
+        if (!isIdentityPlacement(pl) && !framedByPlane) {
           const pv = `${out}__profile`;
           calls.push({
             out: pv, op: 'cad.place', source: obj.name, inputs: [revVar],
@@ -2239,7 +2268,15 @@ export function translateObject(
         const sec = docObjects?.find((o) => o.name === sections[i]);
         if (!sec || sec.type !== 'Sketcher::SketchObject') return v!;
         const pl = placementOf(sec);
-        if (isIdentityPlacement(pl)) return v!;
+        // N-2 (2026-10-14): same suppression as Part::Revolution above — a
+        // sketch emitted parametrically with a plane frame (`frameCarriers`)
+        // already lands its contour in world coordinates, so placing the
+        // section again by the sketch's own Placement double-frames it
+        // (Hirth-joint-generator: `Loft__sec0 = cad.place(Sketch003, Q)` on a
+        // plane-framed Sketch003). Bake-path sections (no plane) keep the H14
+        // place. Non-sketch sections are placed by their own statement.
+        const framedByPlane = frameCarrierSketchNames?.has(sections[i]!) ?? false;
+        if (isIdentityPlacement(pl) || framedByPlane) return v!;
         const pv = `${out}__sec${i}`;
         calls.push({
           out: pv, op: 'cad.place', source: obj.name, inputs: [v!],

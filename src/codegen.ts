@@ -630,6 +630,10 @@ export function generateModel(
 
     // Sketches are now real face variables (see the Sketcher::SketchObject
     // branch above), so every dependency that resolves to one flows through.
+    // N-2: `frameCarriers` (sketches emitted with a parametric plane frame) is
+    // passed LIVE — Kahn's order guarantees every sketch this object consumes
+    // was emitted (and registered) above, so the translator can statically
+    // suppress its own profile `cad.place` for already-framed sketches.
     const verdict = translateObject(obj, (dep) => {
       if (process.env.FAIJS_DEBUG_VAR) {
         console.error(`[dbg] ${name} asks for ${dep} -> ${variables.get(dep) ?? chainVar.get(dep) ?? 'UNDEF'}`);
@@ -639,7 +643,7 @@ export function generateModel(
       // accumulated chain head, not `variables` — the container name is
       // never registered there (its result lives in chainVar).
       return variables.get(dep) ?? chainVar.get(dep);
-    }, doc.objects, shapeCarriers, brokenShapeAssets, filletEdgesData, mirrorPlanes, edgeRemaps);
+    }, doc.objects, shapeCarriers, brokenShapeAssets, filletEdgesData, mirrorPlanes, edgeRemaps, frameCarriers);
     if (process.env.FAIJS_DEBUG_VAR && verdict.kind !== 'translated') {
       console.error(`[dbg] ${name} (${obj.type}) -> ${verdict.kind} ${verdict.reason ?? ''}`);
     }
