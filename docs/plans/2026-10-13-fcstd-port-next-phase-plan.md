@@ -218,6 +218,14 @@
 逐条按 (a)/(b)/(c) 裁决，方法同收敛计划 §4；每条附静态判据或显式 gap reason。
 TIMEOUT 9 个（临界慢，~101s 级）维持 300s 超时口径，不入册。
 
+**N-2 审计移交（2026-10-14）**：2 个非螺栓 `PartDesign::Revolution` RUN-FAIL——
+`Electronics Parts/Motors/DC motor/Motors/Motor-CC-3.3V-WlToy911.fcstd` 与
+`Electronics Parts/Motors/DC motor/Pololu-Micro/Pololu-298_1-6V.fcstd`
+（`CONSTRUCTION_FAILED: revolve`，证据见 §2.4 审计项 1）。发射实证无 place、
+轮廓已世界落框 ⇒ 与双重落框无关；疑似 360° + in-plane 贴轴轮廓的 OCC 构面退化。
+候选处置：扩展 `profileTouchesRevolveAxis` 到「in-plane 贴轴 + 360°」形态
+（静态门禁或诚实 bake），须先取点复现确认根因再动手（one-problem-per-fix）。
+
 ## 6. N-6（P2）faijs 合并线迁移预备（阻塞条件：npm 发布 0.33.4+）
 
 用户已确认最新 faijs 未发布 npm ⇒ 本批只做**预备与清单**，不提前改代码：
