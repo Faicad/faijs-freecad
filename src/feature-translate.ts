@@ -963,13 +963,29 @@ export function translateObject(
     }
     return { kind: 'baked', reason: `type-not-whitelisted: ${obj.type}` };
   }
-  /** Map FreeCAD Part::Sweep `Transition` (enum label or index) → cad.sweep transitionMode. */
-  function normalizeSweepTransition(raw: string | undefined): 'right' | 'transformed' | 'round' | undefined {
-    if (raw === undefined) return undefined;
-    if (raw === 'RightAngle' || raw === '0') return 'right';
-    if (raw === 'Transformed' || raw === '1') return 'transformed';
-    if (raw === 'Round' || raw === '2') return 'round';
-    return undefined;
+  /**
+   * Map FreeCAD Part::Sweep `Transition` (enum index or label) → faijs
+   * sweepAdvanced `transitionMode`.
+   *
+   * FreeCAD enum order (wiki "Part Sweep" → DataTransition, verified
+   * 2026-10-14): **Transformed(0) / Right corner(1) / Round corner(2)** —
+   * corpus-verified storage form is the INTEGER index (268 features:
+   * 0×5, 1×210, 2×53; `Mode` is absent on every feature — orientation lives
+   * in the separate `Frenet` bool property, not a Mode enum).
+   *
+   * GOTCHA — the 2026-10-03 mapping ('1'→transformed, '2'→round) was wrong on
+   * BOTH counts: it labeled Right corner as Transformed, and 'round' is not
+   * even a valid faijs name. faijs 0.33.2 (sweepFns.js SWEEP_TRANSITION_CODE)
+   * accepts 'transformed'(0) / 'rightCorner'(1) / 'roundCorner'(2), plus the
+   * legacy alias 'right' (== the kernel-default Transformed).
+   */
+  function normalizeSweepTransition(raw: string | undefined): 'right' | 'rightCorner' | 'roundCorner' | undefined {
+    // Absent = FreeCAD default = Transformed = the kernel default → 'right'.
+    if (raw === undefined) return 'right';
+    if (raw === '0' || raw === 'Transformed') return 'right';
+    if (raw === '1' || raw === 'Right corner' || raw === 'RightCorner') return 'rightCorner';
+    if (raw === '2' || raw === 'Round corner' || raw === 'RoundCorner') return 'roundCorner';
+    return undefined; // unmapped label → caller bakes honestly, never a silent default
   }
 
   // `out` is the source object's own name. The M5 codegen uses it verbatim as
@@ -2208,20 +2224,21 @@ export function translateObject(
       // this BEFORE dependency resolution: an unsupported mode is a property of
       // this object alone, independent of whether its profile/spine resolved
       // (cf. the "Auxiliary mode" test where inputVar is stubbed away).
+      // NOTE (N-3 census, 2026-10-14): `Mode` is ABSENT on all 268 corpus
+      // sweep features — orientation lives in the `Frenet` BOOL property
+      // (wiki: "Frenet: true or false (default)"). The Mode branches below are
+      // therefore legacy-defensive only.
       const modeRaw = propStr(obj, 'Mode');
       if (modeRaw === 'Auxiliary' || modeRaw === '2') {
         return { kind: 'baked', reason: 'sweep-auxiliary-unsupported' };
       }
-      const frenet = modeRaw === undefined || modeRaw === 'Frenet' || modeRaw === '0' || propBool(obj, 'Frenet');
+      // Frenet=false is the FreeCAD default (wiki) AND the faijs kernel default
+      // (basic cad.sweep hardwires sweepPipeShell(frenet=false) — probe-measured
+      // identical to orientation:'fixed'), so an absent Frenet means FALSE.
+      const frenet = modeRaw === 'Frenet' || modeRaw === '0' || propBool(obj, 'Frenet');
       const transition = normalizeSweepTransition(propStr(obj, 'Transition'));
-      // H 组（2026-10-03，Duct/fan-40x40 语料）：occt-wasm 的 sweepPipeShell
-      // (profile, spine, frenet, smooth) 不暴露 transition 参数——实现
-      // 'transformed'/'round' 需改外部 wasm 包，本仓不可行。早先翻译成
-      // transitionMode 参数只会把失败推迟到运行期（SWEEP_TRANSITION_UNSUPPORTED
-      // run-fail 26 个）。这里诚实记 baked（gap 上报），只有默认 'right' 发射。
-      // 与 Auxiliary 同理：unsupported option 是对象自身属性，在依赖解析前判。
-      if (transition === 'transformed' || transition === 'round') {
-        return { kind: 'baked', reason: `sweep-transition-unsupported:${transition}` };
+      if (transition === undefined) {
+        return { kind: 'baked', reason: `sweep-transition-unmapped:${propStr(obj, 'Transition')}` };
       }
       const sweepProfile = propLink(obj, 'Profile') ?? propLinkList(obj, 'Sections')[0];
       const sweepSpineSub = propLinkSub(obj, 'Spine');
@@ -2234,15 +2251,56 @@ export function translateObject(
       if (!spineVar) {
         return { kind: 'baked', reason: sweepSpine ? `sweep-spine-baked-upstream:${sweepSpine}` : 'sweep-missing-spine' };
       }
-      const opts: Record<string, unknown> = {};
-      if (frenet) opts.frenet = true;
-      if (transition) opts.transitionMode = transition;
-      return {
-        kind: 'translated',
-        calls: [{
-          out, op: 'cad.sweep', source: obj.name, inputs: [profileVar, spineVar], params: opts,
-        }],
-      };
+      // N-3 (2026-10-14): faijs 0.31.2 split sweep into the dual-kernel basic
+      // `cad.sweep(profile, spine)` — option set EMPTY (two-kernel
+      // intersection) — and the occt-only `cad.sweepAdvanced`. The old
+      // emission `cad.sweep(..., { frenet, transitionMode })` was silently
+      // dropped by the op wrapper (define-op `runImpl(...args)` ignores extra
+      // positionals), i.e. every option we "passed" was a lie the kernel
+      // never saw. Emission is now a static function of (Frenet, Transition):
+      //
+      //   Frenet=false + Transformed(0)  → zero-option basic cad.sweep
+      //       (kernel default IS FreeCAD's Frenet=false + Transformed;
+      //        probe: basic zero-option == orientation:'fixed' ==
+      //        sweepPipeShell(false,false), and OCCT's default transition is
+      //        Transformed — 'right' is its legacy alias)
+      //   Frenet=true  + Transformed(0)  → sweepAdvanced { frenet: true }
+      //       (old sweepPipeShell path — documented byte-compatible with the
+      //        pre-S3 behavior; FreeCAD Frenet=true is SetMode(true))
+      //   *            + Right corner(1) → sweepAdvanced { [orientation:
+      //       'frenet',] transitionMode: 'rightCorner' }   (sweepFull path)
+      //   *            + Round corner(2) → sweepAdvanced { [orientation:
+      //       'frenet',] transitionMode: 'roundCorner' }
+      //
+      // GOTCHA: in the sweepFull path `frenet` is IGNORED (sweepFns.js
+      // toSweepFullOptions maps only `orientation`) — Frenet must travel as
+      // orientation:'frenet' there or it is silently dropped (the very defect
+      // class this branch is fixing). Probe-verified all three sweepFull
+      // forms run on occt-wasm, and rightCorner vs roundCorner produce
+      // measurably different solids (vol 3571.754 vs 3529.416).
+      // sweepAdvanced is occt-only; this pipeline's consumption surface is
+      // occt-wasm (mode:'brep') — documented, not gated (feature-translate is
+      // engine-agnostic and has no engine input).
+      const calls: CadCall[] = [];
+      if (transition === 'right') {
+        if (frenet) {
+          calls.push({
+            out, op: 'cad.sweepAdvanced', source: obj.name, inputs: [profileVar, spineVar],
+            params: { frenet: true },
+          });
+        } else {
+          calls.push({
+            out, op: 'cad.sweep', source: obj.name, inputs: [profileVar, spineVar], params: {},
+          });
+        }
+      } else {
+        const adv: Record<string, unknown> = { transitionMode: transition };
+        if (frenet) adv.orientation = 'frenet';
+        calls.push({
+          out, op: 'cad.sweepAdvanced', source: obj.name, inputs: [profileVar, spineVar], params: adv,
+        });
+      }
+      return { kind: 'translated', calls };
     }
     case 'Part::Loft': {
       // P2-3: FreeCAD Part::Loft → cad.loft([sections], opts). `Sections` is a

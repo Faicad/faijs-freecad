@@ -53,11 +53,11 @@ const CASES = [
   {
     name: 'Kitchen_cabinet_base (17 Draft objects / 60 contours)',
     rel: join('Architectural Parts', 'Kitchen', 'Kitchen_cabinet_base.FCStd'),
-    // The drawing chain itself is correct here, but the document ALSO sweeps with
-    // FreeCAD's `Transition` = Transformed/Round, which `cad.sweep` deliberately
-    // rejects (`SWEEP_TRANSITION_UNSUPPORTED`, sweepFns.ts — "not supported after
-    // selfhosting (only 'right' default)"). That is a separate capability gap, so
-    // this document's execution is pinned with `it.fails` below.
+    // N-3 (2026-10-14): the sweep-transition blocker is RESOLVED — Right/
+    // Round corner now ride on cad.sweepAdvanced. What remains is the sketch
+    // asset family (Sketch037/229/036… bake as sketch-solved-no-closed-loop)
+    // and its sweep-spine-baked-upstream cascade, so this document's
+    // execution is still pinned with `it.fails` below.
     expectRun: false,
   },
   {
@@ -108,18 +108,21 @@ describe.skipIf(!existsSync(CORPUS))('A4 Draft drawing chain (real FreeCAD docum
     describe.skipIf(!existsSync(join(CORPUS, c.rel)))(c.name, () => {
       it('emits one ProfileLoop per wire, lifted by a sketchOnPlane placement', async () => {
         const summary = await convertFcstdFile(join(CORPUS, c.rel));
-        // H 组 (2026-10-03): an honest translation-time gap
-        // (`sweep-transition-unsupported:transformed|round`) makes `ok` false
-        // for docs that carry such sweeps — the modules are still emitted and
-        // the assertions below are about the DRAW-chain shape, so tolerate a
-        // failure whose gap list is exclusively sweep-transition ones.
+        // N-3 (2026-10-14): the sweep-transition gate is gone (Right/Round
+        // corner ride on cad.sweepAdvanced now) — what remains for Kitchen is
+        // the sketch asset family and its upstream-baked spine cascade, all
+        // inherited verdicts, so tolerate those alongside the pre-existing
+        // sketch-solved-no-closed-loop / extrusion-missing-base classes.
         const nonSweepGaps = (summary.gaps ?? []).filter(
           (g) =>
-            !String(g.reason).startsWith('sweep-transition-unsupported') &&
+            // downstream of a baked sketch: the sweep's spine/profile was
+            // consumed as a baked shape upstream — inherited, not independent.
+            !String(g.reason).startsWith('sweep-profile-baked-upstream') &&
+            !String(g.reason).startsWith('sweep-spine-baked-upstream') &&
             // downstream of a baked sweep: the Cut consumed a sweep result
             // that is now a gap — inherited, not an independent regression.
             !(g.reason === 'cut-missing-dependency' &&
-              (summary.gaps ?? []).some((s) => String(s.reason).startsWith('sweep-transition-unsupported'))) &&
+              (summary.gaps ?? []).some((s) => String(s.reason).startsWith('sweep-'))) &&
             // GOTCHA (IRON RULE 2026-10-04): sketches whose constraints do not
             // fully project (axis refs — Kitchen's Sketch037/229/036…) take
             // the static fallback; when their on-disk contours yield zero
@@ -154,7 +157,7 @@ describe.skipIf(!existsSync(CORPUS))('A4 Draft drawing chain (real FreeCAD docum
 
       const runName = c.expectRun
         ? 'runs the product end to end'
-        : 'KNOWN BLOCKER: cannot run yet (unrelated sweep transitionMode gap)';
+        : 'KNOWN BLOCKER: cannot run yet (sketch asset gaps; sweep transition resolved by N-3)';
       const runFn = async () => {
         const summary = await convertFcstdFile(join(CORPUS, c.rel));
         expect(summary.zip).toBeDefined();

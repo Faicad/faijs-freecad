@@ -2049,7 +2049,10 @@ describe('P2-3 sweep / loft / helix (Part-workbench curve/loft features)', () =>
     expect(isWhitelisted('Part::Helix')).toBe(true);
   });
 
-  it('translates Part::Sweep → cad.sweep(profile, spine) with Frenet default', () => {
+  it('translates Part::Sweep Frenet+default transition → cad.sweepAdvanced({ frenet: true }) (N-3)', () => {
+    // N-3 (2026-10-14): basic cad.sweep takes ZERO options (dual-kernel
+    // intersection) — the old `{ frenet }` param was silently dropped by the
+    // op wrapper. Frenet orientation must travel on sweepAdvanced.
     const profile = obj('Part::Circle', 'Circle', [prop('Radius', { name: 'Float', attrs: { value: '5' } })]);
     const spine = obj('Part::Line', 'Line', []);
     const sweep = obj('Part::Sweep', 'Sweep', [
@@ -2065,26 +2068,84 @@ describe('P2-3 sweep / loft / helix (Part-workbench curve/loft features)', () =>
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
       const call = v.calls[0]!;
-      expect(call.op).toBe('cad.sweep');
+      expect(call.op).toBe('cad.sweepAdvanced');
       expect(call.inputs).toEqual(['circle0', 'line0']);
-      expect(call.params.frenet).toBe(true);
+      expect(call.params).toEqual({ frenet: true });
     }
   });
 
-  it('bakes Part::Sweep with transformed/round transition — occt-wasm sweepPipeShell does not expose the transition param (H组)', () => {
-    // 2026-10-03: translating these used to emit transitionMode params that
-    // only failed at RUN time (SWEEP_TRANSITION_UNSUPPORTED, 26 corpus
-    // files). Honest bake at translation time instead.
-    for (const tr of ['1', 'Transformed', '2', 'Round']) {
+  it('translates Part::Sweep Frenet=false + default transition → zero-option cad.sweep (N-3)', () => {
+    // Frenet=false + Transformed is exactly the faijs kernel default
+    // (basic sweep == sweepPipeShell(frenet=false), probe-verified identical
+    // to orientation:'fixed') — the neutral dual-kernel op is correct here.
+    const sweep = obj('Part::Sweep', 'Sweep', [
+      linkProp('Profile', 'Circle'),
+      linkProp('Spine', 'Line'),
+      prop('Frenet', { name: 'Bool', attrs: { value: 'false' } }),
+    ]);
+    const v = translateObject(
+      sweep,
+      (dep) => (dep === 'Circle' ? 'circle0' : dep === 'Line' ? 'line0' : undefined),
+      [sweep],
+    );
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      const call = v.calls[0]!;
+      expect(call.op).toBe('cad.sweep');
+      expect(call.inputs).toEqual(['circle0', 'line0']);
+      expect(call.params).toEqual({});
+    }
+  });
+
+  it('maps Part::Sweep Transition enum indices to the CORRECT faijs names (N-3)', () => {
+    // FreeCAD enum order (wiki, corpus-verified integer storage):
+    // Transformed(0) / Right corner(1) / Round corner(2). The 2026-10-03
+    // mapping ('1'→transformed, '2'→round) was wrong on both counts — it
+    // labeled Right corner as Transformed and used a name faijs 0.33.2
+    // does not accept.
+    const expectTransition = (raw: string, expected: unknown, frenet = true) => {
       const sweep = obj('Part::Sweep', 'Sweep', [
         linkProp('Profile', 'Circle'),
         linkProp('Spine', 'Line'),
-        prop('Transition', { name: 'String', attrs: { value: tr } }),
+        prop('Frenet', { name: 'Bool', attrs: { value: frenet ? 'true' : 'false' } }),
+        prop('Transition', { name: 'String', attrs: { value: raw } }),
       ]);
-      const v = translateObject(sweep, () => undefined, [sweep]);
-      expect(v.kind).toBe('baked');
-      expect(String((v as { reason?: string }).reason)).toMatch(/^sweep-transition-unsupported:(transformed|round)$/);
-    }
+      const v = translateObject(
+        sweep,
+        (dep) => (dep === 'Circle' ? 'circle0' : dep === 'Line' ? 'line0' : undefined),
+        [sweep],
+      );
+      expect(v.kind, `transition '${raw}'`).toBe('translated');
+      if (v.kind === 'translated') {
+        expect(v.calls[0]!.op, `transition '${raw}'`).toBe('cad.sweepAdvanced');
+        expect(v.calls[0]!.params, `transition '${raw}'`).toEqual(expected);
+      }
+    };
+    // 0 / Transformed → legacy alias 'right' == kernel default; Frenet rides
+    // on the old sweepPipeShell path as a plain `frenet` flag.
+    expectTransition('0', { frenet: true });
+    expectTransition('Transformed', { frenet: true });
+    // 1 / Right corner → sweepFull; GOTCHA: in the sweepFull path `frenet`
+    // is ignored (toSweepFullOptions maps only `orientation`) — Frenet must
+    // travel as orientation:'frenet' or it is silently dropped.
+    expectTransition('1', { orientation: 'frenet', transitionMode: 'rightCorner' });
+    expectTransition('Right corner', { orientation: 'frenet', transitionMode: 'rightCorner' });
+    // 2 / Round corner → same shape of emission.
+    expectTransition('2', { orientation: 'frenet', transitionMode: 'roundCorner' });
+    expectTransition('Round corner', { orientation: 'frenet', transitionMode: 'roundCorner' });
+    // Frenet=false + corner transitions: orientation must NOT be emitted.
+    expectTransition('1', { transitionMode: 'rightCorner' }, false);
+    expectTransition('2', { transitionMode: 'roundCorner' }, false);
+  });
+
+  it('bakes Part::Sweep with an unmapped Transition label (explicit, no silent default) (N-3)', () => {
+    const sweep = obj('Part::Sweep', 'Sweep', [
+      linkProp('Profile', 'Circle'),
+      linkProp('Spine', 'Line'),
+      prop('Transition', { name: 'String', attrs: { value: 'Bogus' } }),
+    ]);
+    const v = translateObject(sweep, () => undefined, [sweep]);
+    expect(v).toMatchObject({ kind: 'baked', reason: 'sweep-transition-unmapped:Bogus' });
   });
 
   it('bakes Part::Sweep with Auxiliary mode (needs a second spine — unsupported)', () => {
@@ -2108,6 +2169,9 @@ describe('P2-3 sweep / loft / helix (Part-workbench curve/loft features)', () =>
     // `Sections` (App::PropertyLinkList, len 1), NOT `Profile`, and the path in
     // `Spine` (App::PropertyLinkSub { obj, subs }). The spine base is passed as
     // the spine argument; cad.sweep tolerates the face and uses its outer ring.
+    // N-3 (2026-10-14): the real corpus never carries `Mode` at all —
+    // orientation is the `Frenet` bool property; Mode='0' here is the legacy
+    // defensive spelling. Frenet=true + default transition → sweepAdvanced.
     const sweep = obj('Part::Sweep', 'Sweep', [
       linkListProp('Sections', ['SketchA']),
       linkSubProp('Spine', 'SketchB', ['Edge2', 'Edge1']),
@@ -2121,9 +2185,9 @@ describe('P2-3 sweep / loft / helix (Part-workbench curve/loft features)', () =>
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
       const call = v.calls[0]!;
-      expect(call.op).toBe('cad.sweep');
+      expect(call.op).toBe('cad.sweepAdvanced');
       expect(call.inputs).toEqual(['a0', 'b0']);
-      expect(call.params.frenet).toBe(true);
+      expect(call.params).toEqual({ frenet: true });
     }
   });
 
