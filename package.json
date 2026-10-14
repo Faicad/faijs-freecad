@@ -67,7 +67,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/fix-import-extensions.mjs dist",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "node scripts/check-file-encoding.mjs && vitest run",
     "lint": "eslint src"
   }
 }
