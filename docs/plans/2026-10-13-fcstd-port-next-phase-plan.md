@@ -22,6 +22,10 @@
 
 ### 0.2 当日新实证（2026-10-13）：433 个 RUN-FAIL 中 411 个是螺栓族双重落框
 
+> **闭环（2026-10-14）**：411 螺栓族已全部修复并复测通过（411/411 RUN-OK，
+> 门禁 PASS，证据见 §2.2 第 3 条 / §2.3 / §2.4）；RUN-FAIL 总量 433 → ~22
+> （残族清单见 §5，含 N-2 审计移交的 2 个 Motor 样本）。
+
 - 签名：`Execution failed at statement 2 (callee: revolve): CONSTRUCTION_FAILED`；
   清单已固化：`out/n2-bolts-rels.txt`（411 条）。
 - 根因（实验矩阵实锤，复现配方见 §2.2）：参数化 `cad.sketch` 已按 `plane` 帧落框
@@ -100,14 +104,23 @@
    `revolve(place(plane-sketch, Q), Z)` 三变体，期望修复后「如发射」列 OK。
 3. 全族复测：`scripts/rebased-sweep.ts --only out/n2-bolts-rels.txt --timeout 300`，
    期望 **411 RUN-FAIL → RUN-OK，零新增 gap**；喂 `r6-regression-gate.mjs`（rule 1 对 bolt 集合）。
+   **已完成（2026-10-14）**：受后台 10 分钟上限约束分 7 批续跑（skip/limit 75、16，
+   批间 PowerShell `Get-CimInstance` 孤儿进程检查，铁律合规），
+   `out/n2-bolts-retest-b0{1..7}.log` → 合并 `out/n2-bolts-retest.log`：
+   **411/411 RUN-OK**（411 行、零重复、零遗漏、零 gap）；门禁
+   `r6-regression-gate.mjs out/n2-bolts-retest.log`：**regressions 0 / fixed 411 /
+   无原因失败 0，GATE: PASS**。
 4. 单测：静态单测钉死「plane 落框时不发射 profile place；bake 时发射」；
    e2e 用 1 个螺栓样本端到端 + STEP 导出（对齐 `c3-sketch-frame-e2e` 模式）。
 
 ### 2.3 验收判据
 
-- `npm test` 全绿（含新增静态/e2e 单测）。
-- 411/411 RUN-OK；门禁 rule 1 在该集合零回归。
-- 同类审计三项各有书面结论（修 / 不修 + 证据），不结案的挂 N-5。
+- ~~`npm test` 全绿（含新增静态/e2e 单测）。~~ **✅ 448/448**（44 文件；N-1 编码门禁 +
+  9 静态 + 4 e2e）。
+- ~~411/411 RUN-OK；门禁 rule 1 在该集合零回归。~~ **✅ 411/411 RUN-OK，门禁 PASS**
+  （regressions 0 / fixed 411 / 无原因失败 0；见 §2.4 与 §2.2 第 3 条）。
+- ~~同类审计三项各有书面结论（修 / 不修 + 证据），不结案的挂 N-5。~~ **✅ 三项结论见 §2.4**；
+  2 个非螺栓 revolve RUN-FAIL 挂 N-5（§5 移交登记）。
 
 ### 2.4 同类审计结论（2026-10-14 落地，三项均有书面结论）
 
