@@ -109,6 +109,63 @@
 - 411/411 RUN-OK；门禁 rule 1 在该集合零回归。
 - 同类审计三项各有书面结论（修 / 不修 + 证据），不结案的挂 N-5。
 
+### 2.4 同类审计结论（2026-10-14 落地，三项均有书面结论）
+
+**审计项 1 — PartDesign::Revolution / Groove 族（baked-profile 普查）：不修。**
+
+- 代码实证：`PartDesign::Revolution`（`feature-translate.ts:1758-1788`）与
+  `PartDesign::Groove`（1789 起）直接以 `inputVar(profile)` 消费轮廓变量，
+  **从不发射 `cad.place`**——`feature-translate.ts` 中 profile/section 级
+  place 发射仅两处（Part::Revolution 1737-1745、Part::Loft），均已被 N-2
+  判据覆盖；codegen 的 M8.3 特征结果 place 由既有的 `sketchCarriesFrame`
+  另行守护。「同一 Placement 应用两次」的缺陷类在 PartDesign 族没有发射点，
+  `frameCarrierSketchNames` 判据无需扩展到该族。
+- 实证：R-3b 非恒等普查 485 产品中 conv-ok 的 PartDesign Revolution/Groove
+  特征 444 个（38 Revolution + 406 Groove），承载产品 **424 RUN-OK** /
+  4 RUN-FAIL / 6 TIMEOUT——424 个 RUN-OK 证明「plane 落框草图 + 无 place」
+  路径在该族正确（与 N-2 修复后的 Part::Revolution 同构）。
+- 普查脚本缺陷留档：首轮 `n2-partdesign-revolve-census.ts` 的分类正则只匹配
+  `s\d+`，而 codegen Body 侧 statement id 会下溢为负数（`// s-4 Sketch`
+  实证），507/545 行误分类为 unknown，该轮分类数据作废；正则已修为
+  `s-?\d+`。鉴于代码实证已排除该族 place 发射，转换级重跑边际价值低，
+  以代码实证 + 交叉比对结案，N-7 复扫时附带复核。
+- 4 个 RUN-FAIL 承载产品逐条裁决：Baterry 9 volts（extrude face ordinal
+  越界，G3 拓扑族）与 Sprocket simplex ½x¼ z09（subtract 内核失败）同
+  revolve 无关；Motor-CC-3.3V-WlToy911 与 Pololu-298_1-6V 为
+  `CONSTRUCTION_FAILED: revolve`——与螺栓族同签名但**根因不同**：发射 dump
+  实证 PartDesign 分支无 place、轮廓已世界落框；两样本轮廓均为贴轴矩形
+  （局部 x=0 边贴在 revolve 轴上）且 360° 全周旋转，疑似 OCC 贴轴全周构面
+  退化（G6-2c 现只门禁「轴≈草图法向」的内点穿越，in-plane 贴轴按
+  taperedballnose 实证判安全，未覆盖此形态）⇒ 基线既有失败、N-2 不触及，
+  **挂 N-5** 深入（候选：360° + in-plane 贴轴的静态门禁或诚实 bake）。
+
+**审计项 2 — Part::Loft 截面同类（Hirth-joint 实证）：已修（commit `fb5558c`）。**
+
+- 顶点截面：`Loft.Sections = [Sketch003, PartDesign::Point]` 被
+  `toProfileWireView` 原样透传，OCCT ThruSections 拒绝
+  （`E_LOFT_FAILED: loft: TopoDS::Wire`）⇒ 静态门禁 section 类型
+  （PartDesign::Point / Draft::Point）：优先冻结 Shape .brp 资产回退，
+  无资产则诚实 bake（datum line 同机制但语料零实例，故意不门禁）。
+- 主侧 import 收集：`cad.loft` 截面走 JsExpr 数组字面量（`inputs: []`），
+  旧 inputs-only 扫描漏引 ⇒ SEC_FREE_IDENT ⇒ 主侧改 `inputsOf`
+  （inputs + JsExpr refs + members）并镜像 A-9 live-shapes 重发射规则；
+  import 收集改遍历 `finalMain`（修掉 Body 侧只扫 `withTerminal` 的潜在遗漏）。
+- 端到端：Hirth-joint-generator 双清（SEC_FREE_IDENT + E_LOFT_FAILED），
+  loft 收敛为 `cad.import_brep` 资产导入，run OK。
+- Loft 截面 place 抑制（与 N-2 核心同型）经 XML 级爆破面普查
+  （`n2-part-revolve-census.ts`，3131 产品）验证：**语料中零个 Loft 有
+  非恒等截面草图** ⇒ 该修复在语料上零影响，由静态单测覆盖（潜在正确性修复）。
+
+**审计项 3 — Pattern 轴引用（Linear / Polar / Mirrored）：不修。**
+
+- 读码结论：`PartDesign::LinearPattern`（1840）/`PolarPattern`（1970）发射
+  `cad.linearPattern` / `cad.circularPattern`，`inputs` 为**源特征结果变量**
+  （世界坐标系），pattern 只做实例变换复合，**不重新应用轮廓 Placement**
+  （frame-agnostic）；`PartDesign::Mirrored` 在语料中为零字节缓存、不可翻译
+  （既有 bake 路径）⇒ 不存在「frame 应用两次」的发射点，无需动作。
+- 文档笔误留档：计划初稿中「Matterned」系笔误，实际族为
+  Linear/Polar/Mirrored，代码中不存在 `MultiPattern`/`Matterned` 类型名。
+
 ## 3. N-3（P1）Part::Sweep 0.33.2 选项面回归 + transition 解封
 
 **事实**（《审计》§2.5）：0.33.2 `cad.sweep(profile, spine)` 零选项；本仓仍发
