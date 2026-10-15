@@ -18,17 +18,17 @@ import { unpackFcstd, memberText, brpEmbeddedLocation } from './unpack.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
 import { parseDocumentXml, type FcstdObject } from './document.js';
 import { parseSketchObject } from './sketch-parse.js';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
-import { classifySketch } from '@faicad/faijs-sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
+import { classifySketch } from '@faicad/faijs/sketch';
 import { resolveExternalGeometry, resolveMirrorPlaneFace, shapeBrpFile } from './external-geo.js';
 import { computeEdgeOrdinalRemap, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
 import { checkProductViability } from './product-viability.js';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { bodyFeatureNames } from './codegen.js';
-import { extractContours } from '@faicad/faijs-sketch';
-import type { Contour } from '@faicad/faijs-sketch';
-import { fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs-sketch';
-import type { SketchGeom, SketchConstraint } from '@faicad/faijs-sketch';
+import { extractContours } from '@faicad/faijs/sketch';
+import type { Contour } from '@faicad/faijs/sketch';
+import { fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs/sketch';
+import type { SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 import { isDraft2DObject, extractDraftDrawing } from './draft-draw.js';
 import type { DraftDrawing } from './draft-draw.js';
 import { generateModel } from './codegen.js';
@@ -628,9 +628,9 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
 
 // Public conversion surface re-exports (former top-level `fcstd-convert` barrel).
 // The batch project's tooling consumes these without reaching into `src/`.
-export { createNodePlanegcsSolver as createPlanegcsSolver, planegcsWasmPath } from '@faicad/faijs-sketch/node';
-export { classifySketch, maxPointDistance } from '@faicad/faijs-sketch';
-export type { SketchVerdict } from '@faicad/faijs-sketch';
+export { createNodePlanegcsSolver as createPlanegcsSolver, planegcsWasmPath } from '@faicad/faijs/sketch/node';
+export { classifySketch, maxPointDistance } from '@faicad/faijs/sketch';
+export type { SketchVerdict } from '@faicad/faijs/sketch';
 
 export { resolveExternalGeometry } from './external-geo.js';
 export type { ExternalGeoResult, ExternalLink } from './external-geo.js';

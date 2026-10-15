@@ -19,7 +19,7 @@ import { unpackFcstd, memberText } from '../src/unpack.js';
 import { parseDocumentXml } from '../src/document.js';
 import { parseSketchObject } from '../src/sketch-parse.js';
 import { isOk } from '@faicad/faijs/api/result';
-import { CONSTRAINT_NAMES } from '@faicad/faijs-sketch';
+import { CONSTRAINT_NAMES } from '@faicad/faijs/sketch';
 
 const CORPUS = resolve(process.argv[2] ?? join(process.cwd(), '..', 'FreeCAD-library'));
 const OUT = resolve(process.cwd(), 'out');

@@ -1,15 +1,13 @@
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { symbolTableNames } from '@faicad/faijs/symbol-table';
-// A2 (2026-09-28): the lowering now emits `cad.sketch` (parametric sketch
-// translation). Its symbols live in the sketch library and join SYMBOL_TABLE
-// only when a host registers them — register here so the boundary guard sees
-// the same namespace a real run host has.
-import { registerSketchSymbols, unregisterSketchSymbols } from '@faicad/faijs-sketch';
-
+// A2 (2026-09-28): the lowering emits `cad.sketch` (parametric sketch
+// translation). Since faijs 0.35 the sketch op is part of the built-in cad
+// namespace and its symbol is in the GENERATED symbol table, so the boundary
+// guard sees it without any host-side registration.
 
 /**
  * Editor-owned op boundary guard (2026-09-21) — see
@@ -107,11 +105,6 @@ function loweringCallees(): string[] {
 }
 
 describe('editor-owned op boundary', () => {
-  registerSketchSymbols();
-  afterAll(() => {
-    unregisterSketchSymbols();
-  });
-
   it('every editor-owned op still carries @deprecated in its published JSDoc', () => {
     for (const [op, file] of Object.entries(EDITOR_OWNED)) {
       const text = read(file);
@@ -140,11 +133,11 @@ describe('editor-owned op boundary', () => {
   // running anything: a name the lowering emits must be a name the namespace
   // has.
   it('every callee the fcstd lowering emits exists in the cad namespace', () => {
-    // GOTCHA (A2, 2026-09-28): `Object.keys(SYMBOL_TABLE)` sees only the
-    // GENERATED platform table — library ops registered via
-    // registerSymbolTableEntries (e.g. `sketch` from @faicad/faijs-sketch)
-    // live in a separate extension map. Use symbolTableNames(), the union
-    // view, or every library op the lowering emits is a false unknown.
+    // `symbolTableNames()` is the union of the GENERATED platform table and
+    // any host-registered library entries (registerSymbolTableEntries). Since
+    // faijs 0.35 the `sketch` op lives in the platform table itself, but
+    // third-party libraries still land in the extension map — the union view
+    // stays the correct accessor for every callee the lowering can emit.
     const known = new Set(symbolTableNames());
     const unknown = [...new Set(loweringCallees())].filter((n) => !known.has(n));
     expect(unknown).toEqual([]);

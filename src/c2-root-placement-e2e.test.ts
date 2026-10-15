@@ -29,7 +29,6 @@ import { tmpdir } from 'node:os';
 import { convertFcstdFile } from './convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
-import { createApiNamespace } from '@faicad/faijs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SAMPLE = join(
@@ -78,7 +77,7 @@ describe.skipIf(!sampleAvailable)('C2 root shape-asset Placement (HBS_assembly)'
     const run = await cliRun(
       join(scratch, 'model', 'main.fai.js'),
       join(scratch, 'out.step'),
-      { mode: 'brep', assetsDir, projectRoot: scratch, libs: { cad: createApiNamespace() } },
+      { mode: 'brep', assetsDir, projectRoot: scratch },
     );
     expect(run.ok, `run failed: ${JSON.stringify((run as { error?: unknown }).error ?? '')}`).toBe(true);
     const steps = readdirSync(scratch).filter((f) => f.endsWith('.step'));

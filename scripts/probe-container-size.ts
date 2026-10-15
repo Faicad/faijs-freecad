@@ -14,11 +14,10 @@ import { join } from 'node:path';
 import { unzipSync } from 'fflate';
 import { DEFAULT_MAX_ENTRIES, DEFAULT_MAX_TOTAL_BYTES } from '@faicad/faijs/io';
 import { convertFcstdFile } from '../src/convert.js';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 
-installSketchSolver(createNodePlanegcsSolver);
-void mergeSketchNamespace;
+setSketchSolverInitFn(createNodePlanegcsSolver);
 
 const dir = process.argv[2] ?? 'C:/my/Faicad/fcstd-port/test/FreeCAD/fixtures';
 if (!existsSync(dir)) {

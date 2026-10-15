@@ -32,18 +32,16 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { cliRun } from '@faicad/faijs/node';
-import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { convertFcstdFile } from './convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 
-installSketchSolver(createNodePlanegcsSolver);
+setSketchSolverInitFn(createNodePlanegcsSolver);
 
 // The host a real `.fai.zip` consumer must provide: platform + sketch. A1
 // (2026-09-29) removed the Draft `cad.draw` emission — the contours travel as
 // `ProfileLoop` data — so the draw library is no longer part of this host.
-const CAD_NS = mergeSketchNamespace(createApiNamespace());
 
 const here = dirname(fileURLToPath(import.meta.url));
 // src → repo root → D:/Faicad (sibling checkout).
@@ -92,7 +90,7 @@ async function runProduct(zip: Uint8Array): Promise<string | undefined> {
   for (const m of manifest.models) {
     const out = join(scratch, `out-${m.id}.step`);
     const r = await cliRun(join(scratch, m.entry), out, {
-      mode: 'brep', assetsDir, projectRoot: scratch, libs: { cad: CAD_NS },
+      mode: 'brep', assetsDir, projectRoot: scratch,
     });
     if (!r.ok) return `${m.id} failed: ${String((r as { error?: unknown }).error ?? '')}`;
     const stepBytes = readdirSync(scratch)

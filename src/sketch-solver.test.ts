@@ -4,10 +4,10 @@
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { parseSketchObject } from './sketch-parse.js';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
-import type { SketchSolver } from '@faicad/faijs-sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
+import type { SketchSolver } from '@faicad/faijs/sketch';
 import { isOk } from '@faicad/faijs/api/result';
-import { maxPointDistance, classifySketch } from '@faicad/faijs-sketch';
+import { maxPointDistance, classifySketch } from '@faicad/faijs/sketch';
 import type { FcstdProperty } from './document.js';
 
 let solver: SketchSolver;

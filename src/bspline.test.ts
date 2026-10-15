@@ -13,10 +13,10 @@
  * its distinct values. See the `Knot` fixtures below (they must use `Mult`).
  */
 import { describe, expect, it } from 'vitest';
-import { evalBSpline, sampleBSpline, bsplineToSegments, type BSplineCurveData } from '@faicad/faijs-sketch';
+import { evalBSpline, sampleBSpline, bsplineToSegments, type BSplineCurveData } from '@faicad/faijs/sketch';
 import { parseGeometryList } from './sketch-parse.js';
-import { extractContours } from '@faicad/faijs-sketch';
-import { anchorPoints } from '@faicad/faijs-sketch';
+import { extractContours } from '@faicad/faijs/sketch';
+import { anchorPoints } from '@faicad/faijs/sketch';
 import type { FcstdProperty } from './document.js';
 
 // ── helpers ──

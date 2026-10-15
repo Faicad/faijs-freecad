@@ -11,12 +11,10 @@ import { basename, isAbsolute, join } from 'node:path';
 import { convertFcstdFile } from '../src/convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
-import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 
-installSketchSolver(createNodePlanegcsSolver);
-const CAD_NS = mergeSketchNamespace(createApiNamespace());
+setSketchSolverInitFn(createNodePlanegcsSolver);
 const CORPUS = 'D:/Faicad/FreeCAD-library';
 
 const listFile = process.argv[2]!;
@@ -50,7 +48,7 @@ for (const [i, p] of paths.entries()) {
       let r: { ok: boolean; error?: unknown };
       try {
         r = await cliRun(join(scratch, m.entry), out, {
-          mode: 'brep', assetsDir, projectRoot: scratch, libs: { cad: CAD_NS },
+          mode: 'brep', assetsDir, projectRoot: scratch,
         });
       } catch (e) {
         r = { ok: false, error: 'THREW: ' + String((e as Error).message ?? e) };

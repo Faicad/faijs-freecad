@@ -19,14 +19,12 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { cliRun } from '@faicad/faijs/node';
-import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { convertFcstdFile } from '../src/convert.ts';
 
-installSketchSolver(createNodePlanegcsSolver);
-const CAD_NS = mergeSketchNamespace(createApiNamespace());
+setSketchSolverInitFn(createNodePlanegcsSolver);
 
 const abs = process.argv[2]!;
 const summary = await convertFcstdFile(abs);
@@ -86,7 +84,7 @@ for (const v of variants) {
   const out = join(dir, 'out.step');
   try {
     const r = await cliRun(join(dir, model.entry), out, {
-      mode: 'brep', assetsDir: vAssets, projectRoot: dir, libs: { cad: CAD_NS },
+      mode: 'brep', assetsDir: vAssets, projectRoot: dir,
     });
     const wrote = r.ok ? readdirSync(dir).filter((f) => f.startsWith('out.step')).length : 0;
     console.log(`\n[${v.label}] -> ${r.ok ? `OK (${wrote} step files)` : `FAIL ${String(r.error ?? '').slice(0, 160)}`}`);

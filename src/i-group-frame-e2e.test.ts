@@ -45,16 +45,14 @@ import { tmpdir } from 'node:os';
 import { convertFcstdFile } from './convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
-import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 
-// The generated code calls `cad.sketch`, which only exists once the sketch
-// namespace is merged and the GCS solver installed — same wiring as
-// scripts/rebased-sweep.ts. Without it every sample fails at statement 0 with
-// "__ns.cad.sketch is not a function", which says nothing about the frame.
-installSketchSolver(createNodePlanegcsSolver);
-const CAD_NS = mergeSketchNamespace(createApiNamespace());
+// The generated code calls `cad.sketch`, which ships in the built-in cad
+// namespace since faijs 0.35. Only the GCS solver has to be installed (same
+// wiring as scripts/rebased-sweep.ts). Without it every sample fails at
+// statement 0 with "__ns.cad.sketch is not a function" — nothing about the frame.
+setSketchSolverInitFn(createNodePlanegcsSolver);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const LIB = join(here, '..', '..', 'FreeCAD-library');
@@ -98,7 +96,7 @@ async function runProduct(rel: string): Promise<{ src: string; steps: string[]; 
   const run = await cliRun(
     join(scratch, 'model', 'main.fai.js'),
     join(scratch, 'out.step'),
-    { mode: 'brep', assetsDir, projectRoot: scratch, libs: { cad: CAD_NS } },
+    { mode: 'brep', assetsDir, projectRoot: scratch },
   );
   expect(run.ok, `run failed: ${JSON.stringify((run as { error?: unknown }).error ?? '')}`).toBe(true);
   return { src, steps: readdirSync(scratch).filter((f) => f.endsWith('.step')), scratch };

@@ -15,16 +15,14 @@
  */
 import { convertFcstdFile } from '../src/convert.ts';
 import { cliRun, cliCheck } from '@faicad/faijs/node';
-import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-installSketchSolver(createNodePlanegcsSolver);
-const CAD_NS = mergeSketchNamespace(createApiNamespace());
+setSketchSolverInitFn(createNodePlanegcsSolver);
 
 // argv: <abs-or-rel path> <stem> <outDir>
 const arg = process.argv[2]!;
@@ -55,7 +53,7 @@ try {
     }
     const model = activeModel ?? ctrManifest.models[0];
     const entry = join(scratch, model.entry);
-    row.checkErrors = cliCheck(entry, { assetsDir, libs: { cad: CAD_NS } }).errors
+    row.checkErrors = cliCheck(entry, { assetsDir }).errors
       .map((e) => `${e.stage}: ${e.message}`);
     const productOut = join(scratch, 'product');
     mkdirSync(productOut, { recursive: true });
@@ -64,7 +62,6 @@ try {
         mode: 'brep',
         assetsDir,
         projectRoot: scratch,
-        libs: { cad: CAD_NS },
       });
       if (!r.ok) {
         row.runError = String(r.error ?? '(no error text)');

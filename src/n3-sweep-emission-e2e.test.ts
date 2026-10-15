@@ -30,14 +30,12 @@ import { tmpdir } from 'node:os';
 import { convertFcstdFile } from './convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
-import { createApiNamespace } from '@faicad/faijs';
-// A2: converted models emit `cad.sketch`, so the run host must merge the sketch
-// library into the cad namespace and install the planegcs solver.
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+// A2: converted models emit `cad.sketch` (built into the cad namespace since
+// faijs 0.35), so the run host only has to inject the planegcs solver.
+import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 
-installSketchSolver(createNodePlanegcsSolver);
-const CAD_NS = mergeSketchNamespace(createApiNamespace());
+setSketchSolverInitFn(createNodePlanegcsSolver);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SAMPLE = join(
@@ -87,7 +85,7 @@ describe.skipIf(!sampleAvailable)('N-3 sweep emission (duct family, the RUN-OK o
     const run = await cliRun(
       join(scratch, 'model', 'main.fai.js'),
       join(scratch, 'out.step'),
-      { mode: 'brep', assetsDir, projectRoot: scratch, libs: { cad: CAD_NS } },
+      { mode: 'brep', assetsDir, projectRoot: scratch },
     );
     expect(run.ok, `run failed: ${JSON.stringify((run as { error?: unknown }).error ?? '')}`).toBe(true);
     expect(readdirSync(scratch).filter((f) => f.startsWith('out.step')).length).toBeGreaterThan(0);

@@ -19,14 +19,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cliRun } from '@faicad/faijs/node';
-import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { convertFcstdFile } from '../src/convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 
-installSketchSolver(createNodePlanegcsSolver);
-const CAD_NS = mergeSketchNamespace(createApiNamespace());
+setSketchSolverInitFn(createNodePlanegcsSolver);
 
 const here = dirname(fileURLToPath(import.meta.url));
 // Standalone repo: scripts/ → repo root. (Was `..`,`..`,`..` inside the monorepo.)
@@ -94,7 +92,7 @@ for (const [doc, paramEdges] of docs) {
       for (const m of manifest.models) {
         const out = join(scratch, `out-${m.id}.step`);
         const r = await cliRun(join(scratch, m.entry), out, {
-          mode: 'brep', assetsDir, projectRoot: scratch, libs: { cad: CAD_NS },
+          mode: 'brep', assetsDir, projectRoot: scratch,
         });
         if (!r.ok) {
           row.ran = false;

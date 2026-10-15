@@ -15,18 +15,16 @@
  *
  * 用法：node node_modules/tsx/dist/cli.mjs scripts/n3-sweep-curved-probe.ts
  */
-import { CadRuntime } from '@faicad/faijs/cad-runtime/runtime';
+import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
 import { asPartName } from '@faicad/faijs/identity';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
-import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { getBrepApi } from '@faicad/faijs/brep/handle-bridge';
 import { brepOf } from '@faicad/faijs/shape';
 
-installSketchSolver(createNodePlanegcsSolver);
-const CAD_NS = mergeSketchNamespace(createApiNamespace()) as Record<string, unknown>;
+setSketchSolverInitFn(createNodePlanegcsSolver);
 
 await initOcctWasm();
 // GOTCHA: getBrepApi() throws until the runtime has executed once (backends
@@ -69,7 +67,7 @@ let path = ${spineOverride ?? SPINE};
 let p = ${call};
 `;
   const ports = { events: { emit: () => {} } } as HostPorts;
-  const rt = new CadRuntime(ports, 'brep', { cad: CAD_NS as never });
+  const rt = createRuntime(ports, 'brep');
   const result = await rt.execute(code);
   if (result.failedAt) {
     console.log(`${name.padEnd(28)} FAILED at ${result.failedAt.callee}: ${result.failedAt.message}`);

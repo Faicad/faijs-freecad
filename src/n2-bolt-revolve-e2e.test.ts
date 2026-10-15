@@ -29,15 +29,13 @@ import { tmpdir } from 'node:os';
 import { convertFcstdFile } from './convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
-import { createApiNamespace } from '@faicad/faijs';
-// A2: converted models emit `cad.sketch`, so the run host must merge the sketch
-// library into the cad namespace and install the planegcs solver — the same
+// A2: converted models emit `cad.sketch` (built into the cad namespace since
+// faijs 0.35) — the host only injects the planegcs solver, the same
 // assembly c3-sketch-frame-e2e.test.ts uses.
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 
-installSketchSolver(createNodePlanegcsSolver);
-const CAD_NS = mergeSketchNamespace(createApiNamespace());
+setSketchSolverInitFn(createNodePlanegcsSolver);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SAMPLE = join(
@@ -85,7 +83,7 @@ describe.skipIf(!sampleAvailable)('N-2 bolt family: plane frame applied once (IS
     const run = await cliRun(
       join(scratch, 'model', 'main.fai.js'),
       join(scratch, 'out.step'),
-      { mode: 'brep', assetsDir, projectRoot: scratch, libs: { cad: CAD_NS } },
+      { mode: 'brep', assetsDir, projectRoot: scratch },
     );
     expect(run.ok, `run failed: ${JSON.stringify((run as { error?: unknown }).error ?? '')}`).toBe(true);
     expect(readdirSync(scratch).filter((f) => f.startsWith('out.step')).length).toBeGreaterThan(0);

@@ -5,7 +5,7 @@
 // 是约束拓扑环检测——本测试把两型的判别行为锁死，防回归。
 import { describe, it, expect } from 'vitest';
 import { hasConstraintClosedLoop } from './sketch-loop-topology.js';
-import type { SketchGeom, SketchConstraint } from '@faicad/faijs-sketch';
+import type { SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 
 /** Maxim Air Sketch188 的形态：两条轮廓线组成开口 V，无 coincident 闭合约束。 */
 function openV(): { geoms: SketchGeom[]; constraints: SketchConstraint[] } {

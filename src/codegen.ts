@@ -22,7 +22,7 @@ import {
 } from './feature-translate.js';
 import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { LeafParam } from './params.js';
-import type { Contour, SketchGeom, SketchConstraint } from '@faicad/faijs-sketch';
+import type { Contour, SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 import { hasConstraintClosedLoop } from './sketch-loop-topology.js';
 import { type Placement, isIdentityPlacement, invertApplyPlacement, planeBasis } from './placement.js';
 import { isNonModelingType } from './structural-types.js';

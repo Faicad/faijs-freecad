@@ -22,8 +22,8 @@ import { resolve, join } from 'node:path';
 import { unpackFcstd, memberText } from '../src/unpack.js';
 import { parseDocumentXml } from '../src/document.js';
 import { parseSketchObject } from '../src/sketch-parse.js';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
-import { classifySketch, extractContours, fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs-sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
+import { classifySketch, extractContours, fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs/sketch';
 import { hasConstraintClosedLoop } from '../src/sketch-loop-topology.js';
 import { isOk } from '@faicad/faijs/api/result';
 

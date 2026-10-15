@@ -3,7 +3,7 @@
  * <ConstraintList> → SketchCon[].
  *
  * The sketch model types and the solve pipeline now live in
- * `@faicad/faijs-sketch`; this module keeps the FCStd-specific XML parsing and
+ * `@faicad/faijs/sketch`; this module keeps the FCStd-specific XML parsing and
  * re-exports the types under their historical names so existing consumers of
  * the read layer keep compiling.
  *
@@ -21,13 +21,13 @@ import {
   CONSTRAINT_NAMES,
   GeoId,
   PointPos,
-} from '@faicad/faijs-sketch';
+} from '@faicad/faijs/sketch';
 import type {
   FcstdSketchGeom as SketchGeom,
   FcstdGeoRef as GeoRef,
   FcstdSketchCon as SketchCon,
   FcstdParsedSketch as ParsedSketch,
-} from '@faicad/faijs-sketch';
+} from '@faicad/faijs/sketch';
 
 export { ConstraintType, CONSTRAINT_NAMES, GeoId, PointPos };
 export type {
@@ -35,7 +35,7 @@ export type {
   FcstdGeoRef as GeoRef,
   FcstdSketchCon as SketchCon,
   FcstdParsedSketch as ParsedSketch,
-} from '@faicad/faijs-sketch';
+} from '@faicad/faijs/sketch';
 
 function num(attrs: Record<string, string>, key: string): number {
   const v = attrs[key];
@@ -113,7 +113,7 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
     // <Geometry> may carry <Construction/>, <GeoExtensions/> or <UID/>
     // siblings before the actual geometry element — pick the first real
     // geometry child, and surface the Construction flag (contour.ts filters
-    // reference geometry on it; merging the parse into @faicad/faijs-sketch
+    // reference geometry on it; splitting the parse out of the sketch library
     // dropped it, GOTCHA 2026-09-26). Both the legacy `<Construction/>` sibling
     // and the modern `geometryModeFlags`/`internalGeometryType` on
     // `<GeoExtension>` are honored — see isConstructionGeometry (GOTCHA

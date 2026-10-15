@@ -20,14 +20,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
 import { cliRun } from '@faicad/faijs/node';
-import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { convertFcstdFile } from '../src/convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 
-installSketchSolver(createNodePlanegcsSolver);
-const CAD_NS = mergeSketchNamespace(createApiNamespace());
+setSketchSolverInitFn(createNodePlanegcsSolver);
 
 /** de Boor evaluation of a clamped/rational NURBS at parameter u (no weights here). */
 function deBoor(poles: number[], knots: number[], mults: number[], degree: number, u: number): [number, number] {
@@ -150,7 +148,7 @@ for (const variant of ['A2', 'A1'] as const) {
   for (const m of manifest.models) {
     const outStep = join(scratch, `out-${m.id}.step`);
     const r = await cliRun(join(scratch, m.entry), outStep, {
-      mode: 'brep', assetsDir, projectRoot: scratch, libs: { cad: CAD_NS },
+      mode: 'brep', assetsDir, projectRoot: scratch,
     });
     if (!r.ok) {
       results.push(`${m.id}: FAIL ${String((r as { error?: unknown }).error ?? '')}`);

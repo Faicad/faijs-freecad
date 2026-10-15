@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { generateModel } from './codegen.js';
 import { planeBasis } from './placement.js';
-import type { Contour } from '@faicad/faijs-sketch';
+import type { Contour } from '@faicad/faijs/sketch';
 import type { FcstdDocument, FcstdObject, FcstdProperty } from './document.js';
 
 function simpleObj(type: string, name: string, props: Record<string, Record<string, string>> = {}): FcstdObject {

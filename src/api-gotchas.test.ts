@@ -8,8 +8,8 @@
  * .agents/notes/2026-09-16-fcstd-port-m0-m5.md).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
-import type { SketchSolver } from '@faicad/faijs-sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
+import type { SketchSolver } from '@faicad/faijs/sketch';
 import { writeZipEntries, readZipEntries } from '@faicad/faijs/io/zip';
 
 let solver: SketchSolver;

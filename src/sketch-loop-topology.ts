@@ -24,7 +24,7 @@
  *   a construction line does not make two profile endpoints meet (the
  *   construction segment is not in the run-time contour pool).
  */
-import type { At, Ref, SketchConstraint, SketchGeom } from '@faicad/faijs-sketch';
+import type { At, Ref, SketchConstraint, SketchGeom } from '@faicad/faijs/sketch';
 
 interface P {
   x: number

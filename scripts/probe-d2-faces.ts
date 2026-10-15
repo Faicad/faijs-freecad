@@ -15,18 +15,18 @@
  */
 import { unzipSync, strFromU8 } from 'fflate';
 import { convertFcstdFile } from '../src/convert.js';
-import { CadRuntime } from '@faicad/faijs/cad-runtime/runtime';
+import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
 import { asPartName } from '@faicad/faijs/identity';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { createApiNamespace } from '@faicad/faijs';
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { getBrepApi } from '@faicad/faijs/brep/handle-bridge';
 import { brepOf } from '@faicad/faijs/shape';
 
-installSketchSolver(createNodePlanegcsSolver);
-const CAD_NS = mergeSketchNamespace(createApiNamespace()) as Record<string, unknown>;
+setSketchSolverInitFn(createNodePlanegcsSolver);
+const CAD_NS = createApiNamespace() as Record<string, unknown>;
 
 const docPath = process.argv[2];
 const upto = process.argv[3]; // e.g. "s9"
@@ -60,7 +60,7 @@ const code = lines
   .join('\n');
 
 const ports = { events: { emit: () => {} } } as HostPorts;
-const rt = new CadRuntime(ports, 'brep', { cad: CAD_NS as never });
+const rt = createRuntime(ports, 'brep');
 const result = await rt.execute(code);
 if (result.failedAt) {
   console.error(`prefix execution failed at ${result.failedAt.callee}: ${result.failedAt.message}`);

@@ -29,15 +29,13 @@ import { tmpdir } from 'node:os';
 import { convertFcstdFile } from './convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
-import { createApiNamespace } from '@faicad/faijs';
-// A2: converted models emit `cad.sketch`, so the run host must merge the sketch
-// library into the cad namespace and install the planegcs solver — the same
-// assembly container-open-e2e.test.ts uses.
-import { mergeSketchNamespace, installSketchSolver } from '@faicad/faijs-sketch';
-import { createNodePlanegcsSolver } from '@faicad/faijs-sketch/node';
+// A2: converted models emit `cad.sketch`. Since faijs 0.35 the sketch op is
+// built into the cad namespace (createApiNamespace), so the host only has to
+// inject the planegcs solver — same assembly as container-open-e2e.test.ts.
+import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 
-installSketchSolver(createNodePlanegcsSolver);
-const CAD_NS = mergeSketchNamespace(createApiNamespace());
+setSketchSolverInitFn(createNodePlanegcsSolver);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SAMPLE = join(
@@ -109,7 +107,7 @@ describe.skipIf(!sampleAvailable)('C3 sketch plane frame is applied once (Winch 
     const run = await cliRun(
       join(scratch, 'model', 'main.fai.js'),
       join(scratch, 'out.stl'),
-      { mode: 'brep', assetsDir, projectRoot: scratch, libs: { cad: CAD_NS } },
+      { mode: 'brep', assetsDir, projectRoot: scratch },
     );
     expect(run.ok, `run failed: ${JSON.stringify((run as { error?: unknown }).error ?? '')}`).toBe(true);
 
