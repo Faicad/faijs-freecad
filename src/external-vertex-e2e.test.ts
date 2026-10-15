@@ -15,6 +15,15 @@
  * door-keeper.FCStd is the sharpest carrier — its ONLY gap was the external
  * vertex (`Sketch002` → `Sketch001.Vertex1`), so a correct pipeline makes the
  * document gap-free with every sketch at L0.
+ *
+ * 2026-10-16 (N-4.4): this file is also the guard-SCOPE regression carrier.
+ * Sketch001 is loop-less at convert time with open constraint topology
+ * (`sketch-solved-no-closed-loop` — codegen bakes it from FreeCAD's on-disk
+ * geometry, no `cad.sketch` emission), so the N-4.4 projected-solve guard in
+ * convert.ts must NOT re-decide it (its projected path agrees — 0 contours —
+ * but there is no runtime attempt to protect). The l2===0 assertion below
+ * pins that scope: a guard that fires here churns the verdict L0→L2 without
+ * changing the emitted program.
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync } from 'node:fs';

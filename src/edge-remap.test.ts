@@ -153,7 +153,7 @@ describe('computeEdgeOrdinalRemap × G3-5 恒等回退证伪（R-1）', () => {
     zipComment: '',
   })
 
-  it('重放链构造失败（Midplane）→ ok:false 诚实 bake，不再是恒等回退', async () => {
+  it('Midplane pad → 双臂棱柱 fuse 回放（N-4.3，镜像运行期发射）', async () => {
     const doc = {
       objects: [
         simpleObj('Sketcher::SketchObject', 'Sketch001', { Shape: { file: 'Sketch001.Shape.brp' } }),
@@ -165,7 +165,11 @@ describe('computeEdgeOrdinalRemap × G3-5 恒等回退证伪（R-1）', () => {
       typeIndex: new Map(), meta: new Map(),
     } as never
     const r = await computeEdgeOrdinalRemap({
-      kernel: fakeKernel(),
+      kernel: fakeKernel({
+        getSubShapes: (shape: unknown, type: string) =>
+          type === 'edge' ? [{ id: 'e' }] : type === 'vertex' ? [{ id: 'v1' }, { id: 'v2' }] : [],
+        vertexPosition: (v: unknown) => (v as { id: string }).id === 'v1' ? { x: 0, y: 0, z: 0 } : { x: 1, y: 0, z: 0 },
+      }),
       doc: doc as never,
       archive: archiveOf('Sketch001.Shape.brp', 'Pad001.Shape.brp') as never,
       chainFeatureNames: ['Pad001'],
@@ -173,9 +177,40 @@ describe('computeEdgeOrdinalRemap × G3-5 恒等回退证伪（R-1）', () => {
       baseBrpFile: 'Pad001.Shape.brp',
       only: [1],
     })
-    // 变异守卫：旧代码在这里返回 {ok:true, map:空}，把冻结序号原样发射
-    expect(r.ok).toBe(false)
-    if (!r.ok) expect(r.reason).toContain('Midplane not replayable')
+    // 变异守卫：2026-10-15 前这里返回 {ok:false, 'Midplane not replayable'}
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.map.get(1)).toBe(1)
+  })
+
+  it('Midplane 回放构造 = 两次半长 extrude + 一次 fuse（钉死运行期镜像）', async () => {
+    const calls: string[] = []
+    const doc = {
+      objects: [
+        simpleObj('Sketcher::SketchObject', 'Sketch001', { Shape: { file: 'Sketch001.Shape.brp' } }),
+        simpleObj('PartDesign::Pad', 'Pad001', {
+          Profile: { value: 'Sketch001' }, Length: { value: '5' },
+          Midplane: { value: 'true' }, Shape: { file: 'Pad001.Shape.brp' },
+        }),
+      ],
+      typeIndex: new Map(), meta: new Map(),
+    } as never
+    await computeEdgeOrdinalRemap({
+      kernel: fakeKernel({
+        extrude: (_s: unknown, dx: number, dy: number, dz: number) => {
+          calls.push(`extrude:${dx},${dy},${dz}`)
+          return { id: 'prism' }
+        },
+        fuse: () => { calls.push('fuse'); return { id: 'fused' } },
+      }),
+      doc: doc as never,
+      archive: archiveOf('Sketch001.Shape.brp', 'Pad001.Shape.brp') as never,
+      chainFeatureNames: ['Pad001'],
+      baseFeatureName: 'Pad001',
+      baseBrpFile: 'Pad001.Shape.brp',
+      only: [1],
+    })
+    // ±2.5 about the sketch plane (Length 5 → half 2.5), then one fuse
+    expect(calls).toEqual(['extrude:0,0,2.5', 'extrude:0,0,-2.5', 'fuse'])
   })
 
   it('重放执行失败（fuse 抛错）→ ok:false 诚实 bake，Body 链也不再豁免', async () => {
@@ -202,6 +237,231 @@ describe('computeEdgeOrdinalRemap × G3-5 恒等回退证伪（R-1）', () => {
     // 变异守卫：旧代码对 Body 链（looseTreeRoot 未设）返回恒等空表
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.reason).toContain('chain replay failed')
+  })
+})
+
+// ---- N-4.3 (2026-10-15)：legacy `Sketch` profile property ----
+//
+// 普查（scripts/n4-convfail-buckets.mjs，r6 全量 + N-3 叠加）：113 个产品因
+// `no Profile link`  bake——旧版 FreeCAD 把 Pad/Pocket 的轮廓链接存在
+// `Sketch` 属性名下（无 `Profile`）。运行期翻译的 profileLink
+// （feature-translate.ts:671-672）一直有该回退，回放引擎没有 ⇒ 同一文件两套
+// 口径。修复：singleStepShape 补 `Sketch` 回退（与运行期镜像）。
+describe('computeEdgeOrdinalRemap × legacy Sketch profile property (N-4.3)', () => {
+  const archiveOf = (...files: string[]) => ({
+    members: new Map(files.map((f) => [f, new TextEncoder().encode('fake brp')])),
+    zipComment: '',
+  })
+  // one 2-vertex edge per shape, identical on both sides ⇒ unique fingerprint match
+  const twoVertexKernel = (): EdgeRemapKernel => fakeKernel({
+    getSubShapes: (shape: unknown, type: string) =>
+      type === 'edge' ? [{ id: 'e' }] : type === 'vertex' ? [{ id: 'v1' }, { id: 'v2' }] : [],
+    vertexPosition: (v: unknown) => (v as { id: string }).id === 'v1' ? { x: 0, y: 0, z: 0 } : { x: 1, y: 0, z: 0 },
+  })
+
+  const legacyDoc = (padProps: Record<string, Record<string, string>>) => ({
+    objects: [
+      simpleObj('Sketcher::SketchObject', 'Sketch001', { Shape: { file: 'Sketch001.Shape.brp' } }),
+      simpleObj('PartDesign::Pad', 'Pad001', {
+        Sketch: { value: 'Sketch001' }, Length: { value: '5' }, Shape: { file: 'Pad001.Shape.brp' },
+        ...padProps,
+      }),
+    ],
+    typeIndex: new Map(), meta: new Map(),
+  } as never)
+
+  it('legacy Sketch 属性（无 Profile）→ 轮廓解析成功，重放与指纹匹配通过', async () => {
+    const r = await computeEdgeOrdinalRemap({
+      kernel: twoVertexKernel(),
+      doc: legacyDoc({}),
+      archive: archiveOf('Sketch001.Shape.brp', 'Pad001.Shape.brp') as never,
+      chainFeatureNames: ['Pad001'],
+      baseFeatureName: 'Pad001',
+      baseBrpFile: 'Pad001.Shape.brp',
+      only: [1],
+    })
+    // 变异守卫：修复前这里返回 {ok:false, reason:'Pad001: no Profile link'}
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.map.get(1)).toBe(1)
+  })
+
+  it('Profile 与 Sketch 双缺 → 仍诚实 bake（no Profile link）', async () => {
+    const doc = {
+      objects: [
+        simpleObj('Sketcher::SketchObject', 'Sketch001', { Shape: { file: 'Sketch001.Shape.brp' } }),
+        simpleObj('PartDesign::Pad', 'Pad001', { Length: { value: '5' }, Shape: { file: 'Pad001.Shape.brp' } }),
+      ],
+      typeIndex: new Map(), meta: new Map(),
+    } as never
+    const r = await computeEdgeOrdinalRemap({
+      kernel: twoVertexKernel(),
+      doc,
+      archive: archiveOf('Sketch001.Shape.brp', 'Pad001.Shape.brp') as never,
+      chainFeatureNames: ['Pad001'],
+      baseFeatureName: 'Pad001',
+      baseBrpFile: 'Pad001.Shape.brp',
+      only: [1],
+    })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('no Profile link')
+  })
+})
+
+// ---- N-4.3 domain-coverage guard (2026-10-15, Disk-Drive) ----
+//
+// A Body-less PartDesign base is emitted as a SINGLE-STEP variable (no Body ⇒
+// no chain head), but old corpus files accumulate an implicit document-order
+// chain into one feature's frozen Shape. The replay can only rebuild the
+// feature's own prism, so referenced frozen edges find "unique" twins inside
+// that subset by coincidence → the remap looks sound → runtime edgeRef fails
+// on adjacent-face role lineage (RUN-FAIL). Guard: the replay must explain
+// the whole frozen edge population, else honest bake.
+describe('computeEdgeOrdinalRemap × Body-less PartDesign domain-coverage guard (N-4.3)', () => {
+  const archiveOf = (...files: string[]) => ({
+    members: new Map(files.map((f) => [f, new TextEncoder().encode(`brp:${f}`)])),
+    zipComment: '',
+  })
+  /** frozen base brp carries 3 edges (2 of them absent from the replay side). */
+  const subsetKernel = (): EdgeRemapKernel => fakeKernel({
+    fromBREP: (s: string) => ({ id: s }),
+    getSubShapes: (shape: unknown, type: string) => {
+      if (type === 'edge') {
+        return (shape as { id: string }).id === 'brp:Pad001.Shape.brp'
+          ? [{ id: 'f1' }, { id: 'f2' }, { id: 'f3' }]
+          : [{ id: 'r1' }]
+      }
+      if (type !== 'vertex') return []
+      // f2/f3 carry no vertices ⇒ empty fingerprints the replay cannot produce
+      return (shape as { id: string }).id === 'f1' || (shape as { id: string }).id === 'r1'
+        ? [{ id: 'v1' }, { id: 'v2' }]
+        : []
+    },
+    vertexPosition: (v: unknown) => (v as { id: string }).id === 'v1' ? { x: 0, y: 0, z: 0 } : { x: 1, y: 0, z: 0 },
+  })
+
+  const doc = {
+    objects: [
+      simpleObj('Sketcher::SketchObject', 'Sketch001', { Shape: { file: 'Sketch001.Shape.brp' } }),
+      simpleObj('PartDesign::Pad', 'Pad001', {
+        Sketch: { value: 'Sketch001' }, Length: { value: '5' }, Shape: { file: 'Pad001.Shape.brp' },
+      }),
+    ],
+    typeIndex: new Map(), meta: new Map(),
+  } as never
+
+  it('冻结累积边多于单步回放（无 Body PartDesign 链）→ 诚实 bake，不发巧合映射', async () => {
+    const r = await computeEdgeOrdinalRemap({
+      kernel: subsetKernel(),
+      doc,
+      archive: archiveOf('Sketch001.Shape.brp', 'Pad001.Shape.brp') as never,
+      chainFeatureNames: ['Pad001'],
+      baseFeatureName: 'Pad001',
+      baseBrpFile: 'Pad001.Shape.brp',
+      looseTreeRoot: 'Pad001',
+      only: [1],
+    })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('Body-less PartDesign base')
+  })
+
+  it('正向对照：单步回放覆盖冻结边 → 守卫放行（继续走指纹匹配）', async () => {
+    const coveredKernel = (): EdgeRemapKernel => fakeKernel({
+      fromBREP: (s: string) => ({ id: s }),
+      getSubShapes: (shape: unknown, type: string) => {
+        if (type === 'edge') return [{ id: (shape as { id: string }).id }]
+        if (type !== 'vertex') return []
+        return [{ id: 'v1' }, { id: 'v2' }]
+      },
+      vertexPosition: (v: unknown) => (v as { id: string }).id === 'v1' ? { x: 0, y: 0, z: 0 } : { x: 1, y: 0, z: 0 },
+    })
+    const r = await computeEdgeOrdinalRemap({
+      kernel: coveredKernel(),
+      doc,
+      archive: archiveOf('Sketch001.Shape.brp', 'Pad001.Shape.brp') as never,
+      chainFeatureNames: ['Pad001'],
+      baseFeatureName: 'Pad001',
+      baseBrpFile: 'Pad001.Shape.brp',
+      looseTreeRoot: 'Pad001',
+      only: [1],
+    })
+    // guard passes (the single frozen edge is covered by the single replay
+    // edge) and the unique fingerprint match completes the remap
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.map.get(1)).toBe(1)
+  })
+})
+
+// ---- N-4.4 轮廓域保真守卫（2026-10-16, 2mm-pitch headers） ----
+//
+// The replay extrudes the FROZEN sketch Shape (a wire of ALL geometry edges);
+// the runtime emits cad.sketch (solve -> contour faces) whose prism edge
+// population = the CONTOUR edges. A sketch carrying geometry on no contour
+// (an interior edge — the header diagonal splitting the pin square) makes the
+// frozen wire strictly larger: the two ordinal domains diverge, fingerprints
+// still "uniquely" match inside the wrong domain, and the runtime edgeRef
+// fails (3/3 observed header products CONV-FAIL→RUN-FAIL). Guard: the caller
+// passes each contour-emitted sketch's solved contour edge count; a count
+// mismatch against the frozen Shape is a certain domain divergence ⇒ bake.
+describe('computeEdgeOrdinalRemap × N-4.4 轮廓域保真守卫（frozen wire vs solved contours）', () => {
+  const archiveOf = (...files: string[]) => ({
+    members: new Map(files.map((f) => [f, new TextEncoder().encode(`brp:${f}`)])),
+    zipComment: '',
+  })
+  /** frozen sketch Shape carries `sketchEdges` edges; every other shape 1 edge. */
+  const kernelWith = (sketchEdges: number): EdgeRemapKernel => fakeKernel({
+    fromBREP: (s: string) => ({ id: s }),
+    getSubShapes: (shape: unknown, type: string) => {
+      if (type === 'edge') {
+        return (shape as { id: string }).id === 'brp:Sketch001.Shape.brp'
+          ? Array.from({ length: sketchEdges }, (_, i) => ({ id: `se${i}` }))
+          : [{ id: 'e' }]
+      }
+      if (type !== 'vertex') return []
+      return [{ id: 'v1' }, { id: 'v2' }]
+    },
+    vertexPosition: (v: unknown) => (v as { id: string }).id === 'v1' ? { x: 0, y: 0, z: 0 } : { x: 1, y: 0, z: 0 },
+  })
+  const doc = {
+    objects: [
+      simpleObj('Sketcher::SketchObject', 'Sketch001', { Shape: { file: 'Sketch001.Shape.brp' } }),
+      simpleObj('PartDesign::Pad', 'Pad001', {
+        Sketch: { value: 'Sketch001' }, Length: { value: '5' }, Shape: { file: 'Pad001.Shape.brp' },
+      }),
+    ],
+    typeIndex: new Map(), meta: new Map(),
+  } as never
+  const run = (sketchEdges: number, contourEdges: number | undefined) => computeEdgeOrdinalRemap({
+    kernel: kernelWith(sketchEdges),
+    doc,
+    archive: archiveOf('Sketch001.Shape.brp', 'Pad001.Shape.brp') as never,
+    chainFeatureNames: ['Pad001'],
+    baseFeatureName: 'Pad001',
+    baseBrpFile: 'Pad001.Shape.brp',
+    only: [1],
+    profileContourEdgeCounts: contourEdges === undefined ? undefined : new Map([['Sketch001', contourEdges]]),
+  })
+
+  it('冻结草图边数 ≠ 解算 contour 边数（内环几何）→ 诚实 bake，不进指纹匹配', async () => {
+    // 2mm-pitch header实证: frozen wire 9 edges (8 boundary + 1 diagonal) vs
+    // solved contours 8 edges
+    const r = await run(9, 8)
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.reason).toContain('Sketch001')
+      expect(r.reason).toContain('diverges')
+    }
+  })
+
+  it('计数相符 → 守卫放行，继续走指纹匹配（正向对照）', async () => {
+    const r = await run(8, 8)
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.map.get(1)).toBe(1)
+  })
+
+  it('草图不在轮廓表内（L1/L2，运行期整体 bake）→ 不触发本核对（维持现状）', async () => {
+    const r = await run(9, undefined)
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.map.get(1)).toBe(1)
   })
 })
 

@@ -163,8 +163,14 @@ const CASES: Case[] = [
     // anyway. That fallback is refuted (114 RUN-FAIL vs 35 RUN-OK, no reason
     // separates them — `scripts/rc1-cross-identity-reason.py`), so the fillets
     // now bake with an explicit reason and the run-time never sees Edge49.
+    // 2026-10-16 (N-4.3): Pad003's Midplane now REPLAYS (two half-prisms
+    // fused, mirroring the runtime emission), so the chain gets one feature
+    // further — Fillet001's lineage now fails later and more precisely at
+    // `frozen edge 11 matched 0 replay edges` (the replayed chain lacks an
+    // edge the frozen shape carries ⇒ honest bake, the run-time never sees
+    // it). Fillet still dies on the kernel-rejected chain fuse.
     expectConvertGaps: [
-      { name: 'Fillet001', reason: /fillet-edge-lineage-unresolvable: Pad003: Midplane not replayable/ },
+      { name: 'Fillet001', reason: /fillet-edge-lineage-unresolvable: frozen edge 11 matched 0 replay edges \(need exactly 1\)/ },
       { name: 'Fillet002', reason: /fillet-missing-base/ },
       { name: 'Fillet', reason: /fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed/ },
     ],

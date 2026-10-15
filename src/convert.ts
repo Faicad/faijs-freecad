@@ -25,7 +25,8 @@ import { computeEdgeOrdinalRemap, type EdgeRemapKernel, type EdgeOrdinalRemap } 
 import { checkProductViability } from './product-viability.js';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { bodyFeatureNames } from './codegen.js';
-import { extractContours } from '@faicad/faijs/sketch';
+import { hasConstraintClosedLoop } from './sketch-loop-topology.js';
+import { extractContours, solveSketch, toFreeCadGeoms } from '@faicad/faijs/sketch';
 import type { Contour } from '@faicad/faijs/sketch';
 import { fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs/sketch';
 import type { SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
@@ -253,6 +254,68 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         // travel with the inputs as `external`, so every ref resolves at
         // run time against pinned fixed points — no run-time attempt.
         if (proj.unmapped.length === 0) {
+          // N-4.4 (2026-10-16, USB-micro-B Sketch009): the runtime re-solves
+          // the PROJECTED inputs (the emitted `cad.sketch` payload), not the
+          // original FCStd ones. The projection is lossless for mapped kinds,
+          // but the runtime hand-off RECOMPUTES arc/bspline/ellipse endpoints
+          // from center/radius/angles (project.ts `toFreeCadGeoms`) instead of
+          // carrying the solver's pinned endpoints — on a redundantly
+          // constrained sketch the solved arc endpoints can miss the pinned
+          // line endpoints by ~1e-7, just over contour.js JOIN_TOL (1e-7),
+          // and the runtime throws E_SKETCHC_NO_CONTOUR (measured: 1.0048e-7
+          // on both arc joins of Sketch009; the convert-time original-input
+          // solve — which keeps the solver's own endpoint fields — closes the
+          // loop, so the L0 precheck passes and only the run-time path dies).
+          // Iron rule: a RUN-FAIL is a convert-time bug — statically decide by
+          // running the SAME pipeline the runtime runs (solveSketch +
+          // extractContours(toFreeCadGeoms(...)), exactly faces.js
+          // shapeFromSolved's NO_CONTOUR condition) on the projected inputs.
+          // Scoped to recomputing-endpoint kinds: line/circle/point-only
+          // sketches cannot drift (lines carry their solved endpoints
+          // verbatim; circles self-close; coincident-pinned line joins are
+          // solver-exact), and skipping them keeps the corpus cost flat.
+          // Scoped again to sketches codegen actually emits parametrically
+          // (codegen's `provablyOpen` discriminator, sketch-loop-topology):
+          // a loop-less AND topologically-open sketch is baked from FreeCAD's
+          // on-disk geometry — it never reaches the runtime re-solve, so
+          // re-deciding it here would only churn the verdict level (L0→L2)
+          // without changing the emitted program (door-keeper Sketch001:
+          // convert-time loopCount 0 + open topology ⇒ already baked as
+          // `sketch-solved-no-closed-loop`; the projected path agrees — 0
+          // contours — so there is no runtime attempt to protect).
+          // `loopCount` mirrors the value stored in sketchVerdict (0 for
+          // non-L0 verdicts — their contour list is never extracted).
+          const storedLoopCount = verdict.level === 'L0' ? contours.length : 0;
+          const provablyOpen =
+            storedLoopCount === 0 &&
+            !hasConstraintClosedLoop(geoms, proj.constraints);
+          const needsProjectionCheck = !provablyOpen && geoms.some(
+            (g) => g.kind === 'arc' || g.kind === 'bspline' || g.kind === 'ellipse',
+          );
+          let projectionUnsafe: string | undefined;
+          if (needsProjectionCheck) {
+            try {
+              const projected = await solveSketch(geoms, proj.constraints, { solver, external });
+              if (!projected.converged) {
+                projectionUnsafe = `projected solve status=${projected.status}`;
+              } else if (extractContours(toFreeCadGeoms(projected.geoms)).length === 0) {
+                projectionUnsafe = 'projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)';
+              }
+            } catch (e) {
+              projectionUnsafe = `projected solve threw: ${String((e as Error).message).slice(0, 80)}`;
+            }
+          }
+          if (projectionUnsafe) {
+            // Downgrade to L2 so codegen bakes the sketch (no cad.sketch
+            // emission) and drop the contour entry so the N-4.4 remap domain
+            // check does not treat this sketch as contour-emitted.
+            sketchVerdict.set(obj.name, {
+              level: 'L2',
+              reason: `sketch-projected-no-closed-loop: ${projectionUnsafe}`,
+            });
+            sketchContours.delete(obj.name);
+            continue;
+          }
           sketchInputs.set(obj.name, { geoms, constraints: proj.constraints, external });
         }
         // C2: correlate every projected constraint with its FCStd source, in
@@ -392,6 +455,14 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   );
   if (g3Targets.length > 0) {
     const kernel = (await initOcctWasm()) as unknown as EdgeRemapKernel;
+    // N-4.4: 运行期以 contour 形态发射的草图（parametric `cad.sketch` 或 L0
+    // fallback `cad.profile`）→ 其解算 contour 的边数。edge-remap 用它核对
+    // profile 特征重放的冻结草图 Shape 边数：不符即域漂移（内环几何），
+    // 诚实 bake。L1/L2 草图（运行期整体 bake 成资产）不入表。
+    const profileContourEdgeCounts = new Map<string, number>();
+    for (const [name, contours] of sketchContours) {
+      profileContourEdgeCounts.set(name, contours.reduce((n, c) => n + c.segments.length, 0));
+    }
     // G3-2d: name of the loose boolean tree root a Part-workbench feature
     // anchors at — walk Base/Tool/Shapes links upward to the last boolean
     // node (its frozen Shape is the EdgeN domain the ordinals reference).
@@ -436,6 +507,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       edgeRemaps.set(obj.name, await computeEdgeOrdinalRemap({
         kernel, doc: doc.value, archive: unpacked.value, chainFeatureNames, baseFeatureName, baseBrpFile,
         looseTreeRoot, only: only.length > 0 ? only : undefined,
+        profileContourEdgeCounts,
       }));
     }
   }

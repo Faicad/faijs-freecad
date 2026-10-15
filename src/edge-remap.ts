@@ -17,7 +17,17 @@
  * v1 重放 op 集（实测 still-failing 语料的链上 op 分布后定型）：Pad/Revolution
  * 的面挤出/旋转（fromBREP 冻结 sketch 面 + Length/Reversed）、Pocket/Cut 的
  * 减（同上）、非累积体的 fromBREP（Part::Box/Cylinder 等图元与 import_brep
- * 资产——它们的冻结 Shape 即单步形状）。Midplane/UpTo/镜像族 ⇒ 重放失败 ⇒ bake。
+ * 资产——它们的冻结 Shape 即单步形状）。UpTo/镜像族 ⇒ 重放失败 ⇒ bake；
+ * Midplane ⇒ 双臂棱柱 fuse 回放（N-4.3, 2026-10-15，镜像运行期发射）。
+ *
+ * N-4.4 轮廓域保真守卫（2026-10-16）：profile 特征的重放 extrusion 用的是
+ * **冻结草图 Shape**（FreeCAD 存下的 geometry 线集合），而运行期发射的是
+ * `cad.sketch`（解算 → contour 构面）后的 extrude——两者的边集只当「冻结
+ * 线集 ≡ contour 边集」时才相等。草图带**不在任何 contour 上的几何**（内环
+ * 线，如把引脚方框切开的对角线）时冻结线集更大，两个序号域漂移，映射出的
+ * 每个序号都是毒药（运行期 edgeRef 解析错边/邻面无 role lineage）。调用方
+ * 经 `profileContourEdgeCounts` 传入每张草图解算 contour 的边数；计数不符
+ * ⇒ 确定性域漂移 ⇒ 诚实 bake（判据是框架无关的拓扑计数）。
  */
 
 import type { FcstdDocument, FcstdObject } from './document.js';
@@ -122,6 +132,7 @@ export function buildReplayOps(
   kernel: EdgeRemapKernel,
   chainFeatureNames: readonly string[],
   uptoFeatureName: string,
+  domainCounts?: ReadonlyMap<string, number>,
 ): { ok: true; ops: ReplayOp[] } | { ok: false; reason: string } {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   const ops: ReplayOp[] = [];
@@ -139,7 +150,7 @@ export function buildReplayOps(
     if (SKIP_TYPES.has(byName.get(name)?.type ?? '')) continue;
     const obj = byName.get(name);
     if (!obj) return { ok: false, reason: `chain feature ${name} missing from document` };
-    const prism = singleStepShape(obj, doc, archive, kernel);
+    const prism = singleStepShape(obj, doc, archive, kernel, domainCounts);
     if (!prism.ok) return { ok: false, reason: `${name}: ${prism.reason}` };
     if (ops.length === 0 && obj.type !== 'PartDesign::Pocket' && obj.type !== 'Part::Cut') {
       ops.push({ op: 'base', shape: prism.shape });
@@ -243,6 +254,7 @@ export function buildLooseReplayOps(
   archive: FcstdArchive,
   kernel: EdgeRemapKernel,
   rootName: string,
+  domainCounts?: ReadonlyMap<string, number>,
 ): { ok: true; ops: ReplayOp[] } | { ok: false; reason: string } {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   const ops: ReplayOp[] = [];
@@ -290,7 +302,7 @@ export function buildLooseReplayOps(
       return { ok: false, reason: `loose-chain ${obj.type} ${name} is a cumulative intermediate node — not replayable (G3-2e)` };
     }
     // leaf: single-step frozen shape
-    const prism = singleStepShape(obj, doc, archive, kernel);
+    const prism = singleStepShape(obj, doc, archive, kernel, domainCounts);
     if (!prism.ok) return { ok: false, reason: `${name}: ${prism.reason}` };
     // the very first leaf is the chain base regardless of nominal mode —
     // unless the tree's first leaf is a subtraction target (degenerate:
@@ -320,9 +332,16 @@ function singleStepShape(
   doc: FcstdDocument,
   archive: FcstdArchive,
   kernel: EdgeRemapKernel,
+  domainCounts?: ReadonlyMap<string, number>,
 ): { ok: true; shape: unknown } | { ok: false; reason: string } {
-  // profile-driven features: find the profile sketch / source shape
-  const profileProp = obj.properties.get('Profile') ?? obj.properties.get('Sections');
+  // profile-driven features: find the profile sketch / source shape.
+  // N-4.3 (2026-10-15): the legacy `Sketch` property fallback mirrors
+  // feature-translate's profileLink (feature-translate.ts:671-672). Old
+  // FreeCAD saves store the Pad/Pocket profile link under `Sketch`, not
+  // `Profile` (census: 113 CONV-FAIL products baked with
+  // `no Profile link` purely because the replay engine lacked the fallback
+  // the runtime translator has had all along).
+  const profileProp = obj.properties.get('Profile') ?? obj.properties.get('Sections') ?? obj.properties.get('Sketch');
   const profileLink = profileProp?.children[0]?.attributes['value'];
   switch (obj.type) {
     case 'PartDesign::Pad':
@@ -336,17 +355,57 @@ function singleStepShape(
       const typeEl = obj.properties.get('Type')?.children[0];
       const type = typeEl?.attributes['value'] ?? typeEl?.valueText ?? 'Length';
       if (type !== 'Length' && type !== '0' && type !== '') return { ok: false, reason: `Pad/Pocket Type=${type} not replayable` };
-      if (propBool(obj, 'Midplane')) return { ok: false, reason: 'Midplane not replayable' };
       const len = propNum(obj, 'Length');
       if (len === undefined || len === 0) return { ok: false, reason: 'missing/zero Length' };
-      // Pad grows along +normal (Reversed flips); Pocket cuts INTO the
-      // material, i.e. along −normal by default (Reversed flips back).
       const intoMaterial = obj.type === 'PartDesign::Pocket';
       const reversed = propBool(obj, 'Reversed');
       const sign = (intoMaterial !== reversed ? -1 : 1);
       const face = frozenFace(profileLink, doc, archive, kernel);
       if (!face.ok) return { ok: false, reason: face.reason };
+      // N-4.4 轮廓域保真守卫（2026-10-16）：运行期对本 profile 发射的是
+      // `cad.sketch`（解算 → contour 构面）后的 extrude，其棱柱边集 =
+      // contour 边集；本重放 extrude 的是冻结草图 Shape（全部 geometry 边
+      // 的线集合）。两者只当「冻结线集 ≡ contour 边集」时同域——草图带不
+      // 在任何 contour 上的几何（内环线）时冻结线集更大，序号域漂移，
+      // 指纹匹配仍可能"唯一命中"（命中在错的域里），运行期 edgeRef 遂解析
+      // 错边或撞上无 role lineage 的邻面。实证：2x1/2x2/2x24 2mm-pitch
+      // header（frozen 9e vs contours 8e，对角线切方框）三例全部
+      // CONV-FAIL→RUN-FAIL；113 产品普查中计数不符仅 5 例，另 2 例本就
+      // 诚实 bake。计数判据框架无关（两侧都是拓扑计数），不依赖 placement。
+      const contourEdges = domainCounts?.get(profileLink);
+      if (contourEdges !== undefined) {
+        const frozenEdges = kernel.getSubShapes(face.shape, 'edge').length;
+        if (frozenEdges !== contourEdges) {
+          return {
+            ok: false,
+            reason: `profile sketch ${profileLink}: frozen Shape carries ${frozenEdges} edge(s) but the solved contours carry ${contourEdges} — replay ordinal domain diverges from the runtime emission (interior geometry)`,
+          };
+        }
+      }
       const n = sketchNormal(face.sketch);
+      if (propBool(obj, 'Midplane')) {
+        // N-4.3 (2026-10-15): midplane replay — mirror the RUNTIME emission
+        // (feature-translate.ts:1381-1391): two half prisms about the sketch
+        // plane, fused. The remap's consumer is the runtime edgeRef, so the
+        // replay must model the same construction the emitted chain builds;
+        // a single translated full-length prism would produce a different
+        // edge population (fuse split seams) and silently poison the map.
+        // Reversed is a geometric no-op on a symmetric prism. Census: 57
+        // products (all Body-ful, all `Profile` era) carried this gap.
+        const half = len / 2;
+        let pos: unknown;
+        let neg: unknown;
+        let shape: unknown;
+        try {
+          pos = kernel.extrude(face.shape, n[0] * half, n[1] * half, n[2] * half);
+          neg = kernel.extrude(face.shape, -n[0] * half, -n[1] * half, -n[2] * half);
+          shape = kernel.fuse(pos, neg, [], 1e-7);
+        } catch (e) {
+          return { ok: false, reason: `kernel midplane extrude/fuse threw: ${String(e).slice(0, 80)}` };
+        }
+        if (!shape) return { ok: false, reason: 'kernel midplane fuse returned nothing' };
+        return { ok: true, shape };
+      }
       // R-1 (2026-10-08): the kernel THROWS on an unprofitable profile instead
       // of returning null (`extrude: Solids are not Processed`, hit while
       // censusing the corpus). An uncaught throw here is not a verdict — it
@@ -453,8 +512,13 @@ export async function computeEdgeOrdinalRemap(deps: {
   /** 需要判定的冻结 EdgeN 序号（1 起，fillet/chamfer 的 Base.subs 引用集）；
    *  缺省 = 全部边（过度保守，见 matchEdgeOrdinals 的 R-C 注）。 */
   only?: readonly number[];
+  /** N-4.4: 草图名 → 该草图转换期解算 contour 的边数（仅运行期以 contour
+   *  形态发射的草图——parametric `cad.sketch` 或 L0 fallback `cad.profile`）。
+   *  profile 特征重放前核对冻结草图 Shape 的边数；不符 ⇒ 域漂移 ⇒ bake。
+   *  不在表内的草图（L1/L2，运行期整体 bake 成资产）不触发本核对。 */
+  profileContourEdgeCounts?: ReadonlyMap<string, number>;
 }): Promise<EdgeOrdinalRemap> {
-  const { kernel, doc, archive, chainFeatureNames, baseFeatureName, baseBrpFile, looseTreeRoot, only } = deps;
+  const { kernel, doc, archive, chainFeatureNames, baseFeatureName, baseBrpFile, looseTreeRoot, only, profileContourEdgeCounts } = deps;
   if (!baseBrpFile) return { ok: false, reason: `base ${baseFeatureName} has no frozen cumulative Shape` };
   const brp = memberText(archive, baseBrpFile);
   if (!brp) return { ok: false, reason: `frozen member ${baseBrpFile} missing` };
@@ -467,8 +531,8 @@ export async function computeEdgeOrdinalRemap(deps: {
   if (!frozenShape) return { ok: false, reason: `fromBREP(${baseBrpFile}) returned nothing` };
 
   const replay = looseTreeRoot
-    ? buildLooseReplayOps(doc, archive, kernel, looseTreeRoot)
-    : buildReplayOps(doc, archive, kernel, chainFeatureNames, baseFeatureName);
+    ? buildLooseReplayOps(doc, archive, kernel, looseTreeRoot, profileContourEdgeCounts)
+    : buildReplayOps(doc, archive, kernel, chainFeatureNames, baseFeatureName, profileContourEdgeCounts);
   if (!replay.ok) {
     // G3-5 identity fallback — **REFUTED (R-1, 2026-10-08)**. Was: a replay
     // that CANNOT RUN (Revolution/Groove unsupported, Pad without Profile
@@ -512,5 +576,31 @@ export async function computeEdgeOrdinalRemap(deps: {
 
   const frozenPrints = kernel.getSubShapes(frozenShape, 'edge').map((h) => edgeFingerprint(kernel, h));
   const replayPrints = kernel.getSubShapes(chain, 'edge').map((h) => edgeFingerprint(kernel, h));
+  // N-4.3 domain-coverage guard (2026-10-15, 2-5inch-Disk-Drive-7mm-SATA):
+  // a Body-less PartDesign feature is emitted by codegen as a SINGLE-STEP
+  // variable (no Body ⇒ no chain head to retarget edgeRef at), so the frozen
+  // base Shape must BE that single step. Old corpus files accumulate a whole
+  // implicit document-order chain into one feature's frozen Shape (110 edges
+  // measured) while the replay can only rebuild the feature's own prism (36
+  // edges) — every referenced frozen edge then finds a "unique" twin inside
+  // that subset by coincidence, the remap looks sound, and the runtime
+  // edgeRef fails on adjacent-face role lineage (RUN-FAIL = convert-time bug
+  // per the iron rule). Guard: in this configuration the replay must EXPLAIN
+  // the whole frozen edge population; uncovered frozen edges ⇒ honest bake.
+  // Scoped to Body-less PartDesign bases on purpose: Body chains and
+  // Part-workbench boolean trees replay their full construction history, and
+  // the G3-2b doctrine tolerates unrefereed-edge loss there (R-C).
+  if (looseTreeRoot) {
+    const rootObj = doc.objects.find((o) => o.name === looseTreeRoot);
+    if (rootObj && rootObj.type.startsWith('PartDesign::')) {
+      const uncovered = frozenPrints.filter((fp) => !replayPrints.some((rp) => sameFp(rp, fp)));
+      if (uncovered.length > 0) {
+        return {
+          ok: false,
+          reason: `Body-less PartDesign base: frozen shape carries ${uncovered.length} edge(s) the single-step replay cannot produce (implicit cumulative chain)`,
+        };
+      }
+    }
+  }
   return matchEdgeOrdinals(frozenPrints, replayPrints, only);
 }
