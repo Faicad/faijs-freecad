@@ -330,3 +330,72 @@ N-5（RUN-FAIL 残族，P2，依赖 N-2 完成后的新分布）
 ```
 
 建议执行顺序：N-1 → N-2 → N-3 → N-4 → N-5 → N-7；N-6 清单先行、执行等发布。
+
+## 10. N-4 进度台账（2026-10-16）
+
+### 10.1 N-4.3 no-profile 桶点修复（113 产品复测，零回归）
+
+`out/n4-noprofile-rels.txt`（r6 CONV-FAIL 中无 Profile link 的 113 产品）：
+
+- **legacy Sketch 回退**（edge-remap.ts `singleStepShape`）：老 FreeCAD 把
+  Pad/Pocket 轮廓链接存在 `Sketch` 属性而非 `Profile`——运行期翻译器
+  （feature-translate.ts profileLink）一直有该回退，重放引擎没有，导致整桶
+  因 `no Profile link`  bake。补上后重放链与运行期同构。
+- **Body-less 域覆盖守卫**：Body-less PartDesign 基座的冻结 Shape 携带隐式
+  累积链的全部边（实测 178/88/36 边），单步重放不可能复现 ⇒ 诚实 bake。
+- **Midplane 双臂回放**：复刻运行期发射（feature-translate.ts:1381-1391）：
+  两个半棱柱 fuse。消除全部 `Midplane not replayable` 缺口（57 产品普查，
+  见 §10.3）。
+- **N-4.4 轮廓域保真守卫**：重放 extrude 冻结草图 Shape，运行期发射的是
+  解算 contour 面；草图含不在任何 contour 上的几何（内环线，如切方框的
+  对角线）时两序号域漂移，指纹匹配在错的域里"唯一命中" ⇒ 运行期 edgeRef
+  解析错边。守卫按轮廓边数静态核对（113 产品普查：仅 5 例计数不符，
+  3 例即 2mm-pitch header 回归，另 2 例本就诚实 bake）。
+- **N-4.4 投影解算验证守卫**：复刻运行期 `solveSketch +
+  extractContours(toFreeCadGeoms(...))`（faces.js shapeFromSolved 的
+  NO_CONTOUR 条件）判定投影输入；弧/bspline/椭圆端点在
+  `toFreeCadGeoms` 被 center+radius+angle 重算，冗余约束下漂移
+  ~1.0048e-7 > JOIN_TOL 1e-7 ⇒ 运行期 E_SKETCHC_NO_CONTOUR
+  （USB-micro-B Sketch009 实证）。
+
+**复测裁决（4 批，113 产品，守卫代码）**：12 RUN-OK / 13 RUN-FAIL /
+88 诚实 CONV-FAIL，**新回归 0**。13 个 RUN-FAIL 全部对照 full-0309
+baseline 同状态同错误类（statement/callee/E_ 码）：DIN471 M22 ×1
+（fillet role-table）+ DIN93 TabWasher 族 M10–M36 ×12
+（E_FILLET_RADIUS_TOO_LARGE）——N-5 残族。b02 曾暴露 4 个分类回退
+（3 header + USB-micro-B），均由 N-4.4 守卫逐个验证回到诚实 CONV-FAIL。
+证据：`out/n4-guard-verify/EVIDENCE.md`。
+
+### 10.2 守卫作用域修正（npm test 门禁暴露，非回归误伤）
+
+- door-keeper Sketch001：convert 期 0 loop + 开放拓扑 ⇒ codegen 已按
+  `sketch-solved-no-closed-loop` bake（不发射 cad.sketch），投影守卫
+  又降级 L2 只搅动 verdict 不改发射程序 ⇒ 守卫增设 `provablyOpen`
+  跳过条件（复刻 codegen 判别式）。
+- Batman shelf Fillet001：Midplane 回放生效后失败点后移为
+  `frozen edge 11 matched 0 replay edges (need exactly 1)`，测试期望
+  随原因字符串更新。
+- 逐产品复验：USB-micro-B / DA-XX-XXX-TCA 守卫照旧触发；door-keeper /
+  slide-sw 改由 codegen bake（等价原因），产品分类零变化。
+- 全门禁绿：tsc 0 错误；45 文件 / 460 测试 PASS。
+
+### 10.3 Midplane 57 产品复测（零回归）
+
+`out/n4-midplane-rels.txt`：57 产品全部维持 CONV-FAIL（r6 参照同为 57
+CONV-FAIL）。`Midplane not replayable` 缺口 85 例全部消除（r6 541 gap
+→ 现 536）；7 例 fillet/chamfer lineage 完全解出，其余迁移到
+`chain replay fuse failed` / 其他特征不可重放等既有下游缺口
+（Pad/Pocket Type=1「ToLast」~15 例、`frozen edge N matched 0 replay
+edges` ~19 例、链级 fuse 失败 22 例）。**无产品升级至 RUN-OK，亦无回归。**
+
+### 10.4 移交 N-5 的下一批靶子（按实例数）
+
+1. `chain replay fuse failed: OcctError: fuse: boolean operation failed`
+   （r6 全局 50 例，Midplane 桶内 22 例）——OCC 布尔鲁棒性。
+2. `Pad/Pocket Type=1 not replayable`（ToLast，Midplane 桶内 ~15 例）——
+   重放链已持有累积 Shape，"挤到最后一个面"可静态计算。
+3. `frozen edge N matched 0 replay edges`（Midplane 桶内 ~19 例）——
+   重放 Shape 边集与冻结 Shape 的系统性差异（seam/union 接缝）。
+4. N-4.4 域守卫的反向形态 `frozen 2 vs contours 37`（Pad002/Pad003）——
+   冻结草图 Shape 边数少于解算 contour，疑 FCStd 存了部分/陈旧 Shape，
+   需取样本定位。
