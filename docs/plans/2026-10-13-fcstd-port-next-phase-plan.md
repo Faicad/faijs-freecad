@@ -203,6 +203,47 @@
 5. `Part::Loft` 侧：`ruled:false` 仍受支持（无需动作）；`Closed` 维持 bake
    （loftAdvanced 无 closed 选项，当日已核）。
 
+**验收（2026-10-15 闭环）**
+
+- **普查（268 sweep 特征 / 94 产品）**：
+  - `Mode` 属性**全缺失**（268/268）→ 取向落在 `Frenet` 布尔：true 164 / false 104；
+    `propBool(obj,'Frenet')` 缺失返 false 即 FreeCAD Frenet 默认语义。
+  - `Transition` 为整数索引 0/1/2 = 5 / 210 / 53；FreeCAD 权威顺序
+    `Transformed(0) / Right corner(1) / Round corner(2)`（语料整数分布印证）。
+- **默认行为探针（判决性）**：非平面脊柱样本上，基础 `cad.sweep(profile, spine)` 零选项
+  ≡ `orientation:'fixed'` 包围盒，**≠** `orientation:'frenet'`；旧代码发
+  `{frenet,transitionMode}` 被 op 层 `runImpl(...args)` 静默吞掉 → 内核跑默认值
+  （frenet=false），与文档要求 Frenet=true 相悖。**这是 N-3 的真正根因，非枚举命名**。
+- **修复落点（`src/feature-translate.ts`）**：
+  - `normalizeSweepTransition` 按权威顺序 0/1/2 → `transformed`/`right`/`round`，
+    缺失返 `undefined`（旧映射 `'1'→transformed` 把 Right corner 错标为 Transformed 已修正）。
+  - Part::Sweep 分支：`frenet = propBool(obj,'Frenet')`；发射改为基于 (Frenet, Transition)
+    的静态分流：
+    | Frenet | Transition | 发射 |
+    |---|---|---|
+    | false | Transformed(0) | 零选项 `cad.sweep` |
+    | true  | Transformed(0) | `cad.sweepAdvanced({frenet:true})` |
+    | * | Right corner(1)  | `cad.sweepAdvanced({[orientation:'frenet',] transitionMode:'rightCorner'})` |
+    | * | Round corner(2)  | `cad.sweepAdvanced({[orientation:'frenet',] transitionMode:'roundCorner'})` |
+    - 删除 `Mode==='Auxiliary'||'2'` 的 bake（语料零 Auxiliary 实例，仅留 legacy 防御）；
+      unmapped 诚实 bake 标签 `sweep-transition-unmapped`。
+  - **顺带封堵 `toSweepFullOptions` 陷阱**：该函数只映射 `orientation`，**不映射 frenet**
+    → Frenet 必须以 `orientation:'frenet'` 传递，否则静默丢失；已补单测钉死。
+- **复测（94 产品 / 3 批，批间孤儿进程检查）**：
+  - 状态：RUN-OK **34** / CONV-FAIL **53** / TIMEOUT **5** / RUN-FAIL **2**。
+  - **`sweep-transition-unsupported` gap 归零**（原 92+）→ N-3 解封确认。
+  - 残 53 CONV-FAIL **全部为上游级联** `sweep-spine-baked-upstream:SketchXXX`
+    （草图未闭合 / 上游 bake），非 N-3 职责，移交 N-4/N-7 复核收缩。
+  - 2 RUN-FAIL：`HVAC/Ducts/Flex/Duct_flex_complete`（frenet=false+Round corner，
+    BezCurve sweepFull 运行期失败）、`HVAC/Ducts/Oval/Duct_curved_oval_complete`
+    （frenet=true+Right corner，网格内存越界）→ 解封后**新暴露运行期面，非回归**，移交 N-5。
+  - 5 TIMEOUT 维持 300s 阈值（临界慢 ~101s 级），不入册。
+  - 净变化：1 已 RUN-OK 保留 + **33 CONV-FAIL→RUN-OK** + 2 CONV-FAIL→RUN-FAIL（新暴露）
+    + 5 CONV-FAIL→TIMEOUT = CONV-FAIL 93→53（-40），**0 回归**。
+- **门禁**：全量 **45 文件 / 452 测试 PASS**；0 回归 / 33 修复 / 0 无原因失败。
+  提交：`fix(freecad): emit sweeps via sweepAdvanced; correct the Transition enum mapping`
+  （980262c）、`test(freecad): add N-3 sweep census and default-behavior probes`（defaf07）。
+
 ## 4. N-4（P1）CONV-FAIL 493 分桶复核与点修复
 
 1. 用当日聚合口径把 §0.2 表固化为 `scripts/n4-convfail-buckets.mjs`（product-level，
