@@ -4,6 +4,7 @@
  *
  * WHY THIS EXISTS
  * ---------------
+ *
  * Commit fd7ea2e performed a mechanical cross-file rename and replaced the
  * TRAILING byte of every multi-byte UTF-8 sequence with `?` (0x3F) across 29
  * files in src/ and scripts/ (em-dashes, Chinese comments, unit symbols). The
@@ -16,13 +17,32 @@
  * re-saved is VALID UTF-8 but silently carries replacement characters. Both
  * modes are checked here.
  *
+ * A third mode, diagnosed on 2026-10-15 (commit 32d69ec in fcstd-port), is a
+ * CP936/GBK decode->encode round-trip: any byte >= 0x81 followed by a byte
+ * < 0x40 is collapsed into a single `?` (0x3F). Because 0x0A (newline),
+ * 0x20 (space) and 0x30-0x39 (digits) are all < 0x40, this silently eats
+ * whole newlines and digit runs. It also produces invalid UTF-8, so check 1
+ * below catches it; the root cause is a tool that reads/writes text through
+ * the system ANSI code page (classically Windows PowerShell 5.1's default
+ * Get-Content / Set-Content / Out-File / `>` / `>>`).
+ *
  * WHAT IT CHECKS
  * --------------
- * For every text file under src/, scripts/, docs/ (the three git-tracked
- * content roots):
+ * For every text file under the scanned content roots:
  *   1. strict UTF-8 validity — reports the byte offset of the first invalid
  *      byte, with line/col and a hex context window;
  *   2. absence of U+FFFD (replacement character) anywhere in the decoded text.
+ *
+ * Scanned roots (2026-10-15 widening):
+ *   - directories walked recursively: src/, scripts/, docs/, test/, .github/
+ *   - repo-root level files (non-recursive): README.md, AGENTS.md, package.json,
+ *     tsconfig*.json, eslint.config.mjs, vitest.config.ts, ...
+ *
+ * Root-level files were added because the 32d69ec corruption hit README.md
+ * (repo root) and tools/README.md, neither of which any include-root covered —
+ * a genuine blind spot. Root-level scanning is non-recursive on purpose so that
+ * incidental root directories (node_modules/, dist/, out/, .workbuddy/, ...)
+ * are never traversed.
  *
  * The working tree is scanned (not just git-tracked files): the gate must see
  * what a commit would capture.
@@ -41,7 +61,7 @@ import { dirname, join, relative, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
-const ROOTS = ['src', 'scripts', 'docs']
+const SCAN_DIRS = ['src', 'scripts', 'docs', 'test', '.github']
 
 // Text extensions only — binary assets (images, .brp, .zip) are never valid
 // UTF-8 by construction and would false-positive.
@@ -56,8 +76,8 @@ const TEXT_EXTENSIONS = new Set([
   '.html', '.htm', '.css', '.svg', '.xml',
 ])
 
-// Directories never scanned even if nested under a root (defence in depth:
-// none of the three roots currently contains these).
+// Directories never scanned even if nested under a scanned root (defence in
+// depth: none of the scanned roots currently contains these).
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'out', '.git', '.workbuddy', 'coverage'])
 
 /**
@@ -123,50 +143,57 @@ function walk(dir, acc) {
   return acc
 }
 
-const failures = []
-let scanned = 0
-let skippedBinary = 0
-
-for (const root of ROOTS) {
-  const abs = join(ROOT, root)
+const files = []
+for (const dir of SCAN_DIRS) {
+  const abs = join(ROOT, dir)
   let st
   try { st = statSync(abs) } catch { st = null }
   if (!st || !st.isDirectory()) {
     console.error(`[check-file-encoding] SETUP ERROR: expected directory not found: ${abs}`)
     process.exit(2)
   }
-  for (const file of walk(abs, [])) {
-    if (!TEXT_EXTENSIONS.has(extname(file).toLowerCase())) { skippedBinary++; continue }
-    scanned++
-    const buf = readFileSync(file)
-    if (buf.length === 0) continue
+  walk(abs, files)
+}
+// Repo-root level files, non-recursive (see "Scanned roots" above).
+for (const entry of readdirSync(ROOT, { withFileTypes: true })) {
+  if (entry.isFile()) files.push(join(ROOT, entry.name))
+}
 
-    // Check 1: strict UTF-8 validity (offset-reporting).
-    const bad = firstInvalidUtf8Offset(buf)
-    if (bad >= 0) {
-      const { line, col } = lineColOf(buf, bad)
-      const { hex, marker } = hexWindow(buf, bad)
-      failures.push({
-        file: relative(ROOT, file),
-        kind: 'invalid-utf-8',
-        detail: `byte ${bad} (line ${line}, col ${col})`,
-        hex, marker,
-      })
-      continue
-    }
+const failures = []
+let scanned = 0
+let skippedBinary = 0
 
-    // Check 2: no U+FFFD replacement characters (valid-UTF-8 corruption mode).
-    const text = buf.toString('utf8')
-    const fffd = text.indexOf('\uFFFD')
-    if (fffd >= 0) {
-      const byteOffset = Buffer.byteLength(text.slice(0, fffd), 'utf8')
-      const { line, col } = lineColOf(buf, byteOffset)
-      failures.push({
-        file: relative(ROOT, file),
-        kind: 'replacement-char (U+FFFD)',
-        detail: `char ${fffd} (byte ${byteOffset}, line ${line}, col ${col})`,
-      })
-    }
+for (const file of files) {
+  if (!TEXT_EXTENSIONS.has(extname(file).toLowerCase())) { skippedBinary++; continue }
+  scanned++
+  const buf = readFileSync(file)
+  if (buf.length === 0) continue
+
+  // Check 1: strict UTF-8 validity (offset-reporting).
+  const bad = firstInvalidUtf8Offset(buf)
+  if (bad >= 0) {
+    const { line, col } = lineColOf(buf, bad)
+    const { hex, marker } = hexWindow(buf, bad)
+    failures.push({
+      file: relative(ROOT, file),
+      kind: 'invalid-utf-8',
+      detail: `byte ${bad} (line ${line}, col ${col})`,
+      hex, marker,
+    })
+    continue
+  }
+
+  // Check 2: no U+FFFD replacement characters (valid-UTF-8 corruption mode).
+  const text = buf.toString('utf8')
+  const fffd = text.indexOf('\uFFFD')
+  if (fffd >= 0) {
+    const byteOffset = Buffer.byteLength(text.slice(0, fffd), 'utf8')
+    const { line, col } = lineColOf(buf, byteOffset)
+    failures.push({
+      file: relative(ROOT, file),
+      kind: 'replacement-char (U+FFFD)',
+      detail: `char ${fffd} (byte ${byteOffset}, line ${line}, col ${col})`,
+    })
   }
 }
 
@@ -185,7 +212,8 @@ if (failures.length > 0) {
   )
   console.error(
     '[check-file-encoding] Likely cause: a mechanical rewrite truncated or replaced' +
-      ' multi-byte UTF-8 sequences (cf. fd7ea2e). Revert or repair the file, then re-run.',
+      ' multi-byte UTF-8 sequences (cf. fd7ea2e), or a tool read/wrote text through' +
+      ' the system ANSI code page (CP936/GBK). Revert or repair the file, then re-run.',
   )
   process.exit(1)
 }

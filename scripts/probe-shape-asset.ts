@@ -28,8 +28,8 @@ if (!isOk(unpacked)) throw new Error(`unpack failed: ${JSON.stringify(unpacked.e
 const members = unpacked.value.members;
 const xml = memberText(unpacked.value, 'Document.xml');
 if (xml === undefined) throw new Error('Document.xml missing');
-const doc = parseDocumentXml(xml);
-if (!isOk(doc)) throw new Error(`parse failed: ${doc.error.message}`);
+const doc = await parseDocumentXml(xml);
+if (!isOk(doc)) throw new Error(`parse failed: ${doc.error?.message ?? JSON.stringify(doc)}`);
 
 const lower = new Map<string, string>();
 for (const k of members.keys()) lower.set(k.toLowerCase(), k);
