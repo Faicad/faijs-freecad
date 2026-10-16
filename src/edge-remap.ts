@@ -34,6 +34,7 @@ import type { FcstdDocument, FcstdObject } from './document.js';
 import { memberText, type FcstdArchive } from './unpack.js';
 import { shapeBrpFile } from './external-geo.js';
 import { placementOf, quatToMatrix } from './placement.js';
+import { featureTypeOf } from './feature-translate.js';
 
 /** 一条边的指纹：两端顶点坐标（0.1 nm 量化、排序），构造史无关。 */
 export type EdgeFp = [number, number, number][];
@@ -132,6 +133,13 @@ export interface EdgeRemapKernel {
   makeWire(edges: unknown[]): unknown;
   makeFace(wire: unknown): unknown;
   addHolesInFace(face: unknown, holes: unknown[]): unknown;
+  /** N-5.3: world AABB of a shape — drives the upTo truncation plane. */
+  getBoundingBox(shape: unknown): { xmin: number; ymin: number; zmin: number; xmax: number; ymax: number; zmax: number };
+  /** N-5.3: infinite half-space solid bounded by the plane through `origin`
+   *  with `normal` (fills the side `normal` points into) — clips the upTo prism. */
+  halfSpace(origin: { x: number; y: number; z: number }, normal: { x: number; y: number; z: number }): unknown;
+  /** N-5.3: boolean intersection (BRepAlgoAPI_Common) — long-prism ∩ half-space. */
+  common(a: unknown, b: unknown): unknown;
 }
 
 /** 链上单个特征的重放指令（由 `buildReplayOps` 从 doc 对象图提取）。 */
@@ -140,7 +148,11 @@ export type ReplayOp =
   | { op: 'cut'; shape: unknown }
   | { op: 'base'; shape: unknown }
   /** G3-2f: constant-radius fillet on edges matched by frozen fingerprint. */
-  | { op: 'fillet'; radius: number; edgeFps: EdgeFp[] };
+  | { op: 'fillet'; radius: number; edgeFps: EdgeFp[] }
+  /** N-5.3: Pad UpToLast — clip a long prism against the running chain's far
+   *  bbox face (the support's last/first face along the extrude normal), then
+   *  fuse (pad) / cut (pocket) it into the accumulated chain at exec time. */
+  | { op: 'upToExtrude'; faceShape: unknown; normal: [number, number, number]; upTo: 'last' | 'first'; kind: 'fuse' | 'cut' };
 
 /**
  * 从 doc 对象图提取重放指令序列（Base 起到 fillet 的 BaseFeature 为止）。
@@ -174,7 +186,11 @@ export function buildReplayOps(
     if (!obj) return { ok: false, reason: `chain feature ${name} missing from document` };
     const prism = singleStepShape(obj, doc, archive, kernel, domainCounts, emittedSketchContours);
     if (!prism.ok) return { ok: false, reason: `${name}: ${prism.reason}` };
-    if (ops.length === 0 && obj.type !== 'PartDesign::Pocket' && obj.type !== 'Part::Cut') {
+    if (prism.upTo) {
+      // N-5.3: UpToLast Pad — the clip against the accumulated chain is deferred
+      // to replayChain (which holds the running base); emit a self-contained op.
+      ops.push({ op: 'upToExtrude', faceShape: prism.shape, normal: prism.upTo.normal, upTo: prism.upTo.upTo, kind: 'fuse' });
+    } else if (ops.length === 0 && obj.type !== 'PartDesign::Pocket' && obj.type !== 'Part::Cut') {
       ops.push({ op: 'base', shape: prism.shape });
     } else if (obj.type === 'PartDesign::Pocket' || obj.type === 'Part::Cut') {
       ops.push({ op: 'cut', shape: prism.shape });
@@ -236,6 +252,29 @@ export function replayChain(
         chain = kernel.fillet(chain!, handles, op.radius);
       } catch (e) {
         return { ok: false, reason: `chain replay fillet failed: ${String(e).slice(0, 80)}` };
+      }
+    } else if (op.op === 'upToExtrude') {
+      // N-5.3: Pad UpToLast — `chain` (the accumulated support up to this
+      // feature) is the baseFeature; clip the long prism against its far/first
+      // bbox face, then fuse (pad) / cut (pocket) into the running chain.
+      if (!chain) {
+        // UpToLast as the chain's FIRST feature: there is no prior support to
+        // clip against — FreeCAD itself rejects UpToLast without a previous
+        // feature (the runtime translator bakes it as
+        // 'pad-upTo-missing-base', feature-translate.ts:1351-1363). Clipping
+        // against the profile face's own bbox would yield a garbage ~1mm
+        // prism whose bottom-face edges can coincidentally match the frozen
+        // base's, poisoning the ordinal map — fail honestly instead.
+        return { ok: false, reason: 'chain replay upTo failed: UpToLast pad is the chain\'s first feature (no prior support to clip against)' };
+      }
+      const clip = extrudeUpToReplay(kernel, op.faceShape, op.normal, op.upTo, chain);
+      if (!clip.ok) return { ok: false, reason: `chain replay upTo failed: ${clip.reason}` };
+      try {
+        chain = op.kind === 'fuse'
+          ? kernel.fuse(chain, clip.shape, [], 1e-7)
+          : kernel.cut(chain, clip.shape, [], 1e-7);
+      } catch (e) {
+        return { ok: false, reason: `chain replay upTo ${op.kind} failed: ${String(e).slice(0, 80)}` };
       }
     }
     if (!chain) return { ok: false, reason: `chain replay ${op.op} produced no shape` };
@@ -330,10 +369,12 @@ export function buildLooseReplayOps(
     // the very first leaf is the chain base regardless of nominal mode —
     // unless the tree's first leaf is a subtraction target (degenerate:
     // cut-before-base), which cannot satisfy a base op; fail honestly.
-    if (ops.length === 0 && mode === 'cut') {
+    if (prism.upTo) {
+      // N-5.3: UpToLast Pad inside a loose tree — self-contained op.
+      ops.push({ op: 'upToExtrude', faceShape: prism.shape, normal: prism.upTo.normal, upTo: prism.upTo.upTo, kind: 'fuse' });
+    } else if (ops.length === 0 && mode === 'cut') {
       return { ok: false, reason: `loose tree's first leaf ${name} is a cut operand (no base)` };
-    }
-    if (ops.length === 0) ops.push({ op: 'base', shape: prism.shape });
+    } else if (ops.length === 0) ops.push({ op: 'base', shape: prism.shape });
     else if (mode === 'cut') ops.push({ op: 'cut', shape: prism.shape });
     else ops.push({ op: 'add', shape: prism.shape, kind: 'fuse' });
     return { ok: true };
@@ -357,7 +398,7 @@ function singleStepShape(
   kernel: EdgeRemapKernel,
   domainCounts?: ReadonlyMap<string, number>,
   emittedSketchContours?: ReadonlyMap<string, SketchContour[]>,
-): { ok: true; shape: unknown } | { ok: false; reason: string } {
+): { ok: true; shape: unknown; upTo?: { normal: [number, number, number]; upTo: 'last' | 'first' } } | { ok: false; reason: string } {
   // profile-driven features: find the profile sketch / source shape.
   // N-4.3 (2026-10-15): the legacy `Sketch` property fallback mirrors
   // feature-translate's profileLink (feature-translate.ts:671-672). Old
@@ -371,19 +412,10 @@ function singleStepShape(
     case 'PartDesign::Pad':
     case 'PartDesign::Pocket': {
       if (!profileLink) return { ok: false, reason: 'no Profile link' };
-      // Type: only Length is replayable (UpTo*/TwoLengths/Midplane ⇒ bake).
-      // GOTCHA: `Type` is an App::PropertyEnumeration — the parser stores the
-      // integer in the child element's `value` attribute (e.g. <Integer value="0"/>),
-      // with an empty valueText; "0" == "Length" (FreeCAD's default). An absent
-      // property is also Length (same default the chamfer branch already relies on).
-      const typeEl = obj.properties.get('Type')?.children[0];
-      const type = typeEl?.attributes['value'] ?? typeEl?.valueText ?? 'Length';
-      if (type !== 'Length' && type !== '0' && type !== '') return { ok: false, reason: `Pad/Pocket Type=${type} not replayable` };
-      const len = propNum(obj, 'Length');
-      if (len === undefined || len === 0) return { ok: false, reason: 'missing/zero Length' };
-      const intoMaterial = obj.type === 'PartDesign::Pocket';
-      const reversed = propBool(obj, 'Reversed');
-      const sign = (intoMaterial !== reversed ? -1 : 1);
+      const isPad = obj.type === 'PartDesign::Pad';
+      // M9.1: the stored Type label/index maps to a canonical FeatureType
+      // (Pad and Pocket label tables DIFFER — see featureTypeOf).
+      const ftype = featureTypeOf(obj, isPad ? 'pad' : 'pocket');
       const sketch = doc.objects.find((o) => o.name === profileLink);
       if (!sketch) return { ok: false, reason: `profile sketch ${profileLink} missing` };
       // N-5.1 (2026-10-16): when the runtime emits this profile via the solved
@@ -417,6 +449,71 @@ function singleStepShape(
         if (guard) return { ok: false, reason: guard };
       }
       const n = sketchNormal(sketch);
+      const reversed = propBool(obj, 'Reversed');
+
+      // N-5.3 (2026-10-17): Pad UpToLast / Pocket ThroughAll replay.
+      //  • Pad UpToLast  → cad.extrude({upTo:'last', baseFeature}) returns the
+      //    CLIPPED PRISM (long prism ∩ half-space at the support's far bbox
+      //    face); the PartDesign body fuses it with the accumulated base. The
+      //    replay clips against the RUNNING chain (available at replay-execution
+      //    time) and lets the executor fuse it — so we hand back the face + the
+      //    upTo mode and defer the clip to replayChain. Normal = [0,0,1] (the
+      //    runtime passes no normal → default), matching cad.extrude's world-+Z
+      //    convention for planar sketches (the same convention N-5.1 Length
+      //    already relies on; tilted sketches are out of scope on both paths).
+      //  • Pocket ThroughAll → extrude a far-beyond-depth prism (1e6, the same
+      //    sentinel feature-translate emits) into the material, then subtract
+      //    from the base; the subtract itself trims it, so no base-bbox
+      //    dependency — a plain single-step 'cut'.
+      if (isPad && ftype === 'UpToLast') {
+        return { ok: true, shape: faceShape, upTo: { normal: [0, 0, 1], upTo: 'last' } };
+      }
+      if (!isPad && ftype === 'ThroughAll') {
+        const len = 1e6;
+        if (propBool(obj, 'Midplane')) {
+          // N-5.3: ThroughAll + Midplane — mirror the RUNTIME emission
+          // (feature-translate.ts:1539-1552): two half prisms (±len/2) about
+          // the sketch plane, FUSED into a symmetric prism, then subtracted
+          // from the base. A one-sided prism diverges from the runtime domain
+          // (fuse seam + asymmetric edge population) — census: 13 of the 18
+          // ThroughAll pockets in the N-5.3 target set carry Midplane, and the
+          // one-sided construction made their chain replay cut fail (Rib AA/AB)
+          // or drift (SelfieCAT / Lego). Reversed is a geometric no-op on a
+          // symmetric prism (same rationale as the Length branch below).
+          const half = len / 2;
+          let pos: unknown;
+          let neg: unknown;
+          let shape: unknown;
+          try {
+            pos = kernel.extrude(faceShape, n[0] * half, n[1] * half, n[2] * half);
+            neg = kernel.extrude(faceShape, -n[0] * half, -n[1] * half, -n[2] * half);
+            shape = kernel.fuse(pos, neg, [], 1e-7);
+          } catch (e) {
+            return { ok: false, reason: `kernel through-all midplane extrude/fuse threw: ${String(e).slice(0, 80)}` };
+          }
+          if (!shape) return { ok: false, reason: 'kernel through-all midplane fuse returned nothing' };
+          return { ok: true, shape };
+        }
+        const intoMaterial = true;
+        const sign = (intoMaterial !== reversed ? -1 : 1);
+        let shape: unknown;
+        try {
+          shape = kernel.extrude(faceShape, n[0] * len * sign, n[1] * len * sign, n[2] * len * sign);
+        } catch (e) {
+          return { ok: false, reason: `kernel extrude threw: ${String(e).slice(0, 80)}` };
+        }
+        if (!shape) return { ok: false, reason: 'kernel extrude returned nothing' };
+        return { ok: true, shape };
+      }
+
+      // Length / TwoLengths — the only remaining replayable kinds here.
+      if (ftype !== 'Length' && ftype !== 'TwoLengths') {
+        return { ok: false, reason: `Pad/Pocket Type=${ftype} not replayable` };
+      }
+      const len = propNum(obj, 'Length');
+      if (len === undefined || len === 0) return { ok: false, reason: 'missing/zero Length' };
+      const intoMaterial = !isPad;
+      const sign = (intoMaterial !== reversed ? -1 : 1);
       if (propBool(obj, 'Midplane')) {
         // N-4.3 (2026-10-15): midplane replay — mirror the RUNTIME emission
         // (feature-translate.ts:1381-1391): two half prisms about the sketch
@@ -499,6 +596,106 @@ function guardContourDomain(
     return `profile sketch ${profileLink}: frozen Shape carries ${frozenEdges} edge(s) but the solved contours carry ${contourEdges} — replay ordinal domain diverges from the runtime emission (interior geometry)`;
   }
   return null;
+}
+
+/**
+ * N-5.3: 复刻运行期 `cad.extrude({ upTo: 'last'|'first', baseFeature })` 的截断几何——
+ * 沿 `normal` 长挤出（越过截断面），再用 `halfSpace`（截断面保留「含起点」一侧）求交
+ * 得到被截断的棱柱。运行期该 op 只返回**截断后的棱柱**（PartDesign body 再把它与累积
+ * base 融合/相减），故本函数**只返回棱柱**，融合/相减交给 `replayChain`。
+ *
+ * 截断面 = 基准体（baseSolid，即重放累积链）沿 `normal` 的远/近 bbox 端面；`normal`
+ * 缺省 [0,0,1]（运行期不传 normal ⇒ 默认），与平面草图（XY）语义一致。半空间用
+ * `kernel.halfSpace`（无限平面）而非运行期的有限盒——更稳，不会因 reach 不足致 common 为空。
+ *
+ * @returns 截断后的棱柱；截断方向不相交 / 平行 ⇒ ok:false（调用方诚实 bake）。
+ */
+function extrudeUpToReplay(
+  kernel: EdgeRemapKernel,
+  faceShape: unknown,
+  normal: [number, number, number],
+  upTo: 'last' | 'first',
+  baseSolid: unknown,
+): { ok: true; shape: unknown } | { ok: false; reason: string } {
+  const n = norm3(normal);
+  if (!n) return { ok: false, reason: 'upTo replay: degenerate (zero-length) normal' };
+  if (!baseSolid) return { ok: false, reason: 'upTo replay: no base solid to clip against' };
+  const bbox = kernel.getBoundingBox(baseSolid);
+  const cx = (bbox.xmin + bbox.xmax) / 2;
+  const cy = (bbox.ymin + bbox.ymax) / 2;
+  const cz = (bbox.zmin + bbox.zmax) / 2;
+  const extent = upTo === 'last' ? 1 : -1;
+  const proj = (bbox.xmax - bbox.xmin) * Math.abs(n[0])
+    + (bbox.ymax - bbox.ymin) * Math.abs(n[1])
+    + (bbox.zmax - bbox.zmin) * Math.abs(n[2]);
+  // 截断面中心 = 基准体 bbox 中心沿 normal 推到远/近端面。
+  const targetCenter: [number, number, number] = [
+    cx + n[0] * (proj / 2) * extent,
+    cy + n[1] * (proj / 2) * extent,
+    cz + n[2] * (proj / 2) * extent,
+  ];
+  const tn = n; // 目标面法向 = 拉伸法向
+  const offset = 0;
+  const planePoint: [number, number, number] = [
+    targetCenter[0] + tn[0] * offset,
+    targetCenter[1] + tn[1] * offset,
+    targetCenter[2] + tn[2] * offset,
+  ];
+  const fbbox = kernel.getBoundingBox(faceShape);
+  const corners: [number, number, number][] = [
+    [fbbox.xmin, fbbox.ymin, fbbox.zmin], [fbbox.xmax, fbbox.ymin, fbbox.zmin],
+    [fbbox.xmin, fbbox.ymax, fbbox.zmin], [fbbox.xmin, fbbox.ymin, fbbox.zmax],
+    [fbbox.xmax, fbbox.ymax, fbbox.zmin], [fbbox.xmax, fbbox.ymin, fbbox.zmax],
+    [fbbox.xmin, fbbox.ymax, fbbox.zmax], [fbbox.xmax, fbbox.ymax, fbbox.zmax],
+  ];
+  const planeD = dot3(planePoint, tn);
+  const dirD = dot3(n, tn); // == 1（n === tn）
+  if (Math.abs(dirD) < 1e-9) return { ok: false, reason: 'upTo replay: extrude direction parallel to target plane' };
+  const tMax = corners
+    .map((p) => (planeD - dot3(p, tn)) / dirD)
+    .reduce((a, b) => Math.max(a, b), 0);
+  const L = tMax + bboxDiag(fbbox) * 0.1 + 1;
+  let longSolid: unknown;
+  try {
+    longSolid = kernel.extrude(faceShape, n[0] * L, n[1] * L, n[2] * L);
+  } catch (e) {
+    return { ok: false, reason: `upTo replay extrude threw: ${String(e).slice(0, 80)}` };
+  }
+  // 保留侧 = 含拉伸起点（草图面）的一侧。
+  const startCenter: [number, number, number] = [
+    (fbbox.xmin + fbbox.xmax) / 2, (fbbox.ymin + fbbox.ymax) / 2, (fbbox.zmin + fbbox.zmax) / 2,
+  ];
+  const d = dot3(sub3(startCenter, planePoint), tn);
+  const keepSide: [number, number, number] = Math.abs(d) < 1e-9 ? n : scale3(tn, Math.sign(d));
+  const half = kernel.halfSpace({ x: planePoint[0], y: planePoint[1], z: planePoint[2] }, { x: keepSide[0], y: keepSide[1], z: keepSide[2] });
+  const clipped = kernel.common(longSolid, half);
+  kernel.release(longSolid);
+  kernel.release(half);
+  const cbbox = kernel.getBoundingBox(clipped);
+  if (!Number.isFinite(bboxDiag(cbbox)) || bboxDiag(cbbox) < 1e-9) {
+    kernel.release(clipped);
+    return { ok: false, reason: 'upTo replay: extrude direction does not reach the target face' };
+  }
+  return { ok: true, shape: clipped };
+}
+
+/** N-5.3: 向量归一化（零向量 ⇒ null）。 */
+function norm3(v: [number, number, number]): [number, number, number] | null {
+  const m = Math.hypot(v[0], v[1], v[2]);
+  if (m < 1e-12) return null;
+  return [v[0] / m, v[1] / m, v[2] / m];
+}
+function dot3(a: [number, number, number], b: [number, number, number]): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+function sub3(a: [number, number, number], b: [number, number, number]): [number, number, number] {
+  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+}
+function scale3(a: [number, number, number], s: number): [number, number, number] {
+  return [a[0] * s, a[1] * s, a[2] * s];
+}
+function bboxDiag(b: { xmin: number; ymin: number; zmin: number; xmax: number; ymax: number; zmax: number }): number {
+  return Math.hypot(b.xmax - b.xmin, b.ymax - b.ymin, b.zmax - b.zmin);
 }
 
 /**

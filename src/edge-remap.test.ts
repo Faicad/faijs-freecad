@@ -150,6 +150,9 @@ function fakeKernel(over: Partial<EdgeRemapKernel> = {}): EdgeRemapKernel {
     makeWire: () => ({ id: 'w' }),
     makeFace: () => ({ id: 'f' }),
     addHolesInFace: (face: unknown) => face,
+    getBoundingBox: () => ({ xmin: -1, ymin: -1, zmin: -1, xmax: 1, ymax: 1, zmax: 1 }),
+    halfSpace: () => ({ id: 'half' }),
+    common: () => ({ id: 'common' }),
     ...over,
   }
 }
