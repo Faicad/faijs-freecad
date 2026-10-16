@@ -140,11 +140,55 @@ prism 不重排」⇒ **棱柱枚举序是输入面边构造序的确定性函�
   语义），再长挤出 + 半空间 `common` 截断；`BrepEngineApi` 有 `common`/`intersect`。
 - 阻塞：需把累积链上下文显式传进 `buildReplayOps`（今天是单步形状序列，无累积态）。
 
+### 3.1 实施结果（2026-10-17，`d6149fd`）
+
+- **实现**：`featureTypeOf` 查表确认 `POCKET_TYPES['1']='ThroughAll'`、
+  `PAD_TYPES['1']='UpToLast'`，故 Type=1 同时覆盖两类：
+  - Pad UpToLast → `upToExtrude` op：长棱柱沿运行链 bbox 远/近端面半空间 `common`
+    截断，再 `fuse` 进累积链（`extrudeUpToReplay`）。
+  - Pocket ThroughAll → 1e6 哨兵棱柱 `cut`；`Midplane` 时按运行期发射（feature-translate
+    :1539-1552）建两条对称半棱柱 `fuse` 后减（单边棱柱会偏离运行期边域致 cut 失败）。
+- **运行期 kernel 面已核验**：`initOcctWasm()` 返回对象确有 `getBoundingBox`/`halfSpace`/
+  `common`/`release`（occt-wasm `index.d.ts:79/421/606`），`BoundingBox` 字段
+  `xmin..zmax` 与解构一致 → 非 mock 口径，运行期安全。
+- **普查口径校正**：Midplane 桶内命中的 104 处 ThroughAll 实为 **Pocket Type=1（=ThroughAll）**，
+  跨 25 产品；Pad UpToLast 在该桶为 0。真正卡 `Type=1 not replayable` 的链为 **11 产品**
+  （`out/n5-tolast-target-rels.txt`）。
+- **验收（靶子 11 产品 before/after 对照）**：`Type=1 not replayable` 缺口 **13→0**，链不再死端。
+  门禁：tsc 0 错 / eslint 干净 / `npm test` 460/460 通过。
+- **残留（非回归，已分流）**：
+  1. **Rib AA / Rib AB（OpenLung）** 推进到 ThroughAll cut 时 `chain replay cut failed:
+     OcctError: cut: boolean operation failed`——与 Midplane 对称无关（单边/对称皆失败），
+     属 **N-5.4 布尔鲁棒性** 桶（计划明令绑 N-7，不单独排期）。疑重放链坐标系未施加各草图
+     Placement（运行期逐特征 world落框、重放全在 local 帧），导致多特征链互相错位的非流形交集；
+     待 N-7 复扫时一并取样本分桶。
+  2. 其余 9 产品越过 Type=1 后暴露**早于 N-5.3 的既有 fillet/chamfer 边域缺口**
+     （`fillet-edge-lineage-unresolvable` / `fillet-missing-base` / `mirrored-missing-originals`
+     / `chamfer-edge-lineage-unresolvable`），之前被死端遮住；属 Midplane 裂边（N-5.2
+     `unifySameDomain`）与 fillet 域保真独立桶，不在 N-5.3 范围。
+
 ## 4. N-5.4（P2）`chain replay fuse failed`（OCC 布尔鲁棒性）
 
 - 规模：r6 全局 50 例，Midplane 桶内 22 例（§10.4 第 1 项）。
 - 处置：先分桶取样本（自交 / 共面 / 容差），再按桶决定「能否静态判据化」；
   判不了的维持 bake，并在计划里写明代价。
+
+### 4.1 N-5.3 暴露的种子样本（2026-10-17）
+
+N-5.3 推进链越过 Type=1 后，**Rib AA / Rib AB（OpenLung）** 在 ThroughAll Pocket 处报
+`chain replay cut failed: OcctError: cut: boolean operation failed`。单边与对称（Midplane）棱柱
+皆失败 ⇒ 与 Midplane 对称无关，属布尔鲁棒性桶。
+
+- 初步探查（`scripts/tmp-n5-4-cut-rootcause.ts`，Rib AA）：链为 `Pad(Type=0,Mid) →
+  Pocket(Type=1,Mid,ThroughAll) → Fillet → Pad001(Type=0,Mid)`；profile 草图
+  `Sketch001` Placement = `q=(0.707,0,0,0.707)`（绕 X 轴 90°）、`p=(0,0,0)`。
+- **坐标系假设部分证伪**：因 `p=(0,0,0)` 且旋转绕原点，local 原点面沿世界法向挤出
+  与运行期「局部+Z 挤出后绕原点旋转」几何重合 ⇒ 「重放未施加草图 Placement 致错位」
+  对 Rib AA **不成立**（该假设仅在 `p≠0` 的平移草图上才致命，需另取样本验证）。
+- **根因未定**：cut 失败更可能是 (a) pocket 轮廓自交/共面，(b) 1e6 哨兵棱柱数值问题，
+  或 (c) 累积 base 在该点已退化。需 N-7 复扫时专项取样本分桶（自交/共面/容差），
+  不在本批定论。Rib AB 待同法探查。
+- 处置沿用计划：维持 bake（不把 RUN-FAIL 留在原处），种子证据已记录待 N-7 复扫。
 
 ## 5. N-5.5（P3）反向域守卫形态 `frozen 2 vs contours 37`
 
@@ -157,6 +201,28 @@ prism 不重排」⇒ **棱柱枚举序是输入面边构造序的确定性函�
 
 - 早期挂起任务（next-phase 计划 §4.2，Task#3）：8 个产品的冻结 Shape 资产本身不可用
   （fromBREP 失败/空）。需判定是语料损坏还是本仓解析缺口。
+
+### 6.1 诊断结论（2026-10-17，`scripts/tmp-n5-6-shape-asset-diag.ts`）
+
+r6 口径实为患者 **10 产品**（非 8），gap 原因统一为 `shape-asset-broken: frozen .brp
+member missing or empty`。逐产品拆 zip 成员核验（`FcstdArchive.members` 直接列名 + 查字节数）：
+
+- **所有 10 产品的 `.brp` member 都真实存在于 zip 中，但全是 0 字节**（`exists=true size=0`）——
+  不是「缺失」，是「空」。进一步看标脏对象的 `Shape` 属性：只有 `file` 属性、**无任何内嵌
+  几何子元素**（`pd`/Base64 均空），故文件里根本没有这些对象的几何。
+- 标脏对象类型**全是非白名单的 Python/绑定类**：
+  `Part::FeaturePython`（Adirondack/wooden folding chair/Wooden Folding Table 的 `Parts*`）、
+  `PartDesign::ShapeBinder`（Microswitch 的 `ShapeBinder004`）、
+  `Part::Feature`（appliance 的 `Prop`/`Prop001` 属性载体）。
+- 结论：**既非语料损坏、亦非本仓解析缺口**。这些产品的几何由 FreeCAD 运行期 Python
+  `execute()` 或绑定解析实时计算、从不序列化进 `.brp`，FreeCAD 故留空缓存（与
+  feature-translate.ts:893-901 注释描述的「folded feature 空缓存」同机制，只是那些是
+  白名单类型被 `!isWhitelisted` 守卫放过，本批是非白名单故标脏）。
+- 处置：**无需改代码**。`shape-asset-broken` 判据准确，诚实 bake 是唯一且正确的结局
+  （此类 Python 参数化设计本就不在翻译器覆盖域）。可改进项（超出 N-5.6）：
+  `ShapeBinder` 可改为「解析到源体几何」而非 bake（属新增特性，单独立案）；reason 文案
+  可区分 `missing` 与 `empty(0-byte)` 更精确（纯文案，低优先）。
+- 证据脚本：`scripts/tmp-n5-6-shape-asset-diag.ts`、`scripts/tmp-n5-6-shape-prop.ts`。
 
 ## 7. chore：临时探针清理
 
