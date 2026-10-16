@@ -42,6 +42,17 @@ export type EdgeFp = [number, number, number][];
 export type EdgeOrdinalRemap = { ok: true; map: Map<number, number> } | { ok: false; reason: string };
 
 /**
+ * N-5.1：草图解算后的 2D 轮廓（sketch-local，z=0 平面）——与 faijs
+ * `extractContours` 产出的 `Contour` 结构同形。运行期 `cad.sketch` 用同样的
+ * 轮廓构面后 extrude；重放走同一条路（绕过冻结草图 Shape 的边枚举序），使重放域
+ * == 运行期域，序号漂移从根上消失。
+ */
+export type SketchContourSeg =
+  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number }
+  | { kind: 'arc'; cx: number; cy: number; radius: number; startAngle: number; endAngle: number; ccw: boolean; x1: number; y1: number; x2: number; y2: number };
+export type SketchContour = { segments: SketchContourSeg[]; closed: boolean };
+
+/**
  * 从 kernel 句柄提取边指纹（两端顶点；退化边顶点数 < 2 ⇒ 空数组，匹配自然失败）。
  */
 export function edgeFingerprint(kernel: EdgeRemapKernel, edgeHandle: unknown): EdgeFp {
@@ -111,6 +122,16 @@ export interface EdgeRemapKernel {
   /** occt-wasm L1: constant-radius fillet on edge handles (G3-2f replay). */
   fillet(solid: unknown, edges: unknown[], radius: number): unknown;
   release(shape: unknown): void;
+  /** N-5.1: occt-wasm L1 face construction from solved contours (raw kernel,
+   *  no brep-engine assembly) — lets the replay build the SAME face the
+   *  runtime `cad.sketch` builds, so the replay ordinal domain == runtime. */
+  makeVertex(x: number, y: number, z: number): unknown;
+  makeEdge(v1: unknown, v2: unknown): unknown;
+  makeArcEdge(start: { x: number; y: number; z: number }, mid: { x: number; y: number; z: number }, end: { x: number; y: number; z: number }): unknown;
+  makeCircleEdge(center: { x: number; y: number; z: number }, normal: { x: number; y: number; z: number }, radius: number): unknown;
+  makeWire(edges: unknown[]): unknown;
+  makeFace(wire: unknown): unknown;
+  addHolesInFace(face: unknown, holes: unknown[]): unknown;
 }
 
 /** 链上单个特征的重放指令（由 `buildReplayOps` 从 doc 对象图提取）。 */
@@ -133,6 +154,7 @@ export function buildReplayOps(
   chainFeatureNames: readonly string[],
   uptoFeatureName: string,
   domainCounts?: ReadonlyMap<string, number>,
+  emittedSketchContours?: ReadonlyMap<string, SketchContour[]>,
 ): { ok: true; ops: ReplayOp[] } | { ok: false; reason: string } {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   const ops: ReplayOp[] = [];
@@ -150,7 +172,7 @@ export function buildReplayOps(
     if (SKIP_TYPES.has(byName.get(name)?.type ?? '')) continue;
     const obj = byName.get(name);
     if (!obj) return { ok: false, reason: `chain feature ${name} missing from document` };
-    const prism = singleStepShape(obj, doc, archive, kernel, domainCounts);
+    const prism = singleStepShape(obj, doc, archive, kernel, domainCounts, emittedSketchContours);
     if (!prism.ok) return { ok: false, reason: `${name}: ${prism.reason}` };
     if (ops.length === 0 && obj.type !== 'PartDesign::Pocket' && obj.type !== 'Part::Cut') {
       ops.push({ op: 'base', shape: prism.shape });
@@ -255,6 +277,7 @@ export function buildLooseReplayOps(
   kernel: EdgeRemapKernel,
   rootName: string,
   domainCounts?: ReadonlyMap<string, number>,
+  emittedSketchContours?: ReadonlyMap<string, SketchContour[]>,
 ): { ok: true; ops: ReplayOp[] } | { ok: false; reason: string } {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   const ops: ReplayOp[] = [];
@@ -302,7 +325,7 @@ export function buildLooseReplayOps(
       return { ok: false, reason: `loose-chain ${obj.type} ${name} is a cumulative intermediate node — not replayable (G3-2e)` };
     }
     // leaf: single-step frozen shape
-    const prism = singleStepShape(obj, doc, archive, kernel, domainCounts);
+    const prism = singleStepShape(obj, doc, archive, kernel, domainCounts, emittedSketchContours);
     if (!prism.ok) return { ok: false, reason: `${name}: ${prism.reason}` };
     // the very first leaf is the chain base regardless of nominal mode —
     // unless the tree's first leaf is a subtraction target (degenerate:
@@ -333,6 +356,7 @@ function singleStepShape(
   archive: FcstdArchive,
   kernel: EdgeRemapKernel,
   domainCounts?: ReadonlyMap<string, number>,
+  emittedSketchContours?: ReadonlyMap<string, SketchContour[]>,
 ): { ok: true; shape: unknown } | { ok: false; reason: string } {
   // profile-driven features: find the profile sketch / source shape.
   // N-4.3 (2026-10-15): the legacy `Sketch` property fallback mirrors
@@ -360,29 +384,39 @@ function singleStepShape(
       const intoMaterial = obj.type === 'PartDesign::Pocket';
       const reversed = propBool(obj, 'Reversed');
       const sign = (intoMaterial !== reversed ? -1 : 1);
-      const face = frozenFace(profileLink, doc, archive, kernel);
-      if (!face.ok) return { ok: false, reason: face.reason };
-      // N-4.4 轮廓域保真守卫（2026-10-16）：运行期对本 profile 发射的是
-      // `cad.sketch`（解算 → contour 构面）后的 extrude，其棱柱边集 =
-      // contour 边集；本重放 extrude 的是冻结草图 Shape（全部 geometry 边
-      // 的线集合）。两者只当「冻结线集 ≡ contour 边集」时同域——草图带不
-      // 在任何 contour 上的几何（内环线）时冻结线集更大，序号域漂移，
-      // 指纹匹配仍可能"唯一命中"（命中在错的域里），运行期 edgeRef 遂解析
-      // 错边或撞上无 role lineage 的邻面。实证：2x1/2x2/2x24 2mm-pitch
-      // header（frozen 9e vs contours 8e，对角线切方框）三例全部
-      // CONV-FAIL→RUN-FAIL；113 产品普查中计数不符仅 5 例，另 2 例本就
-      // 诚实 bake。计数判据框架无关（两侧都是拓扑计数），不依赖 placement。
-      const contourEdges = domainCounts?.get(profileLink);
-      if (contourEdges !== undefined) {
-        const frozenEdges = kernel.getSubShapes(face.shape, 'edge').length;
-        if (frozenEdges !== contourEdges) {
-          return {
-            ok: false,
-            reason: `profile sketch ${profileLink}: frozen Shape carries ${frozenEdges} edge(s) but the solved contours carry ${contourEdges} — replay ordinal domain diverges from the runtime emission (interior geometry)`,
-          };
+      const sketch = doc.objects.find((o) => o.name === profileLink);
+      if (!sketch) return { ok: false, reason: `profile sketch ${profileLink} missing` };
+      // N-5.1 (2026-10-16): when the runtime emits this profile via the solved
+      // contours (`cad.sketch` / L0 `cad.profile`), replay the SAME face from
+      // those contours instead of the frozen sketch Shape. The frozen Shape
+      // enumerates edges in FreeCAD's stored order (circle-first), while the
+      // runtime builds the face from contour segments (Tab-first for DIN93) —
+      // the two ordinal domains drift wholesale (15/15 for DIN93), poisoning
+      // every mapped edgeRef. Building from the identical contours makes the
+      // replay domain == runtime domain by construction (0 drift, verified on
+      // DIN93). On any contour-build failure we fall back to the frozen-Shape
+      // path + N-4.4 guard below (honest bake on count mismatch).
+      const emittedContours = emittedSketchContours?.get(profileLink);
+      let faceShape: unknown;
+      if (emittedContours && emittedContours.length > 0) {
+        const built = buildContourFace(kernel, emittedContours);
+        if (built.ok) {
+          faceShape = built.shape;
+        } else {
+          const fb = frozenFace(profileLink, doc, archive, kernel);
+          if (!fb.ok) return { ok: false, reason: fb.reason };
+          faceShape = fb.shape;
+          const guard = guardContourDomain(kernel, faceShape, profileLink, domainCounts);
+          if (guard) return { ok: false, reason: guard };
         }
+      } else {
+        const fb = frozenFace(profileLink, doc, archive, kernel);
+        if (!fb.ok) return { ok: false, reason: fb.reason };
+        faceShape = fb.shape;
+        const guard = guardContourDomain(kernel, faceShape, profileLink, domainCounts);
+        if (guard) return { ok: false, reason: guard };
       }
-      const n = sketchNormal(face.sketch);
+      const n = sketchNormal(sketch);
       if (propBool(obj, 'Midplane')) {
         // N-4.3 (2026-10-15): midplane replay — mirror the RUNTIME emission
         // (feature-translate.ts:1381-1391): two half prisms about the sketch
@@ -397,8 +431,8 @@ function singleStepShape(
         let neg: unknown;
         let shape: unknown;
         try {
-          pos = kernel.extrude(face.shape, n[0] * half, n[1] * half, n[2] * half);
-          neg = kernel.extrude(face.shape, -n[0] * half, -n[1] * half, -n[2] * half);
+          pos = kernel.extrude(faceShape, n[0] * half, n[1] * half, n[2] * half);
+          neg = kernel.extrude(faceShape, -n[0] * half, -n[1] * half, -n[2] * half);
           shape = kernel.fuse(pos, neg, [], 1e-7);
         } catch (e) {
           return { ok: false, reason: `kernel midplane extrude/fuse threw: ${String(e).slice(0, 80)}` };
@@ -414,7 +448,7 @@ function singleStepShape(
       // every kernel entry point either yields a shape or a reason.
       let shape: unknown;
       try {
-        shape = kernel.extrude(face.shape, n[0] * len * sign, n[1] * len * sign, n[2] * len * sign);
+        shape = kernel.extrude(faceShape, n[0] * len * sign, n[1] * len * sign, n[2] * len * sign);
       } catch (e) {
         return { ok: false, reason: `kernel extrude threw: ${String(e).slice(0, 80)}` };
       }
@@ -441,6 +475,95 @@ function singleStepShape(
       if (!shape) return { ok: false, reason: `fromBREP(${brpFile}) returned nothing` };
       return { ok: true, shape };
     }
+  }
+}
+
+/**
+ * N-4.4 轮廓域保真守卫（2026-10-16）：当重放走冻结草图 Shape 路径时，核对冻结
+ * Shape 的边数与运行期解算 contour 的边数。运行期对本 profile 发射的是
+ * `cad.sketch`（解算 → contour 构面）后的 extrude，其棱柱边集 = contour 边集；
+ * 冻结 Shape 携带的是全部 geometry 边（含内环线），边数更大时两个序号域漂移，
+ * 指纹匹配仍可能"唯一命中"在错的域里，运行期 edgeRef 遂解析错边。计数判据框架
+ * 无关（两侧都是拓扑计数），不依赖 placement。返回 reason 字符串表示域漂移（调用方 bake）。
+ */
+function guardContourDomain(
+  kernel: EdgeRemapKernel,
+  faceShape: unknown,
+  profileLink: string,
+  domainCounts?: ReadonlyMap<string, number>,
+): string | null {
+  const contourEdges = domainCounts?.get(profileLink);
+  if (contourEdges === undefined) return null;
+  const frozenEdges = kernel.getSubShapes(faceShape, 'edge').length;
+  if (frozenEdges !== contourEdges) {
+    return `profile sketch ${profileLink}: frozen Shape carries ${frozenEdges} edge(s) but the solved contours carry ${contourEdges} — replay ordinal domain diverges from the runtime emission (interior geometry)`;
+  }
+  return null;
+}
+
+/**
+ * N-5.1: 从与运行期 `cad.sketch` 同形的解算轮廓（sketch-local z=0 平面）构面。
+ * 重放径直复用这条面（而非冻结草图 Shape 的边枚举序），使重放域 == 运行期域，
+ * 序号漂移从根上消失（DIN93 实证 15/15 零漂移）。
+ *
+ * - 外轮廓 = |signedArea| 最大者；其余作为孔。
+ * - line 段 → makeEdge；arc 段：整圆（span≈2π）→ makeCircleEdge，否则三点
+ *   makeArcEdge（中点取弧长中点角）。
+ * - 任意 kernel 异常或空轮廓 → ok:false，调用方回落冻结 Shape 路径（仍走 N-4.4 守卫）。
+ */
+export function buildContourFace(
+  kernel: EdgeRemapKernel,
+  contours: readonly SketchContour[],
+): { ok: true; shape: unknown } | { ok: false; reason: string } {
+  if (!contours || contours.length === 0) return { ok: false, reason: 'no contours to build face from' };
+  const signedArea = (c: SketchContour): number => {
+    let a = 0;
+    const pts: { x: number; y: number }[] = [];
+    for (const s of c.segments) {
+      if (s.kind === 'line') pts.push({ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 });
+      else pts.push({ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 });
+    }
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i]!;
+      const q = pts[(i + 1) % pts.length]!;
+      a += p.x * q.y - q.x * p.y;
+    }
+    return a / 2;
+  };
+  let outerIdx = 0;
+  let outerAbs = -Infinity;
+  contours.forEach((c, i) => {
+    const abs = Math.abs(signedArea(c));
+    if (abs > outerAbs) { outerAbs = abs; outerIdx = i; }
+  });
+  const buildEdges = (c: SketchContour): unknown[] => {
+    const edges: unknown[] = [];
+    for (const s of c.segments) {
+      if (s.kind === 'line') {
+        edges.push(kernel.makeEdge(kernel.makeVertex(s.x1, s.y1, 0), kernel.makeVertex(s.x2, s.y2, 0)));
+      } else {
+        const rawSpan = (((s.endAngle - s.startAngle) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+        const span = Math.abs(rawSpan);
+        if (span < 1e-6 || Math.abs(span - 2 * Math.PI) < 1e-6) {
+          edges.push(kernel.makeCircleEdge({ x: s.cx, y: s.cy, z: 0 }, { x: 0, y: 0, z: 1 }, s.radius));
+        } else {
+          const midAngle = (s.startAngle + s.endAngle) / 2;
+          const mid = { x: s.cx + s.radius * Math.cos(midAngle), y: s.cy + s.radius * Math.sin(midAngle), z: 0 };
+          edges.push(kernel.makeArcEdge({ x: s.x1, y: s.y1, z: 0 }, mid, { x: s.x2, y: s.y2, z: 0 }));
+        }
+      }
+    }
+    return edges;
+  };
+  try {
+    const outerWire = kernel.makeWire(buildEdges(contours[outerIdx]!));
+    let face = kernel.makeFace(outerWire);
+    const holeWires = contours.map((_, i) => i).filter((i) => i !== outerIdx).map((i) => kernel.makeWire(buildEdges(contours[i]!)));
+    if (holeWires.length > 0) face = kernel.addHolesInFace(face, holeWires);
+    if (!face) return { ok: false, reason: 'contour face construction returned nothing' };
+    return { ok: true, shape: face };
+  } catch (e) {
+    return { ok: false, reason: `contour face construction threw: ${String(e).slice(0, 80)}` };
   }
 }
 
@@ -517,8 +640,12 @@ export async function computeEdgeOrdinalRemap(deps: {
    *  profile 特征重放前核对冻结草图 Shape 的边数；不符 ⇒ 域漂移 ⇒ bake。
    *  不在表内的草图（L1/L2，运行期整体 bake 成资产）不触发本核对。 */
   profileContourEdgeCounts?: ReadonlyMap<string, number>;
+  /** N-5.1: 草图名 → 该草图解算后的 2D 轮廓（与运行期 `cad.sketch` 同形）。
+   *  当 profile 特征的草图在此表内时，重放改为从这些轮廓构面（绕过冻结
+   *  Shape 的边枚举序），使重放域 == 运行期域，序号漂移从根上消失。 */
+  emittedSketchContours?: ReadonlyMap<string, SketchContour[]>;
 }): Promise<EdgeOrdinalRemap> {
-  const { kernel, doc, archive, chainFeatureNames, baseFeatureName, baseBrpFile, looseTreeRoot, only, profileContourEdgeCounts } = deps;
+  const { kernel, doc, archive, chainFeatureNames, baseFeatureName, baseBrpFile, looseTreeRoot, only, profileContourEdgeCounts, emittedSketchContours } = deps;
   if (!baseBrpFile) return { ok: false, reason: `base ${baseFeatureName} has no frozen cumulative Shape` };
   const brp = memberText(archive, baseBrpFile);
   if (!brp) return { ok: false, reason: `frozen member ${baseBrpFile} missing` };
@@ -531,8 +658,8 @@ export async function computeEdgeOrdinalRemap(deps: {
   if (!frozenShape) return { ok: false, reason: `fromBREP(${baseBrpFile}) returned nothing` };
 
   const replay = looseTreeRoot
-    ? buildLooseReplayOps(doc, archive, kernel, looseTreeRoot, profileContourEdgeCounts)
-    : buildReplayOps(doc, archive, kernel, chainFeatureNames, baseFeatureName, profileContourEdgeCounts);
+    ? buildLooseReplayOps(doc, archive, kernel, looseTreeRoot, profileContourEdgeCounts, emittedSketchContours)
+    : buildReplayOps(doc, archive, kernel, chainFeatureNames, baseFeatureName, profileContourEdgeCounts, emittedSketchContours);
   if (!replay.ok) {
     // G3-5 identity fallback — **REFUTED (R-1, 2026-10-08)**. Was: a replay
     // that CANNOT RUN (Revolution/Groove unsupported, Pad without Profile

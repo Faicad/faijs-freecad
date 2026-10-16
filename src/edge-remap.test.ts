@@ -143,6 +143,13 @@ function fakeKernel(over: Partial<EdgeRemapKernel> = {}): EdgeRemapKernel {
     cut: () => ({ id: 'cut' }),
     fillet: () => ({ id: 'filleted' }),
     release: () => {},
+    makeVertex: () => ({ id: 'v' }),
+    makeEdge: () => ({ id: 'e' }),
+    makeArcEdge: () => ({ id: 'ae' }),
+    makeCircleEdge: () => ({ id: 'ce' }),
+    makeWire: () => ({ id: 'w' }),
+    makeFace: () => ({ id: 'f' }),
+    addHolesInFace: (face: unknown) => face,
     ...over,
   }
 }

@@ -508,6 +508,9 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         kernel, doc: doc.value, archive: unpacked.value, chainFeatureNames, baseFeatureName, baseBrpFile,
         looseTreeRoot, only: only.length > 0 ? only : undefined,
         profileContourEdgeCounts,
+        // N-5.1: pass the solved contours so parametric profiles replay from
+        // the same face the runtime builds (ordinal domain == runtime domain)
+        emittedSketchContours: sketchContours,
       }));
     }
   }
