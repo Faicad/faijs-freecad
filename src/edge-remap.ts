@@ -33,7 +33,7 @@
 import type { FcstdDocument, FcstdObject } from './document.js';
 import { memberText, type FcstdArchive } from './unpack.js';
 import { shapeBrpFile } from './external-geo.js';
-import { placementOf, quatToMatrix } from './placement.js';
+import { placementOf, quatToMatrix, applyPlacement, type Placement } from './placement.js';
 import { featureTypeOf } from './feature-translate.js';
 
 /** 一条边的指纹：两端顶点坐标（0.1 nm 量化、排序），构造史无关。 */
@@ -431,7 +431,7 @@ function singleStepShape(
       const emittedContours = emittedSketchContours?.get(profileLink);
       let faceShape: unknown;
       if (emittedContours && emittedContours.length > 0) {
-        const built = buildContourFace(kernel, emittedContours);
+        const built = buildContourFace(kernel, emittedContours, placementOf(sketch));
         if (built.ok) {
           faceShape = built.shape;
         } else {
@@ -711,8 +711,25 @@ function bboxDiag(b: { xmin: number; ymin: number; zmin: number; xmax: number; y
 export function buildContourFace(
   kernel: EdgeRemapKernel,
   contours: readonly SketchContour[],
+  /** N-7.3 (2026-10-17): source sketch Placement. The solved contours are
+   *  sketch-LOCAL 2D (the same coords the runtime feeds `cad.sketch` before the
+   *  sketch placement is applied). Building the face at z=0 with no placement
+   *  drops the sketch plane's offset/tilt, so pads whose profile sketch sits at
+   *  z≠0 (or is tilted) are rebuilt in the wrong frame — the frozen cumulative
+   *  they must match then disagrees by exactly the sketch placement (e.g. a
+   *  z=10 sketch plane → replay 10mm too low → fillet edge-lineage unresolvable).
+   *  Applying the placement here makes the replay domain == frozen domain ==
+   *  runtime domain by construction. */
+  placement?: Placement,
 ): { ok: true; shape: unknown } | { ok: false; reason: string } {
   if (!contours || contours.length === 0) return { ok: false, reason: 'no contours to build face from' };
+  // transform a sketch-local 2D point into world (rigid: rotate then translate)
+  const W = (x: number, y: number): [number, number, number] =>
+    placement ? applyPlacement(placement, [x, y, 0]) : [x, y, 0];
+  // the sketch plane's world normal (rotation of local +Z); identity when no placement
+  const N: [number, number, number] = placement
+    ? applyPlacement({ p: [0, 0, 0], q: placement.q }, [0, 0, 1])
+    : [0, 0, 1];
   const signedArea = (c: SketchContour): number => {
     let a = 0;
     const pts: { x: number; y: number }[] = [];
@@ -737,16 +754,23 @@ export function buildContourFace(
     const edges: unknown[] = [];
     for (const s of c.segments) {
       if (s.kind === 'line') {
-        edges.push(kernel.makeEdge(kernel.makeVertex(s.x1, s.y1, 0), kernel.makeVertex(s.x2, s.y2, 0)));
+        const [ax, ay, az] = W(s.x1, s.y1);
+        const [bx, by, bz] = W(s.x2, s.y2);
+        edges.push(kernel.makeEdge(kernel.makeVertex(ax, ay, az), kernel.makeVertex(bx, by, bz)));
       } else {
         const rawSpan = (((s.endAngle - s.startAngle) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
         const span = Math.abs(rawSpan);
         if (span < 1e-6 || Math.abs(span - 2 * Math.PI) < 1e-6) {
-          edges.push(kernel.makeCircleEdge({ x: s.cx, y: s.cy, z: 0 }, { x: 0, y: 0, z: 1 }, s.radius));
+          const [cx, cy, cz] = W(s.cx, s.cy);
+          edges.push(kernel.makeCircleEdge({ x: cx, y: cy, z: cz }, { x: N[0], y: N[1], z: N[2] }, s.radius));
         } else {
           const midAngle = (s.startAngle + s.endAngle) / 2;
-          const mid = { x: s.cx + s.radius * Math.cos(midAngle), y: s.cy + s.radius * Math.sin(midAngle), z: 0 };
-          edges.push(kernel.makeArcEdge({ x: s.x1, y: s.y1, z: 0 }, mid, { x: s.x2, y: s.y2, z: 0 }));
+          const mlx = s.cx + s.radius * Math.cos(midAngle);
+          const mly = s.cy + s.radius * Math.sin(midAngle);
+          const [s1x, s1y, s1z] = W(s.x1, s.y1);
+          const [mx, my, mz] = W(mlx, mly);
+          const [s2x, s2y, s2z] = W(s.x2, s.y2);
+          edges.push(kernel.makeArcEdge({ x: s1x, y: s1y, z: s1z }, { x: mx, y: my, z: mz }, { x: s2x, y: s2y, z: s2z }));
         }
       }
     }
