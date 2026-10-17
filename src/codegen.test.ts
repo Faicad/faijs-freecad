@@ -1174,6 +1174,65 @@ describe('M5 codegen', () => {
     expect(r.code).not.toContain('cad.compound(');
   });
 
+  // N-7.1 (2026-10-17): a subtractive feature whose BaseFeature was FOLDED
+  // into the chain by a prior union must cut from the ACCUMULATED tip — not
+  // from the bare (pre-union) base feature variable. Regression: a
+  // Pad_A→Pad_B(union)→Pocket body where Pocket.BaseFeature = Pad_B used to
+  // subtract from the bare `Pad_B` cylinder, leaving the Pad_A material
+  // uncut (logic-wrong boolean that OCCT silently returns as an empty
+  // compound). The fix emits BODY_CHAIN_BASE for a resolvable BaseFeature so
+  // codegen retargets it at the chain head (union(Pad_A, Pad_B)).
+  it('cuts a Pocket from the accumulated chain head, not a folded base feature (N-7.1)', () => {
+    const body = simpleObj('PartDesign::Body', 'Body');
+    body.properties.set('Group', {
+      name: 'Group', type: 'App::PropertyLinkList', tagName: 'Property',
+      children: [{
+        name: 'LinkList', type: '', tagName: 'LinkList',
+        children: [
+          { name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: 'Pad_A' } },
+          { name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: 'Pad_B' } },
+          { name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: 'Pocket' } },
+        ],
+        valueXml: '', valueText: '', attributes: { count: '3' },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    });
+    const doc: FcstdDocument = {
+      objects: [
+        body,
+        simpleObj('Sketcher::SketchObject', 'Sketch', {}),
+        simpleObj('PartDesign::Pad', 'Pad_A', { Profile: { value: 'Sketch' }, Length: { value: '10' } }),
+        simpleObj('Sketcher::SketchObject', 'Sketch001', {}),
+        simpleObj('PartDesign::Pad', 'Pad_B', { Profile: { value: 'Sketch001' }, BaseFeature: { value: 'Pad_A' }, Length: { value: '3' } }),
+        simpleObj('Sketcher::SketchObject', 'Sketch002', {}),
+        simpleObj('PartDesign::Pocket', 'Pocket', { Profile: { value: 'Sketch002' }, BaseFeature: { value: 'Pad_B' }, Length: { value: '5' } }),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([
+      ['Sketch', { level: 'L0' as const, loopCount: 1 }],
+      ['Sketch001', { level: 'L0' as const, loopCount: 1 }],
+      ['Sketch002', { level: 'L0' as const, loopCount: 1 }],
+    ]);
+    const contours = new Map([
+      ['Sketch', square()],
+      ['Sketch001', square()],
+      ['Sketch002', square()],
+    ]);
+    const r = generateModel(doc, verdicts, contours, 't');
+    // The Pocket must resolve its base to the chain head `Body__chain`
+    // (union(Pad_A, Pad_B)), NOT to the bare `Pad_B`. Exactly ONE cad.subtract
+    // call (the Pocket's own, which doubles as the chain advance — no
+    // double-subtract), and its inputs are [<chain head>, Pocket_cut].
+    const subs = r.calls.filter((c) => c.op === 'cad.subtract');
+    expect(subs).toHaveLength(1);
+    expect(subs[0]!.out).toBe('Pocket');
+    expect(subs[0]!.inputs).toEqual(['Body__chain', 'Pocket_cut']);
+    // The bare folded feature must NOT appear as a subtract minuend.
+    expect(r.code).not.toContain('cad.subtract(Pad_B,');
+  });
+
   // M10.3: two Bodies with geometry → one file per Body + aggregate main
   // referencing <Body>_out terminals via cad.compound.
   it('splits multi-Body models into per-Body files + aggregate main (M10.3)', () => {

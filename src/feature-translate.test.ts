@@ -867,7 +867,7 @@ describe('M4.6 Pad/Pocket', () => {
       expect(v.calls[1]!.literals).toEqual([[0, 0, -4]]);
       expect(v.calls[2]!.op).toBe('cad.union');
       expect(v.calls[3]!.op).toBe('cad.subtract');
-      expect(v.calls[3]!.inputs).toEqual(['Pad', 'Pocket_cut']);
+      expect(v.calls[3]!.inputs).toEqual(['::body-chain-base::', 'Pocket_cut']);
     }
   });
 
@@ -959,7 +959,7 @@ describe('M4.6 Pad/Pocket', () => {
       expect(v.calls[0]!.op).toBe('cad.revolve');
       expect(v.calls[0]!.params).toMatchObject({ axis: [0, 0, 1], at: [0, 0, 0] });
       expect(v.calls[1]!.op).toBe('cad.subtract');
-      expect(v.calls[1]!.inputs).toEqual(['Pad', 'Groove_groove']);
+      expect(v.calls[1]!.inputs).toEqual(['::body-chain-base::', 'Groove_groove']);
     }
   });
 
@@ -986,7 +986,7 @@ describe('M4.6 Pad/Pocket', () => {
     if (v.kind === 'translated') {
       expect(v.calls.length).toBe(2);
       expect(v.calls[1]!.op).toBe('cad.subtract');
-      expect(v.calls[1]!.inputs).toEqual(['Pad', 'Pocket_cut']);
+      expect(v.calls[1]!.inputs).toEqual(['::body-chain-base::', 'Pocket_cut']);
     }
   });
 
@@ -1046,7 +1046,7 @@ describe('M4.6 Pad/Pocket', () => {
       const lit = v.calls[0]!.literals?.[0];
       expect((lit as number[])?.[2]).toBeGreaterThan(0);
       expect(v.calls[1]!.op).toBe('cad.subtract');
-      expect(v.calls[1]!.inputs).toEqual(['Pad', 'Pocket_cut']);
+      expect(v.calls[1]!.inputs).toEqual(['::body-chain-base::', 'Pocket_cut']);
     }
   });
 

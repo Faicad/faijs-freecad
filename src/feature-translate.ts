@@ -1403,13 +1403,21 @@ export function translateObject(
       const midplane = propBool(obj, 'Midplane');
       const base = propLink(obj, 'BaseFeature');
       const profileVar = profile ? inputVar(profile) : undefined;
-      // GOTCHA (hole_puzzle corpus, 2026-09-20): FreeCAD 0.20+ PartDesign
-      // files routinely OMIT BaseFeature on interior features — the base is
-      // implied by the Body's feature order (chain head). A MISSING property
-      // is "no explicit base" → emit the subtract with the BODY_CHAIN_BASE
-      // marker; codegen retargets it at the chain head when folding. Only an
-      // EXPLICIT base that fails to resolve is a dependency gap.
-      const baseVar = base ? inputVar(base) : BODY_CHAIN_BASE;
+      // GOTCHA fix (N-7.1, 2026-10-17): a sequential PartDesign feature cuts
+      // from the BODY's ACCUMULATED tip (the chain head), NOT from the bare
+      // feature variable that inputVar(BaseFeature) returns. Those two diverge
+      // whenever the base feature was folded into the chain by a prior union —
+      // e.g. a Pad→Groove→Pad001→Pocket body: Pocket.BaseFeature = Pad001, but
+      // the tip at that point is union(Groove, Pad001) = `Body__chain`. Using
+      // the bare `Pad001` as the minuend feeds OCCT a logic-wrong boolean and
+      // silently yields an empty compound. So emit BODY_CHAIN_BASE for ANY
+      // resolvable BaseFeature and let codegen retarget it at the chain head
+      // (codegen.ts H7/§M9.4). A MISSING BaseFeature is still implied by the
+      // body's feature order (chain head). Only an EXPLICIT BaseFeature that
+      // fails to resolve remains a dependency gap.
+      const baseVar = base
+        ? (inputVar(base) ? BODY_CHAIN_BASE : undefined)
+        : BODY_CHAIN_BASE;
       // P-next (2026-09-28, Foot corpus): the profile sketch often depends on
       // SOLID FEATURE edges (Pad.Edge8) whose projection degenerates to
       // 0/1 points — the sketch bakes (external-geometry-unresolved) and the
@@ -1830,7 +1838,15 @@ export function translateObject(
           reason: grooveProfile ? `groove-profile-baked-upstream:${grooveProfile}` : 'groove-missing-profile',
         };
       }
-      const baseVar = inputVar(propLink(obj, 'BaseFeature') ?? '');
+      // GOTCHA fix (N-7.1, 2026-10-17): same folded-base bug as Pocket — a
+      // Groove cuts from the BODY's accumulated tip, not the bare BaseFeature
+      // variable. Emit BODY_CHAIN_BASE for a resolvable BaseFeature so codegen
+      // retargets it at the chain head; an unresolvable explicit base stays a
+      // gap. A missing BaseFeature also gaps (conservative — keep Groove's
+      // prior behavior) rather than implying the chain head.
+      const grooveBase = propLink(obj, 'BaseFeature');
+      if (!grooveBase) return { kind: 'baked', reason: 'groove-missing-base' };
+      const baseVar = inputVar(grooveBase) ? BODY_CHAIN_BASE : undefined;
       if (!baseVar) return { kind: 'baked', reason: 'groove-missing-base' };
       const gAngleDeg = propNum(obj, 'Angle') ?? 360;
       const gAngle = (gAngleDeg * Math.PI) / 180;

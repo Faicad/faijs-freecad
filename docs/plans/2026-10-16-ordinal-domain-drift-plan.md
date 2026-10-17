@@ -256,3 +256,82 @@ N-5.4 / N-5.5 / N-5.2 ── 全部绑 N-7 全量复扫，不单独排期
   显式 `git add <path>`，禁 `git add -A` / `git stash`；conventional commits，
   message 禁 `Co-Authored-By`。
 - 长任务：一次只跑一个后台任务；批间用 `tasklist`/`ps` 确认无孤儿 node/kernel 进程。
+
+### 9.1 N-7 全量复扫门禁结果（2026-10-16 完成，当前 HEAD = 87bd25b + d6149fd）
+
+**产物**：`out/n7-rescan-s00..s08.json`（3548 = 400×8 + 348）、`out/n7-sweep-sNN.log`、
+`out/n7-regression-report.json`、`scripts/n7-run.mjs`（9×400 串行 + 断点续跑）、
+`scripts/n7-compare.mjs`（转移矩阵 + 回归门禁 + CONV-FAIL 原因分桶）。
+
+**N-7 状态分布**：RUN-OK 2709 / CONV-FAIL 425 / TIMEOUT 27 / MISSING 347 / RUN-FAIL 40。
+
+**转移矩阵（r6 → N-7，3548）**：
+```
+RUN-OK→RUN-OK      2242   (稳定)
+CONV-FAIL→CONV-FAIL 418
+RUN-FAIL→RUN-OK     414   ← 大批量净改善
+MISSING→MISSING     347
+CONV-FAIL→RUN-OK     53   ← 净改善
+RUN-FAIL→RUN-FAIL    14
+CONV-FAIL→RUN-FAIL   14
+RUN-OK→RUN-FAIL     12   ← 真回归（sprocket 2D 退化）
+RUN-OK→TIMEOUT      10   ← 不可决（见下）
+TIMEOUT→TIMEOUT      9
+CONV-FAIL→TIMEOUT    8
+RUN-FAIL→CONV-FAIL   5
+RUN-OK→CONV-FAIL     2   ← 真回归（fillet 边域脆弱）
+```
+
+**硬门禁（计划 §9「r6 RUN-OK 必须保持 RUN-OK」）**：
+- 经 `n7-compare.mjs` 修正 `statusOf` 把 `TIMEOUT` 单列（120s 硬杀属测量噪声，不计入门禁）
+  后，门禁收敛为 **14 处真回归 + 10 处不可决超时**（此为 N-7.1 修复前基线；
+  N-7.1 布尔锚定修复后，12 个 sprocket 中 10 个已恢复 RUN-OK，剩 `2x1¼ z18/z30` 属独立第二根因，
+  全量复扫 A.2 将重计门禁数字）：
+  - **12 个 Sprocket（RUN-OK→RUN-FAIL，`runError: "All 1 live terminal(s) are 2D (no solid)"`）**：
+    r6 全部 `CONV-OK+RAN steps=1`（出实体），N-7 全部完整跑完但只产出 2D 几何。
+    **系统性 12/12 一致，远超 OCCT 随机非确定性** → **真代码回归嫌疑**。
+    **【N-7.1 根因已定并修复，见 `docs/analysis/2026-10-17-n71-sprocket-2d-regression.md`】**
+    根因是 **faijs-freecad 移植层 `feature-translate.ts` 的布尔锚定错误**（非 OCCT、非 fcstd、非模糊容差）：
+    顺序 PartDesign 特征的切除（Pocket/Groove）锚定到被 union 折叠进 chain 的**裸特征变量**（`Pad001`），
+    而非那一刻的体内**累加 tip**（`Body__chain`），发射出逻辑错误布尔 `X − (B − 孔)` 而非 `X − 孔圆柱`，
+    OCCT 静默返回空 compound。修复 = Pocket/Groove 布尔被减数改用 `BODY_CHAIN_BASE`（指向累加 tip）。
+    已验证：单测 188 全过；`½x¼ z33` 端到端 `SOLID_OK`；桶内 z18/z21/z27/z30/z33/z37/z39 跨标准复跑
+    **79/81 SOLID_OK**，仅 `2x1¼ z18/z30` 仍 2D（独立第二根因，见下）。全量复扫 A.2 待确认门禁数字。
+  - **2 个 fillet（Motor-CC-6V / Yellow_gearmotor_L，RUN-OK→CONV-FAIL，`fillet-edge-lineage-unresolvable: frozen edge 16 matched 0 replay edges`）**：
+    r6 各 `RAN steps=4/7` 成功；N-7 链推进到 fillet 时边域失配。与 Yellow_gearmotor_straight
+    （HEAD 已 CONV-FAIL）同机制 = **N-5.3 链推进暴露的既有边域脆弱**，非新引入缺陷，
+    但严格违反门禁，需判为「已知代价 / 待修边域匹配」。
+  - **10 个不可决超时**（arduino / T8_leadscrew / 大尺寸 sprocket z114·6x2,8·8x3,0 等）：
+    120s 硬杀，r6 当时跑通；属机器负载 / OCCT 非确定性，需提高预算复跑确认（N-7.2）。
+
+**净改善显著**：467 个产品新变 RUN-OK（414 RUN-FAIL→OK + 53 CONV-FAIL→OK），远超 14 真回归。
+
+**下一步（N-7 收口）**：
+- **N-7.1（P1, 根因已定并修复）sprocket 2D 退化**：
+  根因 = **faijs-freecad 移植层 `feature-translate.ts` 布尔锚定错误**（非 OCCT、非 fcstd、非模糊容差）。
+  顺序 PartDesign 特征的切除锚定到被 union 折叠进 chain 的裸特征变量（`Pad001`）而非体内累加 tip
+  （`Body__chain`），发射出逻辑错误布尔 `X − (B − 孔)` 而非 `X − 孔圆柱`，OCCT 静默返回空 compound。
+  修复：`feature-translate.ts` 的 Pocket/Groove 布尔被减数改用 `BODY_CHAIN_BASE`（复用 codegen 累加 tip
+  重定位机制）；单测 188 全过；`½x¼ z33` 端到端 `SOLID_OK`；桶内跨标准复跑 79/81 SOLID_OK。
+  详见 `docs/analysis/2026-10-17-n71-sprocket-2d-regression.md`（§10 第三轮修正 / §11 实施与验收 / §12 第二根因）。
+  - **faijs 侧 7.1 模糊补强已撤回**：初轮归因 faijs 布尔鲁棒性后加的 `api/boolean.ts` 模糊阶梯补强
+    经实测证伪（根因不在 faijs 布尔，而在本仓移植层布尔锚定）已 `git checkout` 还原，
+    `@faicad/faijs` 工作树现 100% 干净，计划文档一并删除。
+  - **`2x1¼ z18/z30` 第二根因（独立第三类 bug，待 A 决策）**：即便布尔链已修对，该 2 文件仍 2D——
+    逐中间形状判定，`Pad`/`Groove`/`Pad001`/`Pocket_cut` 等**每个草图挤出/旋转都产出 2D**，连最基础的
+    `Pad = extrude(Sprocket,…)` 都是曲面。对比 `½x¼ z33`（正常）草图：两者轮廓均闭合、零长段 0、自交 0、
+    绕向同为 CW（几何干净），差异在 faijs `sketch→face`/extrude 面体构建器对该 144 段轮廓的精度容忍度
+    （极近退化顶点/小半径弧）。属与布尔锚定完全独立的第三类问题（草图面体构建鲁棒性），fcstd 本身无错。
+    → 处置见「后续 A 计划」：判为已知 gap + 本仓诚实判死探针（选项 A）；或立 faijs 计划修面体构建容错（选项 B）。
+  - **7.3 反对回退 N-5.1**（会复活「丢弃沟槽」假阳性 RUN-OK）——N-7.3 fillet 修复（edge-remap.ts）已落地，本条已无必要。
+- **N-7.2（P2）不可决超时复跑**：把这 10（+ 9 个 N-7 内 TIMEOUT→TIMEOUT）用 300s 预算复跑，
+  确认是否真失败。
+- **N-7.3（P2, 已修复）fillet 边域匹配**：根因已定并修复 = **faijs-freecad 发射侧 bug**
+  （`src/edge-remap.ts` 的 `buildContourFace` 从解算 contour 构面时未施加源草图 `Placement`，
+  使重放链对草图平面在 z≠0 的产品整体低 10mm、与冻结累积体帧不一致 → fillet 边域失配 → bake）。
+  修复：在 `buildContourFace` 对顶点/圆法向施加 `applyPlacement(sketchPlacement,...)`，使重放帧 ==
+  冻结帧 == 运行期 `cad.place` 帧。已验证 2 产品 `convert ok=true`、逐边 `dist=0`、identity 草图产品零变化。
+  报告：`docs/analysis/2026-10-17-n73-fillet-edge-lineage-fix.md`。影响范围优于预期——所有「非 identity
+  Placement 草图」的 fillet/chamfer 边域匹配一并受益（含 Yellow_gearmotor 族 edge-16 机制）。
+- chore：清理本回合 `scripts/tmp-*.ts` 探针 + 提交 N-7 产物与计划台账（见 §7）。
+
