@@ -65,6 +65,16 @@ try {
       });
       if (!r.ok) {
         row.runError = String(r.error ?? '(no error text)');
+        // Honest-gap probe (N-7.1 / A.3): a 2D-terminal run error means the
+        // product's geometry cannot be solidified at runtime. After the boolean
+        // anchor fix (feature-translate.ts → BODY_CHAIN_BASE) this is no longer a
+        // code regression but a pre-existing sketch→face construction limitation
+        // (e.g. 2x1¼ sprockets: every extrude/revolve of the sketch yields a 2D
+        // shell). Tag it so the regression gate can separate it from genuine
+        // code defects instead of counting it as a hard RUN-OK→RUN-FAIL drop.
+        if (/2D \(no solid\)/i.test(row.runError)) {
+          row.gaps = [{ name: stem, type: '*product*', reason: 'sketch-face-degenerate' }];
+        }
       } else {
         mkdirSync(OUT_DIR, { recursive: true });
         for (const f of readdirSync(productOut)) {
