@@ -76,7 +76,10 @@ function loadShards(patternPrefix, singleFiles = []) {
   }
   if (patternPrefix) {
     for (const f of readdirSync(OUT)) {
-      if (f.startsWith(patternPrefix) && f.endsWith('.json')) {
+      // Never merge the `.pre-fix.json` control shards (the pre-boolean-anchor
+      // baseline captured to measure N-7.1's effect) into the comparison — they
+      // would overwrite the real post-fix rows and fabricate REGRESS rows.
+      if (f.startsWith(patternPrefix) && f.endsWith('.json') && !f.includes('.pre-fix')) {
         const a = loadJson(join(OUT, f));
         if (Array.isArray(a)) rows.push(...a);
       }
