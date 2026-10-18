@@ -4,3 +4,6 @@ dist/
 out-publish-*.json
 out/
 ci.log
+.workbuddy
+.atomcode
+.arts
