@@ -26,7 +26,14 @@ function defaultPorts(): HostPorts {
 
 /** Execute `cad.profile({contours})` in BREP mode and return the resulting face Shape. */
 async function runSketch(contours: Contour[]): Promise<Shape> {
-  return runCode(`let part0 = cad.profile({ contours: ${JSON.stringify(contours)} })\n`, 'part0')
+  // faijs 0.44.1 reads arc angles as DEGREES at the `cad.profile` entry and
+  // converts deg→rad once (`contourAnglesToRadians`). Our canonical contours carry
+  // angles in RADIANS, so each arc angle must carry `* RADIAN` to round-trip
+  // exactly — this mirrors `declareContourRadianDimensions` in codegen.ts.
+  const json = JSON.stringify(contours)
+    .replace(/"startAngle":(-?[\d.eE+-]+)/g, '"startAngle":$1 * RADIAN')
+    .replace(/"endAngle":(-?[\d.eE+-]+)/g, '"endAngle":$1 * RADIAN')
+  return runCode(`let part0 = cad.profile({ contours: ${json} })\n`, 'part0')
 }
 
 /** Execute arbitrary .fai.js code in BREP mode and return the named output Shape. */

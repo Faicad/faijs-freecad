@@ -484,7 +484,8 @@ export function generateModel(
         // convert-time decision — iron-rule compliant). Emitting `plane:`
         // here would be a silently-ignored parameter.
         const sketchCall: CadCall = {
-          out: v, op: 'cad.profile', source: name, inputs: [], params: { contours },
+          out: v, op: 'cad.profile', source: name, inputs: [],
+          params: { contours: declareContourRadianDimensions(contours) },
         };
         calls.push(sketchCall);
         results.push({
@@ -586,7 +587,9 @@ export function generateModel(
         draftCalls.push({
           out, op: 'cad.sketchOnPlane', source: name, inputs: [],
           params: {
-            contours: part.contours.map((c) => ({ segments: c.segments })),
+            contours: declareContourRadianDimensions(
+              part.contours.map((c) => ({ segments: c.segments })),
+            ),
             plane,
             ...(part.as ? { as: part.as } : {}),
           },
@@ -1601,6 +1604,39 @@ function declareRadianDimensions(
     return c;
   });
   return { geoms: g2, constraints: c2 };
+}
+
+/**
+ * declareContourRadianDimensions — apply the faijs 0.44.1 `cad.profile` /
+ * `cad.sketchOnPlane` angle-unit boundary to emitted 2D contours.
+ *
+ * faijs 0.44.1 made both ops read every arc `startAngle`/`endAngle` as DEGREES
+ * (the angle base unit) and convert deg→rad once at op entry
+ * (`contourAnglesToRadians`). Our canonical contours — `extractContours` output
+ * for the `cad.profile` fallback and the rebuilt Draft drawings for
+ * `cad.sketchOnPlane` — carry angles in RADIANS. A bare radians value would be
+ * mis-read as degrees and scaled by ~57×, collapsing the arc to a near-zero
+ * sliver so the hole/face quietly vanishes (see sketch-contour.test.ts).
+ *
+ * Mirror `declareRadianDimensions` (the `cad.sketch` path): wrap each arc angle
+ * in `* RADIAN`. `n * RADIAN` folds to `n·180/π` (degrees, the base unit), which
+ * the op then converts back to `n` radians — the value round-trips exactly,
+ * regardless of the runtime's angle base-unit configuration. Returns NEW contours
+ * (never mutates the inputs — `sketchContours` is later read for edge-remap stats).
+ */
+type SegmentedContour = { segments: ReadonlyArray<unknown> };
+function declareContourRadianDimensions<T extends SegmentedContour>(contours: readonly T[]): T[] {
+  const rad = (v: number): number => jsExpr(`${v} * RADIAN`) as unknown as number;
+  return contours.map((c) => ({
+    ...c,
+    segments: c.segments.map((s) => {
+      const seg = s as { kind?: unknown; startAngle?: unknown; endAngle?: unknown };
+      if (seg.kind === 'arc' && typeof seg.startAngle === 'number' && typeof seg.endAngle === 'number') {
+        return { ...(s as object), startAngle: rad(seg.startAngle), endAngle: rad(seg.endAngle) };
+      }
+      return s;
+    }),
+  }) as T);
 }
 
 function paramLines(params: readonly LeafParam[] | undefined, scan: string): string[] {
