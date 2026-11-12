@@ -101,12 +101,18 @@ describe('fcstd container (M2)', () => {
     const names = built.result.mapping.objects.map((o) => o.name).sort();
     expect(names).toEqual(['Box', 'Origin', 'Sketch']);
     for (const entry of built.result.mapping.objects) {
-      expect(['translated', 'baked', 'preserved-only']).toContain(entry.disposition);
+      // P1: initial ledger state is the full disposition vocabulary; anything
+      // not `translated` carries an honest reason.
+      expect(['translated', 'unclassified', 'preserved-only']).toContain(entry.disposition);
       if (entry.disposition !== 'translated') expect(entry.reason).toBeTruthy();
     }
-    // Box owns Box.brp → baked asset present
+    // P1 (forced-parametric plan): `.brp` members are NOT copied into assets/ —
+    // the ledger's initial state must not promise frozen geometry. Box starts
+    // `unclassified` (settled later by feature translation) with empty artifacts.
     const box = built.result.mapping.objects.find((o) => o.name === 'Box')!;
-    expect(box.artifacts).toContain('assets/Box.brp');
+    expect(box.disposition).toBe('unclassified');
+    expect(box.reason).toBe('feature-translation-pending');
+    expect(box.artifacts).toEqual([]);
   });
 
   // D-A: the FCStd port output is BREP-chain-only; manifest no longer carries a

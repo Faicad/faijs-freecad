@@ -12,6 +12,12 @@
  * Dispositions (plan §2, C4): translated | python-baked | preserved-only.
  * Any other baked reason = translation gap → result.ok = false, no zip
  * written (final check `auditMapping`).
+ *
+ * P1 (forced-parametric plan, 2026-11-12): after `auditMapping`, the ledger is
+ * annotated (`annotateParametricLevels`) and statically gated
+ * (`checkParametricPurity`) — products with any L3 frozen-load dependency
+ * (`cad.import_brep`, `assets/*.brp`, `shape-asset`) become
+ * `brep-dependency:*` gaps and do not ship, per AGENTS.md 「L3 冻结加载：非法」.
  */
 import { readFileSync } from 'node:fs';
 import { unpackFcstd, memberText, brpEmbeddedLocation } from './unpack.js';
@@ -42,6 +48,7 @@ import type { Placement } from './placement.js';
 import { quatToMatrix } from './placement.js';
 import { effectivePlacement } from './attachment.js';
 import { buildFaiZip } from './build-fai-zip.js';
+import { annotateParametricLevels, checkParametricPurity } from './parametric-purity.js';
 import { isOk } from '@faicad/faijs/api/result';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { writeZipEntries } from '@faicad/faijs/io';
@@ -101,17 +108,22 @@ export interface ConvertSummary {
 }
 
 /**
- * C4 final check: reclassify `baked` entries. A baked disposition is only
- * legitimate for Python-opaque objects (python-baked), structural/datum
- * containers (preserved-only), or preserved display members. Everything
- * else is a translation gap.
+ * C4 final check: reclassify `baked` / leftover `unclassified` entries. A
+ * baked disposition is only legitimate for Python-opaque objects
+ * (python-baked), structural/datum containers (preserved-only), or preserved
+ * display members. Everything else is a translation gap.
+ *
+ * P1: `unclassified` is the honest initial state (`initialDisposition`); by
+ * the time this runs, feature translation has normally settled every entry
+ * via `gen.objects` (codegen guarantees full coverage), so a survivor means
+ * the pipeline lost track of the object — record it as a gap, never ship it.
  */
 function auditMapping(
   mapping: { objects: { name: string; type: string; disposition: string; reason?: string }[] },
 ): ConvertSummary['gaps'] {
   const gaps: ConvertSummary['gaps'] = [];
   for (const o of mapping.objects) {
-    if (o.disposition === 'baked') {
+    if (o.disposition === 'baked' || o.disposition === 'unclassified') {
       // python-opaque stays legitimate but is renamed for the ledger
       if (o.reason === 'python-opaque') {
         o.disposition = 'python-baked';
@@ -644,6 +656,21 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
 
   // C4 final check: reclassify python-opaque; everything else baked = gap
   const gaps = auditMapping(mapping);
+
+  // P1 (forced-parametric plan, 2026-11-12): ledger marking + purity gate —
+  // G1 零 BREP 依赖。标注先于 mapping.json 落盘（账本带着 parametricLevel 发货）；
+  // 违规按 `brep-dependency:*` 记 gap（家族名固定，与 fcstd-port 归一口径兼容），
+  // 走既有 gap 路径 ⇒ ok=false、不写 zip、CLI exit 2。
+  annotateParametricLevels(mapping, gen.objects);
+  const purityViolations = checkParametricPurity({
+    calls: gen.calls,
+    memberNames: Object.keys(members),
+    modelTexts: [gen.code, ...gen.files.map((f) => f.code)],
+    mapping,
+  });
+  for (const v of purityViolations) {
+    gaps.push({ name: v.name, type: v.type, reason: v.reason });
+  }
 
   members['mapping.json'] = new TextEncoder().encode(JSON.stringify(mapping, null, 2));
 

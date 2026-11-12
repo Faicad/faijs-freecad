@@ -1,11 +1,16 @@
 /**
- * M2.2/M2.3/M2.4 — .fai.zip builder.
+ * M2.2/M2.4 — .fai.zip builder.
  *
  * freecad/ shadow: byte-exact copy of every source ZIP member except
  * Document.xml / GuiDocument.xml (kept too — nothing is dropped), verified by
- * sha256 equality (V1). Baked geometry comes from the ZIP's .brp members
- * directly (M2.3 — no FreeCAD runtime involved). Unit normalization (D7/M2.4):
- * FCStd internal storage is mm, matching faijs; the units field records this.
+ * sha256 equality (V1). Unit normalization (D7/M2.4): FCStd internal storage
+ * is mm, matching faijs; the units field records this.
+ *
+ * P1 (forced-parametric plan, 2026-11-12): the M2.3 `assets/*.brp` copy is
+ * REMOVED — frozen geometry no longer ships as first-class parametric assets.
+ * The freecad/ shadow keeps the .brp bytes byte-exact (source of record,
+ * G2 re-extraction), but `assets/` must stay free of `.brp` members; any
+ * survivor is a purity-gate violation (`parametric-purity.ts`, E2).
  *
  * The container format itself is owned by core (`@faicad/faijs/io/fai-zip`):
  * `createManifest` is the single manifest constructor and `writeZipEntries` the
@@ -43,7 +48,7 @@ const FREECAD_SHADOW_PREFIX = 'freecad/';
 
 /**
  * Build the .fai.zip container: byte-exact freecad/ shadow of every source
- * member, baked .brp-derived assets, mapping ledger and manifest.
+ * member, mapping ledger and manifest. No `assets/*.brp` is written (P1).
  * Returns `{ error }` when Document.xml is missing or unparseable.
  * @param source unpacked FCStd archive (ZIP members + metadata)
  * @param sourceFileName original FCStd file name recorded in the manifest
@@ -65,7 +70,8 @@ export async function buildFaiZip(
   const out: Record<string, Uint8Array> = {};
   const shadowHashes: Record<string, { source: string; shadow: string }> = {};
 
-  // M2.2 — byte-exact freecad/ shadow of ALL members (including Document.xml)
+  // M2.2 — byte-exact freecad/ shadow of ALL members (including Document.xml
+  // and the .brp files: shadow is the source of record, G2 re-extraction).
   for (const [path, bytes] of source.members) {
     const shadowPath = FREECAD_SHADOW_PREFIX + path;
     out[shadowPath] = bytes;
@@ -73,24 +79,10 @@ export async function buildFaiZip(
     shadowHashes[path] = { source: h, shadow: h }; // same bytes → same hash
   }
 
-  // M2.3 — baked assets: copy .brp members as-is into assets/
-  // GOTCHA (E4 / asset-resolver, 2026-09-21): the collector used to read ONLY
-  // the `Shape` property. SubShape carriers (feature result caches in
-  // Body-less CAM files, e.g. motor_mount_inch PartShape5/PartShape8) point
-  // their `cad.import_brep` at a member that was never copied into assets/
-  // — the product converted clean and died at run with
-  // "not found in manifest". SubShape joins the same collection.
-  const brpOwners = new Map<string, string[]>();
-  for (const obj of doc.objects) {
-    const files: string[] = [];
-    for (const propName of ['Shape', 'SubShape']) {
-      const shapeProp = obj.properties.get(propName);
-      if (!shapeProp) continue;
-      collectBrpRefs(shapeProp.valueXml ?? '', files);
-    }
-    if (files.length) brpOwners.set(obj.name, files);
-  }
-
+  // P1 — no baked assets: `.brp` members are NOT copied into assets/.
+  // Objects still get an honest initial ledger entry (unclassified until the
+  // audit settles them); artifacts stay empty here and are filled by the
+  // caller with genuinely parametric artifacts only.
   const mapping: FaiMapping = { objects: [] };
   for (const obj of doc.objects) {
     const entry: ObjectMappingEntry = {
@@ -99,15 +91,6 @@ export async function buildFaiZip(
       ...initialDisposition(obj),
       artifacts: [],
     };
-    // attach baked .brp-derived assets where the object owns shape members
-    const brps = brpOwners.get(obj.name) ?? [];
-    for (const brp of brps) {
-      const bytes = source.members.get(brp);
-      if (!bytes) continue;
-      const assetPath = `assets/${brp}`;
-      out[assetPath] = bytes;
-      entry.artifacts.push(assetPath);
-    }
     mapping.objects.push(entry);
   }
 
@@ -134,14 +117,4 @@ function readProgramVersion(doc: FcstdDocument): string {
   // ProgramVersion is an attribute of <Document> captured in meta? xmldom:
   // meta holds child property elements only, so fall back to a sane default.
   return doc.meta.get('ProgramVersion')?.valueText ?? 'unknown';
-}
-
-/** Extract .brp file references from a serialized property value. */
-function collectBrpRefs(xml: string, out: string[]): void {
-  const re = /file="([^"]+\.brp)"/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(xml)) !== null) {
-    const name = m[1]!.replace(/^.*[/\\]/, '');
-    if (!out.includes(name)) out.push(name);
-  }
 }

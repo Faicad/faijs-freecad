@@ -47,9 +47,9 @@ describe.skipIf(!sampleAvailable)('unified .fai.zip openContainer acceptance (fo
     // caps instead of defining its own. A real converted product must fit them —
     // measured on `hole_puzzle.fcstd`, the largest fixture here: 228 members and
     // 10.2 MiB uncompressed, i.e. ~2% of the 9999 / 512 MiB budget. The container
-    // grows roughly 3x the source document (byte-exact freecad/ shadow + every
-    // .brp copied again into assets/), so the headroom is ~50x a document of
-    // this class. Asserted rather than measured-in-a-comment, so a future
+    // grows roughly 2x the source document (byte-exact freecad/ shadow; the P1
+    // `.brp` copy into assets/ is gone), so the headroom stays ~50x a document
+    // of this class. Asserted rather than measured-in-a-comment, so a future
     // default reduction or a ballooning producer fails here, not in the field.
     const members = readZipEntries(summary.zip);
     const uncompressed = [...members.values()].reduce((n, b) => n + b.byteLength, 0);
@@ -74,8 +74,10 @@ describe.skipIf(!sampleAvailable)('unified .fai.zip openContainer acceptance (fo
       expect(src.length).toBeGreaterThan(0);
     }
 
-    // BREP assets referenced by the scripts must be present in assets/
-    expect(Object.keys(assets).length).toBeGreaterThan(0);
+    // P1 (forced-parametric plan, 2026-11-12): a conforming converted product
+    // carries ZERO frozen BREP assets — geometry comes from parametric / rebuilt
+    // calls only (`parametric-purity.ts` gates this at convert time).
+    expect(Object.keys(assets).length).toBe(0);
     for (const m of manifest.models) {
       const scratch = mkdtempSync(join(tmpdir(), 'fai-zip-e2e-'));
       const assetsDir = join(scratch, 'assets');
