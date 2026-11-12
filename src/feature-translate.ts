@@ -673,6 +673,97 @@ function profileLink(obj: FcstdObject): string | undefined {
 }
 
 /**
+ * E6b — a PartDesign::Body's feature-member names, checked LOCALLY (this
+ * module cannot import `bodyFeatureNames` from codegen.ts: codegen already
+ * imports `translateObject` from here, and the reverse edge would be a
+ * cycle). Same extraction: `Model` (FreeCAD 0.19+) first, legacy `Group`
+ * fallback.
+ */
+function bodyMemberNames(obj: FcstdObject): string[] {
+  for (const prop of ['Model', 'Group']) {
+    const list = obj.properties.get(prop)?.children[0];
+    if (!list) continue;
+    const names: string[] = [];
+    for (const link of list.children) {
+      const v = link.attributes['value'];
+      if (v) names.push(v);
+    }
+    if (names.length > 0) return names;
+  }
+  return [];
+}
+
+/** E6b (support-chain root mirroring) — verdict for a Body-less Pad's sketch-support fusion. */
+type PadSupportFusion =
+  | { kind: 'fuse'; supportVar: string }
+  | { kind: 'standalone' }
+  | { kind: 'bake'; reason: string };
+
+/**
+ * E6b (support-chain root mirroring) — resolve a Body-less Pad's fusion base
+ * from its profile sketch's `Support` link (`App::PropertyLinkSub` —
+ * `<LinkSub value="…">`, invisible to truth's `<Link value=…>` ref extraction).
+ *
+ * FreeCAD fuses a Body-less Pad's extrusion onto the prior PartDesign feature
+ * the sketch is attached to (probe, Dir_F: `common(Pocket, Pad001)` equals
+ * Pocket's full volume — the pad GROWS the support, it is not a standalone
+ * prism). Without the fusion every downstream invariant diverges.
+ *
+ * Verdicts (all static, convert-time):
+ * - `fuse` — emit `<out>__ext = cad.extrude(profile, …)` +
+ *   `<out> = cad.union(<supportVar>, <out>__ext)`.
+ * - `standalone` — no fusion is semantically warranted: no Support link, the
+ *   support is a datum/origin plane or a non-PartDesign object, the Pad is a
+ *   PartDesign::Body member (Body chains fuse through the M9.4 chain
+ *   discipline, never via Support), or the sketch's frame makes the union
+ *   frame-unsafe (see below). The legacy standalone extrusion is exact.
+ * - `bake` — the support IS a prior PartDesign solid feature but carries no
+ *   translated variable; emitting a standalone prism would ship knowingly
+ *   wrong geometry, so the feature bakes explicitly instead.
+ *
+ * Frame safety: the fused union consumes the support's WORLD-frame var, so
+ * the extrusion must land in world frame too. A frame-carried sketch emission
+ * (A3/A5 — codegen `frameCarriers`) already does; an identity sketch
+ * placement needs no frame at all. Any other combo would let codegen's M8.3
+ * `cad.place` fire on the POST-union var and double-place the support —
+ * refuse the fusion there (standalone, pre-existing behavior).
+ */
+function padSupportFusion(
+  pad: FcstdObject,
+  profile: string | undefined,
+  docObjects: readonly FcstdObject[] | undefined,
+  inputVar: (depName: string) => string | undefined,
+  frameCarrierSketchNames?: ReadonlySet<string>,
+): PadSupportFusion {
+  if (!profile || !docObjects) return { kind: 'standalone' };
+  // Body members fuse through the Body chain (M9.4), never via Support.
+  for (const o of docObjects) {
+    if (o.type !== 'PartDesign::Body') continue;
+    if (bodyMemberNames(o).includes(pad.name)) return { kind: 'standalone' };
+  }
+  const sketch = docObjects.find((o) => o.name === profile);
+  if (!sketch) return { kind: 'standalone' };
+  const support = propLinkSub(sketch, 'Support') ?? propLinkSub(sketch, 'AttachmentSupport');
+  if (!support) return { kind: 'standalone' };
+  const target = docObjects.find((o) => o.name === support.obj);
+  if (!target) return { kind: 'standalone' };
+  // Only a prior PartDesign SOLID feature is a fusion base (truth `is_pd`
+  // mirror). Datum planes / origin planes / sketches are attachment-only.
+  const isPdSolid =
+    target.type.startsWith('PartDesign::') &&
+    target.type !== 'PartDesign::Body' &&
+    !isNonModelingType(target.type);
+  if (!isPdSolid) return { kind: 'standalone' };
+  const pl = placementOf(sketch);
+  if (!isIdentityPlacement(pl) && !(frameCarrierSketchNames?.has(sketch.name) ?? false)) {
+    return { kind: 'standalone' };
+  }
+  const supportVar = inputVar(support.obj);
+  if (!supportVar) return { kind: 'bake', reason: 'pad-support-base-untranslated' };
+  return { kind: 'fuse', supportVar };
+}
+
+/**
  * G6-2c (2026-10-06, Mannequin_mp family, 9 revolve CONSTRUCTION_FAILED):
  * static convert-time check — does the revolve PROFILE touch the rotation
  * axis? A profile segment lying ON the axis (e.g. the closing line of a
@@ -920,7 +1011,18 @@ export function translateObject(
   // The lookup therefore goes through `shapeBrpFile` (Shape first, SubShape as
   // the fallback for the Body-less features that carry ONLY a SubShape —
   // hole_puzzle's Chamfer002), instead of taking SubShape unconditionally.
-  if (shapeCarriers?.has(obj.name) && obj.properties.has('SubShape')) {
+  //
+  // P2-E6 (2026-11-12, forced-parametric plan §6 P2): the preemption now
+  // applies ONLY to non-whitelisted types. Post-P1, any `cad.import_brep`
+  // emission is a `brep-dependency` violation, so preempting a WHITELISTED
+  // (parametrically translatable) feature can only turn a possibly-parametric
+  // translation into a certain product gap. Measured on the P0 baseline
+  // (out/rebuild-probe): 123 Pocket SubShape carriers across 65/300 products
+  // were shadowed this way (E6, the largest single L3 entry). Whitelisted
+  // features now run their parametric branch first; the frozen-asset path
+  // survives only as the branch-internal `shape-asset: *-missing-* fallback`
+  // (D8 honest fact, gate-rejected) and, for non-whitelisted types, here.
+  if (!isWhitelisted(obj.type) && shapeCarriers?.has(obj.name) && obj.properties.has('SubShape')) {
     // The result cache is a real, addressable solid: downstream features
     // (Fillet Base→Pocket, Cut Base→…) must resolve it as a variable, so the
     // verdict emits a real load call instead of zero calls (hole_puzzle
@@ -1389,6 +1491,27 @@ export function translateObject(
           { out, op: 'cad.union', source: obj.name, inputs: [pos, neg], params: {} },
         ];
         return { kind: 'translated', calls };
+      }
+      // E6b (support-chain root mirroring): a Body-less Pad whose profile
+      // sketch attaches to a prior PartDesign feature FUSES onto it in
+      // FreeCAD — see padSupportFusion. The support var is consumed DIRECTLY
+      // (never BODY_CHAIN_BASE): Support semantics point at the attached
+      // feature, which the P1.3 loose-chain heuristic only approximates.
+      const fusion = padSupportFusion(obj, profile, docObjects, inputVar, frameCarrierSketchNames);
+      if (fusion.kind === 'bake') {
+        return { kind: 'baked', reason: fusion.reason };
+      }
+      if (fusion.kind === 'fuse') {
+        const signed = emitScalar(reversed ? symNeg(lenSym ?? { value: 0 }) : (lenSym ?? { value: 0 }));
+        const ext = `${out}__ext`;
+        return {
+          kind: 'translated',
+          reason: 'pad-support-fusion',
+          calls: [
+            { out: ext, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, signed]], params: {} },
+            { out, op: 'cad.union', source: obj.name, inputs: [fusion.supportVar, ext], params: {} },
+          ],
+        };
       }
       const signed = emitScalar(reversed ? symNeg(lenSym ?? { value: 0 }) : (lenSym ?? { value: 0 }));
       return {

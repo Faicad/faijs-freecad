@@ -13,7 +13,7 @@
  * 平台几何 op（H11，方案 §4），不再借用 `../3d_editor` 的 `cad.group` /
  * `cad.translate` / `cad.rotate_euler`（编辑器交互 op，JSDoc 已 @deprecated）。
  */
-import type { FcstdDocument } from './document.js';
+import type { FcstdDocument, FcstdObject, FcstdProperty } from './document.js';
 import type { CadCall, JsExpr, TranslateVerdict } from './feature-translate.js';
 import type { EdgeOrdinalRemap } from './edge-remap.js';
 import {
@@ -24,7 +24,7 @@ import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { LeafParam } from './params.js';
 import type { Contour, SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 import { hasConstraintClosedLoop } from './sketch-loop-topology.js';
-import { type Placement, isIdentityPlacement, invertApplyPlacement, planeBasis } from './placement.js';
+import { type Placement, isIdentityPlacement, invertApplyPlacement, placementOf, planeBasis } from './placement.js';
 import { isNonModelingType } from './structural-types.js';
 import type { DraftDrawing } from './draft-draw.js';
 
@@ -375,6 +375,11 @@ export function generateModel(
   // subtract chain alive without a Body. The H7 guard remains for the
   // genuinely headless case (marker present before any loose feature built).
   let looseChainHead: string | undefined;
+  // E6b-2 (SAE380_80_2): vars already placed by M8.3 using the FEATURE's own
+  // Placement (the non-sketch-profile fallback at the `pl` resolution). The
+  // revival wrap below also applies that Placement, so these vars must be
+  // excluded to avoid a double-apply.
+  const placedByFeaturePlacement = new Set<string>();
 
   for (const name of order) {
     const node = nodes.get(name)!;
@@ -887,6 +892,7 @@ export function generateModel(
           // placed feature, so append and redirect consumers via `variables`.
           calls.push(placeCall);
           variables.set(cur, rv);
+          if (!sketchIsSketchObj) placedByFeaturePlacement.add(rv);
         }
       }
       // M9.4 (D-C): fold the feature into its Body's chain — AFTER the placement
@@ -1057,6 +1063,66 @@ export function generateModel(
   const bodiesWithGeo = new Set<string>();
   for (const b of new Set(memberToBody.values())) {
     if (chainVar.has(b)) bodiesWithGeo.add(b);
+  }
+  // E6b (support-chain root mirroring): truth compounds EVERY shape-carrying
+  // object that no `<Link value=…>` references — and Support chains serialize
+  // as `<LinkSub value=…">`, invisible to that extraction, so a support-only
+  // chain's intermediates are ALL truth roots while our parametric chain
+  // consumes them and lower() collapses the terminal set to the tail. In
+  // container-less documents (truth applies its drop exactly then too) revive
+  // every translated truth root into the terminal compound in doc order (any
+  // type: `Part::Revolution` support chains compound exactly like PD
+  // features); the drop participants stay PD-gated per truth's
+  // `drop_cumulative_part_design` (`is_pd`), which lower() marks per entry.
+  // Body-full documents never revive: their intermediates ARE
+  // `<Link value=…>`-referenced (BaseFeature/Model), so they are not truth
+  // roots and their emission is byte-identical.
+  //
+  // E6b-2 (feature Placement, SAE380_80_2): truth reads each root's saved brep
+  // and applies the feature's OWN Document Placement
+  // (`apply_placement(s, o["placement"])` in freecad-parity.py) — the global
+  // shape is Placement × brep_local. Our reconstruction mirrors brep_local
+  // exactly (the sketch-plane/M8.3 platform builds the feature in its local
+  // frame; measured on SAE: every solid volume equal, the whole model off by
+  // exactly the features' shared Rx(90°)), so the feature Placement is still
+  // un-applied on the revived var. Carry it per root; lower() wraps the
+  // member in a `cad.place` copy. Identity placements (Dir_F and the
+  // already-passing corpus) emit nothing — byte-identical legacy emission.
+  // The PadTest V6 lesson (never re-orient the CHAIN by the feature's own
+  // frame) is preserved: the wrap lands only on the revival boundary, after
+  // the chain math; body-contained docs (where V6 was calibrated) never
+  // revive.
+  const truthRootRevival: { v: string; idx: number; pd: boolean; place?: { rotation: [number, number, number, number]; position: [number, number, number] } }[] = [];
+  if (bodiesWithGeo.size === 0 && !doc.objects.some((o) => TRUTH_CONTAINER_TYPES.has(o.type))) {
+    const linkReferenced = collectShapeObjectLinkRefs(doc);
+    doc.objects.forEach((o, idx) => {
+      // truth roots: EVERY shape-carrying object invisible to
+      // `<Link value=…>` extraction, any type — containers carry no Shape
+      // member and drop out via shapeFileMemberOf. Objects missing from
+      // `results` (untranslated / preserved) stay out: their truth breps are
+      // the convert-gap bucket, not revival candidates.
+      if (shapeFileMemberOf(o) === undefined) return;
+      if (linkReferenced.has(o.name)) return;
+      const r = results.find((rr) => rr.name === o.name);
+      if (!r || r.disposition !== 'translated' || !r.variable) return;
+      // Resolve the world-frame result var: codegen may have remapped the
+      // feature's last-call var to its placed copy via `variables` (M8.3).
+      const resolved = variables.get(r.variable) ?? r.variable;
+      const fp = placementOf(o);
+      const fpRot: [number, number, number, number] = [fp.q[0]!, fp.q[1]!, fp.q[2]!, fp.q[3]!];
+      const fpPos: [number, number, number] = [fp.p[0]!, fp.p[1]!, fp.p[2]!];
+      const place =
+        !isIdentityPlacement(fp) && !placedByFeaturePlacement.has(resolved)
+          ? { rotation: fpRot, position: fpPos }
+          : undefined;
+      // truth's drop (`drop_cumulative_part_design`) is PD-gated: only
+      // PartDesign features (never the Body) join the drop participants.
+      // Non-PD roots compound but neither drop nor subsume — lower() keeps
+      // them out of `dropSubsumed` (kernel: unlisted members never
+      // participate in either direction).
+      const pd = o.type.startsWith('PartDesign::') && o.type !== 'PartDesign::Body';
+      truthRootRevival.push({ v: resolved, idx, pd, place });
+    });
   }
   const files: GenResult['files'] = [];
   let code: string;
@@ -1420,7 +1486,7 @@ export function generateModel(
     }
     code = lines.join('\n') + '\n';
   } else {
-    code = lower(calls, baseName, params);
+    code = lower(calls, baseName, params, truthRootRevival);
   }
   return { calls, objects: results, code, files, rootVar };
 }
@@ -1473,13 +1539,76 @@ function lowerBody(
  */
 const PROFILE_OPS = new Set(['cad.sketch', 'cad.profile']);
 
+/**
+ * E6b (support-chain root mirroring) — truth's container set
+ * (`CONTAINER_TYPES` in freecad-parity.py / export-fcstd-truth.py). A document
+ * containing any of these never gets truth-root revival (nor does truth apply
+ * its `drop_cumulative_part_design` there).
+ */
+const TRUTH_CONTAINER_TYPES = new Set(['App::Part', 'PartDesign::Body', 'App::PartGroup']);
+
+/**
+ * E6b — truth's `o["shape"]`: the object's Shape property `<Part file="…">`
+ * member (a non-empty `file` attribute — truth's regex `file="([^"]+)"`
+ * requires at least one char, so a zero-byte/`file=""` asset is shapeless).
+ */
+function shapeFileMemberOf(o: FcstdObject): string | undefined {
+  const part = o.properties.get('Shape')?.children[0];
+  const file = part?.attributes.file;
+  return typeof file === 'string' && file.length > 0 ? file : undefined;
+}
+
+/**
+ * E6b — mirror of truth's ref extraction (`parse_document_objects`):
+ * `<Link value="…">` plus `<Object (link|element)\S* name="…">`, collected
+ * ONLY from objects that carry a Shape file member (`if o["shape"]` — a
+ * container's member list does not make its features referenced, and a
+ * Support chain's `<LinkSub value=…>` never appears here at all). An object
+ * name absent from the returned set is a truth root.
+ */
+function collectShapeObjectLinkRefs(doc: FcstdDocument): Set<string> {
+  const refs = new Set<string>();
+  const walk = (p: FcstdProperty): void => {
+    if (p.tagName === 'Link' && p.attributes.value) refs.add(p.attributes.value);
+    if (
+      p.tagName === 'Object' &&
+      p.attributes.name &&
+      Object.keys(p.attributes).some((k) => k === 'link' || k.startsWith('element'))
+    ) {
+      refs.add(p.attributes.name);
+    }
+    for (const c of p.children) walk(c);
+  };
+  for (const o of doc.objects) {
+    if (shapeFileMemberOf(o) === undefined) continue;
+    for (const p of o.properties.values()) walk(p);
+  }
+  return refs;
+}
+
 /** M5.2 — lower the call plan to .fai.js source. faijs syntax: top-level
  * statement flow with `let <Name> = cad.x(...)` (Name = source object name);
- * no wrapper function. */
+ * no wrapper function.
+ *
+ * E6b: `revive` (container-less documents only, computed by the caller) lists
+ * the translated truth-root result vars (ANY type — a truth root is every
+ * shape-carrying object invisible to `<Link value=…>` extraction) with their
+ * doc index — vars the parametric chain consumed but truth still compounds.
+ * They rejoin the terminal compound's members in doc order. `pd` marks the
+ * `dropSubsumed` participants (the kernel's port of truth's
+ * drop_cumulative_part_design: a member is dropped iff a LATER participant
+ * has ≥ volume and a containing bbox; non-PD roots never participate).
+ *
+ * E6b-2: a revived root with a non-identity feature Placement (truth:
+ * `apply_placement(s, o["placement"])`) is wrapped in a `cad.place` copy
+ * right before the terminal compound — the reconstruction mirrors the
+ * feature's brep_local, so the Placement is what lifts it into the truth
+ * frame. Identity placements emit nothing (byte-identical legacy). */
 function lower(
   calls: CadCall[],
   baseName: string,
   params?: readonly LeafParam[],
+  revive?: readonly { v: string; idx: number; pd: boolean; place?: { rotation: [number, number, number, number]; position: [number, number, number] } }[],
 ): string {
   const lines: string[] = [];
   lines.push(`// Generated by faijs FCStd port — ${baseName}`);
@@ -1535,9 +1664,75 @@ function lower(
     return !PROFILE_OPS.has(c.op);
   };
   const roots = calls.filter(isRootOut).map((c) => c.out);
-  if (roots.length > 1) {
-    lines.push(`let assembly = cad.compound({ members: [${roots.join(', ')}] });`);
-  } else if (roots.length === 0) {
+  // E6b: merge the revived truth roots into the member list. Eligible
+  // (revival-listed) members must sit in DOC order among themselves — the
+  // drop's "later member subsumes earlier" decisions are order-sensitive and
+  // truth iterates its roots in document order. `Array.prototype.sort` is
+  // stable, so non-listed members keep their relative order and only the
+  // eligible ones are reordered by doc index. `dropSubsumed` participants
+  // stay PD-gated (`revive[].pd`): truth's `drop_cumulative_part_design`
+  // never drops a non-PD root and never lets one subsume — the kernel mirrors
+  // that by keeping unlisted members out of both directions of the drop.
+  let members = roots;
+  let dropIdxOf: Map<string, number> | undefined;
+  if (revive && revive.length > 0) {
+    const have = new Set(roots);
+    const all = [...roots];
+    for (const r of revive) {
+      if (!have.has(r.v)) all.push(r.v);
+    }
+    const order = new Map(revive.map((r) => [r.v, r.idx]));
+    dropIdxOf = new Map(
+      revive.filter((r) => r.pd).map((r) => [r.v, r.idx]),
+    );
+    all.sort((a, b) => {
+      const ia = order.get(a);
+      const ib = order.get(b);
+      if (ia !== undefined && ib !== undefined) return ia - ib;
+      return 0; // stable: keep everything else where it is
+    });
+    members = all;
+  }
+  // E6b-2: apply each revived root's own Document Placement as a `cad.place`
+  // copy. The copy must be declared after every chain var (its input) and
+  // before the compound (its consumer) — exactly here. Renaming keeps
+  // `dropIdxOf` keyed correctly for the `dropSubsumed` emission below.
+  if (revive && revive.some((r) => r.place !== undefined)) {
+    const used = new Set(calls.map((c) => c.out));
+    const renamed = new Map<string, string>();
+    for (const r of revive) {
+      if (r.place === undefined) continue;
+      let nm = `${r.v}__fp`;
+      while (used.has(nm)) nm += '_';
+      used.add(nm);
+      renamed.set(r.v, nm);
+      lines.push(
+        `let ${nm} = cad.place(${r.v}, { rotation: ${JSON.stringify(r.place.rotation)}, position: ${JSON.stringify(r.place.position)} });`,
+      );
+    }
+    members = members.map((m) => renamed.get(m) ?? m);
+    if (dropIdxOf) {
+      for (const [oldV, nm] of renamed) {
+        const i = dropIdxOf.get(oldV);
+        if (i !== undefined) {
+          dropIdxOf.delete(oldV);
+          dropIdxOf.set(nm, i);
+        }
+      }
+    }
+  }
+  if (members.length > 1) {
+    // `dropSubsumed` carries the member indices that participate in the
+    // kernel's subsume-drop; two or more participants are required for the
+    // drop to be able to fire, so smaller lists emit the legacy form and
+    // existing emissions stay byte-identical.
+    const drop = dropIdxOf
+      ? members.flatMap((m, i) => (dropIdxOf!.has(m) ? [i] : []))
+      : undefined;
+    lines.push(
+      `let assembly = cad.compound({ members: [${members.join(', ')}]${drop && drop.length >= 2 ? `, dropSubsumed: [${drop.join(', ')}]` : ''} });`,
+    );
+  } else if (members.length === 0) {
     lines.push(`// no translated geometry (all baked)`);
   }
   return lines.join('\n') + '\n';

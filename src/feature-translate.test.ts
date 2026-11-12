@@ -1895,13 +1895,16 @@ describe('H7 Part::Feature pure-Shape carrier', () => {
     // result caches on their Pockets — the pocketed geometry already exists
     // as a .brp member. shape-asset beats an honest-but-useless
     // pocket-missing-dependency gap.
+    // P2-E6 (2026-11-12): whitelisted features now take the PARAMETRIC
+    // branch first; with no resolvable profile the Pocket falls back to the
+    // same import via the branch-internal shape-asset fallback.
     const pocket = obj('PartDesign::Pocket', 'Pocket', [
       prop('Profile', { name: 'Link', attrs: { value: 'Sketch001' } }),
       prop('Type', { name: 'String', attrs: { value: 'ThroughAll' } }),
       prop('SubShape', { name: 'Part', attrs: { file: 'PartShape5.brp' } }),
     ]);
     const r = translateObject(pocket, () => undefined, undefined, new Set(['Pocket']));
-    expect(r).toMatchObject({ kind: 'translated', reason: 'shape-asset' });
+    expect(r).toMatchObject({ kind: 'translated', reason: 'shape-asset: pocket-missing-dependency fallback' });
     if (r.kind === 'translated') {
       // 2026-09-20 update: the result cache is an addressable solid —
       // a real load call (was: zero calls; consumers could not resolve
@@ -1926,7 +1929,10 @@ describe('H7 Part::Feature pure-Shape carrier', () => {
       prop('SubShape', { name: 'Part', attrs: { file: 'PartShape4.brp' } }),
     ]);
     const r = translateObject(pocket, () => undefined, undefined, new Set(['Pocket']));
-    expect(r).toMatchObject({ kind: 'translated', reason: 'shape-asset' });
+    // P2-E6 (2026-11-12): parametric branch first; the unresolvable profile
+    // lands on the branch-internal fallback, which still imports via
+    // `shapeBrpFile` (Shape first) — the C3c-2 invariant is unchanged.
+    expect(r).toMatchObject({ kind: 'translated', reason: 'shape-asset: pocket-missing-dependency fallback' });
     if (r.kind === 'translated') {
       expect(r.calls[0]!.op).toBe('cad.import_brep');
       expect(r.calls[0]!.params).toEqual({ asset: 'PartShape3' });
@@ -2003,7 +2009,9 @@ describe('H7 Part::Feature pure-Shape carrier', () => {
       prop('SubShape', { name: 'Part', attrs: { file: 'PartShape5.brp' } }),
     ]);
     const r = translateObject(pocket, () => undefined, undefined, new Set(['Pocket']));
-    expect(r).toMatchObject({ kind: 'translated', reason: 'shape-asset' });
+    // P2-E6 (2026-11-12): parametric branch first; unresolvable profile lands
+    // on the branch-internal fallback — same real import_brep call.
+    expect(r).toMatchObject({ kind: 'translated', reason: 'shape-asset: pocket-missing-dependency fallback' });
     if (r.kind === 'translated') {
       expect(r.calls.length).toBe(1);
       expect(r.calls[0]!.op).toBe('cad.import_brep');
