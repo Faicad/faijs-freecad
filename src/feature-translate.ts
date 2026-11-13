@@ -17,6 +17,7 @@ import { shapeBrpFile } from './external-geo.js';
 import { isNonModelingType } from './structural-types.js';
 import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { EdgeOrdinalRemap } from './edge-remap.js';
+import type { PartFeatureRebuild } from './rebuild/brep-analytic.js';
 
 
 /**
@@ -76,6 +77,44 @@ export function jsExpr(code: string): JsExpr {
  */
 export function isJsExpr(v: unknown): v is JsExpr {
   return typeof v === 'object' && v !== null && typeof (v as { __jsExpr?: unknown }).__jsExpr === 'string';
+}
+
+type SegmentedContour = { segments: ReadonlyArray<unknown> };
+
+/**
+ * declareContourRadianDimensions — apply the faijs 0.44.1 `cad.profile` /
+ * `cad.sketchOnPlane` angle-unit boundary to emitted 2D contours.
+ *
+ * faijs 0.44.1 made both ops read every arc `startAngle`/`endAngle` as DEGREES
+ * (the angle base unit) and convert deg→rad once at op entry
+ * (`contourAnglesToRadians`). Our canonical contours — `extractContours` output
+ * for the `cad.profile` fallback, the rebuilt Draft drawings and the P2-F1
+ * Part::Feature cap contours for `cad.sketchOnPlane` — carry angles in
+ * RADIANS. A bare radians value would be mis-read as degrees and scaled by
+ * ~57×, collapsing the arc to a near-zero sliver so the hole/face quietly
+ * vanishes (see sketch-contour.test.ts).
+ *
+ * Mirror `declareRadianDimensions` (the `cad.sketch` path): wrap each arc angle
+ * in `* RADIAN`. `n * RADIAN` folds to `n·180/π` (degrees, the base unit), which
+ * the op then converts back to `n` radians — the value round-trips exactly,
+ * regardless of the runtime's angle base-unit configuration. Returns NEW contours
+ * (never mutates the inputs — callers later read the originals for stats).
+ *
+ * @param contours - the contours whose arc angles are radians.
+ * @returns new contours with every arc angle wrapped as `n * RADIAN` JsExpr.
+ */
+export function declareContourRadianDimensions<T extends SegmentedContour>(contours: readonly T[]): T[] {
+  const rad = (v: number): number => jsExpr(`${v} * RADIAN`) as unknown as number;
+  return contours.map((c) => ({
+    ...c,
+    segments: c.segments.map((s) => {
+      const seg = s as { kind?: unknown; startAngle?: unknown; endAngle?: unknown };
+      if (seg.kind === 'arc' && typeof seg.startAngle === 'number' && typeof seg.endAngle === 'number') {
+        return { ...(s as object), startAngle: rad(seg.startAngle), endAngle: rad(seg.endAngle) };
+      }
+      return s;
+    }),
+  }) as T);
 }
 
 /**
@@ -968,9 +1007,17 @@ export function translateObject(
    *  this set and keep their place. Passed by reference: codegen populates it
    *  while emitting sketches, and Kahn's topological order guarantees every
    *  sketch a feature consumes was emitted (and registered) before the feature
-   *  is translated — otherwise `inputVar` resolves undefined and the feature
-   *  bakes upstream without reaching the place decision. */
+ *  is translated — otherwise `inputVar` resolves undefined and the feature
+ *  bakes upstream without reaching the place decision. */
   frameCarrierSketchNames?: ReadonlySet<string>,
+  /** P2-F1: convert-time analytic rebuild plans for Part::Feature shape
+   *  carriers, keyed object name (analyzePartFeatureBrp — kernel walk of the
+   *  frozen .brp, the mirrorPlanes sanctioned pre-resolution pattern). A
+   *  `tier:'prism'` entry (constructively volume-verified at convert time)
+   *  emits `cad.sketchOnPlane` + `cad.extrude` (L2 `rebuilt`, reason
+   *  `brep-rebuilt:prism`); a gap entry or a missing key keeps the explicit
+   *  shape-asset verdict — the purity gate turns it into a KNOWN-GAP. */
+  partFeatureRebuilds?: ReadonlyMap<string, PartFeatureRebuild>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -992,6 +1039,59 @@ export function translateObject(
   // for.
   if (brokenShapeAssets?.has(obj.name) && !isWhitelisted(obj.type)) {
     return { kind: 'baked', reason: 'shape-asset-broken: frozen .brp member missing or empty' };
+  }
+  // P2-F1 (plan 2026-11-13-p2f1-part-feature-brep-analytic): a Part::Feature
+  // whose frozen solid the convert-time kernel walk CONSTRUCTIVELY verified as
+  // a prism of one of its planar cap faces (candidate cap extruded in the
+  // kernel at convert time, volume matched to 1e-6 relative — a mis-classified
+  // shape can never carry this verdict) is re-emitted analytically instead of
+  // the frozen-load path: `cad.sketchOnPlane` (cap contours — line/arc segments
+  // keep their curve identity, never tessellated — laid on the cap-plane frame)
+  // then `cad.extrude` by the verified GLOBAL vector.
+  //
+  // Placement contract: the cap frame is the .brp's own (the same kernel read
+  // the truth reference performs), so codegen's M8.3/H13 machinery applies the
+  // Document Placement exactly once on top — the same `truth = Placement ∘
+  // brep_local` contract every other feature carries (E6b-2). A gap entry (or
+  // no entry — the map only lists Part::Feature shape carriers) falls through
+  // to the existing explicit paths below; nothing here changes them.
+  //
+  // ORDER: this branch must precede the SubShape preemption and the
+  // non-whitelisted shape-carrier fallback below — `Part::Feature` is not on
+  // the whitelist, so a carrier would otherwise return `cad.import_brep`
+  // (shape-asset) before the rebuild plan is ever consulted, and a verified
+  // prism would ship as a certain `brep-dependency` gap instead of an L2
+  // `rebuilt` emission (the P2-E6 lesson inverted: the frozen path must not
+  // preempt a verified parametric path either).
+  if (obj.type === 'Part::Feature' && shapeCarriers?.has(obj.name)) {
+    const rebuild = partFeatureRebuilds?.get(obj.name);
+    if (rebuild !== undefined && rebuild.tier === 'prism') {
+      const capVar = `${obj.name}__cap`;
+      const calls: CadCall[] = [
+        {
+          out: capVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
+          params: {
+            contours: declareContourRadianDimensions(
+              rebuild.contours.map((c) => ({ segments: c.segments })),
+            ),
+            plane: {
+              origin: [...rebuild.plane.origin],
+              normal: [...rebuild.plane.normal],
+              xAxis: [...rebuild.plane.xAxis],
+            },
+          },
+        },
+        {
+          out: obj.name, op: 'cad.extrude', source: obj.name, inputs: [capVar],
+          // the verified global extrude vector — its length IS the prism
+          // height (the constructive check guarantees it), so the positional
+          // vector form `cad.extrude(face, [dx, dy, dz])` needs no length.
+          literals: [[rebuild.dir[0], rebuild.dir[1], rebuild.dir[2]]],
+          params: {},
+        },
+      ];
+      return { kind: 'translated', calls, reason: 'brep-rebuilt:prism' };
+    }
   }
   // H7 follow-up (Body-less CAM corpus, 2026-09-20): a SubShape property whose
   // .brp member exists is the feature's own RESULT cache — the pocketed/

@@ -6,6 +6,8 @@ import { describe, it, expect } from 'vitest';
 import { translateObject, isWhitelisted, placementPos, isJsExpr } from './feature-translate.js';
 import type { FcstdObject, FcstdProperty } from './document.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
+import { arcSegment, lineSegment, type DraftContour } from './draft-draw.js';
+import type { PartFeatureRebuild, PrismRebuild } from './rebuild/brep-analytic.js';
 
 function prop(
   name: string,
@@ -2320,5 +2322,79 @@ describe('P2-3 sweep / loft / helix (Part-workbench curve/loft features)', () =>
     ]);
     const v = translateObject(h, () => undefined, [h]);
     expect(v).toMatchObject({ kind: 'baked', reason: 'helix-missing-radius' });
+  });
+});
+
+describe('P2-F1 Part::Feature prism rebuild (brep-analytic wiring)', () => {
+  // The rebuild map carries convert-time verdicts produced by
+  // analyzePartFeatureBrp (kernel walk of the frozen .brp, constructive
+  // volume verification). Here only the EMISION side is under test — the
+  // verdicts are fixtures.
+  const lineContour = (pts: [number, number][]): DraftContour => ({
+    segments: pts.slice(0, -1).map((p, i) => lineSegment(p, pts[i + 1]!)),
+    closed: true,
+  });
+
+  const prism = (contours: DraftContour[]): PrismRebuild => ({
+    tier: 'prism',
+    plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+    contours,
+    dir: [0, 0, 10],
+  });
+
+  const partFeature = obj('Part::Feature', 'Block', []);
+
+  it('emits cad.sketchOnPlane + cad.extrude for a verified prism (reason brep-rebuilt:prism)', () => {
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Block', prism([lineContour([[0, 0], [30, 0], [30, 20], [0, 20], [0, 0]])])]]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Block']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.reason).toBe('brep-rebuilt:prism');
+    expect(v.calls).toHaveLength(2);
+    const face = v.calls[0]!;
+    const solid = v.calls[1]!;
+    expect(face.op).toBe('cad.sketchOnPlane');
+    expect(face.out).toBe('Block__cap');
+    expect(face.params['plane']).toEqual({ origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] });
+    expect(solid.op).toBe('cad.extrude');
+    expect(solid.out).toBe('Block');
+    expect(solid.inputs).toEqual(['Block__cap']);
+    expect(solid.literals).toEqual([[0, 0, 10]]);
+  });
+
+  it('wraps cap arc angles in * RADIAN (the sketchOnPlane degree-read boundary)', () => {
+    // a contour with one arc: angles are RADIANS in the canonical contours;
+    // the op reads degrees, so the emission must wrap them (D8 gotcha).
+    const arc = arcSegment([0, 0], [10, 5], [20, 0]);
+    expect(arc).toBeDefined();
+    const contour: DraftContour = { segments: [arc!, lineSegment([20, 0], [0, 0])], closed: true };
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Block', prism([contour])]]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Block']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    const face = v.calls[0]!;
+    const contours = face.params['contours'] as { segments: { kind: string; startAngle?: unknown }[] }[];
+    const seg = contours[0]!.segments[0]!;
+    expect(seg.kind).toBe('arc');
+    expect(isJsExpr(seg.startAngle)).toBe(true);
+    if (isJsExpr(seg.startAngle)) expect(seg.startAngle.__jsExpr).toMatch(/\* RADIAN$/);
+  });
+
+  it('falls through to the explicit shape-asset path on a gap verdict (never a silent prism)', () => {
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Block', { tier: 'gap', reason: 'not-a-prism' }]]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Block']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    // current explicit path for a non-whitelisted carrier: the frozen-load
+    // call the purity gate turns into a brep-dependency KNOWN-GAP downstream.
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.reason).toBe('shape-asset');
+    expect(v.calls[0]!.op).toBe('cad.import_brep');
+  });
+
+  it('keeps the pre-P2-F1 behavior when no rebuild plan exists', () => {
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Block']));
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.reason).toBe('shape-asset');
   });
 });

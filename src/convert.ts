@@ -39,6 +39,7 @@ import type { SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 import { isDraft2DObject, extractDraftDrawing } from './draft-draw.js';
 import type { DraftDrawing } from './draft-draw.js';
 import { generateModel } from './codegen.js';
+import { analyzePartFeatureBrp, type AnalyticKernel, type PartFeatureRebuild } from './rebuild/brep-analytic.js';
 import { collectLeafParams, sketchConstraintCandidate } from './params.js';
 import type { SketchConstraintParam } from './params.js';
 import { fcstdObjectLabel } from './expressions.js';
@@ -453,6 +454,29 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     if ('normal' in resolved) mirrorPlanes.set(`${upTo.obj}:${upTo.subs[0]}`, resolved);
   }
 
+  // P2-F1 (plan 2026-11-13-p2f1-part-feature-brep-analytic): convert-time
+  // analytic rebuild plans for Part::Feature shape carriers — the kernel walks
+  // each frozen `Shape` .brp (the sanctioned static-read pattern of
+  // resolveMirrorPlaneFace / draft-draw; no run-time attempts) and either
+  // CONSTRUCTIVELY verifies a prism (candidate cap face extruded in the kernel
+  // at convert time, volume matched to 1e-6 relative) or records an explicit
+  // gap reason. Every verdict is therefore decided before any code is emitted
+  // (iron rule); the translator stays synchronous by reading this map.
+  const partFeatureRebuilds = new Map<string, PartFeatureRebuild>();
+  const p2f1Targets = doc.value.objects.filter(
+    (o) => o.type === 'Part::Feature' && shapeCarriers.has(o.name),
+  );
+  if (p2f1Targets.length > 0) {
+    const kernel = (await initOcctWasm()) as unknown as AnalyticKernel;
+    for (const obj of p2f1Targets) {
+      const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file'];
+      if (!shapeFile) continue;
+      const brpText = memberText(unpacked.value, shapeFile);
+      if (!brpText) continue;
+      partFeatureRebuilds.set(obj.name, analyzePartFeatureBrp(kernel, brpText));
+    }
+  }
+
   // G3-2b: FCStd EdgeN → rebuilt-chain ordinal remaps per PartDesign
   // fillet/chamfer (convert-time fingerprint pre-play on the frozen
   // cumulative Base .brp vs the kernel-replayed chain — edge-remap.ts).
@@ -589,7 +613,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     gen = generateModel(
       doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
       brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,
-      mirrorPlanes, edgeRemaps, paramTable.list,
+      mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds,
     );
   } catch (e) {
     return fail(`codegen failed: ${(e as Error).message}`);

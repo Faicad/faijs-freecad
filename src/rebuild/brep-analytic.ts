@@ -24,7 +24,6 @@ import {
   lineSegment,
   type DraftContour,
   type DraftEdge,
-  type DraftSegment,
   type Point2,
 } from '../draft-draw.js';
 
@@ -36,8 +35,13 @@ export interface AnalyticKernel {
   surfaceNormal(face: number, u: number, v: number): { x: number; y: number; z: number };
   uvBounds(face: number): { uMin: number; uMax: number; vMin: number; vMax: number };
   getSurfaceCenterOfMass(face: number): { x: number; y: number; z: number };
+  getCenterOfMass(shape: number): { x: number; y: number; z: number };
   getVolume(shape: number): number;
   extrude(shape: number, dx: number, dy: number, dz: number): number;
+  /** boolean union of several shapes (cap-fragment fusing). */
+  fuseAll(shapes: number[]): number;
+  /** ShapeUpgrade_UnifySameDomain — merges adjacent co-planar faces back into one. */
+  unifySameDomain(shape: number): number;
   curveType(edge: number): string;
   curveParameters(edge: number): { first: number; last: number };
   curvePointAtParam(edge: number, param: number): { x: number; y: number; z: number };
@@ -97,7 +101,12 @@ function unit(a: Vec3): Vec3 | undefined {
  * @returns the rebuild plan: verified prism data, or an explicit gap.
  */
 export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): PartFeatureRebuild {
-  const handle = kernel.fromBREP(brpText);
+  let handle: number;
+  try {
+    handle = kernel.fromBREP(brpText);
+  } catch {
+    return { tier: 'gap', reason: 'brep-load-failed' };
+  }
   if (!handle) return { tier: 'gap', reason: 'brep-load-failed' };
   try {
     const solids = kernel.getSubShapes(handle, 'solid');
@@ -108,9 +117,23 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
     if (!Number.isFinite(targetVol) || targetVol <= 0) {
       return { tier: 'gap', reason: 'degenerate-volume' };
     }
+    // The constructive check compares VOLUME and CENTER OF MASS: volume alone
+    // is position-blind — extruding a cap AWAY from the material gives the
+    // same volume (measured on the smoke fixture: Block bbox x [-30,0] vs
+    // truth [0,30], LShape z [10,20] vs [0,10], parity fail on com/bbox
+    // while volume passed). The extrude that reproduces the solid must land
+    // on it, and its centroid is then the solid's centroid.
+    const targetCom = kernel.getCenterOfMass(solid);
     const faces = kernel.getSubShapes(solid, 'face');
-    // planar faces with their geometric frame (center + normal)
-    const planes: { face: number; center: Vec3; normal: Vec3 }[] = [];
+    // planar faces grouped by ORIENTED PLANE — boolean-derived solids
+    // routinely fragment one cap into several co-planar faces (the smoke
+    // fixture's fused L-prism saves its z=0 cap as three faces; extruding
+    // any single fragment gives a partial volume and the prism tier was
+    // wrongly refused). A cap candidate is therefore a GROUP:
+    // multi-fragment groups are fused and same-domain-unified back into one
+    // face before the constructive volume check.
+    type PlaneGroup = { normal: Vec3; ref: Vec3; faces: number[] };
+    const groups: PlaneGroup[] = [];
     for (const f of faces) {
       if (kernel.surfaceType(f) !== 'plane') continue;
       const c = kernel.getSurfaceCenterOfMass(f);
@@ -118,32 +141,66 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
       const uv = kernel.uvBounds(f);
       const n = kernel.surfaceNormal(f, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2);
       const normal = unit([n.x, n.y, n.z]);
-      if (normal) planes.push({ face: f, center, normal });
+      if (!normal) continue;
+      const g = groups.find(
+        (g) =>
+          dot(g.normal, normal) > 1 - 1e-9 &&
+          Math.abs(dot(sub({ x: center[0], y: center[1], z: center[2] }, g.ref), g.normal)) < 1e-7,
+      );
+      if (g) g.faces.push(f);
+      else groups.push({ normal, ref: center, faces: [f] });
     }
-    // candidate cap pairs: anti-parallel normals, positive separation
-    for (let i = 0; i < planes.length; i++) {
-      const a = planes[i]!;
-      for (let j = i + 1; j < planes.length; j++) {
-        const b = planes[j]!;
-        if (dot(a.normal, b.normal) > -0.999999) continue;
-        const d = Math.abs(dot(sub({ x: b.center[0], y: b.center[1], z: b.center[2] }, a.center), a.normal));
+    // assemble a group into ONE usable cap face; `owned` (non-zero) must be
+    // released by the caller, single fragments stay owned by the solid.
+    // Disjoint multi-fragment groups (unify leaves > 1 face) are not
+    // assembleable — a cap must be one connected face for both the volume
+    // check and the contour extraction.
+    const assembleCap = (g: PlaneGroup): { face: number; owned: number } | undefined => {
+      if (g.faces.length === 1) return { face: g.faces[0]!, owned: 0 };
+      const fused = kernel.fuseAll(g.faces);
+      const unified = kernel.unifySameDomain(fused);
+      kernel.release(fused);
+      const ufaces = kernel.getSubShapes(unified, 'face');
+      if (ufaces.length === 1) return { face: ufaces[0]!, owned: unified };
+      kernel.release(unified);
+      return undefined;
+    };
+    // candidate cap pairs: anti-parallel oriented planes, positive separation
+    for (let i = 0; i < groups.length; i++) {
+      const ga = groups[i]!;
+      for (let j = i + 1; j < groups.length; j++) {
+        const gb = groups[j]!;
+        if (dot(ga.normal, gb.normal) > -0.999999) continue;
+        const d = Math.abs(dot(sub({ x: gb.ref[0], y: gb.ref[1], z: gb.ref[2] }, ga.ref), ga.normal));
         if (!Number.isFinite(d) || d <= 1e-6) continue;
-        for (const s of [1, -1]) {
-          const dir: Vec3 = [s * a.normal[0] * d, s * a.normal[1] * d, s * a.normal[2] * d];
-          const cand = kernel.extrude(a.face, dir[0], dir[1], dir[2]);
-          if (!cand) continue;
-          const vol = kernel.getVolume(cand);
-          kernel.release(cand);
-          if (Number.isFinite(vol) && Math.abs(vol - targetVol) <= VOL_REL_TOL * Math.max(1, Math.abs(targetVol))) {
-            const cap = capContours(kernel, a.face, a.center, a.normal);
-            if ('tier' in cap) return { tier: 'gap', reason: cap.reason };
-            return {
-              tier: 'prism',
-              plane: { origin: a.center, normal: a.normal, xAxis: cap.xAxis },
-              contours: cap.contours,
-              dir,
-            };
+        for (const g of [ga, gb]) {
+          const cap = assembleCap(g);
+          if (!cap) continue;
+          for (const s of [1, -1]) {
+            const dir: Vec3 = [s * g.normal[0] * d, s * g.normal[1] * d, s * g.normal[2] * d];
+            const cand = kernel.extrude(cap.face, dir[0], dir[1], dir[2]);
+            if (!cand) continue;
+            const vol = kernel.getVolume(cand);
+            const com = kernel.getCenterOfMass(cand);
+            kernel.release(cand);
+            const comOk =
+              com !== undefined &&
+              Math.abs(com.x - targetCom.x) <= 1e-6 * Math.max(1, Math.abs(targetCom.x)) &&
+              Math.abs(com.y - targetCom.y) <= 1e-6 * Math.max(1, Math.abs(targetCom.y)) &&
+              Math.abs(com.z - targetCom.z) <= 1e-6 * Math.max(1, Math.abs(targetCom.z));
+            if (comOk && Number.isFinite(vol) && Math.abs(vol - targetVol) <= VOL_REL_TOL * Math.max(1, Math.abs(targetVol))) {
+              const res = capContours(kernel, cap.face, g.ref, g.normal);
+              if (cap.owned) kernel.release(cap.owned);
+              if ('tier' in res) return { tier: 'gap', reason: res.reason };
+              return {
+                tier: 'prism',
+                plane: { origin: g.ref, normal: g.normal, xAxis: res.xAxis },
+                contours: res.contours,
+                dir,
+              };
+            }
           }
+          if (cap.owned) kernel.release(cap.owned);
         }
       }
     }
@@ -194,18 +251,35 @@ function capContours(
       }
       const a = project(p0);
       const b = project(p1);
-      let seg: DraftSegment;
       if (kind === 'line') {
-        seg = lineSegment(a, b);
+        allEdges.push({ a, b, segments: [lineSegment(a, b)] });
       } else if (kind === 'circle') {
-        // orientation-aware arc through start/mid/end — the 3-point fit keeps
-        // the sweep direction the face boundary actually has
-        const pm = kernel.curvePointAtParam(e, (first + last) / 2);
-        seg = arcSegment(a, project(pm), b) ?? lineSegment(a, b);
+        // Orientation-aware arc through start/mid/end — the 3-point fit keeps
+        // the sweep direction the face boundary actually has. A FULL circle
+        // (param span ≈ 2π) must be built explicitly: its projected endpoints
+        // coincide exactly (the evaluation noise sits below one ulp at
+        // cap-coordinate magnitude) so the 3-point fit degenerates, and
+        // `arcSegment` documents that full circles are the extractor's job.
+        // Split into two half arcs through the quarter points — each a
+        // proper 3-point fit, direction preserved by the fits themselves.
+        const span = last - first;
+        if (Math.abs(span - 2 * Math.PI) < 1e-9) {
+          const m = kernel.curvePointAtParam(e, first + span / 2);
+          const q1 = kernel.curvePointAtParam(e, first + span / 4);
+          const q3 = kernel.curvePointAtParam(e, first + (3 * span) / 4);
+          const half1 = arcSegment(a, project(q1), project(m));
+          const half2 = arcSegment(project(m), project(q3), b);
+          if (!half1 || !half2) {
+            return { tier: 'gap', reason: 'cap-full-circle-degenerate' };
+          }
+          allEdges.push({ a, b, segments: [half1, half2] });
+        } else {
+          const pm = kernel.curvePointAtParam(e, (first + last) / 2);
+          allEdges.push({ a, b, segments: [arcSegment(a, project(pm), b) ?? lineSegment(a, b)] });
+        }
       } else {
         return { tier: 'gap', reason: `cap-edge-curve-unsupported:${kind}` };
       }
-      allEdges.push({ a, b, segments: [seg] });
     }
   }
   if (!xAxis) return { tier: 'gap', reason: 'cap-frame-undetermined' };

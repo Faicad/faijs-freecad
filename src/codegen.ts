@@ -18,7 +18,7 @@ import type { CadCall, JsExpr, TranslateVerdict } from './feature-translate.js';
 import type { EdgeOrdinalRemap } from './edge-remap.js';
 import {
   translateObject, isJsExpr, jsExpr, BODY_CHAIN_BASE,
-  LINK_INPUT_PROPS, LINK_LIST_INPUT_PROPS,
+  LINK_INPUT_PROPS, LINK_LIST_INPUT_PROPS, declareContourRadianDimensions,
 } from './feature-translate.js';
 import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { LeafParam } from './params.js';
@@ -27,6 +27,7 @@ import { hasConstraintClosedLoop } from './sketch-loop-topology.js';
 import { type Placement, isIdentityPlacement, invertApplyPlacement, placementOf, planeBasis } from './placement.js';
 import { isNonModelingType } from './structural-types.js';
 import type { DraftDrawing } from './draft-draw.js';
+import type { PartFeatureRebuild } from './rebuild/brep-analytic.js';
 
 /**
  * FreeCAD 减法特征（从基体上移除材料）：这些特征必须 `cad.subtract` 进 Body 链，而非
@@ -205,6 +206,11 @@ export function generateModel(
   /** C1/C2/C4: the document's leaf parameters, emitted as top-level `const p_*`
    *  headers in the modules that reference them. */
   params?: readonly LeafParam[],
+  /** P2-F1: convert-time analytic rebuild plans for Part::Feature shape
+   *  carriers, keyed object name (analyzePartFeatureBrp — constructive
+   *  prism verification). Threaded to translateObject; a `tier:'prism'` entry
+   *  emits `cad.sketchOnPlane` + `cad.extrude` (L2 `rebuilt`). */
+  partFeatureRebuilds?: ReadonlyMap<string, PartFeatureRebuild>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // GOTCHA (test_geomop corpus, 2026-09-20): a dependency on a Body
@@ -651,7 +657,7 @@ export function generateModel(
       // accumulated chain head, not `variables` — the container name is
       // never registered there (its result lives in chainVar).
       return variables.get(dep) ?? chainVar.get(dep);
-    }, doc.objects, shapeCarriers, brokenShapeAssets, filletEdgesData, mirrorPlanes, edgeRemaps, frameCarriers);
+    }, doc.objects, shapeCarriers, brokenShapeAssets, filletEdgesData, mirrorPlanes, edgeRemaps, frameCarriers, partFeatureRebuilds);
     if (process.env.FAIJS_DEBUG_VAR && verdict.kind !== 'translated') {
       console.error(`[dbg] ${name} (${obj.type}) -> ${verdict.kind} ${verdict.reason ?? ''}`);
     }
@@ -1802,37 +1808,10 @@ function declareRadianDimensions(
 }
 
 /**
- * declareContourRadianDimensions — apply the faijs 0.44.1 `cad.profile` /
- * `cad.sketchOnPlane` angle-unit boundary to emitted 2D contours.
- *
- * faijs 0.44.1 made both ops read every arc `startAngle`/`endAngle` as DEGREES
- * (the angle base unit) and convert deg→rad once at op entry
- * (`contourAnglesToRadians`). Our canonical contours — `extractContours` output
- * for the `cad.profile` fallback and the rebuilt Draft drawings for
- * `cad.sketchOnPlane` — carry angles in RADIANS. A bare radians value would be
- * mis-read as degrees and scaled by ~57×, collapsing the arc to a near-zero
- * sliver so the hole/face quietly vanishes (see sketch-contour.test.ts).
- *
- * Mirror `declareRadianDimensions` (the `cad.sketch` path): wrap each arc angle
- * in `* RADIAN`. `n * RADIAN` folds to `n·180/π` (degrees, the base unit), which
- * the op then converts back to `n` radians — the value round-trips exactly,
- * regardless of the runtime's angle base-unit configuration. Returns NEW contours
- * (never mutates the inputs — `sketchContours` is later read for edge-remap stats).
+ * declareContourRadianDimensions lives in feature-translate.ts now (P2-F1:
+ * the Part::Feature prism emission wraps its cap contours there; codegen's
+ * sketch-profile-fallback and Draft A1 paths import it from the same home).
  */
-type SegmentedContour = { segments: ReadonlyArray<unknown> };
-function declareContourRadianDimensions<T extends SegmentedContour>(contours: readonly T[]): T[] {
-  const rad = (v: number): number => jsExpr(`${v} * RADIAN`) as unknown as number;
-  return contours.map((c) => ({
-    ...c,
-    segments: c.segments.map((s) => {
-      const seg = s as { kind?: unknown; startAngle?: unknown; endAngle?: unknown };
-      if (seg.kind === 'arc' && typeof seg.startAngle === 'number' && typeof seg.endAngle === 'number') {
-        return { ...(s as object), startAngle: rad(seg.startAngle), endAngle: rad(seg.endAngle) };
-      }
-      return s;
-    }),
-  }) as T);
-}
 
 function paramLines(params: readonly LeafParam[] | undefined, scan: string): string[] {
   if (!params || params.length === 0) return [];
