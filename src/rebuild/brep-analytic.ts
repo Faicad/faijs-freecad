@@ -1,5 +1,5 @@
 /**
- * P2-F1 — Part::Feature L2 analytic rebuild (plan
+ * P2-F1 / P2-R1 — Part::Feature L2 analytic rebuild (plan
  * `docs/plans/2026-11-13-p2f1-part-feature-brep-analytic.md`).
  *
  * Convert-time kernel walk of a frozen `Shape` .brp member (the sanctioned
@@ -13,18 +13,26 @@
  *    contours (analytic line/arc `DraftSegment`s — bspline edges keep their
  *    identity by refusing the tier, never tessellated) in the cap plane
  *    frame, plus the verified global extrude vector.
+ *  · tier `revolute` — the solid is a full revolution about an axis through
+ *    its center of mass along a planar-face normal. Constructively verified
+ *    the same way: the half-profile (section of the solid with a plane
+ *    through the axis, split at the axis, closed along it when solid-ended)
+ *    is re-built as a wire+face in the kernel and revolved 2π; volumes and
+ *    centers of mass must match. Emission data: the profile contour in the
+ *    section-plane frame plus the rotation axis.
+ *  · tier `compound` — every constituent solid of a multi-solid shape
+ *    verified on its own (any prism/revolute mix), rebuilt per member.
  *  · tier `gap` — everything else, with an explicit machine-readable reason.
- *
- * Revolute (tier R) is deliberately NOT implemented yet; revolute solids
- * report `tier:unsupported-surface` until that lands.
  */
 import {
   arcSegment,
   chainDraftEdges,
   draftTolerance,
   lineSegment,
+  type DraftArcSegment,
   type DraftContour,
   type DraftEdge,
+  type DraftSegment,
   type Point2,
 } from '../draft-draw.js';
 
@@ -46,10 +54,29 @@ export interface AnalyticKernel {
   curveType(edge: number): string;
   curveParameters(edge: number): { first: number; last: number };
   curvePointAtParam(edge: number, param: number): { x: number; y: number; z: number };
+  /** BRepAlgoAPI_Section with the infinite plane (origin, normal) — compound of edges. */
+  sectionPlane(shape: number, origin: KVec3, normal: KVec3): number;
+  /** BRepPrimAPI_MakeRevol around the axis (point, direction) by angleRad. */
+  revolve(shape: number, axis: { point: KVec3; direction: KVec3 }, angleRad: number): number;
+  makeLineEdge(start: KVec3, end: KVec3): number;
+  makeArcEdge(start: KVec3, mid: KVec3, end: KVec3): number;
+  makeWire(edges: number[]): number;
+  makeFace(wire: number): number;
+  /** Arena high-water mark for {@link AnalyticKernel.releaseSince}. */
+  checkpoint(): number;
+  /** Free every handle allocated at or after `mark`. */
+  releaseSince(mark: number): void;
   release(shape: number): void;
 }
 
 type Vec3 = [number, number, number];
+
+/** The kernel's own 3D point/direction shape ({x,y,z} objects, NOT tuples). */
+interface KVec3 {
+  x: number;
+  y: number;
+  z: number;
+}
 
 /** Rebuild plan for a verified prism (L2 `rebuilt`). */
 export interface PrismRebuild {
@@ -62,11 +89,27 @@ export interface PrismRebuild {
   dir: Vec3;
 }
 
-/** Rebuild plan for a verified compound of prisms (L2 `rebuilt`). */
-export interface CompoundPrismRebuild {
-  tier: 'compound-prism';
-  /** per-solid verified prism plans, in the shape's TopExp solid order */
-  solids: PrismRebuild[];
+/** Rebuild plan for a verified full revolution (L2 `rebuilt`). */
+export interface RevoluteRebuild {
+  tier: 'revolute';
+  /** section-plane frame the profile contour is expressed in (sketchOnPlane
+   * plane: origin on the axis, xAxis ALONG the axis, normal ⟂ both) */
+  plane: { origin: Vec3; normal: Vec3; xAxis: Vec3 };
+  /** the closed half-profile (an open solid-ended profile carries the
+   * closing segment along the axis — in-plane axis touch is proven safe at
+   * run time, taperedballnose) */
+  contours: DraftContour[];
+  /** unit rotation axis direction (== plane.xAxis) */
+  axis: Vec3;
+  /** a point on the rotation axis (== plane.origin, the solid's centroid) */
+  at: Vec3;
+}
+
+/** Rebuild plan for a verified multi-solid compound (L2 `rebuilt`). */
+export interface CompoundRebuild {
+  tier: 'compound';
+  /** per-solid verified plans (any prism/revolute mix), TopExp solid order */
+  solids: (PrismRebuild | RevoluteRebuild)[];
 }
 
 /** Explicit non-rebuildable verdict (KNOWN-GAP; never a silent bake). */
@@ -75,7 +118,7 @@ export interface RebuildGap {
   reason: string;
 }
 
-export type PartFeatureRebuild = PrismRebuild | CompoundPrismRebuild | RebuildGap;
+export type PartFeatureRebuild = PrismRebuild | RevoluteRebuild | CompoundRebuild | RebuildGap;
 
 const VOL_REL_TOL = 1e-6;
 
@@ -101,18 +144,25 @@ function unit(a: Vec3): Vec3 | undefined {
   return [a[0] / n, a[1] / n, a[2] / n];
 }
 
+function norm2pi(angle: number): number {
+  let a = angle % (2 * Math.PI);
+  if (a < 0) a += 2 * Math.PI;
+  return a;
+}
+
 /**
  * Analyze one frozen Part::Feature `Shape` .brp for analytic rebuild.
  *
  * A multi-solid shape is a COMPOUND: every constituent solid gets its own
- * constructive prism verification, and only when ALL of them verify does the
- * shape rebuild (as a compound of prisms) — a single revolute member keeps
- * the whole shape an explicit `solid-count:N` gap, mirroring the object-level
- * rule that a product ships only complete.
+ * constructive verification (prism, then revolute), and only when ALL of
+ * them verify does the shape rebuild (as a compound of per-solid plans) — a
+ * single unverifiable member keeps the whole shape an explicit
+ * `solid-count:N` gap, mirroring the object-level rule that a product ships
+ * only complete.
  *
  * @param kernel - the occt wasm kernel (convert-time instance).
  * @param brpText - the raw `.brp` member text.
- * @returns the rebuild plan: verified prism/compound data, or an explicit gap.
+ * @returns the rebuild plan: verified prism/revolute/compound data, or an explicit gap.
  */
 export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): PartFeatureRebuild {
   let handle: number;
@@ -125,10 +175,10 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
   try {
     const solids = kernel.getSubShapes(handle, 'solid');
     if (solids.length === 0) return { tier: 'gap', reason: 'no-solid' };
-    const plans: PrismRebuild[] = [];
+    const plans: (PrismRebuild | RevoluteRebuild)[] = [];
     for (const solid of solids) {
       const plan = analyzeSolidHandle(kernel, solid);
-      if (plan.tier !== 'prism') {
+      if (plan.tier === 'gap') {
         // A compound's gap reason stays `solid-count:N` (census-stable); a
         // single solid reports its own, more specific reason.
         return solids.length > 1
@@ -138,10 +188,25 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
       plans.push(plan);
     }
     if (plans.length === 1) return plans[0]!;
-    return { tier: 'compound-prism', solids: plans };
+    return { tier: 'compound', solids: plans };
   } finally {
     kernel.release(handle);
   }
+}
+
+/**
+ * One solid: prism first (the cheaper, better-covered tier), then the full
+ * revolute walk. The returned gap keeps the PRISM path's reason — the prism
+ * tier is the primary classification and its reasons are census-stable; the
+ * revolute attempt is a secondary candidate, its own failure contributes no
+ * new verdict.
+ */
+function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild | RevoluteRebuild | RebuildGap {
+  const prism = analyzePrismSolidHandle(kernel, solid);
+  if (prism.tier !== 'gap') return prism;
+  const revolute = analyzeRevoluteSolidHandle(kernel, solid);
+  if (revolute.tier !== 'gap') return revolute;
+  return prism;
 }
 
 /**
@@ -150,7 +215,7 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
  * extrude), or refute it with an explicit gap. The handle is NOT released —
  * it is owned by the caller's shape.
  */
-function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PartFeatureRebuild {
+function analyzePrismSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild | RebuildGap {
   const targetVol = kernel.getVolume(solid);
   if (!Number.isFinite(targetVol) || targetVol <= 0) {
     return { tier: 'gap', reason: 'degenerate-volume' };
@@ -261,6 +326,248 @@ function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PartFeatureR
       }
     }
     return { tier: 'gap', reason: contourGap ?? 'not-a-prism' };
+}
+
+/**
+ * Constructively verify ONE solid handle as a FULL revolution: axis
+ * candidates are the deduped planar-face normals through the solid's
+ * centroid (a full 2π revolute's centroid lies ON its axis). For each
+ * candidate the solid is sectioned with a plane through the axis, the
+ * y ≥ 0 half of the section chained into a closed profile (an open
+ * solid-ended profile closes along the axis), re-built as a kernel wire +
+ * face, revolved 2π and compared against the solid's volume and centroid.
+ * Verified exactly what is emitted — the same contour and axis the
+ * translator re-emits as `cad.sketchOnPlane` + `cad.revolve`.
+ */
+function analyzeRevoluteSolidHandle(kernel: AnalyticKernel, solid: number): RevoluteRebuild | RebuildGap {
+  const targetVol = kernel.getVolume(solid);
+  if (!Number.isFinite(targetVol) || targetVol <= 0) {
+    return { tier: 'gap', reason: 'degenerate-volume' };
+  }
+  const tcom = kernel.getCenterOfMass(solid);
+  const com: Vec3 = [tcom.x, tcom.y, tcom.z];
+  const faces = kernel.getSubShapes(solid, 'face');
+  const dirs: Vec3[] = [];
+  for (const f of faces) {
+    if (kernel.surfaceType(f) !== 'plane') continue;
+    const uv = kernel.uvBounds(f);
+    const n = kernel.surfaceNormal(f, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2);
+    const d = unit([n.x, n.y, n.z]);
+    if (!d) continue;
+    if (!dirs.some((e) => Math.abs(dot(e, d)) > 1 - 1e-9)) dirs.push(d);
+  }
+  // THEOREM (the single-candidate refutation): every planar BOUNDARY face of
+  // a full 2π solid of revolution has its normal parallel to the axis — a
+  // plane containing the axis maps onto itself under the 2π rotation, so it
+  // cannot bound the solid without self-intersecting. Hence >1 distinct
+  // planar-normal directions (up to sign) refute the revolute tier
+  // statically and cheaply (mesh-import solids carry hundreds of facet
+  // normals; walking each as an axis candidate cost 10-20s per shape).
+  if (dirs.length !== 1) return { tier: 'gap', reason: 'not-revolute' };
+  const plan = tryRevoluteAxis(kernel, solid, com, targetVol, dirs[0]!);
+  return plan ?? { tier: 'gap', reason: 'not-revolute' };
+}
+
+/** One axis candidate; all kernel temporaries live inside a checkpoint pair. */
+function tryRevoluteAxis(
+  kernel: AnalyticKernel,
+  solid: number,
+  com: Vec3,
+  targetVol: number,
+  dir: Vec3,
+): RevoluteRebuild | undefined {
+  // section plane through the axis: normal ⟂ dir, deterministic
+  const w: Vec3 = Math.abs(dot(dir, [0, 0, 1])) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const nrm = unit(cross(dir, w));
+  if (!nrm) return undefined;
+  const ey = cross(nrm, dir); // in-plane, ⟂ axis, unit by construction
+  const mark = kernel.checkpoint();
+  // A kernel construction failure (section/makeFace/makeWire/revolve) on a
+  // WRONG axis candidate is a candidate rejection, not an error — every
+  // verdict is still decided statically before emission; the next candidate
+  // (or the prism path's gap reason) decides.
+  try {
+    const section = kernel.sectionPlane(
+      solid,
+      { x: com[0], y: com[1], z: com[2] },
+      { x: nrm[0], y: nrm[1], z: nrm[2] },
+    );
+    if (!section) return undefined;
+    const edges = kernel.getSubShapes(section, 'edge');
+    const project = (p: { x: number; y: number; z: number }): Point2 => {
+      const rel: Vec3 = [p.x - com[0], p.y - com[1], p.z - com[2]];
+      return [dot(rel, dir), dot(rel, ey)];
+    };
+    const draftEdges: DraftEdge[] = [];
+    for (const e of edges) {
+      const kind = kernel.curveType(e);
+      const { first, last } = kernel.curveParameters(e);
+      const p0 = kernel.curvePointAtParam(e, first);
+      const p1 = kernel.curvePointAtParam(e, last);
+      const a = project(p0);
+      const b = project(p1);
+      if (kind === 'line') {
+        draftEdges.push({ a, b, segments: [lineSegment(a, b)] });
+      } else if (kind === 'circle') {
+        // FULL circles (torus/sphere sections) degenerate the 3-point fit —
+        // split into two half arcs through the quarter points (the same
+        // convention as the prism cap extractor).
+        const span = last - first;
+        if (Math.abs(span - 2 * Math.PI) < 1e-9) {
+          const pm = kernel.curvePointAtParam(e, first + span / 2);
+          const q1 = kernel.curvePointAtParam(e, first + span / 4);
+          const q3 = kernel.curvePointAtParam(e, first + (3 * span) / 4);
+          draftEdges.push({
+            a, b,
+            segments: [
+              arcSegment(a, project(q1), project(pm)) ?? lineSegment(a, project(pm)),
+              arcSegment(project(pm), project(q3), b) ?? lineSegment(project(pm), b),
+            ],
+          });
+        } else {
+          const pm = kernel.curvePointAtParam(e, (first + last) / 2);
+          draftEdges.push({ a, b, segments: [arcSegment(a, project(pm), b) ?? lineSegment(a, b)] });
+        }
+      } else {
+        // curve identity preserved: unsupported section kinds (bspline
+        // crimps, ellipses) refuse the axis — never tessellated.
+        return undefined;
+      }
+    }
+    const tol = draftTolerance(draftEdges);
+    // keep the y >= 0 half of every segment (the axis is y = 0)
+    const kept: DraftEdge[] = [];
+    for (const de of draftEdges) {
+      const pieces: DraftSegment[] = [];
+      for (const seg of de.segments) pieces.push(...splitSegKeepUpper(seg, tol));
+      if (pieces.length === 0) continue;
+      const first = pieces[0]!;
+      const last = pieces[pieces.length - 1]!;
+      kept.push({
+        a: [first.x1, first.y1],
+        b: [last.x2, last.y2],
+        segments: pieces,
+      });
+    }
+    let contours = chainDraftEdges(kept, tol);
+    // a solid-ended profile is an OPEN chain whose two ends sit ON the
+    // axis: close it along the axis (the lathe centerline segment — its
+    // in-plane axis touch is proven safe at run time, taperedballnose).
+    if (contours.length === 1 && !contours[0]!.closed) {
+      const segs = contours[0]!.segments;
+      const s0 = segs[0]!;
+      const sN = segs[segs.length - 1]!;
+      const head: Point2 = [s0.x1, s0.y1];
+      const tail: Point2 = [sN.x2, sN.y2];
+      if (Math.abs(head[1]) <= tol && Math.abs(tail[1]) <= tol) {
+        segs.push(lineSegment(tail, head));
+        contours = [{ segments: segs, closed: true }];
+      }
+    }
+    if (contours.length !== 1 || !contours[0]!.closed) return undefined;
+    const contour = contours[0]!;
+    // rebuild the profile in the kernel: wire -> face -> revolve 2π
+    const p3 = (x: number, y: number): KVec3 => ({
+      x: com[0] + x * dir[0] + y * ey[0],
+      y: com[1] + x * dir[1] + y * ey[1],
+      z: com[2] + x * dir[2] + y * ey[2],
+    });
+    const wireEdges: number[] = [];
+    for (const seg of contour.segments) {
+      if (seg.kind === 'line') {
+        wireEdges.push(kernel.makeLineEdge(p3(seg.x1, seg.y1), p3(seg.x2, seg.y2)));
+      } else {
+        const arc = seg as DraftArcSegment;
+        const sweep = arc.ccw ? norm2pi(arc.endAngle - arc.startAngle) : norm2pi(arc.startAngle - arc.endAngle);
+        const thM = arc.startAngle + (arc.ccw ? 1 : -1) * (sweep / 2);
+        wireEdges.push(
+          kernel.makeArcEdge(
+            p3(arc.x1, arc.y1),
+            p3(arc.cx + arc.radius * Math.cos(thM), arc.cy + arc.radius * Math.sin(thM)),
+            p3(arc.x2, arc.y2),
+          ),
+        );
+      }
+    }
+    const wire = kernel.makeWire(wireEdges);
+    const face = kernel.makeFace(wire);
+    const revolved = kernel.revolve(
+      face,
+      { point: { x: com[0], y: com[1], z: com[2] }, direction: { x: dir[0], y: dir[1], z: dir[2] } },
+      2 * Math.PI,
+    );
+    const vol = kernel.getVolume(revolved);
+    const rcom = kernel.getCenterOfMass(revolved);
+    const comOk =
+      rcom !== undefined &&
+      Math.abs(rcom.x - com[0]) <= 1e-6 * Math.max(1, Math.abs(com[0])) &&
+      Math.abs(rcom.y - com[1]) <= 1e-6 * Math.max(1, Math.abs(com[1])) &&
+      Math.abs(rcom.z - com[2]) <= 1e-6 * Math.max(1, Math.abs(com[2]));
+    if (
+      !(comOk && Number.isFinite(vol) && Math.abs(vol - targetVol) <= VOL_REL_TOL * Math.max(1, Math.abs(targetVol)))
+    ) {
+      return undefined;
+    }
+    return {
+      tier: 'revolute',
+      plane: { origin: com, normal: nrm, xAxis: dir },
+      contours: [contour],
+      axis: dir,
+      at: com,
+    };
+  } catch {
+    return undefined;
+  } finally {
+    kernel.releaseSince(mark);
+  }
+}
+
+/**
+ * Split one 2D segment at the axis line y = 0, keep the y ≥ -tol part(s).
+ * Line and arc only — the section extractor refuses every other kind.
+ */
+function splitSegKeepUpper(s: DraftSegment, tol: number): DraftSegment[] {
+  if (s.kind === 'line') {
+    const { x1, y1, x2, y2 } = s;
+    if (y1 >= -tol && y2 >= -tol) return [s];
+    if (y1 <= tol && y2 <= tol) return [];
+    // one endpoint on each side: split at the crossing, keep the upper part
+    const t = y1 / (y1 - y2);
+    const xc = x1 + t * (x2 - x1);
+    return y1 > 0 ? [lineSegment([x1, y1], [xc, 0])] : [lineSegment([xc, 0], [x2, y2])];
+  }
+  const a = s as DraftArcSegment;
+  const sweep = a.ccw ? norm2pi(a.endAngle - a.startAngle) : norm2pi(a.startAngle - a.endAngle);
+  const sign = a.ccw ? 1 : -1;
+  // crossings: sin(θ) = -cy / r → θ = asin(x) and π - asin(x)
+  const ratio = Math.max(-1, Math.min(1, -a.cy / a.radius));
+  const base = Math.asin(ratio);
+  const ts: number[] = [];
+  for (const th of [norm2pi(base), norm2pi(Math.PI - base)]) {
+    const t = sign > 0 ? norm2pi(th - a.startAngle) : norm2pi(a.startAngle - th);
+    if (t > 1e-12 && t < sweep - 1e-12) ts.push(t);
+  }
+  ts.sort((p, q) => p - q);
+  const bounds = [0, ...ts, sweep];
+  const pieces: DraftArcSegment[] = [];
+  for (let i = 0; i + 1 < bounds.length; i++) {
+    const ta = bounds[i]!;
+    const tb = bounds[i + 1]!;
+    if (tb - ta <= 1e-12) continue;
+    const thA = a.startAngle + sign * ta;
+    const thB = a.startAngle + sign * tb;
+    const thM = a.startAngle + sign * ((ta + tb) / 2);
+    // classify the piece by its midpoint's y — never drop a piece whose
+    // interior crosses the tolerance zone without splitting it first
+    if (a.cy + a.radius * Math.sin(thM) < -tol) continue;
+    pieces.push({
+      kind: 'arc', cx: a.cx, cy: a.cy, radius: a.radius,
+      startAngle: thA, endAngle: thB, ccw: a.ccw,
+      x1: a.cx + a.radius * Math.cos(thA), y1: a.cy + a.radius * Math.sin(thA),
+      x2: a.cx + a.radius * Math.cos(thB), y2: a.cy + a.radius * Math.sin(thB),
+    });
+  }
+  return pieces;
 }
 
 /**

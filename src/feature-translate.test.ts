@@ -2398,9 +2398,9 @@ describe('P2-F1 Part::Feature prism rebuild (brep-analytic wiring)', () => {
     expect(v.reason).toBe('shape-asset');
   });
 
-  it('emits per-solid prism rebuilds + cad.compound for a verified compound-prism', () => {
+  it('emits per-solid prism rebuilds + cad.compound for a verified compound', () => {
     const twoSolids: PartFeatureRebuild = {
-      tier: 'compound-prism',
+      tier: 'compound',
       solids: [
         { ...prism([lineContour([[0, 0], [5, 0], [5, 5], [0, 5], [0, 0]])]), dir: [5, 0, 0] },
         { ...prism([lineContour([[0, 0], [5, 0], [5, 5], [0, 5], [0, 0]])]), dir: [5, 0, 0] },
@@ -2410,7 +2410,7 @@ describe('P2-F1 Part::Feature prism rebuild (brep-analytic wiring)', () => {
     const v = translateObject(partFeature, () => undefined, undefined, new Set(['Block']), undefined, undefined, undefined, undefined, undefined, rebuilds);
     expect(v.kind).toBe('translated');
     if (v.kind !== 'translated') return;
-    expect(v.reason).toBe('brep-rebuilt:prism-compound');
+    expect(v.reason).toBe('brep-rebuilt:compound');
     expect(v.calls).toHaveLength(5);
     const [cap0, solid0, cap1, solid1, compound] = v.calls as [CadCall, CadCall, CadCall, CadCall, CadCall];
     expect(cap0.op).toBe('cad.sketchOnPlane');
@@ -2424,5 +2424,75 @@ describe('P2-F1 Part::Feature prism rebuild (brep-analytic wiring)', () => {
     expect(compound.out).toBe('Block');
     expect(compound.params['members']).toEqual(['Block__solid0', 'Block__solid1']);
     expect(compound.inputs).toEqual(['Block__solid0', 'Block__solid1']);
+  });
+});
+
+describe('P2-R1 Part::Feature revolute rebuild (brep-analytic wiring)', () => {
+  const lineContour = (pts: [number, number][]): DraftContour => ({
+    segments: pts.slice(0, -1).map((p, i) => lineSegment(p, pts[i + 1]!)),
+    closed: true,
+  });
+
+  const partFeature = obj('Part::Feature', 'Can', []);
+
+  const revolute: PartFeatureRebuild = {
+    tier: 'revolute',
+    // shaft about z, half-profile 0..20 axial x 0..6 radial y
+    plane: { origin: [0, 0, 7], normal: [0, 1, 0], xAxis: [0, 0, 1] },
+    contours: [lineContour([[0, 0], [0, 6], [20, 6], [20, 0], [0, 0]])],
+    axis: [0, 0, 1],
+    at: [0, 0, 7],
+  };
+
+  it('emits cad.sketchOnPlane + cad.revolve for a verified revolute (reason brep-rebuilt:revolute)', () => {
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Can', revolute]]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Can']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.reason).toBe('brep-rebuilt:revolute');
+    expect(v.calls).toHaveLength(2);
+    const [profile, solid] = v.calls as [CadCall, CadCall];
+    expect(profile.op).toBe('cad.sketchOnPlane');
+    expect(profile.out).toBe('Can__profile');
+    expect(profile.params['plane']).toEqual({ origin: [0, 0, 7], normal: [0, 1, 0], xAxis: [0, 0, 1] });
+    expect(solid.op).toBe('cad.revolve');
+    expect(solid.out).toBe('Can');
+    // positional profile input (A3 GOTCHA) + full 2π
+    expect(solid.inputs).toEqual(['Can__profile']);
+    expect(solid.params['axis']).toEqual([0, 0, 1]);
+    expect(solid.params['at']).toEqual([0, 0, 7]);
+    expect(solid.params['angle']).toBeCloseTo(2 * Math.PI, 12);
+  });
+
+  it('emits per-solid mixed rebuilds (prism extrude + revolute revolve) + cad.compound', () => {
+    const mixed: PartFeatureRebuild = {
+      tier: 'compound',
+      solids: [
+        {
+          tier: 'prism',
+          plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+          contours: [lineContour([[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]])],
+          dir: [0, 0, 10],
+        },
+        revolute,
+      ],
+    };
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Can', mixed]]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Can']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.reason).toBe('brep-rebuilt:compound');
+    expect(v.calls).toHaveLength(5);
+    const [cap0, solid0, profile1, solid1, compound] = v.calls as [CadCall, CadCall, CadCall, CadCall, CadCall];
+    expect(cap0.op).toBe('cad.sketchOnPlane');
+    expect(solid0.op).toBe('cad.extrude');
+    expect(solid0.out).toBe('Can__solid0');
+    expect(profile1.op).toBe('cad.sketchOnPlane');
+    expect(profile1.out).toBe('Can__profile1');
+    expect(solid1.op).toBe('cad.revolve');
+    expect(solid1.out).toBe('Can__solid1');
+    expect(solid1.inputs).toEqual(['Can__profile1']);
+    expect(compound.op).toBe('cad.compound');
+    expect(compound.params['members']).toEqual(['Can__solid0', 'Can__solid1']);
   });
 });

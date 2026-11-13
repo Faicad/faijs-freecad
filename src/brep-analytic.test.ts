@@ -83,14 +83,42 @@ describe('analyzePartFeatureBrp — prism tier (constructively verified)', () =>
   });
 });
 
-describe('analyzePartFeatureBrp — explicit gaps (never silent)', () => {
-  it('revolved stepped shaft refuses the prism tier (volume mismatch by construction)', () => {
+describe('analyzePartFeatureBrp — revolute tier (constructively verified)', () => {
+  it('a revolved stepped shaft rebuilds: 6-line half-profile closed along the axis', () => {
     const v = analyzePartFeatureBrp(kernel, brp('revolute.brp'));
-    expect(v.tier).toBe('gap');
-    if (v.tier !== 'gap') return;
-    expect(v.reason).toBe('not-a-prism');
+    expect(v.tier).toBe('revolute');
+    if (v.tier !== 'revolute') return;
+    expect(v.contours).toHaveLength(1);
+    expect(v.contours[0]!.closed).toBe(true);
+    expect(v.contours[0]!.segments).toHaveLength(6);
+    expect(v.contours[0]!.segments.every((s) => s.kind === 'line')).toBe(true);
+    // axis along ±z, the centroid on it; the section-plane frame keeps the
+    // axis as the sketch x-axis (in-plane axis touch is proven safe)
+    expect(Math.abs(Math.abs(v.axis[2]) - 1)).toBeLessThan(1e-9);
+    expect(v.plane.xAxis).toEqual(v.axis);
+    expect(v.at).toEqual(v.plane.origin);
   });
 
+  it('a filleted + domed shaft rebuilds: line/arc profile, arcs cross the axis at the pole', () => {
+    const v = analyzePartFeatureBrp(kernel, brp('revolute-domed.brp'));
+    expect(v.tier).toBe('revolute');
+    if (v.tier !== 'revolute') return;
+    const segs = v.contours[0]!.segments;
+    expect(segs.some((s) => s.kind === 'arc')).toBe(true);
+    expect(segs.some((s) => s.kind === 'line')).toBe(true);
+    // the closing segment along the axis is a line whose endpoints sit at
+    // radial distance 0 (the lathe centerline)
+    expect(v.contours[0]!.closed).toBe(true);
+    expect(Math.abs(Math.abs(v.axis[2]) - 1)).toBeLessThan(1e-9);
+  });
+
+  it('a plain box stays a prism — the revolute walk is never reached', () => {
+    const v = analyzePartFeatureBrp(kernel, brp('box.brp'));
+    expect(v.tier).toBe('prism');
+  });
+});
+
+describe('analyzePartFeatureBrp — explicit gaps (never silent)', () => {
   it('a lone planar face reports no-solid', () => {
     const v = analyzePartFeatureBrp(kernel, brp('face-only.brp'));
     expect(v).toEqual({ tier: 'gap', reason: 'no-solid' });
@@ -98,19 +126,22 @@ describe('analyzePartFeatureBrp — explicit gaps (never silent)', () => {
 
   it('a two-solid compound of prisms rebuilds as a compound of verified prisms', () => {
     const v = analyzePartFeatureBrp(kernel, brp('two-solids.brp'));
-    expect(v.tier).toBe('compound-prism');
-    if (v.tier !== 'compound-prism') return;
+    expect(v.tier).toBe('compound');
+    if (v.tier !== 'compound') return;
     expect(v.solids).toHaveLength(2);
     for (const s of v.solids) {
       expect(s.tier).toBe('prism');
       // two disjoint 5x5x5 boxes extruded along x
+      if (s.tier !== 'prism') return;
       expect(Math.abs(Math.abs(s.dir[0]) - 5)).toBeLessThan(1e-6);
     }
   });
 
-  it('a compound mixing a prism with a revolute stays an explicit solid-count gap', () => {
+  it('a compound mixing a prism with a revolute rebuilds as a mixed compound', () => {
     const v = analyzePartFeatureBrp(kernel, brp('mixed-compound.brp'));
-    expect(v).toEqual({ tier: 'gap', reason: 'solid-count:2' });
+    expect(v.tier).toBe('compound');
+    if (v.tier !== 'compound') return;
+    expect(v.solids.map((s) => s.tier)).toEqual(['prism', 'revolute']);
   });
 
   it('garbage input reports brep-load-failed instead of throwing', () => {

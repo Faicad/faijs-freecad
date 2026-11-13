@@ -1010,13 +1010,15 @@ export function translateObject(
  *  is translated — otherwise `inputVar` resolves undefined and the feature
  *  bakes upstream without reaching the place decision. */
   frameCarrierSketchNames?: ReadonlySet<string>,
-  /** P2-F1: convert-time analytic rebuild plans for Part::Feature shape
+  /** P2-F1/P2-R1: convert-time analytic rebuild plans for Part::Feature shape
    *  carriers, keyed object name (analyzePartFeatureBrp — kernel walk of the
    *  frozen .brp, the mirrorPlanes sanctioned pre-resolution pattern). A
-   *  `tier:'prism'` entry (constructively volume-verified at convert time)
-   *  emits `cad.sketchOnPlane` + `cad.extrude` (L2 `rebuilt`, reason
-   *  `brep-rebuilt:prism`); a gap entry or a missing key keeps the explicit
-   *  shape-asset verdict — the purity gate turns it into a KNOWN-GAP. */
+   *  `tier:'prism'`/`'revolute'`/`'compound'` entry (constructively
+   *  volume-verified at convert time) emits `cad.sketchOnPlane` +
+   *  `cad.extrude`/`cad.revolve` (+ `cad.compound` for multi-solid) as L2
+   *  `rebuilt` (reason `brep-rebuilt:prism`/`revolute`/`compound`); a gap
+   *  entry or a missing key keeps the explicit shape-asset verdict — the
+   *  purity gate turns it into a KNOWN-GAP. */
   partFeatureRebuilds?: ReadonlyMap<string, PartFeatureRebuild>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
@@ -1065,42 +1067,79 @@ export function translateObject(
   // preempt a verified parametric path either).
   if (obj.type === 'Part::Feature' && shapeCarriers?.has(obj.name)) {
     const rebuild = partFeatureRebuilds?.get(obj.name);
-    if (rebuild !== undefined && (rebuild.tier === 'prism' || rebuild.tier === 'compound-prism')) {
+    if (rebuild !== undefined && rebuild.tier !== 'gap') {
       // A multi-solid shape rebuilds as a COMPOUND of independently verified
-      // prisms: per-solid sketchOnPlane + extrude, then cad.compound. Each
-      // member's constructive check already reproduced ITS solid exactly, so
-      // the compound reproduces the frozen shape by construction.
-      const plans = rebuild.tier === 'prism' ? [rebuild] : rebuild.solids;
+      // solids (any prism/revolute mix): per-solid emission, then
+      // cad.compound. Each member's constructive check already reproduced ITS
+      // solid exactly, so the compound reproduces the frozen shape by
+      // construction.
+      const plans = rebuild.tier === 'prism' || rebuild.tier === 'revolute' ? [rebuild] : rebuild.solids;
       const single = plans.length === 1;
       const calls: CadCall[] = [];
       const memberVars: string[] = [];
       for (let p = 0; p < plans.length; p++) {
         const plan = plans[p]!;
-        const capVar = single ? `${obj.name}__cap` : `${obj.name}__cap${p}`;
         const solidVar = single ? obj.name : `${obj.name}__solid${p}`;
-        calls.push(
-          {
-            out: capVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
-            params: {
-              contours: declareContourRadianDimensions(
-                plan.contours.map((c) => ({ segments: c.segments })),
-              ),
-              plane: {
-                origin: [...plan.plane.origin],
-                normal: [...plan.plane.normal],
-                xAxis: [...plan.plane.xAxis],
+        if (plan.tier === 'prism') {
+          const capVar = single ? `${obj.name}__cap` : `${obj.name}__cap${p}`;
+          calls.push(
+            {
+              out: capVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
+              params: {
+                contours: declareContourRadianDimensions(
+                  plan.contours.map((c) => ({ segments: c.segments })),
+                ),
+                plane: {
+                  origin: [...plan.plane.origin],
+                  normal: [...plan.plane.normal],
+                  xAxis: [...plan.plane.xAxis],
+                },
               },
             },
-          },
-          {
-            out: solidVar, op: 'cad.extrude', source: obj.name, inputs: [capVar],
-            // the verified global extrude vector — its length IS the prism
-            // height (the constructive check guarantees it), so the positional
-            // vector form `cad.extrude(face, [dx, dy, dz])` needs no length.
-            literals: [[plan.dir[0], plan.dir[1], plan.dir[2]]],
-            params: {},
-          },
-        );
+            {
+              out: solidVar, op: 'cad.extrude', source: obj.name, inputs: [capVar],
+              // the verified global extrude vector — its length IS the prism
+              // height (the constructive check guarantees it), so the positional
+              // vector form `cad.extrude(face, [dx, dy, dz])` needs no length.
+              literals: [[plan.dir[0], plan.dir[1], plan.dir[2]]],
+              params: {},
+            },
+          );
+        } else {
+          // revolute: the verified half-profile on the section-plane frame
+          // (origin on the axis, xAxis ALONG it), revolved the full 2π
+          // around the same axis. The profile may touch the axis with a
+          // full edge (the lathe closing segment) — in-plane axis touch is
+          // PROVEN SAFE at run time (taperedballnose); only the normal-axis
+          // interior crossing fails (G6-2c), which this frame cannot
+          // express (the axis is the sketch's own x-axis).
+          const profVar = single ? `${obj.name}__profile` : `${obj.name}__profile${p}`;
+          calls.push(
+            {
+              out: profVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
+              params: {
+                contours: declareContourRadianDimensions(
+                  plan.contours.map((c) => ({ segments: c.segments })),
+                ),
+                plane: {
+                  origin: [...plan.plane.origin],
+                  normal: [...plan.plane.normal],
+                  xAxis: [...plan.plane.xAxis],
+                },
+              },
+            },
+            {
+              // positional input profile + { axis, at, angle } — the Part::
+              // Revolution form (A3 GOTCHA: never noPositionalArgs here).
+              out: solidVar, op: 'cad.revolve', source: obj.name, inputs: [profVar],
+              params: {
+                axis: [...plan.axis],
+                at: [...plan.at],
+                angle: 2 * Math.PI,
+              },
+            },
+          );
+        }
         memberVars.push(solidVar);
       }
       if (!single) {
@@ -1109,7 +1148,12 @@ export function translateObject(
           noPositionalArgs: true, params: { members: memberVars },
         });
       }
-      return { kind: 'translated', calls, reason: single ? 'brep-rebuilt:prism' : 'brep-rebuilt:prism-compound' };
+      return {
+        kind: 'translated', calls,
+        reason: single
+          ? (plans[0]!.tier === 'prism' ? 'brep-rebuilt:prism' : 'brep-rebuilt:revolute')
+          : 'brep-rebuilt:compound',
+      };
     }
   }
   // H7 follow-up (Body-less CAM corpus, 2026-09-20): a SubShape property whose
