@@ -21,6 +21,7 @@
 import {
   arcSegment,
   chainDraftEdges,
+  draftTolerance,
   lineSegment,
   type DraftContour,
   type DraftEdge,
@@ -61,13 +62,20 @@ export interface PrismRebuild {
   dir: Vec3;
 }
 
+/** Rebuild plan for a verified compound of prisms (L2 `rebuilt`). */
+export interface CompoundPrismRebuild {
+  tier: 'compound-prism';
+  /** per-solid verified prism plans, in the shape's TopExp solid order */
+  solids: PrismRebuild[];
+}
+
 /** Explicit non-rebuildable verdict (KNOWN-GAP; never a silent bake). */
 export interface RebuildGap {
   tier: 'gap';
   reason: string;
 }
 
-export type PartFeatureRebuild = PrismRebuild | RebuildGap;
+export type PartFeatureRebuild = PrismRebuild | CompoundPrismRebuild | RebuildGap;
 
 const VOL_REL_TOL = 1e-6;
 
@@ -96,9 +104,15 @@ function unit(a: Vec3): Vec3 | undefined {
 /**
  * Analyze one frozen Part::Feature `Shape` .brp for analytic rebuild.
  *
+ * A multi-solid shape is a COMPOUND: every constituent solid gets its own
+ * constructive prism verification, and only when ALL of them verify does the
+ * shape rebuild (as a compound of prisms) — a single revolute member keeps
+ * the whole shape an explicit `solid-count:N` gap, mirroring the object-level
+ * rule that a product ships only complete.
+ *
  * @param kernel - the occt wasm kernel (convert-time instance).
  * @param brpText - the raw `.brp` member text.
- * @returns the rebuild plan: verified prism data, or an explicit gap.
+ * @returns the rebuild plan: verified prism/compound data, or an explicit gap.
  */
 export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): PartFeatureRebuild {
   let handle: number;
@@ -111,60 +125,96 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
   try {
     const solids = kernel.getSubShapes(handle, 'solid');
     if (solids.length === 0) return { tier: 'gap', reason: 'no-solid' };
-    if (solids.length > 1) return { tier: 'gap', reason: `solid-count:${solids.length}` };
-    const solid = solids[0]!;
-    const targetVol = kernel.getVolume(solid);
-    if (!Number.isFinite(targetVol) || targetVol <= 0) {
-      return { tier: 'gap', reason: 'degenerate-volume' };
+    const plans: PrismRebuild[] = [];
+    for (const solid of solids) {
+      const plan = analyzeSolidHandle(kernel, solid);
+      if (plan.tier !== 'prism') {
+        // A compound's gap reason stays `solid-count:N` (census-stable); a
+        // single solid reports its own, more specific reason.
+        return solids.length > 1
+          ? { tier: 'gap', reason: `solid-count:${solids.length}` }
+          : plan;
+      }
+      plans.push(plan);
     }
-    // The constructive check compares VOLUME and CENTER OF MASS: volume alone
-    // is position-blind — extruding a cap AWAY from the material gives the
-    // same volume (measured on the smoke fixture: Block bbox x [-30,0] vs
-    // truth [0,30], LShape z [10,20] vs [0,10], parity fail on com/bbox
-    // while volume passed). The extrude that reproduces the solid must land
-    // on it, and its centroid is then the solid's centroid.
-    const targetCom = kernel.getCenterOfMass(solid);
-    const faces = kernel.getSubShapes(solid, 'face');
-    // planar faces grouped by ORIENTED PLANE — boolean-derived solids
-    // routinely fragment one cap into several co-planar faces (the smoke
-    // fixture's fused L-prism saves its z=0 cap as three faces; extruding
-    // any single fragment gives a partial volume and the prism tier was
-    // wrongly refused). A cap candidate is therefore a GROUP:
-    // multi-fragment groups are fused and same-domain-unified back into one
-    // face before the constructive volume check.
-    type PlaneGroup = { normal: Vec3; ref: Vec3; faces: number[] };
-    const groups: PlaneGroup[] = [];
-    for (const f of faces) {
-      if (kernel.surfaceType(f) !== 'plane') continue;
-      const c = kernel.getSurfaceCenterOfMass(f);
-      const center: Vec3 = [c.x, c.y, c.z];
-      const uv = kernel.uvBounds(f);
-      const n = kernel.surfaceNormal(f, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2);
-      const normal = unit([n.x, n.y, n.z]);
-      if (!normal) continue;
-      const g = groups.find(
-        (g) =>
-          dot(g.normal, normal) > 1 - 1e-9 &&
-          Math.abs(dot(sub({ x: center[0], y: center[1], z: center[2] }, g.ref), g.normal)) < 1e-7,
-      );
-      if (g) g.faces.push(f);
-      else groups.push({ normal, ref: center, faces: [f] });
-    }
-    // assemble a group into ONE usable cap face; `owned` (non-zero) must be
-    // released by the caller, single fragments stay owned by the solid.
-    // Disjoint multi-fragment groups (unify leaves > 1 face) are not
-    // assembleable — a cap must be one connected face for both the volume
-    // check and the contour extraction.
-    const assembleCap = (g: PlaneGroup): { face: number; owned: number } | undefined => {
-      if (g.faces.length === 1) return { face: g.faces[0]!, owned: 0 };
-      const fused = kernel.fuseAll(g.faces);
-      const unified = kernel.unifySameDomain(fused);
-      kernel.release(fused);
-      const ufaces = kernel.getSubShapes(unified, 'face');
-      if (ufaces.length === 1) return { face: ufaces[0]!, owned: unified };
-      kernel.release(unified);
-      return undefined;
-    };
+    if (plans.length === 1) return plans[0]!;
+    return { tier: 'compound-prism', solids: plans };
+  } finally {
+    kernel.release(handle);
+  }
+}
+
+/**
+ * Constructively verify ONE solid handle as a prism of one of its planar cap
+ * faces (volume + center of mass reproduced by a convert-time kernel
+ * extrude), or refute it with an explicit gap. The handle is NOT released —
+ * it is owned by the caller's shape.
+ */
+function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PartFeatureRebuild {
+  const targetVol = kernel.getVolume(solid);
+  if (!Number.isFinite(targetVol) || targetVol <= 0) {
+    return { tier: 'gap', reason: 'degenerate-volume' };
+  }
+  // The constructive check compares VOLUME and CENTER OF MASS: volume alone
+  // is position-blind — extruding a cap AWAY from the material gives the
+  // same volume (measured on the smoke fixture: Block bbox x [-30,0] vs
+  // truth [0,30], LShape z [10,20] vs [0,10], parity fail on com/bbox
+  // while volume passed). The extrude that reproduces the solid must land
+  // on it, and its centroid is then the solid's centroid.
+  const targetCom = kernel.getCenterOfMass(solid);
+  const faces = kernel.getSubShapes(solid, 'face');
+  // planar faces grouped by ORIENTED PLANE — boolean-derived solids
+  // routinely fragment one cap into several co-planar faces (the smoke
+  // fixture's fused L-prism saves its z=0 cap as three faces; extruding
+  // any single fragment gives a partial volume and the prism tier was
+  // wrongly refused). A cap candidate is therefore a GROUP:
+  // multi-fragment groups are fused and same-domain-unified back into one
+  // face before the constructive volume check.
+  type PlaneGroup = { normal: Vec3; ref: Vec3; faces: number[] };
+  const groups: PlaneGroup[] = [];
+  for (const f of faces) {
+    if (kernel.surfaceType(f) !== 'plane') continue;
+    const c = kernel.getSurfaceCenterOfMass(f);
+    const center: Vec3 = [c.x, c.y, c.z];
+    const uv = kernel.uvBounds(f);
+    const n = kernel.surfaceNormal(f, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2);
+    const normal = unit([n.x, n.y, n.z]);
+    if (!normal) continue;
+    const g = groups.find(
+      (g) =>
+        dot(g.normal, normal) > 1 - 1e-9 &&
+        Math.abs(dot(sub({ x: center[0], y: center[1], z: center[2] }, g.ref), g.normal)) < 1e-7,
+    );
+    if (g) g.faces.push(f);
+    else groups.push({ normal, ref: center, faces: [f] });
+  }
+  // assemble a group into ONE usable cap face; `owned` (non-zero) must be
+  // released by the caller, single fragments stay owned by the solid.
+  // Disjoint multi-fragment groups (unify leaves > 1 face) are not
+  // assembleable — a cap must be one connected face for both the volume
+  // check and the contour extraction.
+  const assembleCap = (g: PlaneGroup): { face: number; owned: number } | undefined => {
+    if (g.faces.length === 1) return { face: g.faces[0]!, owned: 0 };
+    const fused = kernel.fuseAll(g.faces);
+    const unified = kernel.unifySameDomain(fused);
+    kernel.release(fused);
+    const ufaces = kernel.getSubShapes(unified, 'face');
+    if (ufaces.length === 1) return { face: ufaces[0]!, owned: unified };
+    kernel.release(unified);
+    return undefined;
+  };
+  // A solid can have SEVERAL anti-parallel cap pairs (the MIT ventilator's
+  // base plate pairs the outer rim plane with an inner boss plane besides
+  // the main z-pair). A cap whose contours fail to chain must not veto the
+  // whole solid — the OTHER cap of the pair, or another pair, may carry a
+  // perfectly chainable face — so contour failures are recorded and the
+  // search continues; the recorded reason only becomes the gap when NO
+  // candidate ever yielded a chainable cap. (Measured counter-example that
+    // forced this: `MIT e Ventilator` `Part__Feature` — the first matching
+    // cap chains to a 6.57e-7 head-tail gap at 169 mm coordinate magnitude
+    // while the second cap's identical wire set chains cleanly; the old
+    // immediate-return shipped neither.)
+    let contourGap: string | undefined;
     // candidate cap pairs: anti-parallel oriented planes, positive separation
     for (let i = 0; i < groups.length; i++) {
       const ga = groups[i]!;
@@ -176,6 +226,7 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
         for (const g of [ga, gb]) {
           const cap = assembleCap(g);
           if (!cap) continue;
+          let released = false;
           for (const s of [1, -1]) {
             const dir: Vec3 = [s * g.normal[0] * d, s * g.normal[1] * d, s * g.normal[2] * d];
             const cand = kernel.extrude(cap.face, dir[0], dir[1], dir[2]);
@@ -188,26 +239,28 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
               Math.abs(com.x - targetCom.x) <= 1e-6 * Math.max(1, Math.abs(targetCom.x)) &&
               Math.abs(com.y - targetCom.y) <= 1e-6 * Math.max(1, Math.abs(targetCom.y)) &&
               Math.abs(com.z - targetCom.z) <= 1e-6 * Math.max(1, Math.abs(targetCom.z));
-            if (comOk && Number.isFinite(vol) && Math.abs(vol - targetVol) <= VOL_REL_TOL * Math.max(1, Math.abs(targetVol))) {
-              const res = capContours(kernel, cap.face, g.ref, g.normal);
-              if (cap.owned) kernel.release(cap.owned);
-              if ('tier' in res) return { tier: 'gap', reason: res.reason };
-              return {
-                tier: 'prism',
-                plane: { origin: g.ref, normal: g.normal, xAxis: res.xAxis },
-                contours: res.contours,
-                dir,
-              };
+            if (!(comOk && Number.isFinite(vol) && Math.abs(vol - targetVol) <= VOL_REL_TOL * Math.max(1, Math.abs(targetVol)))) {
+              continue;
             }
+            const res = capContours(kernel, cap.face, g.ref, g.normal);
+            if (cap.owned) kernel.release(cap.owned);
+            released = true;
+            if ('tier' in res) {
+              contourGap ??= res.reason;
+              break;
+            }
+            return {
+              tier: 'prism',
+              plane: { origin: g.ref, normal: g.normal, xAxis: res.xAxis },
+              contours: res.contours,
+              dir,
+            };
           }
-          if (cap.owned) kernel.release(cap.owned);
+          if (!released && cap.owned) kernel.release(cap.owned);
         }
       }
     }
-    return { tier: 'gap', reason: 'not-a-prism' };
-  } finally {
-    kernel.release(handle);
-  }
+    return { tier: 'gap', reason: contourGap ?? 'not-a-prism' };
 }
 
 /**
@@ -283,16 +336,16 @@ function capContours(
     }
   }
   if (!xAxis) return { tier: 'gap', reason: 'cap-frame-undetermined' };
-  const contours = chainDraftEdges(allEdges, draftTolOf(allEdges));
+  // The SAME endpoint-match convention as the Draft path (`draftTolerance`,
+  // 1e-5·m). A tighter hand-rolled bound (maxAbs·1e-9 ≈ 1.7e-7) was measured
+  // WRONG on the corpus: boolean-derived solids carry OCCT vertex tolerances
+  // up to ~1e-6·scale, so consecutive cap edges' stored endpoints disagree by
+  // 6.57e-7 at 169 mm magnitude (`MIT e Ventilator` `Part__Feature`) — the
+  // walk refused a chain the face's own topology guarantees closed.
+  // 1e-5·m clears that by ~2500× while staying far under millimetre-scale
+  // gaps between genuinely distinct vertices.
+  const contours = chainDraftEdges(allEdges, draftTolerance(allEdges));
   if (contours.length === 0) return { tier: 'gap', reason: 'cap-unchained' };
   if (contours.some((c) => !c.closed)) return { tier: 'gap', reason: 'cap-open-contour' };
   return { contours, xAxis };
-}
-
-function draftTolOf(edges: readonly DraftEdge[]): number {
-  let maxAbs = 0;
-  for (const e of edges) {
-    maxAbs = Math.max(maxAbs, Math.abs(e.a[0]), Math.abs(e.a[1]), Math.abs(e.b[0]), Math.abs(e.b[1]));
-  }
-  return Math.max(1e-7, maxAbs * 1e-9);
 }

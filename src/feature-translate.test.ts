@@ -3,7 +3,7 @@
  * M4.3 booleans, M4.6 Pad/Pocket).
  */
 import { describe, it, expect } from 'vitest';
-import { translateObject, isWhitelisted, placementPos, isJsExpr } from './feature-translate.js';
+import { translateObject, isWhitelisted, placementPos, isJsExpr, type CadCall } from './feature-translate.js';
 import type { FcstdObject, FcstdProperty } from './document.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
 import { arcSegment, lineSegment, type DraftContour } from './draft-draw.js';
@@ -2396,5 +2396,33 @@ describe('P2-F1 Part::Feature prism rebuild (brep-analytic wiring)', () => {
     expect(v.kind).toBe('translated');
     if (v.kind !== 'translated') return;
     expect(v.reason).toBe('shape-asset');
+  });
+
+  it('emits per-solid prism rebuilds + cad.compound for a verified compound-prism', () => {
+    const twoSolids: PartFeatureRebuild = {
+      tier: 'compound-prism',
+      solids: [
+        { ...prism([lineContour([[0, 0], [5, 0], [5, 5], [0, 5], [0, 0]])]), dir: [5, 0, 0] },
+        { ...prism([lineContour([[0, 0], [5, 0], [5, 5], [0, 5], [0, 0]])]), dir: [5, 0, 0] },
+      ],
+    };
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Block', twoSolids]]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Block']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.reason).toBe('brep-rebuilt:prism-compound');
+    expect(v.calls).toHaveLength(5);
+    const [cap0, solid0, cap1, solid1, compound] = v.calls as [CadCall, CadCall, CadCall, CadCall, CadCall];
+    expect(cap0.op).toBe('cad.sketchOnPlane');
+    expect(cap0.out).toBe('Block__cap0');
+    expect(solid0.op).toBe('cad.extrude');
+    expect(solid0.out).toBe('Block__solid0');
+    expect(solid0.inputs).toEqual(['Block__cap0']);
+    expect(cap1.out).toBe('Block__cap1');
+    expect(solid1.out).toBe('Block__solid1');
+    expect(compound.op).toBe('cad.compound');
+    expect(compound.out).toBe('Block');
+    expect(compound.params['members']).toEqual(['Block__solid0', 'Block__solid1']);
+    expect(compound.inputs).toEqual(['Block__solid0', 'Block__solid1']);
   });
 });

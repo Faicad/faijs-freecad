@@ -96,8 +96,20 @@ describe('analyzePartFeatureBrp — explicit gaps (never silent)', () => {
     expect(v).toEqual({ tier: 'gap', reason: 'no-solid' });
   });
 
-  it('a two-solid compound reports its solid count', () => {
+  it('a two-solid compound of prisms rebuilds as a compound of verified prisms', () => {
     const v = analyzePartFeatureBrp(kernel, brp('two-solids.brp'));
+    expect(v.tier).toBe('compound-prism');
+    if (v.tier !== 'compound-prism') return;
+    expect(v.solids).toHaveLength(2);
+    for (const s of v.solids) {
+      expect(s.tier).toBe('prism');
+      // two disjoint 5x5x5 boxes extruded along x
+      expect(Math.abs(Math.abs(s.dir[0]) - 5)).toBeLessThan(1e-6);
+    }
+  });
+
+  it('a compound mixing a prism with a revolute stays an explicit solid-count gap', () => {
+    const v = analyzePartFeatureBrp(kernel, brp('mixed-compound.brp'));
     expect(v).toEqual({ tier: 'gap', reason: 'solid-count:2' });
   });
 

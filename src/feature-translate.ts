@@ -1065,32 +1065,51 @@ export function translateObject(
   // preempt a verified parametric path either).
   if (obj.type === 'Part::Feature' && shapeCarriers?.has(obj.name)) {
     const rebuild = partFeatureRebuilds?.get(obj.name);
-    if (rebuild !== undefined && rebuild.tier === 'prism') {
-      const capVar = `${obj.name}__cap`;
-      const calls: CadCall[] = [
-        {
-          out: capVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
-          params: {
-            contours: declareContourRadianDimensions(
-              rebuild.contours.map((c) => ({ segments: c.segments })),
-            ),
-            plane: {
-              origin: [...rebuild.plane.origin],
-              normal: [...rebuild.plane.normal],
-              xAxis: [...rebuild.plane.xAxis],
+    if (rebuild !== undefined && (rebuild.tier === 'prism' || rebuild.tier === 'compound-prism')) {
+      // A multi-solid shape rebuilds as a COMPOUND of independently verified
+      // prisms: per-solid sketchOnPlane + extrude, then cad.compound. Each
+      // member's constructive check already reproduced ITS solid exactly, so
+      // the compound reproduces the frozen shape by construction.
+      const plans = rebuild.tier === 'prism' ? [rebuild] : rebuild.solids;
+      const single = plans.length === 1;
+      const calls: CadCall[] = [];
+      const memberVars: string[] = [];
+      for (let p = 0; p < plans.length; p++) {
+        const plan = plans[p]!;
+        const capVar = single ? `${obj.name}__cap` : `${obj.name}__cap${p}`;
+        const solidVar = single ? obj.name : `${obj.name}__solid${p}`;
+        calls.push(
+          {
+            out: capVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
+            params: {
+              contours: declareContourRadianDimensions(
+                plan.contours.map((c) => ({ segments: c.segments })),
+              ),
+              plane: {
+                origin: [...plan.plane.origin],
+                normal: [...plan.plane.normal],
+                xAxis: [...plan.plane.xAxis],
+              },
             },
           },
-        },
-        {
-          out: obj.name, op: 'cad.extrude', source: obj.name, inputs: [capVar],
-          // the verified global extrude vector — its length IS the prism
-          // height (the constructive check guarantees it), so the positional
-          // vector form `cad.extrude(face, [dx, dy, dz])` needs no length.
-          literals: [[rebuild.dir[0], rebuild.dir[1], rebuild.dir[2]]],
-          params: {},
-        },
-      ];
-      return { kind: 'translated', calls, reason: 'brep-rebuilt:prism' };
+          {
+            out: solidVar, op: 'cad.extrude', source: obj.name, inputs: [capVar],
+            // the verified global extrude vector — its length IS the prism
+            // height (the constructive check guarantees it), so the positional
+            // vector form `cad.extrude(face, [dx, dy, dz])` needs no length.
+            literals: [[plan.dir[0], plan.dir[1], plan.dir[2]]],
+            params: {},
+          },
+        );
+        memberVars.push(solidVar);
+      }
+      if (!single) {
+        calls.push({
+          out: obj.name, op: 'cad.compound', source: obj.name, inputs: memberVars,
+          noPositionalArgs: true, params: { members: memberVars },
+        });
+      }
+      return { kind: 'translated', calls, reason: single ? 'brep-rebuilt:prism' : 'brep-rebuilt:prism-compound' };
     }
   }
   // H7 follow-up (Body-less CAM corpus, 2026-09-20): a SubShape property whose
