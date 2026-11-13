@@ -56,7 +56,7 @@ for (const path of walk(CORPUS)) {
     const key = verdict.tier === 'prism' ? 'prism' : `gap:${verdict.reason}`;
     tiers.set(key, (tiers.get(key) ?? 0) + 1);
     const list = samples.get(key) ?? [];
-    if (list.length < 3) list.push(`${path.replace(CORPUS + '/', '')} :: ${name}`);
+    if (list.length < 10) list.push(`${path.replace(CORPUS + '/', '')} :: ${name}`);
     samples.set(key, list);
   }
 }
