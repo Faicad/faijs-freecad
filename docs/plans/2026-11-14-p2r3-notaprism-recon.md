@@ -1,0 +1,130 @@
+# P2-R3 — not-a-prism 248 桶侦察与攻坚方案
+
+- 日期：2026-11-14
+- 状态：侦察完成、方案待用户裁决范围（§6 O1）后实施
+- 前置：P2-F1 prism 层、P2-R1 revolute 层、P2-R2 no-solid face 层 + gap 细化（9befb56 + e43631c）已落地并验收
+- 归属：faijs-freecad（`src/rebuild/brep-analytic.ts` + `src/feature-translate.ts`），涉及 fcstd-port（parity 验收）
+
+## 0. 需求来源
+
+> P2-R2 方案（`2026-11-14-p2r2-nosolid-face-shell-wire.md`）：「no-solid 之后的下一大桶是 not-a-prism 248，不在本方案范围（下轮 P2-R3）。」
+
+> 用户：「按照你的计划推进」（P2-R3 侦察：not-a-prism 248 文件级 census → 桶分析 → 本方案）。
+
+## 1. 目标与 KPI
+
+not-a-prism 248 桶（单实体 Part::Feature 冻结形状，prism 与 revolute 两条构造性走查都拒绝）：
+
+1. **可解析重建的族**以新构造层落地（L2 `rebuilt` + `parametricLevel: 'rebuilt'`），parity pass 计数提升且零回归；
+2. **不可重建的族**细化为机器可读显式 gap reason（泛化 `not-a-prism` 对可判定子类消失）；
+3. 全部判定转换期静态完成，构造性验证 1e-6 相对容差，误判形状永远不得发货。
+
+## 2. 侦察方法与数据（2026-11-14 实测）
+
+三层探针，全部入库（`scripts/p2r3-*.ts`），数据落 `out/p2r3-*.tsv`（gitignore，脚本可复现）：
+
+| 探针 | 内容 | 产出 |
+|---|---|---|
+| `p2f1-partfeature-tier-census.ts`（全量复跑） | 新引擎下的全语料 tier 分布 | 802 形状；not-a-prism 248 确认为下一大桶 |
+| `p2r3-notaprism-census.ts` | 248 形状的曲面/曲线构成直方图 | 27 个构成桶 TSV（`plane` 45、`cylinder+plane` 53、`bspline` 33 为前三） |
+| `p2r3-notaprism-probe.ts` | 构造性候选探针：cap 对（最大平行平面 pair）、逐面方位（墙/斜面）、圆柱/圆锥轴向（法向导出）、cap 轮廓曲线、轴共线判定 → 8 个候选族 | 248 行 family TSV |
+| `p2r3-recon-spotcheck.ts` | 定点验证：Foot STL solid 全三角签名；RB57 revolution 面的边曲线身份 | 见 §2.2 |
+
+### 2.1 八个候选族（248 全覆盖）
+
+| 族 | 数量 | 构成签名（实测样本） | 构造性候选 | 运行期 op（faijs 已有） |
+|---|---|---|---|---|
+| spline-surface | 85 | ≥1 个 bspline/bezier 面（MK8 Sweep、电源 bspline 块、水龙头） | **不可**（Tier D：无解析参数） | —（待 faijs bspline/sweep 模型） |
+| edge-blend-fillet | 48 | cap 对 + 圆柱轴向 ⟂ cap 法向（SFR25 弯丝、SK13 散热器、电源 010/011 前段） | prism + fillet（切向圆柱族）/ 部分为 sweep | `cad.fillet` / `cad.sweep` |
+| chamfered-prism | 45 | 全平面 + 斜面；**其中 36 = Foot STL 导入 solid**（134-596 面），真倒角多面体仅 9 | 36 → solid-tessellation-import；9 → pad + chamfer | `cad.chamfer` |
+| chamfered+blended | 26 | 斜面 + ⟂ 圆柱（蘑菇头按钮 plane+cyl+torus+cone+sphere、电源 011） | pad + chamfer + fillet 组合或部分回转 | 组合 |
+| revolve-variant | 19 | 全部圆柱/圆锥轴平行（HJC_040 阶梯孔壳体、Piher 电位器、LMK10luu） | 阶梯孔 ⇒ prism + punch-hole 序列；部分回转 ⇒ `cad.revolve` | `cad.punchHole` / `cad.revolve` |
+| tapered-loft | 15 | 平行 cap 对面积不等（欧标托盘块、柜体、电池盖） | `cad.loft` 两截面 | `cad.loft` |
+| prism-lookalike | 9 | prism + 圆锥环（countersink/螺纹孔：Nut002001 cone×16、Respirador 013-018） | pad + 孔边 chamfer / punch | `cad.chamfer` / `cad.punchHole` |
+| general-polyhedron | 1 | RB57 Revolve001：revolution 面×24，边 = circle×48 + **bspline×24** | **不可**（spline 级回转体） | — |
+
+### 2.2 定点验证结论
+
+- **Foot STL solid**（`Foot_P____100001_solid` 实测）：556 面 = 556 平面 = **556 全三角**——与 P2-R2 的三角壳（no-solid 分支 `tessellation-import` 判据）同一签名，solid 形态。全平面全三角 solid ⇒ `solid-tessellation-import`，规则零新造。
+- **RB57 Revolve001**：24 个 revolution 曲面 + bspline 边——bspline 母线回转体，spline 级，Tier D（revolute 层拒绝正确：无平面法向 ⇒ 无轴候选，且母线非解析）。
+- **圆锥轴向探针坑（本轮新坑）**：cone 法向含轴向常量分量（`dot(n, axis) = sinα`），「全法向 ⟂ 轴」校验只对 cylinder 成立；正确导出 = `cross(n_θ1, n_θ2) ∥ axis` + **常量校验**（不是零校验）。且 cylinder/cone 法向不随母线参数 v 变化（v-不变性），基于法向差分的推导全部退化为零向量——只能用叉积式。已修正在 probe 脚本。
+
+### 2.3 口径说明
+
+- 248 是**真实管线的构造性拒绝集**（`analyzePartFeatureBrp` 产物），不是近似抽样。
+- 八族是**侦察启发式标签**，不是管线 verdict；每族的具体成员构成异质（如 edge-blend-fillet 里混有 sweep 弯丝与真 fillet），实施时以逐形状构造性验证为准，验证不过 ⇒ 显式 gap。
+- 多实体连带收益：`solid-count:N` gap（2..89 共 66 形状）中有成员是 not-a-prism 族；族落地后 compound 走查自动受益（`analyzePartFeatureBrp` 对 compound 逐 solid 验证），不计入 248。
+- faijs 运行期 op 齐备性已核实：`cad.chamfer`（equal 距离）、`cad.fillet`（radius）、`cad.loft`（ruled）、`cad.punchHole`、`cad.sweep`、`cad.revolve` 均在 api 命名空间；转换期构造性验证所需内核原语 `kernel.chamfer(solid, edges, distance)` / `kernel.fillet(solid, edges, radius)` 已在 faijs brep 引擎接口（primitives.d.ts:122/129），occt-kernel wasm 侧暴露待实施期核实。
+
+## 3. 分层设计（全部静态判定：转换期内核走查 → 分桶 → 逐桶发射或显式 gap）
+
+### 3.1 R3a — gap reason 细化（零构造，纯分类，~122 形状重分类）
+
+`analyzeSolidHandle` 的 prism+revolute 双拒绝分支，按构成静态细化（P2-R2 同款纪律）：
+
+1. 任一面 `bspline/bezier` ⇒ `not-a-prism:spline-surface`（85）。
+2. 全平面且每面恰好 3 边（全三角 solid）⇒ `not-a-prism:solid-tessellation-import`（36 Foot，实测签名 §2.2）。
+3. `revolution` 曲面类型且边含 bspline ⇒ `not-a-prism:revolution-surface`（1 RB57）。
+4. 其余（126）保留 `not-a-prism`（构造层候选，见 3.2-3.5；逐族落地时再细化）。
+
+census 稳定性：`p2f1-partfeature-tier-census.ts` 桶键改前缀匹配（`not-a-prism*`），总桶数不变。
+
+### 3.2 R3b — Tier E：chamfered prism（pad + chamfer，真倒角多面体 9 + prism-lookalike 9）
+
+判据（每条转换期判定）：
+
+1. cap 对存在（平行平面组，prism 层同款组装），prism extrude 体积/质心不匹配（既有拒绝路径）。
+2. 全部面为 plane，或 plane + 切向 cone 环（countersink）。
+3. 斜面/chamfer 识别：与 cap 相邻且与 cap 法向斜交的平面（或孔边 cone 环）；chamfer 宽度 = chamfer 面与 cap 平面交线到原 cap 轮廓边的有向距离（转换期从交线几何直读）。
+4. **构造性验证**：转换期 `kernel.extrude(cap)` → `kernel.chamfer(solid, 边集, 宽度)`，volume + COM 匹配 1e-6 相对容差；不过 ⇒ gap。
+
+发射：`cad.sketchOnPlane` + `cad.extrude` + `cad.chamfer`（equal 距离），reason `brep-rebuilt:chamfered-prism`，账本 `parametricLevel: 'rebuilt'`。
+
+### 3.3 R3c — Tier F：prism + fillet（edge-blend 族中切向圆柱子集）
+
+切向圆柱识别：轴向 ⟂ cap 法向的 cylinder，与两相邻 plane 切向（axis 到平面距离 = 半径）；fillet 边集 = cap 轮廓被切向圆柱替换前的角边；半径 = axis 到切平面距离。构造性验证同 3.2（`kernel.fillet`）。torus 顶点补角（三面角）由 fillet 传播覆盖，验证不过 ⇒ gap。**风险最高**：切向识别与边集重建在异质族上命中率未知，实施时先写命中率探针再定夺发射范围。
+
+### 3.4 R3d — Tier G：loft（tapered-loft 15）
+
+两平行 cap 面积不等 + 侧面全 plane/ruled：双 `cad.sketchOnPlane` 截面 + `cad.loft`。构造性验证：`kernel.loft`（若 occt-kernel 未暴露则扩 wasm 接口）volume/COM 1e-6。侧面非直纹或顶点对应不定 ⇒ gap。
+
+### 3.5 R3e — 阶梯孔 / 部分回转（revolve-variant 19）
+
+HJC_040 类阶梯孔壳体：prism 层 cap extrude 因阶梯孔失败 ⇒ 识别阶梯圆柱族（轴 ∥、半径分段）⇒ prism + `cad.punchHole` 序列。构造性验证逐 op。部分回转（cap 对缺失但轴对称）⇒ 截面 + `cad.revolve`（角度 < 2π）。命中不了的成员留在 `not-a-prism`。
+
+### 3.6 Tier D 维持：spline-surface 85 + revolution-surface 1
+
+显式 KNOWN-GAP（R3a 细化 reason），待 faijs bspline/sweep 段模型立项后重判。与 P2-R2 Tier D 同一语义：网格/扫掠转换产物无解析参数，绝不近似。
+
+## 4. 实施顺序（建议，待 O1 裁决）
+
+1. **R3a** reason 细化 + census 脚本前缀匹配 + 单测（正反例：Foot solid / spline solid / RB57 / 保留桶）——量小、零构造风险。
+2. **R3b** Tier E 倒角层：先写命中率探针（9+9 成员构造性验证通过率），通过率高则全量落地。
+3. parity 验收：新层定向复测（DIP14/16、TO220、Respirador、Nut 文件）+ flips4 44/0/6、P0-4 23/9、People 13/13 三锚点零回归。
+4. R3c/R3d/R3e 视 R3b 验收结果排期（每层独立验收，不做大爆炸合并）。
+5. 侦察脚本 `scripts/p2r3-notaprism-census.ts` / `p2r3-notaprism-probe.ts` / `p2r3-recon-spotcheck.ts` 随 R3a 提交入库。
+
+## 5. 坑与纪律（全部仍生效，新增两条）
+
+P2-R2 §5 全部教训继承（运行期尝试禁令、L3 非法、overlay 降级、冻结路径顺序、census 口径坑等）。本轮新增：
+
+11. **圆锥轴向探针**：cone 法向含轴向常量分量 + cylinder/cone 法向 v-不变——轴向导出只能叉积式 + 常量校验（§2.2）。
+12. **族标签 ≠ verdict**：侦察族是启发式（edge-blend-fillet 混 sweep 弯丝与真 fillet）；实施层只认逐形状构造性验证，命中率探针先行。
+
+## 6. 开放问题（需用户裁决）
+
+- **O1（范围）**：R3 本轮做到哪层？
+  - (a) 仅 R3a reason 细化（122 形状重分类，零构造）；
+  - (b) R3a + R3b Tier E 倒角层（**推荐**：分类先行 + 一个新构造层验证方法论，18 个直接候选 + compound 连带）；
+  - (c) R3a + R3b + R3c fillet 层（48 族攻坚，切向识别风险高）。
+- **O2**：Foot 36 个全三角 solid 归 `not-a-prism:solid-tessellation-import`（推荐，签名实测 556/556）还是保留待 sew 重建评估？（P2-R2 O1 对三角壳默认不重建，solid 形态同理。）
+- **O3**：126 个保留桶是否加构成后缀（`not-a-prism:cylinder+plane` 式）？推荐**暂不加**——R3b-R3e 落地时逐层细化，避免 reason 频变破坏 census 可比性。
+
+## 7. 验收清单（待实施后勾选）
+
+- [ ] R3a：spline-surface 85 / solid-tessellation-import 36 / revolution-surface 1 重分类，census 脚本前缀匹配通过
+- [ ] R3a 单测：正例（各新 reason 判定）+ 反例（保留桶不被误分类）
+- [ ] （若 O1 ≥ (b)）Tier E 命中率探针入库 + 构造性验证单测（fixture 生成器 + 正反例）
+- [ ] parity 三锚点零回归：flips4 44/0/6、P0-4 23/9、People 13/13（逐 slug verdict 比对）
+- [ ] 新层定向 parity：命中文件逐个复测全 pass
+- [ ] 账本 `parametricLevel: 'rebuilt'` 标注正确，不计入 L1 覆盖率
