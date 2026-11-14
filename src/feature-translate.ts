@@ -1068,6 +1068,37 @@ export function translateObject(
   if (obj.type === 'Part::Feature' && shapeCarriers?.has(obj.name)) {
     const rebuild = partFeatureRebuilds?.get(obj.name);
     if (rebuild !== undefined && rebuild.tier !== 'gap') {
+      // P2-R2 face tier: a no-solid frozen shape constructively verified as a
+      // planar face (or a co-planar compound of faces) re-emits as ONE
+      // `cad.sketchOnPlane`: every wire contour of every face — outer and
+      // hole — on the common plane frame. faijs' `organiseBlueprints`
+      // re-derives the same outer/hole nesting at run time (the convert-time
+      // classification mirrored its first-segment-midpoint containment
+      // probe exactly), and the constructive check already re-built this
+      // very blueprint in the kernel (area + centroid matched 1e-6), so the
+      // emission reproduces the frozen shape by construction. The face IS
+      // the result — no extrude/revolve step, the sketch var is the object.
+      if (rebuild.tier === 'face') {
+        return {
+          kind: 'translated',
+          calls: [
+            {
+              out: obj.name, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
+              params: {
+                contours: declareContourRadianDimensions(
+                  rebuild.contours.map((c) => ({ segments: c.segments })),
+                ),
+                plane: {
+                  origin: [...rebuild.plane.origin],
+                  normal: [...rebuild.plane.normal],
+                  xAxis: [...rebuild.plane.xAxis],
+                },
+              },
+            },
+          ],
+          reason: 'brep-rebuilt:face',
+        };
+      }
       // A multi-solid shape rebuilds as a COMPOUND of independently verified
       // solids (any prism/revolute mix): per-solid emission, then
       // cad.compound. Each member's constructive check already reproduced ITS

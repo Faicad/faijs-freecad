@@ -1,6 +1,7 @@
 /**
- * P2-F1 / P2-R1 — Part::Feature L2 analytic rebuild (plan
- * `docs/plans/2026-11-13-p2f1-part-feature-brep-analytic.md`).
+ * P2-F1 / P2-R1 / P2-R2 — Part::Feature L2 analytic rebuild (plans
+ * `docs/plans/2026-11-13-p2f1-part-feature-brep-analytic.md`,
+ * `docs/plans/2026-11-14-p2r2-nosolid-face-shell-wire.md`).
  *
  * Convert-time kernel walk of a frozen `Shape` .brp member (the sanctioned
  * static-read pattern of `draft-draw.ts` / `resolveMirrorPlaneFace` — no
@@ -22,7 +23,23 @@
  *    section-plane frame plus the rotation axis.
  *  · tier `compound` — every constituent solid of a multi-solid shape
  *    verified on its own (any prism/revolute mix), rebuilt per member.
+ *  · tier `face` (P2-R2) — a no-solid frozen shape that is a planar face, or
+ *    a compound all of whose members are planar faces (People symbols'
+ *    single-face / holed-face carriers). Every edge must be a `line` (curve
+ *    edges refuse the tier, never subdivided), every wire one closed loop,
+ *    and the outer/hole nesting must mirror faijs' `organiseBlueprints`
+ *    classification (first-segment-midpoint containment probe). Verified
+ *    CONSTRUCTIVELY: the same blueprint that will be emitted is re-built in
+ *    the kernel (makeFace + addHolesInFace) and area + centroid must match
+ *    1e-6 relative — a mis-classified face can never ship.
  *  · tier `gap` — everything else, with an explicit machine-readable reason.
+ *    P2-R2 refined the old blanket `no-solid` into sub-reasons: the
+ *    tessellation-import signature (bspline/bezier surfaces, or a shell all
+ *    of whose faces are triangles — STL/mesh imports FreeCAD converted to
+ *    faceted BREP, no analytic parameters exist) is `no-solid:tessellation-
+ *    import`; a bspline wire is `no-solid:bspline-wire`; analytic shells
+ *    (Tier B, plan O2) keep a descriptive `no-solid:shell:<surfaces>` bucket;
+ *    the rest describe their own topology (`no-solid:<top>[:<detail>]`).
  */
 import {
   arcSegment,
@@ -32,6 +49,7 @@ import {
   type DraftArcSegment,
   type DraftContour,
   type DraftEdge,
+  type DraftLineSegment,
   type DraftSegment,
   type Point2,
 } from '../draft-draw.js';
@@ -40,10 +58,14 @@ import {
 export interface AnalyticKernel {
   fromBREP(text: string): number;
   getSubShapes(shape: number, type: string): number[];
+  /** TopAbs shape type of the handle ('face' | 'shell' | 'wire' | …). */
+  getShapeType(shape: number): string;
   surfaceType(face: number): string;
   surfaceNormal(face: number, u: number, v: number): { x: number; y: number; z: number };
   uvBounds(face: number): { uMin: number; uMax: number; vMin: number; vMax: number };
   getSurfaceCenterOfMass(face: number): { x: number; y: number; z: number };
+  /** Surface area of a face (the face-tier constructive target). */
+  getSurfaceArea(shape: number): number;
   getCenterOfMass(shape: number): { x: number; y: number; z: number };
   getVolume(shape: number): number;
   extrude(shape: number, dx: number, dy: number, dz: number): number;
@@ -62,6 +84,8 @@ export interface AnalyticKernel {
   makeArcEdge(start: KVec3, mid: KVec3, end: KVec3): number;
   makeWire(edges: number[]): number;
   makeFace(wire: number): number;
+  /** Punch hole wires into a face (the face-tier constructive rebuild). */
+  addHolesInFace(face: number, holeWires: number[]): number;
   /** Arena high-water mark for {@link AnalyticKernel.releaseSince}. */
   checkpoint(): number;
   /** Free every handle allocated at or after `mark`. */
@@ -112,15 +136,39 @@ export interface CompoundRebuild {
   solids: (PrismRebuild | RevoluteRebuild)[];
 }
 
+/**
+ * Rebuild plan for a verified planar face / compound-of-planar-faces (L2
+ * `rebuilt`, P2-R2 Tier A). One `cad.sketchOnPlane` frame carries every
+ * contour; faijs `organiseBlueprints` re-derives the same outer/hole nesting
+ * the convert-time classification proved (constructive verification runs on
+ * exactly the emitted blueprint).
+ */
+export interface FaceRebuild {
+  tier: 'face';
+  /** plane frame the contours are expressed in (sketchOnPlane plane) */
+  plane: { origin: Vec3; normal: Vec3; xAxis: Vec3 };
+  /** closed all-line contours — outer + holes per face, face order, wire order */
+  contours: DraftContour[];
+}
+
 /** Explicit non-rebuildable verdict (KNOWN-GAP; never a silent bake). */
 export interface RebuildGap {
   tier: 'gap';
   reason: string;
 }
 
-export type PartFeatureRebuild = PrismRebuild | RevoluteRebuild | CompoundRebuild | RebuildGap;
+export type PartFeatureRebuild =
+  | PrismRebuild
+  | RevoluteRebuild
+  | CompoundRebuild
+  | FaceRebuild
+  | RebuildGap;
 
 const VOL_REL_TOL = 1e-6;
+/** Face-tier constructive verification: area must match this relative. */
+const AREA_REL_TOL = 1e-6;
+/** Face-tier constructive verification: centroid must match this relative. */
+const POS_REL_TOL = 1e-6;
 
 function sub(a: { x: number; y: number; z: number }, b: Vec3): Vec3 {
   return [a.x - b[0], a.y - b[1], a.z - b[2]];
@@ -174,7 +222,12 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
   if (!handle) return { tier: 'gap', reason: 'brep-load-failed' };
   try {
     const solids = kernel.getSubShapes(handle, 'solid');
-    if (solids.length === 0) return { tier: 'gap', reason: 'no-solid' };
+    // P2-R2: a zero-solid shape is no longer a blanket gap. It walks the
+    // no-solid tiers: the planar face tier (constructively verified), then
+    // the machine-readable gap sub-reasons (tessellation-import /
+    // bspline-wire / descriptive topology buckets). Every verdict is still
+    // decided statically here, before any code is emitted.
+    if (solids.length === 0) return analyzeNoSolidShape(kernel, handle);
     const plans: (PrismRebuild | RevoluteRebuild)[] = [];
     for (const solid of solids) {
       const plan = analyzeSolidHandle(kernel, solid);
@@ -207,6 +260,289 @@ function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild
   const revolute = analyzeRevoluteSolidHandle(kernel, solid);
   if (revolute.tier !== 'gap') return revolute;
   return prism;
+}
+
+/**
+ * P2-R2 — classify a zero-solid frozen shape (the old blanket `no-solid`
+ * bucket, 370 census shapes) into the face tier or a machine-readable gap
+ * sub-reason. Static walk, convert time only:
+ *
+ *  · bspline/bezier SURFACES are the STL/mesh-import conversion signature
+ *    (FreeCAD writes imported tessellations as bspline surface composites) —
+ *    `no-solid:tessellation-import` (Tier D; no analytic parameters exist).
+ *  · a face / compound-of-faces whose faces are all planar walks the Tier A
+ *    face tier (constructively verified — see {@link tryFaceTier}).
+ *  · a SHELL all of whose faces are triangles is the faceted tessellation
+ *    form (the `Guss&Roch\Foot all stl import` shell[540..596]:plane
+ *    bucket) — `no-solid:tessellation-import` (plan O1: no sew rebuild).
+ *  · any other shell keeps a descriptive `no-solid:shell:<surfaces>` bucket
+ *    (Tier B — `shell:cylinder+plane`, Switching power supply; deferred per
+ *    plan O2).
+ *  · a wire shape with bspline/bezier edges is `no-solid:bspline-wire`
+ *    (Tier C — the faijs script face has no bspline segment model yet;
+ *    `interpolatePoints` approximation would violate the no-approximation
+ *    discipline, so the gap stays explicit until faijs grows one).
+ *  · everything else describes its own topology (`no-solid:<top>[:<detail>]`)
+ *    — the blanket `no-solid` reason is gone.
+ */
+function analyzeNoSolidShape(kernel: AnalyticKernel, handle: number): PartFeatureRebuild {
+  const top = kernel.getShapeType(handle);
+  const faces = kernel.getSubShapes(handle, 'face');
+  if (faces.length > 0) {
+    const surfs = new Set<string>();
+    for (const f of faces) surfs.add(kernel.surfaceType(f));
+    const surfKey = [...surfs].sort().join('+');
+    if (surfs.has('bspline') || surfs.has('bezier')) {
+      return { tier: 'gap', reason: 'no-solid:tessellation-import' };
+    }
+    if (top === 'face' || top === 'compound') {
+      if (surfs.size !== 1 || !surfs.has('plane')) {
+        return { tier: 'gap', reason: `no-solid:${top}:${surfKey}` };
+      }
+      return tryFaceTier(kernel, faces);
+    }
+    if (top === 'shell') {
+      // Triangulated faceting: every face exactly 3 edges (the Foot
+      // shell:N:plane bucket — an STL import FreeCAD triangulated into
+      // planar triangles; sewing it back is Tier D by plan O1).
+      const allTriangles = faces.every((f) => kernel.getSubShapes(f, 'edge').length === 3);
+      if (allTriangles) return { tier: 'gap', reason: 'no-solid:tessellation-import' };
+      return { tier: 'gap', reason: `no-solid:shell:${surfKey}` };
+    }
+    return { tier: 'gap', reason: `no-solid:${top}:${surfKey}` };
+  }
+  const edges = kernel.getSubShapes(handle, 'edge');
+  if (edges.length > 0) {
+    const curves = new Set<string>();
+    for (const e of edges) curves.add(kernel.curveType(e));
+    const curveKey = [...curves].sort().join('+');
+    if (curves.has('bspline') || curves.has('bezier')) {
+      return { tier: 'gap', reason: 'no-solid:bspline-wire' };
+    }
+    return { tier: 'gap', reason: `no-solid:wire:${curveKey}` };
+  }
+  return { tier: 'gap', reason: `no-solid:${top}` };
+}
+
+/**
+ * P2-R2 Tier A — constructively verify the planar face tier: a lone face, or
+ * a compound whose members are all faces, all co-planar, every edge a `line`
+ * (curve identity discipline: curve edges refuse the tier, never
+ * subdivided), every wire one closed loop, and the outer/hole nesting
+ * exactly the classification faijs' `organiseBlueprints` will re-derive at
+ * run time (first-segment-midpoint containment probe, boundary = outside).
+ * The constructive check re-builds the very blueprint that will be emitted
+ * (per face: outer wire → makeFace, holes → addHolesInFace) in the kernel
+ * and requires area + centroid to match 1e-6 relative — a mis-classified
+ * shape can never carry this verdict. Faces are NOT released — they are
+ * owned by the caller's shape.
+ */
+function tryFaceTier(kernel: AnalyticKernel, faces: number[]): FaceRebuild | RebuildGap {
+  // Common plane frame: the first face's surface centroid as origin, its
+  // oriented normal; the in-plane x axis comes from the first edge run (the
+  // capContours convention). Every contour of every face is expressed in
+  // this ONE frame — a multi-plane compound cannot ride a single
+  // sketchOnPlane call and is refused.
+  const uv0 = kernel.uvBounds(faces[0]!);
+  const n0 = kernel.surfaceNormal(faces[0]!, (uv0.uMin + uv0.uMax) / 2, (uv0.vMin + uv0.vMax) / 2);
+  const normal = unit([n0.x, n0.y, n0.z]);
+  if (!normal) return { tier: 'gap', reason: 'no-solid:face-frame-undetermined' };
+  const c0 = kernel.getSurfaceCenterOfMass(faces[0]!);
+  const origin: Vec3 = [c0.x, c0.y, c0.z];
+  for (let i = 1; i < faces.length; i++) {
+    const f = faces[i]!;
+    const uv = kernel.uvBounds(f);
+    const n = kernel.surfaceNormal(f, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2);
+    const d = unit([n.x, n.y, n.z]);
+    // Either orientation is the same infinite plane (the emitted contours
+    // carry the orientation for the whole face).
+    if (!d || Math.abs(dot(d, normal)) < 1 - 1e-9) {
+      return { tier: 'gap', reason: 'no-solid:face-not-coplanar' };
+    }
+    const c = kernel.getSurfaceCenterOfMass(f);
+    if (Math.abs(dot(sub(c, origin), normal)) > 1e-7) {
+      return { tier: 'gap', reason: 'no-solid:face-not-coplanar' };
+    }
+  }
+  let xAxis: Vec3 | undefined;
+  const project = (p: { x: number; y: number; z: number }): Point2 => {
+    const rel = sub(p, origin);
+    const y: Vec3 = cross(normal, xAxis!);
+    return [dot(rel, xAxis!), dot(rel, y)];
+  };
+  // Per face: wires → chained closed all-line contours, in wire order.
+  const faceContours: DraftContour[][] = [];
+  for (const f of faces) {
+    const wires = kernel.getSubShapes(f, 'wire');
+    if (wires.length === 0) return { tier: 'gap', reason: 'no-solid:face-no-wire' };
+    const contours: DraftContour[] = [];
+    for (const w of wires) {
+      const edges = kernel.getSubShapes(w, 'edge');
+      if (edges.length === 0) return { tier: 'gap', reason: 'no-solid:wire-no-edges' };
+      const draftEdges: DraftEdge[] = [];
+      for (const e of edges) {
+        const kind = kernel.curveType(e);
+        // Curve identity preserved: only `line` edges ride the face tier
+        // (census probe: People symbols are 100% line — no arcs, no
+        // bsplines); anything else refuses the tier, never tessellates.
+        if (kind !== 'line') {
+          return { tier: 'gap', reason: `no-solid:face-edge-curve-unsupported:${kind}` };
+        }
+        const { first, last } = kernel.curveParameters(e);
+        const p0 = kernel.curvePointAtParam(e, first);
+        const p1 = kernel.curvePointAtParam(e, last);
+        if (!xAxis) {
+          const run = sub(p1, [p0.x, p0.y, p0.z]);
+          const inPlane: Vec3 = [
+            run[0] - dot(run, normal) * normal[0],
+            run[1] - dot(run, normal) * normal[1],
+            run[2] - dot(run, normal) * normal[2],
+          ];
+          xAxis = unit(inPlane);
+          if (!xAxis) return { tier: 'gap', reason: 'no-solid:face-frame-undetermined' };
+        }
+        const a = project(p0);
+        const b = project(p1);
+        draftEdges.push({ a, b, segments: [lineSegment(a, b)] });
+      }
+      // One wire is one closed loop (the `cap-open-contour` discipline).
+      const chained = chainDraftEdges(draftEdges, draftTolerance(draftEdges));
+      if (chained.length !== 1 || !chained[0]!.closed) {
+        return { tier: 'gap', reason: 'no-solid:face-open-contour' };
+      }
+      contours.push(chained[0]!);
+    }
+    faceContours.push(contours);
+  }
+  if (!xAxis) return { tier: 'gap', reason: 'no-solid:face-frame-undetermined' };
+  // Outer/hole classification — the organiseBlueprints mirror. Probe each
+  // contour at its FIRST segment's midpoint; a contour is a hole of exactly
+  // the one outer that contains the probe. Containment implies bounding-box
+  // overlap, so a global probe set equals organise's per-overlap-group set.
+  // A face whose contour is contained in ANOTHER face's contour (island in a
+  // hole, nested face) has no un-contained outer of its own and is refused —
+  // organise would silently fold it into the wrong face.
+  const all = faceContours.flat();
+  const isIn: number[][] = all.map((c, i) =>
+    all.reduce<number[]>((acc, other, j) => {
+      if (j !== i && pointInLineContour(probeOfContour(c), other)) acc.push(j);
+      return acc;
+    }, []),
+  );
+  let cursor = 0;
+  for (const contours of faceContours) {
+    const idxs = contours.map((_, k) => cursor + k);
+    cursor += contours.length;
+    const outers = idxs.filter((i) => isIn[i]!.length === 0);
+    if (outers.length !== 1) {
+      return { tier: 'gap', reason: 'no-solid:face-nesting-unsupported' };
+    }
+    const outer = outers[0]!;
+    for (const i of idxs) {
+      const inside = isIn[i]!;
+      if (i !== outer && (inside.length !== 1 || inside[0] !== outer)) {
+        return { tier: 'gap', reason: 'no-solid:face-nesting-unsupported' };
+      }
+    }
+  }
+  // Constructive verification: re-build the emitted blueprint in the kernel
+  // and require area + centroid to match. A kernel construction failure here
+  // is a tier refusal, not an error — the emitted code would fail the same
+  // way at run time, so the shape ships as an explicit gap instead.
+  const mark = kernel.checkpoint();
+  try {
+    const p3 = (x: number, y: number): KVec3 => {
+      const yAxis = cross(normal, xAxis!);
+      return {
+        x: origin[0] + x * xAxis![0] + y * yAxis[0],
+        y: origin[1] + x * xAxis![1] + y * yAxis[1],
+        z: origin[2] + x * xAxis![2] + y * yAxis[2],
+      };
+    };
+    const wireOf = (c: DraftContour): number =>
+      kernel.makeWire(
+        c.segments.map((s) => {
+          const seg = s as DraftLineSegment;
+          return kernel.makeLineEdge(p3(seg.x1, seg.y1), p3(seg.x2, seg.y2));
+        }),
+      );
+    let idx = 0;
+    for (let fi = 0; fi < faces.length; fi++) {
+      const contours = faceContours[fi]!;
+      const outers = contours.map((_, k) => idx + k);
+      idx += contours.length;
+      const outerIdx = outers.find((i) => isIn[i]!.length === 0)!;
+      const holeIdxs = outers.filter((i) => i !== outerIdx);
+      let rebuilt = kernel.makeFace(wireOf(all[outerIdx]!));
+      if (holeIdxs.length > 0) {
+        rebuilt = kernel.addHolesInFace(rebuilt, holeIdxs.map((i) => wireOf(all[i]!)));
+      }
+      const area = kernel.getSurfaceArea(rebuilt);
+      const targetArea = kernel.getSurfaceArea(faces[fi]!);
+      const com = kernel.getSurfaceCenterOfMass(rebuilt);
+      const tcom = kernel.getSurfaceCenterOfMass(faces[fi]!);
+      const comOk =
+        Math.abs(com.x - tcom.x) <= POS_REL_TOL * Math.max(1, Math.abs(tcom.x)) &&
+        Math.abs(com.y - tcom.y) <= POS_REL_TOL * Math.max(1, Math.abs(tcom.y)) &&
+        Math.abs(com.z - tcom.z) <= POS_REL_TOL * Math.max(1, Math.abs(tcom.z));
+      if (
+        !(comOk && Number.isFinite(area) && Math.abs(area - targetArea) <= AREA_REL_TOL * Math.max(1, Math.abs(targetArea)))
+      ) {
+        return { tier: 'gap', reason: 'no-solid:face-verify-mismatch' };
+      }
+    }
+  } catch {
+    return { tier: 'gap', reason: 'no-solid:face-verify-mismatch' };
+  } finally {
+    kernel.releaseSince(mark);
+  }
+  return {
+    tier: 'face',
+    plane: { origin, normal, xAxis },
+    contours: all,
+  };
+}
+
+/**
+ * The organiseBlueprints probe point: the midpoint of the contour's FIRST
+ * segment (the runtime probes the first curve at its parameter midpoint —
+ * the same point for the all-line contours this tier accepts).
+ */
+function probeOfContour(c: DraftContour): Point2 {
+  const s = c.segments[0] as DraftLineSegment;
+  return [(s.x1 + s.x2) / 2, (s.y1 + s.y2) / 2];
+}
+
+/**
+ * Point-in-contour for the all-line tier (crossing-number polygon test).
+ * Mirrors faijs `Blueprint.isInside`: strictly inside only — a probe ON the
+ * boundary counts as outside.
+ */
+function pointInLineContour(p: Point2, contour: DraftContour): boolean {
+  let inside = false;
+  const n = contour.segments.length;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const si = contour.segments[i] as DraftLineSegment;
+    const sj = contour.segments[j] as DraftLineSegment;
+    const xi = si.x1;
+    const yi = si.y1;
+    const xj = sj.x1;
+    const yj = sj.y1;
+    // boundary touch ⇒ outside (isOnCurve ⇒ false in isInside)
+    const dx = xj - xi;
+    const dy = yj - yi;
+    const len2 = dx * dx + dy * dy;
+    if (len2 > 0) {
+      const t = Math.max(0, Math.min(1, ((p[0] - xi) * dx + (p[1] - yi) * dy) / len2));
+      if (Math.hypot(p[0] - (xi + t * dx), p[1] - (yi + t * dy)) <= 1e-9) return false;
+    } else if (Math.hypot(p[0] - xi, p[1] - yi) <= 1e-9) {
+      return false;
+    }
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
 }
 
 /**

@@ -7,7 +7,7 @@ import { translateObject, isWhitelisted, placementPos, isJsExpr, type CadCall } 
 import type { FcstdObject, FcstdProperty } from './document.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
 import { arcSegment, lineSegment, type DraftContour } from './draft-draw.js';
-import type { PartFeatureRebuild, PrismRebuild } from './rebuild/brep-analytic.js';
+import type { FaceRebuild, PartFeatureRebuild, PrismRebuild } from './rebuild/brep-analytic.js';
 
 function prop(
   name: string,
@@ -2494,5 +2494,44 @@ describe('P2-R1 Part::Feature revolute rebuild (brep-analytic wiring)', () => {
     expect(solid1.inputs).toEqual(['Can__profile1']);
     expect(compound.op).toBe('cad.compound');
     expect(compound.params['members']).toEqual(['Can__solid0', 'Can__solid1']);
+  });
+});
+
+describe('P2-R2 Part::Feature face rebuild (brep-analytic wiring)', () => {
+  const lineContour = (pts: [number, number][]): DraftContour => ({
+    segments: pts.slice(0, -1).map((p, i) => lineSegment(p, pts[i + 1]!)),
+    closed: true,
+  });
+
+  const partFeature = obj('Part::Feature', 'Symbol', []);
+
+  // Man04/Woman02 shape class: one planar face, 10×10 outer + 4×4 square
+  // hole (contours in the face's own plane frame, origin at its centroid).
+  const face: FaceRebuild = {
+    tier: 'face',
+    plane: { origin: [5, 5, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+    contours: [
+      lineContour([[-5, -5], [5, -5], [5, 5], [-5, 5], [-5, -5]]),
+      lineContour([[-2, -2], [2, -2], [2, 2], [-2, 2], [-2, -2]]),
+    ],
+  };
+
+  it('emits ONE cad.sketchOnPlane carrying outer + hole contours (reason brep-rebuilt:face)', () => {
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Symbol', face]]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Symbol']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.reason).toBe('brep-rebuilt:face');
+    // the face IS the result: one call, the sketch var is the object itself
+    expect(v.calls).toHaveLength(1);
+    const call = v.calls[0]!;
+    expect(call.op).toBe('cad.sketchOnPlane');
+    expect(call.out).toBe('Symbol');
+    expect(call.inputs).toEqual([]);
+    expect(call.params['plane']).toEqual({ origin: [5, 5, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] });
+    const contours = call.params['contours'] as { segments: { kind: string }[] }[];
+    expect(contours).toHaveLength(2);
+    expect(contours.every((c) => c.segments.length === 4)).toBe(true);
+    expect(contours.every((c) => c.segments.every((s) => s.kind === 'line'))).toBe(true);
   });
 });
