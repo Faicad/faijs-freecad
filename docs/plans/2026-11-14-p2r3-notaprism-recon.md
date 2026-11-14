@@ -1,7 +1,7 @@
 # P2-R3 — not-a-prism 248 桶侦察与攻坚方案
 
 - 日期：2026-11-14
-- 状态：R3a 已落地（见 §7 验收记录）；Tier E（R3b）待命中率探针
+- 状态：R3a 已落地；Tier E 探针完成——0/18 不落地（§3.2），「倒角」多实为模塑拔模（§5.13）；R3c-R3e 待重定界
 - 前置：P2-F1 prism 层、P2-R1 revolute 层、P2-R2 no-solid face 层 + gap 细化（9befb56 + e43631c）已落地并验收
 - 归属：faijs-freecad（`src/rebuild/brep-analytic.ts` + `src/feature-translate.ts`），涉及 fcstd-port（parity 验收）
 
@@ -72,14 +72,20 @@ census 稳定性：`p2f1-partfeature-tier-census.ts` 桶键改前缀匹配（`no
 
 ### 3.2 R3b — Tier E：chamfered prism（pad + chamfer，真倒角多面体 9 + prism-lookalike 9）
 
-判据（每条转换期判定）：
+**探针结论（2026-11-15 实测）：0/18，不落地。** 机制正确（自测 fixture：顶边 d=2 倒角盒 4/4 边命中，体积+质心 1e-6），但语料 18 个侦察成员**没有一个**是单 pad + 远端面边等距倒角。逐类失配（`scripts/p2r3-tiere-probe.ts`，数据 `out/p2r3-tiere-probe.tsv`）：
 
-1. cap 对存在（平行平面组，prism 层同款组装），prism extrude 体积/质心不匹配（既有拒绝路径）。
-2. 全部面为 plane，或 plane + 切向 cone 环（countersink）。
-3. 斜面/chamfer 识别：与 cap 相邻且与 cap 法向斜交的平面（或孔边 cone 环）；chamfer 宽度 = chamfer 面与 cap 平面交线到原 cap 轮廓边的有向距离（转换期从交线几何直读）。
-4. **构造性验证**：转换期 `kernel.extrude(cap)` → `kernel.chamfer(solid, 边集, 宽度)`，volume + COM 匹配 1e-6 相对容差；不过 ⇒ gap。
+| 失配类 | 成员 | 实测几何 |
+|---|---|---|
+| 模塑拔模体 | TO220_Std Chamfer001、TO220_curved Cut002002、DIP14/16 Pocket001、Display×2（待核） | 斜面是**拔模角**（TO220 侧面 79°/DIP x 侧 12°、y 侧 6° 模塑拔模），非 45° 等距倒角；多带阶梯顶面（DIP z=3.5/3.8） |
+| 阶梯板 | interruptor Chamfer001 | 双 z 层（3.5/7.1）+ 真 45° 顶边倒角 ×4——倒角是真的，但基体是双层 pad（单 pad+chamfer 不够，需 pad+pad+chamfer） |
+| 铅脚成型体 | TO92/TO92_3.81 Cut001 | plane×5+cone×2+sphere+cylinder——非倒角族 |
+| 螺纹拟态 | Nut002001/Nut003001/Nut001 | cone×16 螺纹环，非倒角 |
+| 六角+轴向锥 | Respirador Part__Feature013-018 | 六角棱柱（侧法向 60° 间隔）+ 轴向 cylinder+cone 特征，多 op 组合 |
+| 无 cap 对 | R_Adj_H_PIHER Pocket001001 | cylinder+plane×19，阶梯孔壳体（R3e 类） |
 
-发射：`cad.sketchOnPlane` + `cad.extrude` + `cad.chamfer`（equal 距离），reason `brep-rebuilt:chamfered-prism`，账本 `parametricLevel: 'rebuilt'`。
+判据（v1 探针实现，留作未来参考）：cap 对 → extrude → 远端面边（线/圆）匹配最近平行斜面交线（等距双平面交叉校验）或同心锥孔圆 → 按宽分组顺序 `kernel.chamfer`（每步几何再推导边柄）→ volume+COM 1e-6。边柄跨查询不稳定、`kernel.chamfer` 失败**抛 OcctError 而非返回空**（须 try/catch）。
+
+**后续方向（重定界，待下轮裁决）**：拔模体 = 双截面 ruled loft（与 R3d tapered-loft 15 同族，drafted pad 本质是 cap 轮廓的缩放/偏移 loft）；阶梯板 = 多 pad 栈 + 每层倒角。两者都超出 Tier E 单 op 范围。
 
 ### 3.3 R3c — Tier F：prism + fillet（edge-blend 族中切向圆柱子集）
 
@@ -111,6 +117,8 @@ P2-R2 §5 全部教训继承（运行期尝试禁令、L3 非法、overlay 降�
 
 11. **圆锥轴向探针**：cone 法向含轴向常量分量 + cylinder/cone 法向 v-不变——轴向导出只能叉积式 + 常量校验（§2.2）。
 12. **族标签 ≠ verdict**：侦察族是启发式（edge-blend-fillet 混 sweep 弯丝与真 fillet）；实施层只认逐形状构造性验证，命中率探针先行。
+13. **「倒角」标签大半是模塑拔模（Tier E 探针实证）**：TO220/DIP/Display 等电子件模塑体的斜面是 6-12° 拔模角（模塑脱模斜度），不是 45° 等距倒角；真 45° 倒角只出现在阶梯板（interruptor）上。族启发式只看「有斜面」不够——必须看斜面与 cap/侧面的等距关系（探针的双平面交叉校验正是为此）。
+14. **occt-wasm 内核行为**：`kernel.chamfer` 失败抛 `OcctError`（CONSTRUCTION_FAILED）而非返回空值，转换期构造性尝试必须 try/catch；边柄跨 `getSubShapes` 查询不稳定（重申），每次 chamfer 后须几何再推导。
 
 ## 6. 开放问题（需用户裁决）
 
@@ -127,7 +135,7 @@ R3a 验收记录（2026-11-14 实施完成）：
 
 - [x] R3a：spline-surface **85** / solid-tessellation-import **18**（预估 36 高估：`_solid001` 四边合并双生无安全判据，见 §2.2）/ revolution-surface **1** 重分类；census 脚本前缀匹配（`gap:not-a-prism*` umbrella 248 与基线逐桶一致，零回归）+ 表尾 sub-reason 直方图；dump TSV 保留全 reason
 - [x] R3a 单测：`src/brep-analytic.test.ts` P2-R3 块 5 测试（spline-surface / solid-tessellation-import / revolution-surface / 全平面倒角盒保留 blanket / compound 成员细化被 solid-count:2 吞掉），23/23 通过；fixtures 由 `scripts/p2r3-generate-fixtures.ts` 构造性生成（loft 双 rect wire / sewAndSolidify 三角壳 / revolve bspline profile / chamfer 顶边 / compound）
-- [ ] （若 O1 ≥ (b)）Tier E 命中率探针入库 + 构造性验证单测（fixture 生成器 + 正反例）
+- [x] Tier E 命中率探针入库（`scripts/p2r3-tiere-probe.ts` + `--selftest` 已知答案自测 HIT + 数据 `out/p2r3-tiere-probe.tsv`）：**0/18，机制正确但语料无单 pad+chamfer 成员，Tier E 不落地**（§3.2 失配分类表）；无发射 ⇒ 无新构造性验证单测需求
 - [x] parity 三锚点零回归：flips4 44/0/6、P0-4 23/9（基线既有 fails：drain/sprocket 实体失配）、People 13/13（`--include-2d`）——R3a 实施后逐 slug verdict 比对复测通过（out/parity-p2r3-{flips4,p0-4,people}）
-- [ ] 新层定向 parity：命中文件逐个复测全 pass
-- [ ] 账本 `parametricLevel: 'rebuilt'` 标注正确，不计入 L1 覆盖率
+- [x] 新层定向 parity：N/A——Tier E 未发射，无命中文件（census 248/802 零变动）
+- [x] 账本 `parametricLevel: 'rebuilt'` 标注正确，不计入 L1 覆盖率：N/A——本轮仅 gap reason 细化与探针，无新产品路径
