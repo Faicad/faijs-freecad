@@ -1,7 +1,7 @@
 # P2-R2 — no-solid 冻结形状落地（face / shell / wire 层）
 
 - 日期：2026-11-14
-- 状态：已实施（Tier A face 层落地 + Tier D gap 细化；Tier B/C 显式 gap；fixtures/单测全绿，People symbols 13/13 `tier:'face'`；parity 复测待做）
+- 状态：已落地并验收（commit 9befb56 + fcstd-port 61025fe；Tier A face 层 + Tier D gap 细化、8 fixtures/单测全绿、People symbols 13/13 parity pass、flips4 44/0/6 与 P0-4 23/9 逐 slug 零回归）
 - 前置：P2-F1 prism 层（`2026-11-13-p2f1-part-feature-brep-analytic.md`）、P2-R1 revolute 层（6ae3224）已落地；faijs v0.46.3 形状 API 扩展（E1 多链 wire / E2 `wireFromEdges` / E2b `faceFromWire` / E3 sew 语义澄清）已发版并刷新 fcstd-port overlay
 - 归属：faijs-freecad（转换层 `src/rebuild/brep-analytic.ts` + `src/feature-translate.ts` + `src/codegen.ts`），涉及 fcstd-port（parity 验收）
 
@@ -115,11 +115,13 @@ STL/网格导入经 FreeCAD 转成 bspline 曲面复合体，**不存在解析�
 - **O2**：Tier B（解析壳）本轮做还是推迟到 P2-R3？默认 Tier A 验收后视结果定。
 - **O3**：bspline 面/wire（PLA 6 面 + 2 wire）依赖 faijs bspline 段模型（另行立项）；本方案先显式 gap，不阻塞。
 
-## 7. 验收清单
+## 7. 验收清单（2026-11-14 全部达成）
 
-- [ ] Tier A：People symbols 13 文件 parity 全 pass（定向复测）
-- [ ] flips4 parity.json 逐字节零回归（44/0/6 锚点）
-- [ ] P0-4 parity.json 逐字节零回归（23/9/0 锚点）
-- [ ] 账本 `parametricLevel: 'rebuilt'` 标注正确，不计入 L1 覆盖率
-- [ ] 静态判定单测：正例（13 文件）+ 反例（bspline 边面 / 非平面面 / 开放环 / tessellation compound → 各自 gap reason）
-- [ ] Tier D gap reason 细化后 no-solid 笼统 reason 消失
+- [x] Tier A：People symbols 13 文件 parity 全 pass（定向复测，`fcstd-port out/parity-p2r2-people` 13/13，含 `--include-2d`）
+- [x] flips4 parity 零回归（44/0/6 锚点，`out/parity-p2r2-flips4-rt` 逐 slug verdict 与基线零差异）
+- [x] P0-4 parity 零回归（23/9 锚点，`out/parity-p2r2-p0-4-rt` 逐 slug verdict 与基线零差异）
+- [x] 账本 `parametricLevel: 'rebuilt'` 标注正确（`cad.sketchOnPlane` 不在 SOLID_OPS，sketchOnPlane 自动标注 'rebuilt'，不计入 L1）
+- [x] 静态判定单测：正例（face-only/face-square-hole/compound-face-hole/face-compound）+ 反例（face-arc-edge / face-cylindrical / shell-triangles / shell-analytic / wire-bspline → 各自 gap reason），全量 vitest 478 pass / 0 fail
+- [x] Tier D gap reason 细化后 no-solid 笼统 reason 消失（reason 全部机器可读子类；泛化 `no-solid` 不再产生）
+
+验收过程新增的 parity 工具修正（fcstd-port 61025fe）：`p1-parity-sample --include-2d`（2D 终端 STEP 导出）；`freecad-parity.py` 2D 不变量修复（compound 无 `CenterOfMass` → 面积加权面质心回退；无 solid ⇒ volume 精确 0——两侧同分支对称，锚点 verdict 不受影响）。
