@@ -21,6 +21,7 @@ import { analyzePartFeatureBrp, type AnalyticKernel } from './rebuild/brep-analy
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(here, '..', 'test', 'fixtures', 'p2f1');
 const fixtures2 = join(here, '..', 'test', 'fixtures', 'p2r2');
+const fixtures3 = join(here, '..', 'test', 'fixtures', 'p2r3');
 
 let kernel: AnalyticKernel;
 beforeAll(async () => {
@@ -33,6 +34,10 @@ function brp(name: string): string {
 
 function brp2(name: string): string {
   return readFileSync(join(fixtures2, name), 'utf8');
+}
+
+function brp3(name: string): string {
+  return readFileSync(join(fixtures3, name), 'utf8');
 }
 
 describe('analyzePartFeatureBrp — prism tier (constructively verified)', () => {
@@ -232,5 +237,32 @@ describe('analyzePartFeatureBrp — P2-R2 no-solid gap refinement (machine-reada
   it('a bspline wire is the explicit Tier C gap', () => {
     const v = analyzePartFeatureBrp(kernel, brp2('wire-bspline.brp'));
     expect(v).toEqual({ tier: 'gap', reason: 'no-solid:bspline-wire' });
+  });
+});
+
+describe('analyzePartFeatureBrp — P2-R3 not-a-prism refinement (machine-readable)', () => {
+  it('a ruled-loft solid with bspline side faces reports spline-surface, never ships a rebuild', () => {
+    const v = analyzePartFeatureBrp(kernel, brp3('solid-spline-surface.brp'));
+    expect(v).toEqual({ tier: 'gap', reason: 'not-a-prism:spline-surface' });
+  });
+
+  it('a closed all-triangle planar solid is the solid tessellation-import signature (the Foot solids)', () => {
+    const v = analyzePartFeatureBrp(kernel, brp3('solid-tessellation-triangles.brp'));
+    expect(v).toEqual({ tier: 'gap', reason: 'not-a-prism:solid-tessellation-import' });
+  });
+
+  it('a spline-profile revolution reports revolution-surface (the RB57 signature)', () => {
+    const v = analyzePartFeatureBrp(kernel, brp3('solid-revolution-bspline.brp'));
+    expect(v).toEqual({ tier: 'gap', reason: 'not-a-prism:revolution-surface' });
+  });
+
+  it('an all-plane chamfered box keeps the blanket not-a-prism (Tier E constructive-family candidate)', () => {
+    const v = analyzePartFeatureBrp(kernel, brp3('solid-chamfered-box.brp'));
+    expect(v).toEqual({ tier: 'gap', reason: 'not-a-prism' });
+  });
+
+  it('a compound with a tessellated member stays solid-count (census-stable — the refinement never leaks)', () => {
+    const v = analyzePartFeatureBrp(kernel, brp3('solid-tessellated-compound.brp'));
+    expect(v).toEqual({ tier: 'gap', reason: 'solid-count:2' });
   });
 });

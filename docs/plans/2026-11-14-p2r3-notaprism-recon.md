@@ -1,7 +1,7 @@
 # P2-R3 — not-a-prism 248 桶侦察与攻坚方案
 
 - 日期：2026-11-14
-- 状态：侦察完成、方案待用户裁决范围（§6 O1）后实施
+- 状态：R3a 已落地（见 §7 验收记录）；Tier E（R3b）待命中率探针
 - 前置：P2-F1 prism 层、P2-R1 revolute 层、P2-R2 no-solid face 层 + gap 细化（9befb56 + e43631c）已落地并验收
 - 归属：faijs-freecad（`src/rebuild/brep-analytic.ts` + `src/feature-translate.ts`），涉及 fcstd-port（parity 验收）
 
@@ -36,7 +36,7 @@ not-a-prism 248 桶（单实体 Part::Feature 冻结形状，prism 与 revolute 
 |---|---|---|---|---|
 | spline-surface | 85 | ≥1 个 bspline/bezier 面（MK8 Sweep、电源 bspline 块、水龙头） | **不可**（Tier D：无解析参数） | —（待 faijs bspline/sweep 模型） |
 | edge-blend-fillet | 48 | cap 对 + 圆柱轴向 ⟂ cap 法向（SFR25 弯丝、SK13 散热器、电源 010/011 前段） | prism + fillet（切向圆柱族）/ 部分为 sweep | `cad.fillet` / `cad.sweep` |
-| chamfered-prism | 45 | 全平面 + 斜面；**其中 36 = Foot STL 导入 solid**（134-596 面），真倒角多面体仅 9 | 36 → solid-tessellation-import；9 → pad + chamfer | `cad.chamfer` |
+| chamfered-prism | 45 | 全平面 + 斜面；**其中 36 = Foot STL 导入 solid**（`*_solid` 18 全三角 / `_solid001` 18 四边合并，见 §2.2），真倒角多面体仅 9 | `*_solid` 18 → solid-tessellation-import；`_solid001` 18 无安全静态判据（留 blanket）；9 → pad + chamfer | `cad.chamfer` |
 | chamfered+blended | 26 | 斜面 + ⟂ 圆柱（蘑菇头按钮 plane+cyl+torus+cone+sphere、电源 011） | pad + chamfer + fillet 组合或部分回转 | 组合 |
 | revolve-variant | 19 | 全部圆柱/圆锥轴平行（HJC_040 阶梯孔壳体、Piher 电位器、LMK10luu） | 阶梯孔 ⇒ prism + punch-hole 序列；部分回转 ⇒ `cad.revolve` | `cad.punchHole` / `cad.revolve` |
 | tapered-loft | 15 | 平行 cap 对面积不等（欧标托盘块、柜体、电池盖） | `cad.loft` 两截面 | `cad.loft` |
@@ -46,6 +46,7 @@ not-a-prism 248 桶（单实体 Part::Feature 冻结形状，prism 与 revolute 
 ### 2.2 定点验证结论
 
 - **Foot STL solid**（`Foot_P____100001_solid` 实测）：556 面 = 556 平面 = **556 全三角**——与 P2-R2 的三角壳（no-solid 分支 `tessellation-import` 判据）同一签名，solid 形态。全平面全三角 solid ⇒ `solid-tessellation-import`，规则零新造。
+- **Foot `_solid001` 双生（R3a 实施期新发现）**：同为 STL 导入 solid，但平面片被**合并**——`Foot_P____32001_solid001` 实测 136 面全平面，其中 128 个四边面 + 58/62/74/78 边大多边形面，仅 2 个三角。**全三角签名不命中**，且不存在能安全区分「合并 STL 导入」与「手工建模多面体」的静态判据 ⇒ 正确留在 blanket `not-a-prism`（诚实 gap，不做启发式猜测）。全语料 census 实证：`*_solid` 18 命中细分，`_solid001` 18 留 blanket（Foot 两目录各半）。
 - **RB57 Revolve001**：24 个 revolution 曲面 + bspline 边——bspline 母线回转体，spline 级，Tier D（revolute 层拒绝正确：无平面法向 ⇒ 无轴候选，且母线非解析）。
 - **圆锥轴向探针坑（本轮新坑）**：cone 法向含轴向常量分量（`dot(n, axis) = sinα`），「全法向 ⟂ 轴」校验只对 cylinder 成立；正确导出 = `cross(n_θ1, n_θ2) ∥ axis` + **常量校验**（不是零校验）。且 cylinder/cone 法向不随母线参数 v 变化（v-不变性），基于法向差分的推导全部退化为零向量——只能用叉积式。已修正在 probe 脚本。
 
@@ -62,10 +63,10 @@ not-a-prism 248 桶（单实体 Part::Feature 冻结形状，prism 与 revolute 
 
 `analyzeSolidHandle` 的 prism+revolute 双拒绝分支，按构成静态细化（P2-R2 同款纪律）：
 
-1. 任一面 `bspline/bezier` ⇒ `not-a-prism:spline-surface`（85）。
-2. 全平面且每面恰好 3 边（全三角 solid）⇒ `not-a-prism:solid-tessellation-import`（36 Foot，实测签名 §2.2）。
-3. `revolution` 曲面类型且边含 bspline ⇒ `not-a-prism:revolution-surface`（1 RB57）。
-4. 其余（126）保留 `not-a-prism`（构造层候选，见 3.2-3.5；逐族落地时再细化）。
+1. 任一面 `bspline/bezier` ⇒ `not-a-prism:spline-surface`（实测 85）。
+2. 全平面且每面恰好 3 边（全三角 solid）⇒ `not-a-prism:solid-tessellation-import`（实测 18 = Foot `*_solid`；`_solid001` 四边合并双生不命中，留 blanket，见 §2.2）。
+3. `revolution` 曲面类型且边含 bspline ⇒ `not-a-prism:revolution-surface`（实测 1 RB57）。
+4. 其余（实测 144 = 预估 126 + `_solid001` 18）保留 `not-a-prism`（构造层候选，见 3.2-3.5；逐族落地时再细化）。
 
 census 稳定性：`p2f1-partfeature-tier-census.ts` 桶键改前缀匹配（`not-a-prism*`），总桶数不变。
 
@@ -120,11 +121,13 @@ P2-R2 §5 全部教训继承（运行期尝试禁令、L3 非法、overlay 降�
 - **O2**：Foot 36 个全三角 solid 归 `not-a-prism:solid-tessellation-import`（推荐，签名实测 556/556）还是保留待 sew 重建评估？（P2-R2 O1 对三角壳默认不重建，solid 形态同理。）
 - **O3**：126 个保留桶是否加构成后缀（`not-a-prism:cylinder+plane` 式）？推荐**暂不加**——R3b-R3e 落地时逐层细化，避免 reason 频变破坏 census 可比性。
 
-## 7. 验收清单（待实施后勾选）
+## 7. 验收清单
 
-- [ ] R3a：spline-surface 85 / solid-tessellation-import 36 / revolution-surface 1 重分类，census 脚本前缀匹配通过
-- [ ] R3a 单测：正例（各新 reason 判定）+ 反例（保留桶不被误分类）
+R3a 验收记录（2026-11-14 实施完成）：
+
+- [x] R3a：spline-surface **85** / solid-tessellation-import **18**（预估 36 高估：`_solid001` 四边合并双生无安全判据，见 §2.2）/ revolution-surface **1** 重分类；census 脚本前缀匹配（`gap:not-a-prism*` umbrella 248 与基线逐桶一致，零回归）+ 表尾 sub-reason 直方图；dump TSV 保留全 reason
+- [x] R3a 单测：`src/brep-analytic.test.ts` P2-R3 块 5 测试（spline-surface / solid-tessellation-import / revolution-surface / 全平面倒角盒保留 blanket / compound 成员细化被 solid-count:2 吞掉），23/23 通过；fixtures 由 `scripts/p2r3-generate-fixtures.ts` 构造性生成（loft 双 rect wire / sewAndSolidify 三角壳 / revolve bspline profile / chamfer 顶边 / compound）
 - [ ] （若 O1 ≥ (b)）Tier E 命中率探针入库 + 构造性验证单测（fixture 生成器 + 正反例）
-- [ ] parity 三锚点零回归：flips4 44/0/6、P0-4 23/9、People 13/13（逐 slug verdict 比对）
+- [x] parity 三锚点零回归：flips4 44/0/6、P0-4 23/9（基线既有 fails：drain/sprocket 实体失配）、People 13/13（`--include-2d`）——R3a 实施后逐 slug verdict 比对复测通过（out/parity-p2r3-{flips4,p0-4,people}）
 - [ ] 新层定向 parity：命中文件逐个复测全 pass
 - [ ] 账本 `parametricLevel: 'rebuilt'` 标注正确，不计入 L1 覆盖率

@@ -62,7 +62,13 @@ for (const path of walk(CORPUS)) {
       verdict = { tier: 'gap', reason: `THREW:${(e as Error).message}` };
     }
     const key = verdict.tier === 'gap' ? `gap:${verdict.reason}` : verdict.tier;
-    tiers.set(key, (tiers.get(key) ?? 0) + 1);
+    // P2-R3: the not-a-prism sub-reasons (spline-surface / solid-tessellation-
+    // import / revolution-surface) group under the census-stable
+    // `gap:not-a-prism*` umbrella so bucket counts stay comparable across the
+    // refinement; the per-sub-reason histogram prints after the main table
+    // (the dump TSV keeps the exact per-shape keys).
+    const bucket = key.startsWith('gap:not-a-prism') ? 'gap:not-a-prism*' : key;
+    tiers.set(bucket, (tiers.get(bucket) ?? 0) + 1);
     dump.push(`${key}\t${path.replace(CORPUS + '/', '')}\t${obj.name}`);
     const list = samples.get(key) ?? [];
     if (list.length < 10) list.push(`${path.replace(CORPUS + '/', '')} :: ${obj.name}`);
@@ -78,4 +84,14 @@ if (dumpPath) {
 for (const [k, v] of [...tiers].sort((a, b) => b[1] - a[1])) {
   console.log(`${k}: ${v}`);
   for (const s of samples.get(k) ?? []) console.log(`   ${s}`);
+}
+// P2-R3 not-a-prism sub-reason histogram (exact keys from the dump rows).
+const subReasons = new Map<string, number>();
+for (const row of dump) {
+  const key = row.split('\t')[0]!;
+  if (key.startsWith('gap:not-a-prism:')) subReasons.set(key, (subReasons.get(key) ?? 0) + 1);
+}
+if (subReasons.size > 0) {
+  console.log('--- not-a-prism sub-reasons ---');
+  for (const [k, v] of [...subReasons].sort((a, b) => b[1] - a[1])) console.log(`${k}: ${v}`);
 }

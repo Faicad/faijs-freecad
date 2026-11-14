@@ -252,14 +252,74 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
  * revolute walk. The returned gap keeps the PRISM path's reason — the prism
  * tier is the primary classification and its reasons are census-stable; the
  * revolute attempt is a secondary candidate, its own failure contributes no
- * new verdict.
+ * new verdict. The one exception (P2-R3): the blanket `not-a-prism` is
+ * refined into machine-readable sub-reasons ({@link refineNotAPrism}).
  */
 function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild | RevoluteRebuild | RebuildGap {
   const prism = analyzePrismSolidHandle(kernel, solid);
   if (prism.tier !== 'gap') return prism;
   const revolute = analyzeRevoluteSolidHandle(kernel, solid);
   if (revolute.tier !== 'gap') return revolute;
+  // P2-R3 — a double refusal keeps the prism path's reason (census-stable);
+  // the blanket `not-a-prism` is refined into machine-readable sub-reasons so
+  // the census distinguishes spline-grade refusals and tessellated solid
+  // imports from the constructive-family candidates (plan §3.1).
+  if (prism.reason === 'not-a-prism') return refineNotAPrism(kernel, solid);
   return prism;
+}
+
+/**
+ * P2-R3 — refine the blanket `not-a-prism` refusal (both constructive walks
+ * refused) into machine-readable sub-reasons. Static classification only —
+ * nothing is rebuilt here:
+ *  · a bspline/bezier SURFACE is the sweep/loft conversion signature —
+ *    `not-a-prism:spline-surface` (Tier D grade; corpus census 85, the MK8
+ *    sweeps and Switching power supply lofts).
+ *  · an all-plane solid all of whose faces are triangles is the SOLID form
+ *    of the tessellation import (the Foot `*_solid` shapes — 556/556
+ *    triangles measured on Foot_P____100001_solid) —
+ *    `not-a-prism:solid-tessellation-import` (corpus census 18; mirrors the
+ *    P2-R2 triangle-shell rule for the no-solid branch). NOTE the Foot
+ *    `_solid001` twins are quad-MERGED STL imports (128 quads + 58..78-edge
+ *    polygons, only 2 triangles of 136 faces) — indistinguishable from a
+ *    hand-modeled polyhedron by any safe static rule, so they correctly stay
+ *    in the blanket `not-a-prism`.
+ *  · a surface-of-revolution solid whose edges carry bspline is the
+ *    spline-profile revolve (RB57 Revolve001: revolution×24, edges
+ *    circle×48 + bspline×24) — `not-a-prism:revolution-surface`.
+ *  · everything else keeps `not-a-prism` (the constructive-family
+ *    candidates of the P2-R3 plan §3.2–3.5: chamfered/filleted/lofted/
+ *    stepped-bore solids awaiting their tiers; corpus census 144).
+ */
+function refineNotAPrism(kernel: AnalyticKernel, solid: number): RebuildGap {
+  const faces = kernel.getSubShapes(solid, 'face');
+  let allPlane = true;
+  let revolution = false;
+  for (const f of faces) {
+    const t = kernel.surfaceType(f);
+    if (t === 'bspline' || t === 'bezier') {
+      return { tier: 'gap', reason: 'not-a-prism:spline-surface' };
+    }
+    if (t !== 'plane') {
+      allPlane = false;
+      if (t === 'revolution') revolution = true;
+    }
+  }
+  if (allPlane) {
+    // Every face exactly 3 edges: the Foot solid tessellation signature.
+    const allTriangles = faces.every((f) => kernel.getSubShapes(f, 'edge').length === 3);
+    if (allTriangles) return { tier: 'gap', reason: 'not-a-prism:solid-tessellation-import' };
+    return { tier: 'gap', reason: 'not-a-prism' };
+  }
+  if (revolution) {
+    const edges = kernel.getSubShapes(solid, 'edge');
+    const hasSplineEdge = edges.some((e) => {
+      const t = kernel.curveType(e);
+      return t === 'bspline' || t === 'bezier';
+    });
+    if (hasSplineEdge) return { tier: 'gap', reason: 'not-a-prism:revolution-surface' };
+  }
+  return { tier: 'gap', reason: 'not-a-prism' };
 }
 
 /**
