@@ -148,3 +148,62 @@ function save(handle: number, name: string): void {
   if (kernel.getSubShapes(compound, 'solid').length !== 2) throw new Error('compound does not hold 2 solids');
   save(compound, 'solid-tessellated-compound.brp');
 }
+
+// solid-fillet-top-box.brp — a box with the 4 TOP edges filleted r=2: the
+// bottom cap stays a 10×10 rect, the top rect edges roll into tangent
+// cylinders + corner torus patches (the `edge-blend-fillet` Tier F target
+// class — prism + far-plane-edge fillet, the largest remaining blanket
+// family, census 48).  Fillet removes per edge the (r² − πr²/4)·L prism
+// wedge minus the quarter-cylinder: (4 − π)·10 ≈ 8.584, ×4 edges, plus
+// corner corrections propagated by BRepFilletAPI — the exact value is
+// verified constructively against the probe, not by closed form.
+{
+  const box = kernel.makeBox(10, 10, 10);
+  const solid = kernel.getSubShapes(box, 'solid')[0]!;
+  const topEdges: number[] = [];
+  const edges = kernel.getSubShapes(solid, 'edge');
+  for (const e of edges) {
+    const { first, last } = (kernel as never as { curveParameters(e: number): { first: number; last: number } }).curveParameters(e);
+    const a = (kernel as never as { curvePointAtParam(e: number, t: number): { x: number; y: number; z: number } }).curvePointAtParam(e, first);
+    const b = (kernel as never as { curvePointAtParam(e: number, t: number): { x: number; y: number; z: number } }).curvePointAtParam(e, last);
+    if (Math.abs(a.z - 10) < 1e-9 && Math.abs(b.z - 10) < 1e-9 && Math.hypot(a.x - b.x, a.y - b.y) > 1e-9) topEdges.push(e);
+  }
+  if (topEdges.length !== 4) throw new Error(`expected 4 top edges, got ${topEdges.length}`);
+  const fl = kernel.fillet(solid, topEdges, 2);
+  if (kernel.getShapeType(fl) !== 'solid') throw new Error('fillet did not give a solid');
+  const vol = kernel.getVolume(fl);
+  // naive 4-edge wedge sum gives 965.66; corner propagation (BRepFilletAPI)
+  // adds back ≈ +3.07 — no closed form, the probe verifies constructively.
+  if (vol < 960 || vol > 1000) throw new Error(`fillet box volume ${vol} out of range`);
+  save(fl, 'solid-fillet-top-box.brp');
+}
+
+// solid-fillet-mixed-box.brp — a box with the 4 TOP edges AND the 4 VERTICAL
+// edges filleted r=1.5 in ONE call: bottom cap stays the full 10×10 rect
+// (Tier F v2 scope — far-plane-edge + lateral-edge fillets, cap edges kept),
+// the top rect and the side rects shrink, one-call corner propagation gives
+// spheres at the top vertices (the MKT_3steps / interruptor class).
+{
+  const box = kernel.makeBox(10, 10, 10);
+  const solid = kernel.getSubShapes(box, 'solid')[0]!;
+  const kp = kernel as never as {
+    curveParameters(e: number): { first: number; last: number };
+    curvePointAtParam(e: number, t: number): { x: number; y: number; z: number };
+  };
+  const edges = kernel.getSubShapes(solid, 'edge');
+  const pick: number[] = [];
+  for (const e of edges) {
+    const { first, last } = kp.curveParameters(e);
+    const a = kp.curvePointAtParam(e, first);
+    const b = kp.curvePointAtParam(e, last);
+    const vertical = Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9;
+    const top = Math.abs(a.z - 10) < 1e-9 && Math.abs(b.z - 10) < 1e-9;
+    if (vertical || top) pick.push(e);
+  }
+  if (pick.length !== 8) throw new Error(`expected 4 top + 4 vertical edges, got ${pick.length}`);
+  const fl = kernel.fillet(solid, pick, 1.5);
+  if (kernel.getShapeType(fl) !== 'solid') throw new Error('mixed fillet did not give a solid');
+  const vol = kernel.getVolume(fl);
+  if (vol < 700 || vol > 1000) throw new Error(`mixed fillet box volume ${vol} out of range`);
+  save(fl, 'solid-fillet-mixed-box.brp');
+}

@@ -87,9 +87,19 @@ census 稳定性：`p2f1-partfeature-tier-census.ts` 桶键改前缀匹配（`no
 
 **后续方向（重定界，待下轮裁决）**：拔模体 = 双截面 ruled loft（与 R3d tapered-loft 15 同族，drafted pad 本质是 cap 轮廓的缩放/偏移 loft）；阶梯板 = 多 pad 栈 + 每层倒角。两者都超出 Tier E 单 op 范围。
 
-### 3.3 R3c — Tier F：prism + fillet（edge-blend 族中切向圆柱子集）
+### 3.3 R3c — Tier F：prism + fillet（edge-blend 族中切向圆柱子集）—— 探针完成，**0/48 不落地**
 
-切向圆柱识别：轴向 ⟂ cap 法向的 cylinder，与两相邻 plane 切向（axis 到平面距离 = 半径）；fillet 边集 = cap 轮廓被切向圆柱替换前的角边；半径 = axis 到切平面距离。构造性验证同 3.2（`kernel.fillet`）。torus 顶点补角（三面角）由 fillet 传播覆盖，验证不过 ⇒ gap。**风险最高**：切向识别与边集重建在异质族上命中率未知，实施时先写命中率探针再定夺发射范围。
+设计（v2 机制）：cap 对（反平行 plane，允许 cap 轮廓自带圆角）→ `kernel.extrude` → far 横棱类切向圆柱（轴向 ∥ 边、距远端面 = 距邻侧面 = r、edgeDist = r√2）与 vert 纵棱类（轴向 ∥ 边、切两邻侧面 r+r、edgeDist = r√2）匹配 → 半径分组（≤3 组全排列、>3 组降序）→ 逐组 `kernel.fillet` → vol/COM 1e-6 裁决。cap 边 fillet 显式出界（cap 面已收缩，无法重建 fillet 前轮廓）；纵棱圆角若在 cap 轮廓上则被 prism extrude 自动吸收（contour-riding），无需显式 op；torus/sphere 顶点补角由 fillet 传播覆盖。
+
+**探针结论（2026-11-15，`scripts/p2r3-tierf-probe.ts`，`out/p2r3-tierf-probe.tsv`）**：语料 0/48。机制经双已知答案自测验证正确（`solid-fillet-top-box.brp` 4 顶边 r=2：HIT vol 968.73；`solid-fillet-mixed-box.brp` 单 call 顶+纵 8 边 r=1.5：HIT，纵棱骑轮廓 + 球角传播精确）——miss 全部诚实归因：
+
+| miss 桶（计数） | 成员 | 定性 |
+| --- | --- | --- |
+| no-cap-pair 9 | SFR25×6/RB57/DO35/DO41 弯丝 sweeps | 圆导线弯折体（cyl3+torus2+plane2），无 cap 对 |
+| no-fillet-match 37 | MIT e Vent 042-092×11（定点抽查 Feature042：壁厚 4.8 风管法兰薄壁件，r=3.57 圆柱是圆角矩形截面拐角非 fillet）；MKT_3steps（定点抽查：r=0.32 多轴向圆柱 = 弯折引脚，非切平面圆角）；corner-blocks×2（ISO 铸件：cyl18+sphere6+torus2）；interruptor×3、T-slot×3、SK09/SK13/TO220（含 extrusion×26 曲面 = swept profile，非 fillet）、Waterproof_case×2、Switching PS（198 面）、Respirador Feature009（torus27+cyl52 轮毂）、SK8、CO21×2（径向卷边 torus+cone）、BridgeRectifier（45° 折弯插脚）等 | 圆角来自 sketch 轮廓/风管截面/卷边/铸件/弯丝，非 prism+fillet op 复合体 |
+| vol-mismatch 2 | Frax3D×2（r=0.5×2 部分匹配但 6/8 specs 未匹配，vol 差 1.8%~4×） | 叶轮/壳体，切向匹配为巧合，vol 门正确拒绝 |
+
+**教训**：族标签第三次证伪（Tier E 0/18、Tier G 0/22 之后）。「切向圆柱」启发式与 Part::Fillet op 无因果——sketch 层圆角轮廓（cap 仍全等 → 本就走 prism 层）、风管截面圆角、径向卷边、铸件铸造圆角都产生切向圆柱；语料中零成员是 prism+fillet 双 op 复合体。P2-R3 单 op 层挖掘至此三条路全部证伪，blanket 剩余可达路径只有多 op 链重建（G3 emit-chain recon 级工程），超出本轮范围。
 
 ### 3.4 R3d — Tier G：loft（tapered-loft 15）—— 探针完成，**0/22 不落地**
 
@@ -108,7 +118,7 @@ census 稳定性：`p2f1-partfeature-tier-census.ts` 桶键改前缀匹配（`no
 | LED_holder Common（conex8） | cap-fragmented | cap 融合不回单面 |
 | 拔模体 7（TO220×2/DIP×2/Display×2/interruptor） | vol-mismatch（阶梯顶/斜顶，d=4.1~8.7） | 与 §3.2 同因：多 pad 链，单 op 覆盖不了 |
 
-**教训**：侦察族「tapered-loft」标签的假设（平行 cap 对面积不等 ⇒ 可双截面 loft 重建）被整体证伪——cap 不等只是「非 prism」的判据，不构成「可 loft」的证据；族内成员（托盘支架、散热器、二极管体）实为多 op 复杂体。P2-R3 单 op 层挖掘至此两条路证伪（Tier E 0/18、Tier G 0/22），剩余 blanket 的可达路径只剩多 op 链（§3.5 R3c fillet 双 op 例外，机制复用 Tier E）。
+**教训**：侦察族「tapered-loft」标签的假设（平行 cap 对面积不等 ⇒ 可双截面 loft 重建）被整体证伪——cap 不等只是「非 prism」的判据，不构成「可 loft」的证据；族内成员（托盘支架、散热器、二极管体）实为多 op 复杂体。P2-R3 单 op 层挖掘至此两条路证伪（Tier E 0/18、Tier G 0/22）。
 
 
 ### 3.5 R3e — 阶梯孔 / 部分回转（revolve-variant 19）
@@ -135,6 +145,8 @@ P2-R2 §5 全部教训继承（运行期尝试禁令、L3 非法、overlay 降�
 12. **族标签 ≠ verdict**：侦察族是启发式（edge-blend-fillet 混 sweep 弯丝与真 fillet）；实施层只认逐形状构造性验证，命中率探针先行。
 13. **「倒角」标签大半是模塑拔模（Tier E 探针实证）**：TO220/DIP/Display 等电子件模塑体的斜面是 6-12° 拔模角（模塑脱模斜度），不是 45° 等距倒角；真 45° 倒角只出现在阶梯板（interruptor）上。族启发式只看「有斜面」不够——必须看斜面与 cap/侧面的等距关系（探针的双平面交叉校验正是为此）。
 14. **occt-wasm 内核行为**：`kernel.chamfer` 失败抛 `OcctError`（CONSTRUCTION_FAILED）而非返回空值，转换期构造性尝试必须 try/catch；边柄跨 `getSubShapes` 查询不稳定（重申），每次 chamfer 后须几何再推导。
+15. **相邻等径 fillet 交线是椭圆弧非圆**（Tier F 探针实证）：边层圆识别拿不到柱面参数，柱面轴/半径必须从曲面参数解——同 v 不同 u 采样 `r = |p1−p2|/|n1−n2|`、轴点 `A = p1 − r·n1`（`pointOnSurface(face,u,v)` 契约）。
+16. **「切向圆柱」启发式与 fillet op 无因果**（Tier F 探针实证）：sketch 圆角轮廓（cap 全等 → prism 层已覆盖）、风管截面圆角、卷边、铸件圆角、弯丝都产生切向圆柱；语料 0/48 是 prism+fillet op 复合体。附：探针脚本内层 `const groups` 遮蔽外层平面组触发 TDZ `ReferenceError`——嵌套作用域同名遮蔽是探针脚本高频坑。
 
 ## 6. 开放问题（需用户裁决）
 
@@ -153,6 +165,7 @@ R3a 验收记录（2026-11-14 实施完成）：
 - [x] R3a 单测：`src/brep-analytic.test.ts` P2-R3 块 5 测试（spline-surface / solid-tessellation-import / revolution-surface / 全平面倒角盒保留 blanket / compound 成员细化被 solid-count:2 吞掉），23/23 通过；fixtures 由 `scripts/p2r3-generate-fixtures.ts` 构造性生成（loft 双 rect wire / sewAndSolidify 三角壳 / revolve bspline profile / chamfer 顶边 / compound）
 - [x] Tier E 命中率探针入库（`scripts/p2r3-tiere-probe.ts` + `--selftest` 已知答案自测 HIT + 数据 `out/p2r3-tiere-probe.tsv`）：**0/18，机制正确但语料无单 pad+chamfer 成员，Tier E 不落地**（§3.2 失配分类表）；无发射 ⇒ 无新构造性验证单测需求
 - [x] Tier G 命中率探针入库（`scripts/p2r3-tierg-probe.ts` + `--selftest` ruled-loft fixture HIT + 数据 `out/p2r3-tierg-probe.tsv`）：**0/22（tapered-loft 15 + 拔模体附测 7），族假设整体证伪，Tier G 不落地**（§3.4 失配分类表）；无发射 ⇒ 无新构造性验证单测需求
+- [x] Tier F 命中率探针入库（`scripts/p2r3-tierf-probe.ts` + `--selftest` 双 fixture HIT（`solid-fillet-top-box.brp` 4 顶边 r=2 / `solid-fillet-mixed-box.brp` 单 call 顶+纵 8 边 r=1.5 骑轮廓）+ 数据 `out/p2r3-tierf-probe.tsv`）：**0/48（no-cap-pair 9 / no-fillet-match 37 / vol-mismatch 2），族假设第三次证伪，Tier F 不落地**（§3.3 失配分类表）；fixtures `solid-fillet-{top,mixed}-box.brp` 随 `scripts/p2r3-generate-fixtures.ts` 入库；无发射 ⇒ 无新构造性验证单测需求
 - [x] parity 三锚点零回归：flips4 44/0/6、P0-4 23/9（基线既有 fails：drain/sprocket 实体失配）、People 13/13（`--include-2d`）——R3a 实施后逐 slug verdict 比对复测通过（out/parity-p2r3-{flips4,p0-4,people}）
 - [x] 新层定向 parity：N/A——Tier E 未发射，无命中文件（census 248/802 零变动）
 - [x] 账本 `parametricLevel: 'rebuilt'` 标注正确，不计入 L1 覆盖率：N/A——本轮仅 gap reason 细化与探针，无新产品路径
