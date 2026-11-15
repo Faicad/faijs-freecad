@@ -1,7 +1,7 @@
 # P2-R3 — not-a-prism 248 桶侦察与攻坚方案
 
 - 日期：2026-11-14
-- 状态：R3a 已落地；Tier E 探针完成——0/18 不落地（§3.2），「倒角」多实为模塑拔模（§5.13）；R3c-R3e 待重定界
+- 状态：R3a 已落地；Tier E 探针 0/18 不落地（§3.2）、Tier G 探针 0/22 不落地（§3.4）——「倒角」多实为模塑拔模（§5.13），tapered-loft 族假设整体证伪；R3c（Tier F fillet 48，双 op 链、机制复用 Tier E）进行中；R3e 待重定界
 - 前置：P2-F1 prism 层、P2-R1 revolute 层、P2-R2 no-solid face 层 + gap 细化（9befb56 + e43631c）已落地并验收
 - 归属：faijs-freecad（`src/rebuild/brep-analytic.ts` + `src/feature-translate.ts`），涉及 fcstd-port（parity 验收）
 
@@ -91,9 +91,25 @@ census 稳定性：`p2f1-partfeature-tier-census.ts` 桶键改前缀匹配（`no
 
 切向圆柱识别：轴向 ⟂ cap 法向的 cylinder，与两相邻 plane 切向（axis 到平面距离 = 半径）；fillet 边集 = cap 轮廓被切向圆柱替换前的角边；半径 = axis 到切平面距离。构造性验证同 3.2（`kernel.fillet`）。torus 顶点补角（三面角）由 fillet 传播覆盖，验证不过 ⇒ gap。**风险最高**：切向识别与边集重建在异质族上命中率未知，实施时先写命中率探针再定夺发射范围。
 
-### 3.4 R3d — Tier G：loft（tapered-loft 15）
+### 3.4 R3d — Tier G：loft（tapered-loft 15）—— 探针完成，**0/22 不落地**
 
-两平行 cap 面积不等 + 侧面全 plane/ruled：双 `cad.sketchOnPlane` 截面 + `cad.loft`。构造性验证：`kernel.loft`（若 occt-kernel 未暴露则扩 wasm 接口）volume/COM 1e-6。侧面非直纹或顶点对应不定 ⇒ gap。
+两平行 cap 面积不等 + 侧面全 plane/ruled：双 `cad.sketchOnPlane` 截面 + `cad.loft`。构造性验证：`kernel.loft` volume/COM 1e-6。
+
+**探针结论（2026-11-15，`scripts/p2r3-tierg-probe.ts`，`out/p2r3-tierg-probe.tsv`）**：主目标 tapered-loft 15 全失 + 附测拔模体 7 全失（合计 0/22）。机制经已知答案自测验证正确（`solid-spline-surface.brp` 双矩形截面 ruled loft：HIT，d=5，vol+COM 1e-6）——miss 全部是诚实否定：
+
+| 成员 | miss 原因 | 定性 |
+| --- | --- | --- |
+| euro-palette Component033/079/081_solid（planex66~138） | vol-mismatch（1240 vs 45627 等，差 4~37×） | 带凹槽/钉孔的复杂托盘支架，非双截面体 |
+| Generic___Cabinet（planex11） | vol-mismatch（1470422177 vs 1523931404，差 3.5%） | 柜体带台阶/切角特征，非纯 loft |
+| MK8 Chamfer001（planex34+cylinderx20） | cap-wires A=6/B=1 | 散热器块体，cap 被圆柱孔碎裂 |
+| R6_bat Cut004001 / Respirador Feature006-008（含 torus） | cap-wires A=2/B=2 | cap 带孔（双 wire），v1 显式出界 |
+| DO35 Common001/Cut001（revolutionx1） | vol-mismatch | cylinder+revolution 二极管体，非 loft |
+| SK431_2 Pocket001 / SK8 Pocket001 / male-pin Pocket002 | vol-mismatch（差 1.3~3×） | 型材散热片/切槽体，多 op |
+| LED_holder Common（conex8） | cap-fragmented | cap 融合不回单面 |
+| 拔模体 7（TO220×2/DIP×2/Display×2/interruptor） | vol-mismatch（阶梯顶/斜顶，d=4.1~8.7） | 与 §3.2 同因：多 pad 链，单 op 覆盖不了 |
+
+**教训**：侦察族「tapered-loft」标签的假设（平行 cap 对面积不等 ⇒ 可双截面 loft 重建）被整体证伪——cap 不等只是「非 prism」的判据，不构成「可 loft」的证据；族内成员（托盘支架、散热器、二极管体）实为多 op 复杂体。P2-R3 单 op 层挖掘至此两条路证伪（Tier E 0/18、Tier G 0/22），剩余 blanket 的可达路径只剩多 op 链（§3.5 R3c fillet 双 op 例外，机制复用 Tier E）。
+
 
 ### 3.5 R3e — 阶梯孔 / 部分回转（revolve-variant 19）
 
@@ -136,6 +152,7 @@ R3a 验收记录（2026-11-14 实施完成）：
 - [x] R3a：spline-surface **85** / solid-tessellation-import **18**（预估 36 高估：`_solid001` 四边合并双生无安全判据，见 §2.2）/ revolution-surface **1** 重分类；census 脚本前缀匹配（`gap:not-a-prism*` umbrella 248 与基线逐桶一致，零回归）+ 表尾 sub-reason 直方图；dump TSV 保留全 reason
 - [x] R3a 单测：`src/brep-analytic.test.ts` P2-R3 块 5 测试（spline-surface / solid-tessellation-import / revolution-surface / 全平面倒角盒保留 blanket / compound 成员细化被 solid-count:2 吞掉），23/23 通过；fixtures 由 `scripts/p2r3-generate-fixtures.ts` 构造性生成（loft 双 rect wire / sewAndSolidify 三角壳 / revolve bspline profile / chamfer 顶边 / compound）
 - [x] Tier E 命中率探针入库（`scripts/p2r3-tiere-probe.ts` + `--selftest` 已知答案自测 HIT + 数据 `out/p2r3-tiere-probe.tsv`）：**0/18，机制正确但语料无单 pad+chamfer 成员，Tier E 不落地**（§3.2 失配分类表）；无发射 ⇒ 无新构造性验证单测需求
+- [x] Tier G 命中率探针入库（`scripts/p2r3-tierg-probe.ts` + `--selftest` ruled-loft fixture HIT + 数据 `out/p2r3-tierg-probe.tsv`）：**0/22（tapered-loft 15 + 拔模体附测 7），族假设整体证伪，Tier G 不落地**（§3.4 失配分类表）；无发射 ⇒ 无新构造性验证单测需求
 - [x] parity 三锚点零回归：flips4 44/0/6、P0-4 23/9（基线既有 fails：drain/sprocket 实体失配）、People 13/13（`--include-2d`）——R3a 实施后逐 slug verdict 比对复测通过（out/parity-p2r3-{flips4,p0-4,people}）
 - [x] 新层定向 parity：N/A——Tier E 未发射，无命中文件（census 248/802 零变动）
 - [x] 账本 `parametricLevel: 'rebuilt'` 标注正确，不计入 L1 覆盖率：N/A——本轮仅 gap reason 细化与探针，无新产品路径
