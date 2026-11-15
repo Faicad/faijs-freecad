@@ -266,3 +266,33 @@ describe('analyzePartFeatureBrp — P2-R3 not-a-prism refinement (machine-readab
     expect(v).toEqual({ tier: 'gap', reason: 'solid-count:2' });
   });
 });
+
+describe('analyzePartFeatureBrp — P2-R3 Tier H pocket prism (constructively verified)', () => {
+  it('a box with a rounded-end slot pocket rebuilds: base prism + 1 shelf-contour pocket cut', () => {
+    const v = analyzePartFeatureBrp(kernel, brp3('solid-pocket-box.brp'));
+    if (v.tier !== 'pocket-prism') throw new Error(`expected pocket-prism, got ${JSON.stringify(v)}`);
+    // vol = 400 − (6 + 2.25π)·1.5 = 380.3971̄ — the constructive check
+    // already reproduced it at 1e-6 before the plan was returned.
+    expect(v.pockets.length).toBe(1);
+    // base prism: 10×10 cap extruded 4 up (the full-outline bottom cap)
+    expect(v.dir[2]).toBeCloseTo(4, 9);
+    // the single pocket tool: shelf at z=2.5 facing up, depth 1.5
+    const pk = v.pockets[0]!;
+    expect(pk.plane.origin[2]).toBeCloseTo(2.5, 9);
+    expect(pk.dir[2]).toBeCloseTo(1.5, 9);
+    // the shelf contour is the slot footprint: 2 lines + 2 arcs
+    expect(pk.contours.length).toBe(1);
+    expect(pk.contours[0]!.segments.filter((s) => s.kind === 'line').length).toBe(2);
+    expect(pk.contours[0]!.segments.filter((s) => s.kind === 'arc').length).toBe(2);
+  });
+
+  it('a filleted-top box keeps the blanket not-a-prism (tangent blends are not shelf pockets)', () => {
+    const v = analyzePartFeatureBrp(kernel, brp3('solid-fillet-top-box.brp'));
+    expect(v).toEqual({ tier: 'gap', reason: 'not-a-prism' });
+  });
+
+  it('a chamfered box keeps the blanket not-a-prism (chamfer slants are not shelf pockets)', () => {
+    const v = analyzePartFeatureBrp(kernel, brp3('solid-chamfered-box.brp'));
+    expect(v).toEqual({ tier: 'gap', reason: 'not-a-prism' });
+  });
+});

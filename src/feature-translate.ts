@@ -9,7 +9,7 @@
  * The call plan is an intermediate representation: M5 lowers it to .fai.js
  * (statements sN, variables partN). Geometry values are already mm (D7).
  */
-import type { FcstdObject } from './document.js';
+import type { FcstdObject, FcstdProperty } from './document.js';
 import { parseExpressionEngine, evalWithDoc, evalWithDocExpr, type ExpressionBinding } from './expressions.js';
 import type { ParamTable } from './params.js';
 import { isIdentityPlacement, placementOf, quatToMatrix } from './placement.js';
@@ -44,6 +44,17 @@ export interface CadCall {
    * positionally would shadow `params`).
    */
   noPositionalArgs?: boolean;
+  /**
+   * P2-R3: document-graph names this call's source object links to (every
+   * `Link value` in its properties). Bookkeeping-only, never rendered: the
+   * flat root sweep consumes them so a SELF-CONTAINED rebuild (constructed
+   * from the frozen shape, not from its code inputs) still marks its
+   * document-linked upstreams as truth intermediates — a MultiCommon rebuilt
+   * as a pocket-prism does not code-consume Pad/Pocket, yet the document's
+   * `Shapes` links make them non-roots for the truth reference
+   * (export-fcstd-truth compounds only unreferenced objects).
+   */
+  docConsumes?: string[];
 }
 
 /**
@@ -77,6 +88,20 @@ export function jsExpr(code: string): JsExpr {
  */
 export function isJsExpr(v: unknown): v is JsExpr {
   return typeof v === 'object' && v !== null && typeof (v as { __jsExpr?: unknown }).__jsExpr === 'string';
+}
+
+/**
+ * P2-R3: collect every `Link value` reachable under a property node (the
+ * document-graph edges export-fcstd-truth uses to exclude intermediates from
+ * its root compound). Recurses through list wrappers (`LinkList` etc.) so
+ * `Shapes`-style multi-inputs yield every member.
+ */
+function collectLinkValues(node: FcstdProperty, out: string[]): void {
+  if (node.tagName === 'Link') {
+    const v = node.attributes['value'];
+    if (v !== undefined && v !== '') out.push(v);
+  }
+  for (const child of node.children) collectLinkValues(child, out);
 }
 
 type SegmentedContour = { segments: ReadonlyArray<unknown> };
@@ -1043,8 +1068,12 @@ export function translateObject(
     return { kind: 'baked', reason: 'shape-asset-broken: frozen .brp member missing or empty' };
   }
   // P2-F1 (plan 2026-11-13-p2f1-part-feature-brep-analytic): a Part::Feature
-  // whose frozen solid the convert-time kernel walk CONSTRUCTIVELY verified as
-  // a prism of one of its planar cap faces (candidate cap extruded in the
+  // (P2-R3 Tier H: or a Part::MultiCommon — its frozen boolean result is just
+  // another shape carrier the kernel walk can verify; the HJC_040 Insert
+  // family's `Common` is a constructively verified pocket-prism, and it was
+  // the LAST import_brep blocking those files from shipping) whose frozen
+  // solid the convert-time kernel walk CONSTRUCTIVELY verified as a
+  // prism of one of its planar cap faces (candidate cap extruded in the
   // kernel at convert time, volume matched to 1e-6 relative — a mis-classified
   // shape can never carry this verdict) is re-emitted analytically instead of
   // the frozen-load path: `cad.sketchOnPlane` (cap contours — line/arc segments
@@ -1055,8 +1084,9 @@ export function translateObject(
   // the truth reference performs), so codegen's M8.3/H13 machinery applies the
   // Document Placement exactly once on top — the same `truth = Placement ∘
   // brep_local` contract every other feature carries (E6b-2). A gap entry (or
-  // no entry — the map only lists Part::Feature shape carriers) falls through
-  // to the existing explicit paths below; nothing here changes them.
+  // no entry — the map only lists Part::Feature/Part::MultiCommon shape
+  // carriers) falls through to the existing explicit paths below; nothing here
+  // changes them.
   //
   // ORDER: this branch must precede the SubShape preemption and the
   // non-whitelisted shape-carrier fallback below — `Part::Feature` is not on
@@ -1065,9 +1095,46 @@ export function translateObject(
   // prism would ship as a certain `brep-dependency` gap instead of an L2
   // `rebuilt` emission (the P2-E6 lesson inverted: the frozen path must not
   // preempt a verified parametric path either).
-  if (obj.type === 'Part::Feature' && shapeCarriers?.has(obj.name)) {
+  // P2-R3 (Tier H acceptance, 2026-11-15): a Part::MultiCommon translates
+  // SEMANTICALLY first — the boolean common of its `Shapes` members, exactly
+  // like Part::MultiFuse emits `cad.union`. This strictly dominates any
+  // frozen-shape rebuild: L1 parametric (members stay live code inputs) vs
+  // L2 rebuilt, and it keeps the members code-consumed so the flat root
+  // sweep never sweeps an upstream the document graph treats as an
+  // intermediate (HJC_040 Insert: Common = intersect(Pad, Pocket); truth
+  // compounds only [Common, Common001]). Only when a member fails to
+  // resolve (gap/no var) does the rebuild/frozen path below take over.
+  if (obj.type === 'Part::MultiCommon' && shapeCarriers?.has(obj.name)) {
+    const commonShapes = propLinkList(obj, 'Shapes');
+    const commonInputs = commonShapes.map(inputVar);
+    if (commonShapes.length >= 2 && !commonInputs.some((i) => i === undefined)) {
+      return {
+        kind: 'translated',
+        calls: [{ out: obj.name, op: 'cad.intersect', source: obj.name, inputs: commonInputs as string[], params: {} }],
+      };
+    }
+  }
+  if ((obj.type === 'Part::Feature' || obj.type === 'Part::MultiCommon') && shapeCarriers?.has(obj.name)) {
     const rebuild = partFeatureRebuilds?.get(obj.name);
     if (rebuild !== undefined && rebuild.tier !== 'gap') {
+      // P2-R3: every `Link value` in the object's properties — the document
+      // graph edges the truth reference uses to exclude intermediates from
+      // its root compound. The rebuild emission below is SELF-CONTAINED
+      // (constructed from the frozen shape), so it must carry these names as
+      // bookkeeping-only docConsumes on the RESULT call: the flat root sweep
+      // then consumes them exactly like export-fcstd-truth's referenced-set,
+      // instead of sweeping an upstream the document treats as an
+      // intermediate (HJC_040 Insert: Common's `Shapes` links Pad/Pocket,
+      // truth compounds only [Common, Common001]).
+      const docConsumes: string[] = [];
+      for (const prop of obj.properties.values()) {
+        collectLinkValues(prop, docConsumes);
+      }
+      const attachDocConsumes = (calls: CadCall[]): void => {
+        if (docConsumes.length === 0) return;
+        const result = calls.find((c) => c.out === obj.name);
+        if (result !== undefined) result.docConsumes = docConsumes;
+      };
       // P2-R2 face tier: a no-solid frozen shape constructively verified as a
       // planar face (or a co-planar compound of faces) re-emits as ONE
       // `cad.sketchOnPlane`: every wire contour of every face — outer and
@@ -1079,39 +1146,110 @@ export function translateObject(
       // emission reproduces the frozen shape by construction. The face IS
       // the result — no extrude/revolve step, the sketch var is the object.
       if (rebuild.tier === 'face') {
-        return {
-          kind: 'translated',
-          calls: [
-            {
-              out: obj.name, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
-              params: {
-                contours: declareContourRadianDimensions(
-                  rebuild.contours.map((c) => ({ segments: c.segments })),
-                ),
-                plane: {
-                  origin: [...rebuild.plane.origin],
-                  normal: [...rebuild.plane.normal],
-                  xAxis: [...rebuild.plane.xAxis],
-                },
+        const faceCalls: CadCall[] = [
+          {
+            out: obj.name, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
+            params: {
+              contours: declareContourRadianDimensions(
+                rebuild.contours.map((c) => ({ segments: c.segments })),
+              ),
+              plane: {
+                origin: [...rebuild.plane.origin],
+                normal: [...rebuild.plane.normal],
+                xAxis: [...rebuild.plane.xAxis],
               },
             },
-          ],
+          },
+        ];
+        attachDocConsumes(faceCalls);
+        return {
+          kind: 'translated',
+          calls: faceCalls,
           reason: 'brep-rebuilt:face',
         };
       }
       // A multi-solid shape rebuilds as a COMPOUND of independently verified
-      // solids (any prism/revolute mix): per-solid emission, then
+      // solids (any prism/revolute/pocket-prism mix): per-solid emission, then
       // cad.compound. Each member's constructive check already reproduced ITS
       // solid exactly, so the compound reproduces the frozen shape by
       // construction.
-      const plans = rebuild.tier === 'prism' || rebuild.tier === 'revolute' ? [rebuild] : rebuild.solids;
+      const plans =
+        rebuild.tier === 'prism' || rebuild.tier === 'revolute' || rebuild.tier === 'pocket-prism'
+          ? [rebuild]
+          : rebuild.solids;
       const single = plans.length === 1;
       const calls: CadCall[] = [];
       const memberVars: string[] = [];
       for (let p = 0; p < plans.length; p++) {
         const plan = plans[p]!;
         const solidVar = single ? obj.name : `${obj.name}__solid${p}`;
-        if (plan.tier === 'prism') {
+        if (plan.tier === 'pocket-prism') {
+          // P2-R3 Tier H: the verified base prism (sketchOnPlane + extrude)
+          // minus the verified shelf-contour pocket cuts (sketchOnPlane +
+          // extrude + cad.subtract each, cut order = the constructive check).
+          const msfx = single ? '' : `${p}`;
+          const capVar = `${obj.name}__cap${msfx}`;
+          // the base extrude keeps its own variable; only the LAST cut result
+          // takes the member's name (codegen variable uniqueness — the base
+          // and the final solid must never collide).
+          const baseVar = plan.pockets.length > 0 ? `${obj.name}__pbase${msfx}` : solidVar;
+          calls.push(
+            {
+              out: capVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
+              params: {
+                contours: declareContourRadianDimensions(
+                  plan.contours.map((c) => ({ segments: c.segments })),
+                ),
+                plane: {
+                  origin: [...plan.plane.origin],
+                  normal: [...plan.plane.normal],
+                  xAxis: [...plan.plane.xAxis],
+                },
+              },
+            },
+            {
+              out: baseVar, op: 'cad.extrude', source: obj.name, inputs: [capVar],
+              literals: [[plan.dir[0], plan.dir[1], plan.dir[2]]],
+              params: {},
+            },
+          );
+          // sequential subtract chain: cur − tool, the result keeps the
+          // member's variable name only at the last cut.
+          let curVar = baseVar;
+          for (let k = 0; k < plan.pockets.length; k++) {
+            const pk = plan.pockets[k]!;
+            const suffix = `${msfx}_${k}`;
+            const pkVar = `${obj.name}__pocket${suffix}`;
+            const toolVar = `${obj.name}__ptool${suffix}`;
+            const last = k === plan.pockets.length - 1;
+            const outVar = last ? solidVar : `${obj.name}__pcut${suffix}`;
+            calls.push(
+              {
+                out: pkVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
+                params: {
+                  contours: declareContourRadianDimensions(
+                    pk.contours.map((c) => ({ segments: c.segments })),
+                  ),
+                  plane: {
+                    origin: [...pk.plane.origin],
+                    normal: [...pk.plane.normal],
+                    xAxis: [...pk.plane.xAxis],
+                  },
+                },
+              },
+              {
+                out: toolVar, op: 'cad.extrude', source: obj.name, inputs: [pkVar],
+                literals: [[pk.dir[0], pk.dir[1], pk.dir[2]]],
+                params: {},
+              },
+              {
+                out: outVar, op: 'cad.subtract', source: obj.name, inputs: [curVar, toolVar],
+                params: {},
+              },
+            );
+            curVar = outVar;
+          }
+        } else if (plan.tier === 'prism') {
           const capVar = single ? `${obj.name}__cap` : `${obj.name}__cap${p}`;
           calls.push(
             {
@@ -1179,10 +1317,15 @@ export function translateObject(
           noPositionalArgs: true, params: { members: memberVars },
         });
       }
+      attachDocConsumes(calls);
       return {
         kind: 'translated', calls,
         reason: single
-          ? (plans[0]!.tier === 'prism' ? 'brep-rebuilt:prism' : 'brep-rebuilt:revolute')
+          ? plans[0]!.tier === 'prism'
+            ? 'brep-rebuilt:prism'
+            : plans[0]!.tier === 'pocket-prism'
+              ? 'brep-rebuilt:pocket-prism'
+              : 'brep-rebuilt:revolute'
           : 'brep-rebuilt:compound',
       };
     }

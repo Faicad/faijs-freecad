@@ -1645,7 +1645,17 @@ function lower(
   // the options object), not in `inputs` — see the members-are-bare-names note
   // above. Fixing it at the roots filter keeps `lower()`'s single source of
   // truth for "what ends up in the product".
-  const consumed = new Set(calls.flatMap((c) => c.inputs));
+  // P2-R3: a rebuild emission also consumes the DOCUMENT-graph names its
+  // source object links to (bookkeeping-only `docConsumes`, never rendered).
+  // The rebuild is self-contained (constructed from the frozen shape), so an
+  // upstream it document-links (MultiCommon `Shapes` → Pad/Pocket) stays
+  // unconsumed in CODE while the truth reference excludes it as a referenced
+  // intermediate — without this, the sweep compounds the upstream as an extra
+  // member (HJC_040 Insert: solids 3 vs truth 2, volume 609.7 vs 406.5).
+  const consumed = new Set([
+    ...calls.flatMap((c) => c.inputs),
+    ...calls.flatMap((c) => c.docConsumes ?? []),
+  ]);
   // D-1 (2026-10-06, Sliding_door / C_0603): mirror/clone keep their SOURCE
   // visible per CAD-operator semantics (FreeCAD keeps the original object in
   // the tree after Part::Mirroring / Clone), so a variable consumed ONLY by

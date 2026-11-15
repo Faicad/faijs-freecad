@@ -121,7 +121,7 @@ census 稳定性：`p2f1-partfeature-tier-census.ts` 桶键改前缀匹配（`no
 **教训**：侦察族「tapered-loft」标签的假设（平行 cap 对面积不等 ⇒ 可双截面 loft 重建）被整体证伪——cap 不等只是「非 prism」的判据，不构成「可 loft」的证据；族内成员（托盘支架、散热器、二极管体）实为多 op 复杂体。P2-R3 单 op 层挖掘至此两条路证伪（Tier E 0/18、Tier G 0/22）。
 
 
-### 3.5 R3e — Tier H：prism + pocket cut（revolve-variant 19）—— 探针完成，**6/19 落地中**
+### 3.5 R3e — Tier H：prism + pocket cut（revolve-variant 19）—— 探针完成，**6/19，落地完成**
 
 HJC_040 类阶梯孔壳体：prism 层 cap extrude 因阶梯孔失败 ⇒ 识别阶梯圆柱族（轴 ∥、半径分段）⇒ prism + `cad.punchHole` 序列。构造性验证逐 op。部分回转（cap 对缺失但轴对称）⇒ 截面 + `cad.revolve`（角度 < 2π）。命中不了的成员留在 `not-a-prism`。
 
@@ -134,6 +134,27 @@ HJC_040 类阶梯孔壳体：prism 层 cap extrude 因阶梯孔失败 ⇒ 识别
 | MISS vol-mismatch 6 | PT-10 Fillet001001×2（7 pockets，filleted pocket 槽口收缩 shelf 面更大 → 过切）、TO39（revolution 面）、LMK10luu（圆柱外壁主导）、HJC Assembly Common + Body Common001001（3 pockets，含 boss 上升料 → 过切） | 诚实失配：pocket 边圆角 / boss 上升 / 圆柱外壁超出双 op 范围 |
 
 **落地裁决**：命中率 6/19 且 5 成员为纯双 op —— 落地（`PocketPrismRebuild` 分析层 + `feature-translate` 发射 sketchOnPlane+extrude+cut 链 + pocket-box 单测 + census/parity 门）。产品级翻转受「产品完整才发货」规则约束：HJC_040 Assembly/Common 兄弟成员仍 gap 的文件不翻转，Insert_GND 等单成员文件视其余对象健康度而定。
+
+**落地实施记录（2026-11-15）**：
+
+- **分析层** `src/rebuild/brep-analytic.ts`：`PocketCutSpec`/`PocketPrismRebuild` 接口；`analyzeSolidHandle` 链接线（prism→revolute→pocket→refineNotAPrism，miss 不贡献新 verdict、census 稳定）；`analyzePocketPrismSolidHandle`（探针语义逐字复刻：反平行组对 → 底轮廓候选面按面积降序逐一 extrude（vol≥target 预滤）→ 内部 shelf 面（∥ cap、0<s<d 严格居间）→ 逐 `kernel.cut` → vol/COM 1e-6；handle 生命周期 releaseCur/finally 纪律）。
+- **发射层** `src/feature-translate.ts`：`plans` 三元条件加 `'pocket-prism'`；per-plan 分支发射 cap sketch+extrude（`__pbase`）+ 逐 pocket sketch+extrude+`cad.subtract` 链（仅最后 cut 出 solidVar，修变量冲突）；reason `brep-rebuilt:pocket-prism`。
+- **落地期两 bug（§5.17/§5.18）**：capContours 首边整圆建帧退化（009 vol/COM 已匹配仍 contourGap）——修复为两阶段候选 run 建帧；布尔链无界（010 40s / 012 209s）——修复为确定性预算（faces≤96 / groups≤24 / shelf≤8 / ops≤512）。修复后 6 命中全部复验（009 2855ms / HJC Assembly Common001-003 / Insert_GND / Insert_phase_neutral）。
+- **测试**：`brep-analytic.test.ts` Tier H 块 3 测试（pocket-box 正例 + fillet-top/chamfer 负例），26/26；`feature-translate.test.ts` pocket-prism 发射测试（5 calls：sketch/extrude/sketch/extrude/subtract + 变量命名 + RADIAN），136/136；全量 487 passed/22 skipped 零回归。
+
+**验收记录（2026-11-15）**：
+
+- **census 门**（`scripts/p2f1-partfeature-tier-census.ts --dump out/p2f1-census-tierh.tsv`，802 形状；逐行 diff 工具 `scripts/p2r3-diff-census.ts` vs 基线 `out/p2r3-tier-census.tsv`）：**793 same + 9 flips，802=802 零漂移**——9 flips 全部 `gap:not-a-prism → pocket-prism`（探针 6 命中 + census 全量发现 3 个新命中：`parametric_male-pin-right-angle` Pocket002 / `SK431_2` Pocket001 / `Generic kitchenette cabinet`）；blanket 144→135，其余桶零变动。
+- **parity 三锚点零回归**（Tier H tgz）：flips4 44/0/6、p0-4 23/9、people 13/13（`--include-2d`）。
+- **定向 Tier H parity 首轮**（4 文件）：4/4 not-shipped——阻塞不在 Tier H 本身，全部是既有 L3 shape-asset（见 MultiCommon 延伸）。
+
+**MultiCommon 延伸（2026-11-15，验收期发现）**：Insert_GND/Insert_phase_neutral 定向 parity 的**唯一** gap 是 `cad.import_brep (asset PartShape6)` = `Part::MultiCommon Common`——布尔 common 的冻结结果，类型非 `Part::Feature` 不入 rebuild map → shape-asset L3 → 纯度门拒整产品。内核构造性验证其冻结形状本身是 pocket-prism（256ms）→ 接线扩展：`convert.ts` p2f1Targets 与 `feature-translate.ts` 发射分支的类型条件加 `Part::MultiCommon`（同一 map、同一分支、同一 L2 `rebuilt` 记账，单测镜像覆盖）。语料扫描（`scripts/p2r3h-family-scan.ts`，2706 文件）：MultiCommon 17 文件；flips4/p0-4/people 三锚点**零交集**（flips4 仅 1 文件含 `Part::Cut`，不受本改动影响）→ 锚点零回归结论无需重跑。预期 2 文件产品级 ship（Insert_GND、Insert_phase_neutral）；Assembly 仍被 Compound001（solid-count:4）+ PartShape/PartShape5 资产阻塞、Switching power supply 仍被 loft 截面资产阻塞（spline 族，Tier D 维持）。
+
+**MultiCommon 终局（2026-11-15，tierh4 验收 PASS）**：rebuild 接线后产品侧暴露两层新问题，最终以**语义布尔优先**收束：
+
+- **tierh2（rebuild-only）**：s002/s003 首次 ship 并 run，但 parity FAIL `solids(2vs3)` volume/area——truth root 规则是文档引用图（Common 的 Shapes `<Link>` 引用 Pad/Pocket → 两者被 truth 排除，roots=[Common, Common001]），product 的平铺根扫描是代码引用图（自包含 rebuild 不消费任何 var → Pocket 被 sweep 成 assembly 成员，多一份 prong，vol 609.684 vs truth 406.456，恰差一份 Pocket 203.228）。修复一：`CadCall.docConsumes`（bookkeeping-only，不渲染）——rebuild 分支收集对象全部 Link 值附到结果 call，`codegen.ts` 平铺扫描并入 consumed 集。
+- **tierh3（docConsumes）**：members 修正为 [Common, Common001] ✓，但 faijs 运行期导出约定是「一切未消费顶层 var 各导出为独立终端 step」——被 docConsumes 排除出 members 的 Pocket 反而泄漏为独立终端 `out.step_0_Pocket.step`，parity 仍 FAIL。object 级 DCE 方案被否：people 锚点 `--include-2d` 依赖「未消费 profile 泄漏为 2D 终端」这一现状，DCE 回归面大。
+- **tierh4（cad.intersect，终局）**：查证 faijs 运行期 `cad.intersect` 存在（`api/boolean.js` union/subtract/intersect 三薄函数，`api-namespace.js` 同表导出，多输入）→ MultiCommon 翻译改为**语义优先**：`Shapes` 成员全部可解析时发射 `cad.intersect(members…)`（L1 参数化布尔，成员被代码消费——无泄漏、无 DCE 需求），rebuild 降为成员不可解析时的 fallback；docConsumes 保留作 sweep 防线（防御 rebuild fallback 路径的部分解析泄漏面）。**验收：`out/parity-p2r3h-tierh4` pass 2 / fail 0**——Insert_GND vol 406.45598607 vs truth 406.45598618（相对差 ~2.6e-10）、Insert_phase_neutral vol 368.85628646 vs 368.85628436（~5.7e-9），solids 2=2，单终端 `out.step`（泄漏消失），远优于 1e-5 容差；s000/s001 维持既有 L3 阻塞（loft 截面 / Compound001+PartShape 资产，与本轮无关）。
 
 ### 3.6 Tier D 维持：spline-surface 85 + revolution-surface 1
 
@@ -157,6 +178,12 @@ P2-R2 §5 全部教训继承（运行期尝试禁令、L3 非法、overlay 降�
 14. **occt-wasm 内核行为**：`kernel.chamfer` 失败抛 `OcctError`（CONSTRUCTION_FAILED）而非返回空值，转换期构造性尝试必须 try/catch；边柄跨 `getSubShapes` 查询不稳定（重申），每次 chamfer 后须几何再推导。
 15. **相邻等径 fillet 交线是椭圆弧非圆**（Tier F 探针实证）：边层圆识别拿不到柱面参数，柱面轴/半径必须从曲面参数解——同 v 不同 u 采样 `r = |p1−p2|/|n1−n2|`、轴点 `A = p1 − r·n1`（`pointOnSurface(face,u,v)` 契约）。
 16. **「切向圆柱」启发式与 fillet op 无因果**（Tier F 探针实证）：sketch 圆角轮廓（cap 全等 → prism 层已覆盖）、风管截面圆角、卷边、铸件圆角、弯丝都产生切向圆柱；语料 0/48 是 prism+fillet op 复合体。附：探针脚本内层 `const groups` 遮蔽外层平面组触发 TDZ `ReferenceError`——嵌套作用域同名遮蔽是探针脚本高频坑。
+17. **capContours 首边建帧退化**（Tier H 落地实证，`Switching power supply` `Part__Feature009`）：轮廓投影帧不能取自首边 start→end——整圆首边（圆孔槽底）p0===p1 逐比特相等（OCCT 参数求值），run 长度恰为 0 → `cap-frame-undetermined`，vol/COM 已匹配的 orientation 仍被拒。**探针只做构造验证、不提发射轮廓——探针 HIT ≠ 发射链可行**，落地必须复验 6 命中。修复：两阶段提取（先收集边数据，再按序尝试候选 run：线/弧 p1−p0、整圆四分之一点 run，第一个可归一化者建帧）。
+18. **构造性验证链无界**（Tier H 落地实证）：pair×orientation×candidate×shelf 布尔链在语料病理形状上无界——实测 `Part__Feature010` 198 faces / 52 plane groups / 612 反平行对 / sumPockets 7586 → 单形状 40s+，`Part__Feature012` 209s；探针 19 形状全小（≤28 faces），**探针通过 ≠ 全语料成本可接受**。修复：确定性预算（faces ≤ 96、groups ≤ 24、per-orientation shelf ≤ 8、全局 extrude+cut 预算 512）——同形状永远同判定同成本，铁律兼容（转换期静态决策，非运行期自适应）。
+19. **`npm pack` 无 prepack + 同名 tgz 重装的 lock integrity 缓存**（Tier H 验收双重踩坑）：`npm pack` 不触发 build（本仓无 prepack 脚本）——pack 出的 tgz 可能是**旧 dist**；同名 tgz 重装时 `npm install <path>` 因 lock integrity 缓存**静默不刷新** node_modules。纪律：pack 前必须 `npm run build`；重装必须先 `Remove-Item node_modules/<pkg>` 再 install；装后必须抽查新代码标记 + faijs overlay 完好（0.46.3 + dropSubsumed 在）。
+20. **类型外形状载体是隐形 ship 阻塞**（Tier H 验收实证）：文件级 parity not-shipped 的归因必须到**对象+资产**粒度——Insert 两文件 Tier H 命中后首轮定向 parity 仍 4/4 not-shipped，真阻塞是 `Part::MultiCommon`（类型在 rebuild wiring 之外，冻结布尔结果走 shape-asset L3）。语料类型扫描（family-scan）应作为新 tier 接线的标准前置侦察。
+21. **同名 tgz 内容变更后 npm 从 cache 按 lock integrity 回退旧包**（MultiCommon 终局实证，坑 19 的强化）：`Remove-Item node_modules/<pkg>` + `npm install` 在「同名 tgz 重 pack 且内容已变」时**不够**——lock 里的 integrity 指向旧 tarball，npm 从本地 cache 恢复旧内容（文件时间戳是新的，内容是旧的，极易误判已刷新）。纪律：重装必须显式 `npm install <tgz 路径>` 刷新 lock integrity；装后必须抽查**新代码标记**（本轮 `cad.intersect` 字面量在 dist 里搜得到才算数），时间戳不算证据。
+22. **运行期导出约定：一切未消费顶层 var 各导出为独立终端 step**（tierh3 实证）：bookkeeping-only 的排除（docConsumes 把上游挡出 assembly members）不等于消费——被排除的 var 会**泄漏为独立终端**（`out.step_0_Pocket.step`），parity 仍 fail。治理顺序：①语义消费（成员可解析 → `cad.intersect`，L1）永远优先；②bookkeeping 排除只作辅助防线；③object 级 DCE 慎用——people `--include-2d` 锚点依赖「未消费 profile 泄漏为 2D 终端」的现状，DCE 会破坏既有 parity 输入面。
 
 ## 6. 开放问题（需用户裁决）
 
@@ -179,3 +206,13 @@ R3a 验收记录（2026-11-14 实施完成）：
 - [x] parity 三锚点零回归：flips4 44/0/6、P0-4 23/9（基线既有 fails：drain/sprocket 实体失配）、People 13/13（`--include-2d`）——R3a 实施后逐 slug verdict 比对复测通过（out/parity-p2r3-{flips4,p0-4,people}）
 - [x] 新层定向 parity：N/A——Tier E 未发射，无命中文件（census 248/802 零变动）
 - [x] 账本 `parametricLevel: 'rebuilt'` 标注正确，不计入 L1 覆盖率：N/A——本轮仅 gap reason 细化与探针，无新产品路径
+
+Tier H 验收记录（2026-11-15 落地完成）：
+
+- [x] Tier H 命中率探针入库（`scripts/p2r3-tierh-probe.ts` + pocket-box fixture 自测 HIT + 数据 `out/p2r3-tierh-probe.tsv`）：**6/19，落地**（§3.5）
+- [x] Tier H 分析层 + 发射层：`analyzePocketPrismSolidHandle`（探针语义逐字复刻 + 确定性预算闸 faces≤96/groups≤24/shelf≤8/ops≤512）+ `feature-translate` pocket-prism 5-op 发射链（reason `brep-rebuilt:pocket-prism`，`parametricLevel:'rebuilt'` 记账）；落地期两 bug 修复（坑 17 整圆建帧 / 坑 18 无界预算），6 命中全部复验
+- [x] Tier H 单测：`brep-analytic.test.ts` Tier H 块 3 测试（26/26）+ `feature-translate.test.ts` pocket-prism 发射 + MultiCommon 接线测试；全量 **488 passed/22 skipped** 零回归
+- [x] census 门：`out/p2f1-census-tierh.tsv` vs 基线 `p2r3-tier-census.tsv` 逐行 diff——**793 same + 9 flips**（全部 not-a-prism→pocket-prism：探针 6 + 新 3），802=802 零漂移，blanket 144→135
+- [x] parity 三锚点零回归（Tier H tgz）：flips4 44/0/6、p0-4 23/9、people 13/13
+- [x] MultiCommon 接线（验收期发现，坑 20）：`Part::MultiCommon` 冻结布尔结果接入同一 rebuild wiring；语料 17 文件、三锚点零交集
+- [x] MultiCommon 终局（tierh4）：语义优先 `cad.intersect(Shapes 成员)`（L1）+ rebuild fallback + docConsumes sweep 防线（坑 21/22）；定向 4 文件 **pass 2 / fail 0 / not-shipped 2**（既有 L3 阻塞），Insert_GND 406.456 / Insert_phase_neutral 368.856 vol 相对差 ≤6e-9，solids 2=2，单终端无泄漏；全量单测 **490 passed/22 skipped** 零回归（+1 intersect 优先路径测试）

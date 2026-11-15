@@ -69,6 +69,8 @@ export interface AnalyticKernel {
   getCenterOfMass(shape: number): { x: number; y: number; z: number };
   getVolume(shape: number): number;
   extrude(shape: number, dx: number, dy: number, dz: number): number;
+  /** boolean cut `a − b` (the pocket-prism constructive check). */
+  cut(a: number, b: number): number;
   /** boolean union of several shapes (cap-fragment fusing). */
   fuseAll(shapes: number[]): number;
   /** ShapeUpgrade_UnifySameDomain — merges adjacent co-planar faces back into one. */
@@ -129,11 +131,35 @@ export interface RevoluteRebuild {
   at: Vec3;
 }
 
+/** One constructively verified pocket cut of a pocket-prism (L2 `rebuilt`). */
+export interface PocketCutSpec {
+  /** shelf plane frame — the pocket-bottom face's sketchOnPlane plane. */
+  plane: { origin: Vec3; normal: Vec3; xAxis: Vec3 };
+  /** closed contours of the shelf face (outer + holes), doc order. */
+  contours: DraftContour[];
+  /** verified GLOBAL extrude vector of the cut tool (length == pocket depth,
+   * direction == the shelf face normal — toward the cap the pocket opens to). */
+  dir: Vec3;
+}
+
+/** Rebuild plan for a verified pocket prism (L2 `rebuilt`, P2-R3 Tier H). */
+export interface PocketPrismRebuild {
+  tier: 'pocket-prism';
+  /** base cap frame (sketchOnPlane plane of the full-outline cap face). */
+  plane: { origin: Vec3; normal: Vec3; xAxis: Vec3 };
+  /** closed contours of the base cap (outer + holes), doc order. */
+  contours: DraftContour[];
+  /** verified GLOBAL extrude vector of the base prism (length == cap-pair separation). */
+  dir: Vec3;
+  /** constructively verified pocket cuts, cut order. */
+  pockets: PocketCutSpec[];
+}
+
 /** Rebuild plan for a verified multi-solid compound (L2 `rebuilt`). */
 export interface CompoundRebuild {
   tier: 'compound';
-  /** per-solid verified plans (any prism/revolute mix), TopExp solid order */
-  solids: (PrismRebuild | RevoluteRebuild)[];
+  /** per-solid verified plans (any prism/revolute/pocket-prism mix), TopExp solid order */
+  solids: (PrismRebuild | RevoluteRebuild | PocketPrismRebuild)[];
 }
 
 /**
@@ -160,6 +186,7 @@ export interface RebuildGap {
 export type PartFeatureRebuild =
   | PrismRebuild
   | RevoluteRebuild
+  | PocketPrismRebuild
   | CompoundRebuild
   | FaceRebuild
   | RebuildGap;
@@ -228,7 +255,7 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
     // bspline-wire / descriptive topology buckets). Every verdict is still
     // decided statically here, before any code is emitted.
     if (solids.length === 0) return analyzeNoSolidShape(kernel, handle);
-    const plans: (PrismRebuild | RevoluteRebuild)[] = [];
+    const plans: (PrismRebuild | RevoluteRebuild | PocketPrismRebuild)[] = [];
     for (const solid of solids) {
       const plan = analyzeSolidHandle(kernel, solid);
       if (plan.tier === 'gap') {
@@ -255,11 +282,16 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
  * new verdict. The one exception (P2-R3): the blanket `not-a-prism` is
  * refined into machine-readable sub-reasons ({@link refineNotAPrism}).
  */
-function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild | RevoluteRebuild | RebuildGap {
+function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild | RevoluteRebuild | PocketPrismRebuild | RebuildGap {
   const prism = analyzePrismSolidHandle(kernel, solid);
   if (prism.tier !== 'gap') return prism;
   const revolute = analyzeRevoluteSolidHandle(kernel, solid);
   if (revolute.tier !== 'gap') return revolute;
+  // P2-R3 Tier H (plan §3.5) — the pocket-prism walk runs after both
+  // constructive refusals; a miss contributes no new verdict (like the
+  // revolute attempt), the prism path's reason stays census-stable.
+  const pocket = analyzePocketPrismSolidHandle(kernel, solid);
+  if (pocket.tier !== 'gap') return pocket;
   // P2-R3 — a double refusal keeps the prism path's reason (census-stable);
   // the blanket `not-a-prism` is refined into machine-readable sub-reasons so
   // the census distinguishes spline-grade refusals and tessellated solid
@@ -967,6 +999,203 @@ function splitSegKeepUpper(s: DraftSegment, tol: number): DraftSegment[] {
 }
 
 /**
+ * P2-R3 Tier H (plan §3.5) — constructively verify ONE solid handle as a
+ * pocket prism: a base prism (a cap-face candidate of an anti-parallel cap
+ * pair, extruded the pair separation) minus INTERIOR shelf-face pocket cuts.
+ * A shelf is a plane face parallel to the caps, strictly between them; the
+ * shelf face IS the pocket bottom, its own contour the cut footprint; the
+ * tool is the shelf face extruded toward the cap the pocket opens to (depth
+ * d − s upward-facing, s downward-facing), cut sequentially. Double-op
+ * discipline (extrude + cut, runtime `cad.cut` exists); constructive check:
+ * volume + center of mass vs the frozen solid at the shared tolerance, or
+ * the tier refuses. The handle is NOT released — it is owned by the caller.
+ *
+ * Deterministic budgets (static verdicts, machine-independent — the corpus
+ * pathological shapes measured 198 faces / 52 plane groups / 612 anti-parallel
+ * pairs / 7586 summed shelf faces on ONE solid, 40 s+ per walk, and worse
+ * beyond; every probe HIT measured faces ≤ 28 / groups ≤ 16 / cuts ≤ 3):
+ *  · faces > 96 or oriented plane groups > 24 → refuse before any scan;
+ *  · more than 8 shelf faces in one orientation → skip that orientation;
+ *  · a global constructive-op budget (extrude + cut attempts) of 512 → refuse.
+ * The same shape therefore always yields the same verdict at the same cost.
+ */
+function analyzePocketPrismSolidHandle(kernel: AnalyticKernel, solid: number): PocketPrismRebuild | RebuildGap {
+  const targetVol = kernel.getVolume(solid);
+  if (!Number.isFinite(targetVol) || targetVol <= 0) {
+    return { tier: 'gap', reason: 'degenerate-volume' };
+  }
+  const targetCom = kernel.getCenterOfMass(solid);
+  const faces = kernel.getSubShapes(solid, 'face');
+  if (faces.length > 96) {
+    return { tier: 'gap', reason: 'pocket-budget:faces' };
+  }
+  type PlaneGroup = { normal: Vec3; ref: Vec3; faces: number[] };
+  const groups: PlaneGroup[] = [];
+  for (const f of faces) {
+    if (kernel.surfaceType(f) !== 'plane') continue;
+    const c = kernel.getSurfaceCenterOfMass(f);
+    const ref: Vec3 = [c.x, c.y, c.z];
+    const uv = kernel.uvBounds(f);
+    const n = kernel.surfaceNormal(f, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2);
+    const normal = unit([n.x, n.y, n.z]);
+    if (!normal) continue;
+    const g = groups.find(
+      (g) => dot(g.normal, normal) > 1 - 1e-9 && Math.abs(dot(sub({ x: ref[0], y: ref[1], z: ref[2] }, g.ref), g.normal)) < 1e-7,
+    );
+    if (g) g.faces.push(f);
+    else groups.push({ normal, ref, faces: [f] });
+  }
+  if (groups.length > 24) {
+    return { tier: 'gap', reason: 'pocket-budget:plane-groups' };
+  }
+  const comOk = (com: { x: number; y: number; z: number }): boolean =>
+    Math.abs(com.x - targetCom.x) <= 1e-6 * Math.max(1, Math.abs(targetCom.x)) &&
+    Math.abs(com.y - targetCom.y) <= 1e-6 * Math.max(1, Math.abs(targetCom.y)) &&
+    Math.abs(com.z - targetCom.z) <= 1e-6 * Math.max(1, Math.abs(targetCom.z));
+  let contourGap: string | undefined;
+  let ops = 0; // deterministic constructive-op budget (extrude + cut attempts)
+  for (let i = 0; i < groups.length; i++) {
+    const ga = groups[i]!;
+    for (let j = i + 1; j < groups.length; j++) {
+      const gb = groups[j]!;
+      if (dot(ga.normal, gb.normal) > -0.999999) continue;
+      const d = Math.abs(dot(sub({ x: gb.ref[0], y: gb.ref[1], z: gb.ref[2] }, ga.ref), ga.normal));
+      if (!Number.isFinite(d) || d <= 1e-6) continue;
+      for (const g of [ga, gb]) {
+        const other = g === ga ? gb : ga;
+        // u = unit direction from g's plane toward the other plane
+        const sgn = Math.sign(dot(sub({ x: other.ref[0], y: other.ref[1], z: other.ref[2] }, g.ref), g.normal)) || 1;
+        const u: Vec3 = [sgn * g.normal[0], sgn * g.normal[1], sgn * g.normal[2]];
+        // interior shelf faces — each face is one pocket cut (probe semantics)
+        const shelf: { f: number; s: number; toward: 1 | -1; normal: Vec3; ref: Vec3 }[] = [];
+        let usable = true;
+        for (const f of faces) {
+          if (kernel.surfaceType(f) !== 'plane') continue;
+          const c = kernel.getSurfaceCenterOfMass(f);
+          const ref: Vec3 = [c.x, c.y, c.z];
+          const s = dot(sub({ x: ref[0], y: ref[1], z: ref[2] }, g.ref), u);
+          if (s <= 1e-7 || s >= d - 1e-7) continue; // on/e outside the slab — cap or wall level
+          const uv = kernel.uvBounds(f);
+          const n = kernel.surfaceNormal(f, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2);
+          const normal = unit([n.x, n.y, n.z]);
+          if (!normal) {
+            usable = false;
+            break;
+          }
+          const par = dot(normal, u);
+          if (par < -1 + 1e-9 || par > 1 - 1e-9) {
+            shelf.push({ f, s, toward: par > 0 ? 1 : -1, normal, ref });
+          }
+          // non-parallel interior faces (pocket walls) are expected and skipped
+        }
+        if (!usable || shelf.length === 0 || shelf.length > 8) continue; // no shelf / over budget — the prism tier's business
+        // base cap candidates: probe semantics — every face of the base group,
+        // largest area first (the probe's verified order; a fused-group cap is
+        // a DIFFERENT, stricter semantics that regressed probe-verified hits
+        // whose cap level carries disjoint extra faces).
+        const cands = [...g.faces].sort((a, b) => kernel.getSurfaceArea(b) - kernel.getSurfaceArea(a));
+        for (const baseFace of cands) {
+          if (ops >= 512) return { tier: 'gap', reason: contourGap ?? 'pocket-budget:ops' };
+          ops++;
+          try {
+            const prism = kernel.extrude(baseFace, u[0] * d, u[1] * d, u[2] * d);
+            if (!prism) continue;
+            try {
+              const pVol = kernel.getVolume(prism);
+              if (!Number.isFinite(pVol) || pVol < targetVol * (1 - 1e-9)) continue; // pockets only remove
+              let cur = prism;
+              let curIsPrism = true;
+              let cutOk = true;
+              for (const sh of shelf) {
+                if (ops >= 512) {
+                  if (!curIsPrism) kernel.release(cur);
+                  return { tier: 'gap', reason: contourGap ?? 'pocket-budget:ops' };
+                }
+                ops++;
+                const depth = sh.toward > 0 ? d - sh.s : sh.s;
+                const dirSign = sh.toward;
+                const tool = kernel.extrude(sh.f, u[0] * depth * dirSign, u[1] * depth * dirSign, u[2] * depth * dirSign);
+                if (!tool) {
+                  cutOk = false;
+                  break;
+                }
+                try {
+                  const next = kernel.cut(cur, tool);
+                  if (!next) {
+                    cutOk = false;
+                    break;
+                  }
+                  if (!curIsPrism) kernel.release(cur); // the previous intermediate cut result
+                  cur = next;
+                  curIsPrism = false;
+                } finally {
+                  kernel.release(tool);
+                }
+              }
+              const releaseCur = () => {
+                if (!curIsPrism) kernel.release(cur);
+              };
+              if (!cutOk) {
+                releaseCur();
+                continue;
+              }
+              const vol = kernel.getVolume(cur);
+              const com = kernel.getCenterOfMass(cur);
+              const matched =
+                comOk(com) && Number.isFinite(vol) && Math.abs(vol - targetVol) <= VOL_REL_TOL * Math.max(1, Math.abs(targetVol));
+              if (!matched) {
+                releaseCur();
+                continue;
+              }
+              // matched — extract the emittable plan (base cap + every shelf);
+              // every source handle (baseFace, sh.f) is owned by the caller's
+              // shape, the verification solid is released before returning.
+              const baseRes = capContours(kernel, baseFace, g.ref, g.normal);
+              if ('tier' in baseRes) {
+                contourGap ??= baseRes.reason;
+                releaseCur();
+                continue;
+              }
+              const pockets: PocketCutSpec[] = [];
+              let chained = true;
+              for (const sh of shelf) {
+                const res = capContours(kernel, sh.f, sh.ref, sh.normal);
+                if ('tier' in res) {
+                  contourGap ??= res.reason;
+                  chained = false;
+                  break;
+                }
+                const depth = sh.toward > 0 ? d - sh.s : sh.s;
+                const dirSign = sh.toward;
+                pockets.push({
+                  plane: { origin: sh.ref, normal: sh.normal, xAxis: res.xAxis },
+                  contours: res.contours,
+                  dir: [sh.normal[0] * depth * dirSign, sh.normal[1] * depth * dirSign, sh.normal[2] * depth * dirSign],
+                });
+              }
+              releaseCur();
+              if (!chained) continue;
+              return {
+                tier: 'pocket-prism',
+                plane: { origin: g.ref, normal: g.normal, xAxis: baseRes.xAxis },
+                contours: baseRes.contours,
+                dir: [u[0] * d, u[1] * d, u[2] * d],
+                pockets,
+              };
+            } finally {
+              kernel.release(prism);
+            }
+          } catch {
+            continue; // OcctError (boolean/extrude failure) — honest miss
+          }
+        }
+      }
+    }
+  }
+  return { tier: 'gap', reason: contourGap ?? 'not-a-pocket-prism' };
+}
+
+/**
  * Extract the cap face's contours as analytic 2D segments in its plane frame.
  * Curve identity is preserved: line and circle edges only; any other curve
  * kind refuses the tier (no tessellation fallback).
@@ -979,14 +1208,23 @@ function capContours(
 ): { contours: DraftContour[]; xAxis: Vec3 } | { tier: 'gap'; reason: string } {
   const wires = kernel.getSubShapes(face, 'wire');
   if (wires.length === 0) return { tier: 'gap', reason: 'cap-no-wire' };
-  // in-plane x axis from the first edge's start→end run
-  let xAxis: Vec3 | undefined;
-  const project = (p: { x: number; y: number; z: number }): Point2 => {
-    const rel = sub(p, origin);
-    const y: Vec3 = cross(normal, xAxis!);
-    return [dot(rel, xAxis!), dot(rel, y)];
+  // Phase 1 — collect the raw per-edge data (ONE kernel pass). The in-plane
+  // projection frame is established only in phase 2: a face whose first wire
+  // starts with a FULL-CIRCLE edge (a round pocket bottom — Tier H probe hit
+  // `Switching power supply` `Part__Feature009`) has p0 === p1 on that edge,
+  // so a first-edge start→end frame degenerates; the frame must fall through
+  // candidate runs (line/arc p1−p0, full-circle quarter-point run) until one
+  // normalizes in-plane.
+  type RawEdge = {
+    kind: 'line' | 'circle';
+    a: { x: number; y: number; z: number };
+    b: { x: number; y: number; z: number };
+    full?: boolean;
+    m?: { x: number; y: number; z: number };
+    q1?: { x: number; y: number; z: number };
+    q3?: { x: number; y: number; z: number };
   };
-  const allEdges: DraftEdge[] = [];
+  const rawEdges: RawEdge[] = [];
   for (const w of wires) {
     const edges = kernel.getSubShapes(w, 'edge');
     if (edges.length === 0) return { tier: 'gap', reason: 'wire-no-edges' };
@@ -995,20 +1233,8 @@ function capContours(
       const { first, last } = kernel.curveParameters(e);
       const p0 = kernel.curvePointAtParam(e, first);
       const p1 = kernel.curvePointAtParam(e, last);
-      if (!xAxis) {
-        const run = sub(p1, [p0.x, p0.y, p0.z]);
-        const inPlane: Vec3 = [
-          run[0] - dot(run, normal) * normal[0],
-          run[1] - dot(run, normal) * normal[1],
-          run[2] - dot(run, normal) * normal[2],
-        ];
-        xAxis = unit(inPlane);
-        if (!xAxis) return { tier: 'gap', reason: 'cap-frame-undetermined' };
-      }
-      const a = project(p0);
-      const b = project(p1);
       if (kind === 'line') {
-        allEdges.push({ a, b, segments: [lineSegment(a, b)] });
+        rawEdges.push({ kind: 'line', a: p0, b: p1 });
       } else if (kind === 'circle') {
         // Orientation-aware arc through start/mid/end — the 3-point fit keeps
         // the sweep direction the face boundary actually has. A FULL circle
@@ -1020,25 +1246,63 @@ function capContours(
         // proper 3-point fit, direction preserved by the fits themselves.
         const span = last - first;
         if (Math.abs(span - 2 * Math.PI) < 1e-9) {
-          const m = kernel.curvePointAtParam(e, first + span / 2);
-          const q1 = kernel.curvePointAtParam(e, first + span / 4);
-          const q3 = kernel.curvePointAtParam(e, first + (3 * span) / 4);
-          const half1 = arcSegment(a, project(q1), project(m));
-          const half2 = arcSegment(project(m), project(q3), b);
-          if (!half1 || !half2) {
-            return { tier: 'gap', reason: 'cap-full-circle-degenerate' };
-          }
-          allEdges.push({ a, b, segments: [half1, half2] });
+          rawEdges.push({
+            kind: 'circle', a: p0, b: p1, full: true,
+            m: kernel.curvePointAtParam(e, first + span / 2),
+            q1: kernel.curvePointAtParam(e, first + span / 4),
+            q3: kernel.curvePointAtParam(e, first + (3 * span) / 4),
+          });
         } else {
-          const pm = kernel.curvePointAtParam(e, (first + last) / 2);
-          allEdges.push({ a, b, segments: [arcSegment(a, project(pm), b) ?? lineSegment(a, b)] });
+          rawEdges.push({ kind: 'circle', a: p0, b: p1, m: kernel.curvePointAtParam(e, (first + last) / 2) });
         }
       } else {
         return { tier: 'gap', reason: `cap-edge-curve-unsupported:${kind}` };
       }
     }
   }
+  // Phase 2 — establish the in-plane x axis from the first normalizable
+  // candidate run, then project every edge in that single frame.
+  let xAxis: Vec3 | undefined;
+  const frameFrom = (p: { x: number; y: number; z: number }, q: { x: number; y: number; z: number }): Vec3 | undefined => {
+    const run = sub(q, [p.x, p.y, p.z]);
+    const inPlane: Vec3 = [
+      run[0] - dot(run, normal) * normal[0],
+      run[1] - dot(run, normal) * normal[1],
+      run[2] - dot(run, normal) * normal[2],
+    ];
+    return unit(inPlane);
+  };
+  for (const re of rawEdges) {
+    xAxis = frameFrom(re.a, re.b);
+    if (!xAxis && re.kind === 'circle') {
+      // a full circle's a→b run is degenerate — its quarter-point run is not
+      xAxis = re.full && re.q1 ? frameFrom(re.a, re.q1) : re.m ? frameFrom(re.a, re.m) : undefined;
+    }
+    if (xAxis) break;
+  }
   if (!xAxis) return { tier: 'gap', reason: 'cap-frame-undetermined' };
+  const project = (p: { x: number; y: number; z: number }): Point2 => {
+    const rel = sub(p, origin);
+    const y: Vec3 = cross(normal, xAxis!);
+    return [dot(rel, xAxis!), dot(rel, y)];
+  };
+  const allEdges: DraftEdge[] = [];
+  for (const re of rawEdges) {
+    const a = project(re.a);
+    const b = project(re.b);
+    if (re.kind === 'line') {
+      allEdges.push({ a, b, segments: [lineSegment(a, b)] });
+    } else if (re.full) {
+      const half1 = arcSegment(a, project(re.q1!), project(re.m!));
+      const half2 = arcSegment(project(re.m!), project(re.q3!), b);
+      if (!half1 || !half2) {
+        return { tier: 'gap', reason: 'cap-full-circle-degenerate' };
+      }
+      allEdges.push({ a, b, segments: [half1, half2] });
+    } else {
+      allEdges.push({ a, b, segments: [arcSegment(a, project(re.m!), b) ?? lineSegment(a, b)] });
+    }
+  }
   // The SAME endpoint-match convention as the Draft path (`draftTolerance`,
   // 1e-5·m). A tighter hand-rolled bound (maxAbs·1e-9 ≈ 1.7e-7) was measured
   // WRONG on the corpus: boolean-derived solids carry OCCT vertex tolerances

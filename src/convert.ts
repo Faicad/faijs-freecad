@@ -463,8 +463,12 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // gap reason. Every verdict is therefore decided before any code is emitted
   // (iron rule); the translator stays synchronous by reading this map.
   const partFeatureRebuilds = new Map<string, PartFeatureRebuild>();
+  // P2-R3 Tier H: Part::MultiCommon joins the analytic-rebuild targets — its
+  // frozen boolean result is just another shape carrier (the HJC_040 Insert
+  // family's `Common` verifies as a pocket-prism; it was the last import_brep
+  // blocking those files). Same map, same translator branch.
   const p2f1Targets = doc.value.objects.filter(
-    (o) => o.type === 'Part::Feature' && shapeCarriers.has(o.name),
+    (o) => (o.type === 'Part::Feature' || o.type === 'Part::MultiCommon') && shapeCarriers.has(o.name),
   );
   if (p2f1Targets.length > 0) {
     const kernel = (await initOcctWasm()) as unknown as AnalyticKernel;

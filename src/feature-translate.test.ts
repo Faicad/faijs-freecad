@@ -2362,6 +2362,117 @@ describe('P2-F1 Part::Feature prism rebuild (brep-analytic wiring)', () => {
     expect(solid.literals).toEqual([[0, 0, 10]]);
   });
 
+  it('emits sketchOnPlane + extrude + sketchOnPlane + extrude + subtract for a pocket prism (reason brep-rebuilt:pocket-prism)', () => {
+    const pocketPrism: PartFeatureRebuild = {
+      tier: 'pocket-prism',
+      plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+      contours: [lineContour([[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]])],
+      dir: [0, 0, 4],
+      pockets: [
+        {
+          plane: { origin: [5, 5, 2.5], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+          contours: [lineContour([[3.5, 3.5], [6.5, 3.5], [6.5, 6.5], [3.5, 6.5], [3.5, 3.5]])],
+          dir: [0, 0, 1.5],
+        },
+      ],
+    };
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Block', pocketPrism]]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Block']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.reason).toBe('brep-rebuilt:pocket-prism');
+    expect(v.calls).toHaveLength(5);
+    const [cap, base, pkFace, tool, cut] = v.calls as [typeof v.calls[0], typeof v.calls[0], typeof v.calls[0], typeof v.calls[0], typeof v.calls[0]];
+    expect(cap.op).toBe('cad.sketchOnPlane');
+    expect(cap.out).toBe('Block__cap');
+    expect(base.op).toBe('cad.extrude');
+    expect(base.out).toBe('Block__pbase');
+    expect(base.inputs).toEqual(['Block__cap']);
+    expect(pkFace.op).toBe('cad.sketchOnPlane');
+    expect(pkFace.out).toBe('Block__pocket_0');
+    expect(tool.op).toBe('cad.extrude');
+    expect(tool.out).toBe('Block__ptool_0');
+    expect(tool.literals).toEqual([[0, 0, 1.5]]);
+    // the LAST subtract result takes the object's variable name
+    expect(cut.op).toBe('cad.subtract');
+    expect(cut.out).toBe('Block');
+    expect(cut.inputs).toEqual(['Block__pbase', 'Block__ptool_0']);
+  });
+
+  it('rebuilds a Part::MultiCommon through the same wiring (HJC Insert Common family)', () => {
+    // P2-R3 Tier H: the MultiCommon's frozen boolean result is a shape carrier
+    // like any Part::Feature — a constructively verified pocket-prism must
+    // emit the same 5-op chain, not the shape-asset import_brep that blocked
+    // the HJC_040 Insert files from shipping.
+    const pocketPrism: PartFeatureRebuild = {
+      tier: 'pocket-prism',
+      plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+      contours: [lineContour([[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]])],
+      dir: [0, 0, 4],
+      pockets: [
+        {
+          plane: { origin: [5, 5, 2.5], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+          contours: [lineContour([[3.5, 3.5], [6.5, 3.5], [6.5, 6.5], [3.5, 6.5], [3.5, 3.5]])],
+          dir: [0, 0, 1.5],
+        },
+      ],
+    };
+    const multiCommon = obj('Part::MultiCommon', 'Common', [
+      // `Shapes` LinkList exactly as FreeCAD saves it: common(Pad, Pocket)
+      prop('Shapes', { name: 'LinkList', attrs: { 'type': 'App::PropertyLinkList' } }, [
+        { name: 'Link', attrs: { value: 'Pad' } },
+        { name: 'Link', attrs: { value: 'Pocket' } },
+      ]),
+    ]);
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Common', pocketPrism]]);
+    const v = translateObject(multiCommon, () => undefined, undefined, new Set(['Common']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.reason).toBe('brep-rebuilt:pocket-prism');
+    expect(v.calls).toHaveLength(5);
+    const cut = v.calls[4]!;
+    expect(cut.op).toBe('cad.subtract');
+    expect(cut.out).toBe('Common');
+    // P2-R3: the rebuild is self-contained, so its document-graph links
+    // (Shapes → Pad/Pocket) travel as bookkeeping-only docConsumes on the
+    // RESULT call — the flat root sweep must not compound the upstreams the
+    // truth reference treats as referenced intermediates.
+    expect(cut.docConsumes).toEqual(['Pad', 'Pocket']);
+    // and WITHOUT a rebuild verdict it keeps the explicit shape-asset path
+    // (kind 'translated' — the L3 import_brep call is the PURITY GATE's
+    // rejection, not the translator's)
+    const bare = translateObject(multiCommon, () => undefined, undefined, new Set(['Common']), undefined, undefined, undefined, undefined, undefined, new Map());
+    expect(bare.kind).toBe('translated');
+    if (bare.kind === 'translated') {
+      expect(bare.calls.some((c) => c.op === 'cad.import_brep')).toBe(true);
+    }
+  });
+
+  it('translates a resolvable Part::MultiCommon as cad.intersect first (semantic boolean beats rebuild)', () => {
+    // 2026-11-15 MultiCommon endgame: when every `Shapes` member has a live
+    // emitted variable, the honest translation is the parametric boolean
+    // common `cad.intersect(Pad, Pocket)` — L1, members code-consumed, no
+    // frozen rebuild needed. The rebuild path stays only as the fallback for
+    // members that failed to resolve (the test above).
+    const multiCommon = obj('Part::MultiCommon', 'Common', [
+      prop('Shapes', { name: 'LinkList', attrs: { 'type': 'App::PropertyLinkList' } }, [
+        { name: 'Link', attrs: { value: 'Pad' } },
+        { name: 'Link', attrs: { value: 'Pocket' } },
+      ]),
+    ]);
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Common', prism([lineContour([[0, 0], [1, 1], [2, 0], [0, 0]])])]]);
+    const inputVar = (name: string): string | undefined =>
+      name === 'Pad' ? 'Pad' : name === 'Pocket' ? 'Pocket' : undefined;
+    const v = translateObject(multiCommon, inputVar, undefined, new Set(['Common']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.calls).toHaveLength(1);
+    const call = v.calls[0]!;
+    expect(call.op).toBe('cad.intersect');
+    expect(call.out).toBe('Common');
+    expect(call.inputs).toEqual(['Pad', 'Pocket']);
+  });
+
   it('wraps cap arc angles in * RADIAN (the sketchOnPlane degree-read boundary)', () => {
     // a contour with one arc: angles are RADIANS in the canonical contours;
     // the op reads degrees, so the emission must wrap them (D8 gotcha).

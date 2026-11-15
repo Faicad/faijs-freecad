@@ -82,6 +82,53 @@ function square(): Contour[] {
 const NO_CONTOURS = new Map<string, Contour[]>();
 
 describe('M5 codegen', () => {
+  it("excludes a rebuild's document-linked upstream from the root compound (P2-R3 docConsumes)", () => {
+    // HJC_040 Insert shape: Common (Part::MultiCommon) links Pocket via its
+    // `Shapes` LinkList; the rebuild is self-contained (built from the frozen
+    // shape), so Pocket stays code-unconsumed — the flat root sweep must
+    // still exclude it from the assembly members, exactly like
+    // export-fcstd-truth's referenced-set (truth compounds only the roots).
+    const pocket: FcstdObject = simpleObj('Part::Box', 'Pocket', {});
+    const shapes: FcstdProperty = {
+      name: 'Shapes', type: 'App::PropertyLinkList', tagName: 'Property',
+      children: [{
+        name: 'LinkList', type: '', tagName: 'LinkList',
+        children: [{
+          name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '',
+          attributes: { value: 'Pocket' },
+        }],
+        valueXml: '', valueText: '', attributes: {},
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    };
+    const common: FcstdObject = { type: 'Part::MultiCommon', name: 'Common', properties: new Map([['Shapes', shapes]]) };
+    const doc: FcstdDocument = {
+      objects: [pocket, common],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const rect: Contour = {
+      segments: [
+        { kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 },
+        { kind: 'line', x1: 10, y1: 0, x2: 10, y2: 10 },
+        { kind: 'line', x1: 10, y1: 10, x2: 0, y2: 10 },
+        { kind: 'line', x1: 0, y1: 10, x2: 0, y2: 0 },
+      ],
+      closed: true,
+    };
+    const rebuilds = new Map([
+      ['Common', { tier: 'prism', plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] }, contours: [rect], dir: [0, 0, 4] }],
+    ]);
+    const r = generateModel(doc, new Map(), NO_CONTOURS, 't', undefined, new Set(['Common']), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(r.code).toContain('let Pocket = cad.box(');
+    expect(r.code).toContain('let Common = cad.extrude(');
+    // Pocket is document-referenced by Common's Shapes → NOT a root member:
+    // with Pocket excluded only Common remains a root, so NO compound is
+    // emitted at all (single root) — and no assembly line mentions Pocket.
+    expect(r.code).not.toContain('cad.compound');
+    expect(r.code).not.toContain('members: [Pocket');
+  });
+
   it('orders Box → Cut in dependency order and lowers to sN/<source-name>', () => {
     const doc: FcstdDocument = {
       objects: [
