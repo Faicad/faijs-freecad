@@ -160,6 +160,29 @@ HJC_040 类阶梯孔壳体：prism 层 cap extrude 因阶梯孔失败 ⇒ 识别
 
 显式 KNOWN-GAP（R3a 细化 reason），待 faijs bspline/sweep 段模型立项后重判。与 P2-R2 Tier D 同一语义：网格/扫掠转换产物无解析参数，绝不近似。
 
+### 3.7 Tier I — prism + draft（模塑拔模，Tier E 18 复攻）—— 探针完成，**0/18 不落地**
+
+Tier E 证伪 chamfer 时实测同一批 18 成员携带模塑拔模角（DIP x 侧 12°/y 侧 6°、TO220 侧面 10-15°、阶梯顶 z=3.5/3.8）。Tier I 探针验证「prism + draft（+ shelf cut）」读法：反平行 cap 对 → 底轮廓 prism extrude（vol ≥ target·(1−1e-6) 预滤）→ 逐平面侧面 `kernel.draft` 拔到冻结目标平面组 → 内部 shelf 面 cut（Tier H 机制，draft 后切保证槽壁竖直）→ vol/COM 1e-6。
+
+**机制关键决策**：
+
+- **per-face 有符号拔模角（无枚举）**：目标面须落在冻结平面组 g 上，n(φ)=np·cosφ+u·sinφ=g.n ⇒ **φ = atan2(dot(g.n,u), dot(g.n,np))**。raw 内核 +φ 把面法向朝 pull u 倾斜（fixture 四面 +3° 实证钉死）。全局 sign ±1 枚举被废：TO220_curved 目标 vol 367.75 恰在 sign=+1 的 304.1 与 sign=−1 的 383.3 之间——模塑件混合内外拔模，全局符号不存在。|φ|<0.05° 竖直跳过；**|φ|>30° 跳过**（45°/32° 是倒角/loft 误读，v1 范围 = 模塑拔模）。
+- **neutral edge 中点匹配**：prism 侧面与 base 平面交线（neutral edge）**中点** m → 目标系 mt=m+k0·u → 匹配含 mt 的冻结平面组（排除 base/far 及任何 cap 平行组 |dot(g.n,u)|>1−1e-9，容差 1e-6，最大面积组优先）。中点在拔模面上唯一（hinge），相邻 hinge 只在角上相遇。
+- **平移技巧**：prism 平移 −k0·u 使 base 平面过原点（raw hinge = face ∩ 过原点 ⟂ pull 平面）→ 逐面 draft（handle 按平面方程几何重 derive）→ 平移回。侧面 ⟂ cap ⇒ 平移不改侧面平面方程。
+- **预算**：faces ≤ 96、groups ≤ 24、draft cands ≤ 8、shelf levels ≤ 2。
+
+**自测双 fixture HIT**（`scripts/p2r3-generate-fixtures.ts` 构造）：`solid-drafted-box.brp`（四面 +3°，vol 898.84654 = 解析式 1000−2000t+(4000/3)t²，t=tan3°）cands=4；`solid-drafted-pocket-box.brp`（四面 +3° + 顶面圆角槽 pocket，槽面积 6+2.25π，vol 800.83217）cands=4/cuts=1——机制正确。
+
+**探针结论（2026-11-15，`scripts/p2r3-tieri-probe.ts`，`out/p2r3-tieri-probe.tsv`）：0/18**。miss 全部是诚实否定：
+
+| miss 分型 | 计数 | 成员（best pVol/target 或 vol 对比） | 定性 |
+| --- | --- | --- | --- |
+| prism-too-small | 13 | SK88 Nut002001/Nut003001、SK09 Nut001（0.790）、DIP14/16 Pocket001（0.933）、R_Adj_H_PIHER Pocket001001（0.408）、TO92×2（0.927）、Respirador Feature013/015-018（~0.818） | 最宽截面非 cap 面：六角倒角锥/球顶/沉头锥——最大截面是 mid-body 虚截面，无 cap 面覆盖；DIP 引脚法兰（~7% vol）在体底棱柱外，需 fuse |
+| vol-mismatch | 4 | TO220_Std Chamfer001（342.95 vs 366.86）、TO220_curved Cut002002（362.78 vs 367.75）、Display Cut001001（1733.91 vs 1729.90）、interruptor Chamfer001（11.9 vs 11.666） | 多特征复合：角倒角+台阶+tab、12 边特征（4.0 vol，0.23%）、真 45° 倒角（0.234 vol）——draft 之外还需 chamfer/step op |
+| too-many-faces | 1 | Display Cut001003_solid（127 faces） | 预算拒绝 |
+
+**教训**：18 成员全部是模塑多特征体（draft+chamfer+step+引脚法兰复合），extrude+draft+cut 三 op 内零命中；最接近的 TO220_curved 侧面路径差 1.4%（缺角倒角），draft+chamfer 复合发射链理论上可达但无成员可单靠 draft 达标——复合链属「已知明确缺失的多 op 发射链重判」范畴，与本层证伪不矛盾。tierg SECONDARY 7（拔模体附测）为同一 18 的子集，Tier G/Tier I 双重证伪。P2-R3 探针总格局：**E 0/18、F 0/48、G 0/22、I 0/18 证伪，H 6/19 落地**；blanket 桶维持。
+
 ## 4. 实施顺序（建议，待 O1 裁决）
 
 1. **R3a** reason 细化 + census 脚本前缀匹配 + 单测（正反例：Foot solid / spline solid / RB57 / 保留桶）——量小、零构造风险。
@@ -184,6 +207,8 @@ P2-R2 §5 全部教训继承（运行期尝试禁令、L3 非法、overlay 降�
 20. **类型外形状载体是隐形 ship 阻塞**（Tier H 验收实证）：文件级 parity not-shipped 的归因必须到**对象+资产**粒度——Insert 两文件 Tier H 命中后首轮定向 parity 仍 4/4 not-shipped，真阻塞是 `Part::MultiCommon`（类型在 rebuild wiring 之外，冻结布尔结果走 shape-asset L3）。语料类型扫描（family-scan）应作为新 tier 接线的标准前置侦察。
 21. **同名 tgz 内容变更后 npm 从 cache 按 lock integrity 回退旧包**（MultiCommon 终局实证，坑 19 的强化）：`Remove-Item node_modules/<pkg>` + `npm install` 在「同名 tgz 重 pack 且内容已变」时**不够**——lock 里的 integrity 指向旧 tarball，npm 从本地 cache 恢复旧内容（文件时间戳是新的，内容是旧的，极易误判已刷新）。纪律：重装必须显式 `npm install <tgz 路径>` 刷新 lock integrity；装后必须抽查**新代码标记**（本轮 `cad.intersect` 字面量在 dist 里搜得到才算数），时间戳不算证据。
 22. **运行期导出约定：一切未消费顶层 var 各导出为独立终端 step**（tierh3 实证）：bookkeeping-only 的排除（docConsumes 把上游挡出 assembly members）不等于消费——被排除的 var 会**泄漏为独立终端**（`out.step_0_Pocket.step`），parity 仍 fail。治理顺序：①语义消费（成员可解析 → `cad.intersect`，L1）永远优先；②bookkeeping 排除只作辅助防线；③object 级 DCE 慎用——people `--include-2d` 锚点依赖「未消费 profile 泄漏为 2D 终端」的现状，DCE 会破坏既有 parity 输入面。
+23. **raw 内核 ≠ faijs L1 适配器**（Tier I 探针实证）：探针/fixture 脚本的 `initOcctWasm()`（`@faicad/faijs/occt-kernel/occtKernel`）返回 **raw OcctKernel wrapper**（occt-wasm dist/index.js），契约是 `draft(shape, face, angleRad, pull)` 单面+弧度+方向对象、hinge = face ∩ 过原点 ⟂ pull 平面、`translate(shape,dx,dy,dz)`/`cut(a,b)`/`extrude(h,dx,dy,dz)` 同 raw；faijs L1 适配器（occt-primitives.js，`draft(412)`/`translate(231)`）是另一层，多面 fold 传 stale handles 不可信。用 L1 签名调 raw 对象 → neutral 落进 pull 槽 → `OcctError: draft: gp_Dir() - input vector has zero norm`。纪律：探针脚本一律 raw 契约 + per-face 调用 + 每次操作后几何重 derive。
+24. **全局拔模符号不存在**（Tier I 探针实证）：模塑件常混合内外拔模——TO220_curved 目标 vol 367.75 恰在全局 sign=+1 的 304.1 与 sign=−1 的 383.3 之间，枚举全局 sign 是错误模型。正确推导是 per-face 有符号角 **φ = atan2(dot(g.n,u), dot(g.n,np))**（目标面法向与竖直 np、pull u 的几何关系唯一确定 φ，无枚举）。附：|φ|>30° 是倒角/loft 误读（TO220 侧面 45°/32° 为角倒角平面），v1 范围 = 模塑拔模 0.05°~30°；预滤 `prismVol ≥ target` 仅在 base cap 是最宽截面时有效——本族目标的最宽截面多为 mid-body 虚截面（锥/球/沉头），prism-too-small 是该前提的诚实拒绝。
 
 ## 6. 开放问题（需用户裁决）
 
@@ -216,3 +241,8 @@ Tier H 验收记录（2026-11-15 落地完成）：
 - [x] parity 三锚点零回归（Tier H tgz）：flips4 44/0/6、p0-4 23/9、people 13/13
 - [x] MultiCommon 接线（验收期发现，坑 20）：`Part::MultiCommon` 冻结布尔结果接入同一 rebuild wiring；语料 17 文件、三锚点零交集
 - [x] MultiCommon 终局（tierh4）：语义优先 `cad.intersect(Shapes 成员)`（L1）+ rebuild fallback + docConsumes sweep 防线（坑 21/22）；定向 4 文件 **pass 2 / fail 0 / not-shipped 2**（既有 L3 阻塞），Insert_GND 406.456 / Insert_phase_neutral 368.856 vol 相对差 ≤6e-9，solids 2=2，单终端无泄漏；全量单测 **490 passed/22 skipped** 零回归（+1 intersect 优先路径测试）
+
+Tier I 验收记录（2026-11-15 探针完成，不落地）：
+
+- [x] Tier I 命中率探针入库（`scripts/p2r3-tieri-probe.ts` + `--selftest` 双 fixture HIT（`solid-drafted-box.brp` 四面 +3° vol 898.84654 / `solid-drafted-pocket-box.brp` +3°+圆角槽 pocket vol 800.83217）+ 数据 `out/p2r3-tieri-probe.tsv`）：**0/18（prism-too-small 13 / vol-mismatch 4 / too-many-faces 1），Tier I 不落地**（§3.7 失配分类表）；fixtures `solid-drafted-{box,pocket-box}.brp` 随 `scripts/p2r3-generate-fixtures.ts` 入库；无发射 ⇒ 无新构造性验证单测需求
+- [x] tierg SECONDARY 7（拔模体附测名单）经查为 Tier E 18 的子集，无增量目标；P2-R3 探针总格局 E 0/18 / F 0/48 / G 0/22 / I 0/18 证伪 + H 6/19 落地，blanket 桶维持；坑 23/24 入册（raw 内核 vs L1 适配器契约 / 全局拔模符号不存在）

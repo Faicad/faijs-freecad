@@ -27,6 +27,10 @@ const kernel = (await initOcctWasm()) as never as Record<
   getShapeType(h: number): string;
   getSubShapes(h: number, t: string): number[];
   surfaceType(f: number): string;
+  surfaceNormal(f: number, u: number, v: number): { x: number; y: number; z: number };
+  uvBounds(f: number): { uMin: number; uMax: number; vMin: number; vMax: number };
+  getSurfaceCenterOfMass(f: number): { x: number; y: number; z: number };
+  getSurfaceArea(f: number): number;
   getVolume(h: number): number;
   reverseShape(h: number): number;
   toBREP(h: number): string;
@@ -52,6 +56,42 @@ function rectWire(x0: number, y0: number, z: number, w: number): number {
 function save(handle: number, name: string): void {
   writeFileSync(`${outDir}/${name}`, kernel.toBREP(handle), 'utf8');
   console.log(`wrote ${name} (${kernel.getShapeType(handle)})`);
+}
+
+// makeDraftedBox — a 10×10×10 box at z∈[5,15] with all 4 side faces drafted
+// angleDeg around the bottom contour (neutral plane z=5). The kernel here is
+// the RAW OcctKernel wrapper (initOcctWasm), whose draft contract is
+// `draft(shape, face, angleRad, pull)` — single face, radians, no neutral:
+// the hinge is the face ∩ (plane through the origin ⟂ pull) line, so the
+// shape is translated down for the draft and back after — the sides are ⟂
+// to the caps, so the z-shift does not change any side plane offset, and
+// the face selection (|n_z| < 0.01) works identically in both frames.
+// Positive angle tilts inward (draft experiment: box(20,20,10)@3° per-face
+// delta −52.4078 = ½·20·10²·tan3°, hinge at z=0). Per-face calls with
+// geometric re-derivation between calls (handles are not stable across
+// kernel queries; the faijs L1 multi-face fold passes stale handles).
+function makeDraftedBox(angleDeg: number): number {
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const box = kernel.makeBox(10, 10, 10);
+  let solid = kernel.getSubShapes(box, 'solid')[0]!;
+  solid = kernel.translate(solid, 0, 0, 5); // z ∈ [5,15]
+  let work = kernel.translate(solid, 0, 0, -5); // neutral plane z=0 = box bottom
+  if (kernel.getShapeType(work) !== 'solid') throw new Error('translate did not preserve the solid');
+  for (let i = 0; i < 4; i++) {
+    const side = kernel
+      .getSubShapes(work, 'face')
+      .find((f) => {
+        if (kernel.surfaceType(f) !== 'plane') return false;
+        const uv = kernel.uvBounds(f);
+        const n = kernel.surfaceNormal(f, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2);
+        const l = Math.hypot(n.x, n.y, n.z);
+        return l > 1e-12 && Math.abs(n.z / l) < 0.01;
+      });
+    if (side === undefined) throw new Error(`drafted box: no vertical side face left at iteration ${i}`);
+    work = kernel.draft(work, side, rad(angleDeg), p(0, 0, 1));
+    if (kernel.getShapeType(work) !== 'solid') throw new Error(`draft iteration ${i} did not give a solid`);
+  }
+  return kernel.translate(work, 0, 0, 5);
 }
 
 // solid-spline-surface.brp — ruled loft of two rect wires: 4 bspline side
@@ -232,4 +272,66 @@ function save(handle: number, name: string): void {
   const expect = 400 - (6 + 2.25 * Math.PI) * 1.5;
   if (Math.abs(vol - expect) > 1e-6) throw new Error(`pocket box volume ${vol} != ${expect}`);
   save(cutSolid, 'solid-pocket-box.brp');
+}
+
+// solid-drafted-box.brp — the Tier I target class: a prism whose side faces
+// carry a molding draft (the DIP/TO-220 molding-draft families). 10×10×10
+// box at z∈[5,15], all 4 sides drafted 3° around the bottom contour
+// (neutral z=5 via the translate trick), cut NOTHING — the probe must
+// rebuild it as base-cap extrusion + 4 per-face drafts. Closed form:
+// cross-section (10−2tz)² at height z above the neutral, t=tan3° ⇒
+// vol = ∫₀¹⁰(10−2tz)²dz = 1000−2000t+(4000/3)t² = 898.84654; the bottom cap
+// stays the full 10×10 rect (area 100), 6 faces, drafted side |n_z|=sin3°.
+{
+  const solid = makeDraftedBox(3);
+  const t = Math.tan((3 * Math.PI) / 180);
+  const expect = 1000 - 2000 * t + ((4000 / 3) * t * t);
+  const vol = kernel.getVolume(solid);
+  if (Math.abs(vol - expect) > 1e-4) throw new Error(`drafted box volume ${vol} != ${expect}`);
+  const faces = kernel.getSubShapes(solid, 'face');
+  if (faces.length !== 6) throw new Error(`drafted box has ${faces.length} faces, expected 6`);
+  let bottomArea = 0;
+  let sides = 0;
+  const sin3 = Math.sin((3 * Math.PI) / 180);
+  for (const f of faces) {
+    const uv = kernel.uvBounds(f);
+    const n = kernel.surfaceNormal(f, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2);
+    const l = Math.hypot(n.x, n.y, n.z);
+    const nz = Math.abs(n.z / l);
+    if (nz > 0.999) {
+      if (kernel.getSurfaceCenterOfMass(f).z < 10) bottomArea += kernel.getSurfaceArea(f);
+    } else if (nz > 1e-6) {
+      sides++;
+      if (Math.abs(nz - sin3) > 1e-6) throw new Error(`drafted side |n_z| ${nz} != sin3° ${sin3}`);
+    }
+  }
+  if (Math.abs(bottomArea - 100) > 1e-6) throw new Error(`drafted box bottom area ${bottomArea} != 100`);
+  if (sides !== 4) throw new Error(`drafted box has ${sides} drafted sides, expected 4`);
+  save(solid, 'solid-drafted-box.brp');
+}
+
+// solid-drafted-pocket-box.brp — the Tier I target class WITH a top pocket:
+// the drafted box (sides 3° around z=5) with a rounded-end slot (centerline
+// x 4..6, r=1.5, shelf z=7.5) cut from the top — pad → draft → pocket, so
+// the slot walls stay vertical (the probe must draft the sides and only
+// then cut the shelf). vol = 1000−2000t+(4000/3)t² − (6+2.25π)·7.5
+// = 800.83217̄.
+{
+  const drafted = makeDraftedBox(3);
+  const z = 7.5;
+  const a1 = kernel.makeArcEdge(p(4, 3.5, z), p(2.5, 5, z), p(4, 6.5, z));
+  const l1 = kernel.makeLineEdge(p(4, 6.5, z), p(6, 6.5, z));
+  const a2 = kernel.makeArcEdge(p(6, 6.5, z), p(7.5, 5, z), p(6, 3.5, z));
+  const l2 = kernel.makeLineEdge(p(6, 3.5, z), p(4, 3.5, z));
+  const slotFace = kernel.makeFace(kernel.makeWire([a1, l1, a2, l2]));
+  // tool overhangs above the drafted top (z 7.5..20) so the boolean is clean
+  const tool = kernel.extrude(slotFace, 0, 0, 12.5);
+  const cut = kernel.cut(drafted, tool);
+  const cutSolid = kernel.getShapeType(cut) === 'solid' ? cut : kernel.getSubShapes(cut, 'solid')[0]!;
+  if (kernel.getShapeType(cutSolid) !== 'solid') throw new Error('drafted pocket cut did not give a solid');
+  const t = Math.tan((3 * Math.PI) / 180);
+  const expect = 1000 - 2000 * t + ((4000 / 3) * t * t) - (6 + 2.25 * Math.PI) * 7.5;
+  const vol = kernel.getVolume(cutSolid);
+  if (Math.abs(vol - expect) > 1e-4) throw new Error(`drafted pocket box volume ${vol} != ${expect}`);
+  save(cutSolid, 'solid-drafted-pocket-box.brp');
 }
