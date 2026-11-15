@@ -1,0 +1,135 @@
+# P2-R4 调研与实施方案：多 op 发射链复合（draft+chamfer+step、fuse 引脚法兰等）
+
+## 0. 需求来源
+
+P2-R3 五探针收束（E 0/18、F 0/48、G 0/22、I 0/18 证伪，H 6/19 落地 9 flips，blanket 144→135，见 `2026-11-14-p2r3-notaprism-recon.md` §3.7 总格局）。证伪结论的共同根因不是「读法错」而是「单 op / 三 op 读不完」：Tier I 四个 vol-mismatch 成员全部只差 draft 之外的一两个特征（角倒角、45° 倒角、台阶）；Tier I 十三个 prism-too-small 里六角锥顶螺母、DIP 引脚法兰是 fuse/chamfer 可达的。用户裁决立项 P2-R4：多 op 发射链复合。
+
+## 1. 目标与 KPI
+
+- **目标**：对 blanket 裸桶 135 中「多特征复合、但每个特征都是标准 op」的成员，建立多 op 发射链模板（分析层模板识别 + 发射层链式调用），逐模板构造性验证命中才落地。
+- **KPI**：
+  - 每个模板独立裁决：命中率探针（含发射演练双门，见 §3.2）> 0 才落地；
+  - 落地模板合计 census flips 预期 **8~20 个形状**（blanket 135 → 115~127），保底目标 interruptor + Nut×3 + DIP×2（7 个机制上最明确的）；
+  - 落地后 parity 三锚点零回归（flips4 44/0/6、P0-4 23/9、People 13/13）+ census 零漂移门 + 全量单测零回归；
+  - 铁律不变：转换期静态判定、vol+COM 1e-6 构造性验证、判不了显式 gap、绝不近似。
+
+## 2. 侦察数据（2026-11-15 实测）
+
+### 2.1 census 构成与可达目标盘点
+
+802 形状：prism 83 / revolute 19 / pocket-prism 9（R3 已落地）/ compound 15 / face 13 / blanket **135**（裸 not-a-prism）+ spline-surface 84 + solid-tessellation-import 18 + revolution-surface 1（显式 gap，R4 不碰）。
+
+从五个探针的残差提取 R4 候选目标（机制差距全部有实测数据支撑）：
+
+| 来源 | 成员 | 差距实测 | 缺失特征（R4 目标） | 模板归属 |
+| --- | --- | --- | --- | --- |
+| Tier I vol-mismatch | interruptor Chamfer001 | 11.9 vs 11.666（差 0.234） | 真 45° 倒角（Tier E 实测 w 0.300/0.550/2.600×4 边） | **T-A** |
+| Tier I prism-too-small | SK88 Nut002001/Nut003001、SK09 Nut001（3 个） | prism-only 0.790 | 六角顶边 chamfer → 锥顶 | **T-A** |
+| Tier I prism-too-small | Respirador Feature013/015-018（5 个） | ~0.818 | 沉头锥（孔边 chamfer） | **T-A**（待验） |
+| Tier I prism-too-small | DIP14/16 Pocket001 | 0.933（引脚法兰 ~7% vol 在体底棱柱外） | 引脚法兰 fuse | **T-C** |
+| Tier I vol-mismatch | TO220_Std Chamfer001 | 342.95 vs 366.86 | 拔模 + 角倒角 + 台阶 | **T-B** |
+| Tier I vol-mismatch | TO220_curved Cut002002 | 362.78 vs 367.75（差 1.4%，最接近） | 拔模 + 角倒角 | **T-B** |
+| Tier I vol-mismatch | Display Cut001001/003_solid | 1733.91 vs 1729.90（12 边特征 4.0 vol，0.23%）/ 127 faces | 拔模 + 边特征链 | **T-B**（预算内才做） |
+| Tier H vol-mismatch | PT-10 Fillet001001×2（7 pockets） | filleted pocket 槽口收缩 → 过切 | pocket + 槽口 fillet | **T-D** |
+| Tier H vol-mismatch | HJC Assembly Common + Body Common001001（3 pockets + boss 上升料） | boss 上升 → 过切 | 多 pocket 链 + boss fuse | **T-E** |
+| Tier I prism-too-small | TO92×2（0.927 球顶）、R_Adj（0.408） | 球顶/薄壁 | 无标准 op 组合可达 | 显式 gap 维持 |
+
+预期命中（机制明确度排序）：**保底 7**（interruptor + Nut×3 + DIP×2 + TO220_curved）、**乐观 15~20**（+TO220_Std、PT-10×2、HJC×2、Respirador 部分、Display 预算内）。
+
+### 2.2 faijs 运行期 op 面盘点（发射层可用性实测，2026-11-15）
+
+`@faicad/faijs` dist/api 全量扫描 + 关键 op d.ts 精读，R4 需要的 op **全部存在**且已在 api-namespace 导出表：
+
+| op | 签名要点（实测） | 约束/坑 |
+| --- | --- | --- |
+| `cad.chamfer(input, {edges, type, width/width1+width2/angle})` | type: equal/twoDistances/distanceAngle；edges: EdgeTopoRef[] 或 CadQuery 选择器字符串 | 凹棱（β≥180°）→ `E_CHAMFER_REFLEX_EDGE`；twoDistances per-edge 换算（§3.5 of chamfer.d.ts） |
+| `cad.fillet(input, {edges, radius})` | 等半径（M1）；edges 同 chamfer 寻址 | BREP-only；filletWithHistory 面演化 + roleTable 传播 |
+| `cad.draft(input, {faces, angleDeg, pull?, neutral?})` | faces: FaceTopoRef[]/选择器字符串；**engines:['occt'] 实证收窄** | **neutral 只支持原点**（occt-wasm 原生 draft 无 neutral 形参；非原点显式报错不静默）——发射层必须用「z=0 建模 + translate 回位」链 |
+| `cad.union/fuse(...shapes)`、`cad.subtract/cut(...)`、`cad.intersect(...)` | 变参变量引用 | tierh4 已实证 intersect；union 未实证（T-C 发射演练必测） |
+| `cad.translate(input, {offset})` | 中立 op；occt 走 translateWithHashEvolution **传播 roleTable** | draft 原点中性点的配套平移；选面跨 translate 不丢 |
+| `cad.extrude/sketchOnPlane/revolve/loft/punchHole` | 既有 | R3 已大量实证 |
+| 选择器引擎 | `api/cadquery-selectors/*`：上游 selectors.py 语义（`>`、`<`、`>>`、`<<`、`(x,y,z)` 簇、`|` 方向平行） | **`cad.edgeRef`/序号禁用于生成脚本**（序号跨内核漂移，d.ts 明文）——发射只能用选择器字符串或 TopoRef 字面量 |
+| `resolveFaceEdgeSelection(shape, sel)` | 面选择器 → 该面边集（链式加宽） | 面级+边级组合寻址的备选路径 |
+
+### 2.3 P2-R3 沉淀的可复用机制（探针资产）
+
+- Tier E 探针：chamfer 宽度推导（w=0.300/0.550/2.600 逐边实测）+ chamfer 机制自测（已知答案 fixture HIT）；
+- Tier I 探针：per-face 有符号拔模角 φ=atan2(dot(g.n,u), dot(g.n,np)) + neutral-edge 中点组匹配 + base-to-origin 平移技巧 + draft 后 shelf cut；
+- Tier H 已落地层：`PocketPrismRebuild` 分析层 + pocket-prism 发射链（T-D/T-E 直接在其上扩展）；
+- Tier I 坑 23：raw 内核契约（探针用）与 L1/运行期 op 契约（发射用）**不同层不同契约**——探针几何门走 raw，发射演练门走运行期 `cad.*`。
+
+## 3. 分层设计
+
+### 3.1 模板族定义（按机制明确度排序，逐模板独立探针→独立裁决）
+
+- **T-A「prism + chamfer」**（最高优先）：anti-parallel cap 对 → 底轮廓 prism extrude → 顶/底边组 chamfer（等距或距角）→ vol+COM 1e-6。子类：阶梯板 45°（interruptor）、六角锥顶（Nut：hex prism 顶边 chamfer，Tier E 探针已实证 chamfer 可产锥顶）、沉头孔（Respirador：prism + punchHole + 孔边 chamfer）。Tier I 探针数据可直接复用（0.790 的 prism-only 基线 + 锥顶差值即 chamfer 宽度目标）。
+- **T-C「prism(+draft) + fuse」**：主体 prism（+拔模）+ 法兰/引脚平板逐个 extrude + `cad.union` 序列。DIP 引脚法兰：法兰是薄板（Tier I 实测 108.7 面积 × 3.4 厚），从 target 的平面组直接反解法兰轮廓与位置；主体 0.933 基线已在 Tier I 实测。
+- **T-B「prism + draft + chamfer（+ step）」**（最难，TO220 双雄 + Display）：Tier I 侧面路径 362.78 vs 367.75 只差角倒角——在 Tier I 机制上加顶角边 chamfer 尾巴；step 用双 prism fuse 或第二 cap 对分层。Display Cut001003_solid 127 faces 超预算（faces≤96）维持拒绝；Cut001001 12 边特征需逐边可解析才做。
+- **T-D「pocket + fillet」**：已落地 pocket-prism 链尾加槽口边 fillet（PT-10：7 pockets 槽口收缩即 fillet 半径，从 shelf 面与实际开口轮廓差反解半径）。
+- **T-E「多 pocket 链 + boss fuse」**：HJC 3-pocket + boss 上升料——pocket-prism 层扩多 shelf 层（预算 shelf≤2 → ≤4）+ boss 作为独立 prism fuse。
+
+### 3.2 探针设计——**双门方法论（P2-R4 核心升级）**
+
+P2-R3 坑 17 教训：探针 HIT ≠ 发射链可行。R4 探针每模板必须**同时过两门**才算命中：
+
+- **G1 几何门（raw kernel）**：P2-R3 惯例——已知答案 fixture 自测（机制正确性证明）+ 全族构造性验证 vol+COM 1e-6。fixture 扩展：`solid-hex-chamfer-nut.brp`（T-A）、`solid-flange-fuse-box.brp`（T-C）、`solid-draft-chamfer-box.brp`（T-B）、`pocket-fillet-box.brp`（T-D）、`pocket-boss-fuse-box.brp`（T-E），全部随 `p2r3-generate-fixtures.ts` 模式生成（后续更名 `p2r4-generate-fixtures.ts` 或沿用）。
+- **G2 发射演练门（运行期 faijs）**：**每个模板至少一个代表成员**，把 G1 的构造过程翻译成真实 `cad.*` 调用链（sketchOnPlane → extrude → chamfer/draft/fuse → …），在 faijs 运行期跑通并导出验证 vol——**发射寻址（选择器字符串表达力）、role 传播、draft 原点中性点、union 实际行为、变量消费/导出约定**全部在此门实证。G2 失败的模板允许修发射方案重试一次，仍失败则该成员降级 gap（`emit-chain-unsupported` 细化 reason），G1 结果保留在案。
+
+G2 重点验证清单（发射层风险，全部要在演练里定案）：
+
+1. **选边表达力**：六角锥顶 = 「顶面 6 边」的选择器写法（`resolveFaceEdgeSelection` 面级加宽 or `">Z"` 簇语义）；TO220 角倒角 = 「4 条竖直角边」且**不能**误选轮廓竖边——`|Z` 会全选，需要簇/坐标过滤，逐模板实测；
+2. **draft 链**：sketchOnPlane(z=0) → extrude → draft(angleDeg, pull, neutral 默认原点) → translate(offset) 回位——translate 传播 roleTable 后后续 chamfer 选边是否仍可寻址；
+3. **union 变参**：`cad.union(a, b, c)` 多输入实测（tierh4 只实证了 intersect）；
+4. **chamfer 凹棱**：DIP 法兰与主体相交的凹棱 chamfer → `E_CHAMFER_REFLEX_EDGE` 的规避（避免选凹棱 or 该特征放弃）。
+
+### 3.3 落地设计（G1+G2 双门通过后）
+
+- **分析层** `src/rebuild/brep-analytic.ts`：每模板一个 `XxxSpec`/`Rebuild` 接口，探针语义逐字复刻（Tier H 模式）+ 确定性预算（faces≤96、groups≤24、链深 ops≤32、chamfer 边数≤16、fuse 件数≤4、pocket 层≤4）；`analyzeSolidHandle` 链接线顺序按模板优先级，前模板 miss 不阻塞后模板。
+- **发射层** `src/feature-translate.ts`：plans 扩模板分支；每模板发射链 = 既有 sketch/extrude 骨架 + 模板尾巴（chamfer/draft/union/fillet 调用 + translate 回位）；`parametricLevel:'rebuilt'` 记账 + reason `brep-rebuilt:<template>`。
+- **寻址策略**：优先选择器字符串（可移植、AI 生成形态）；选择器表达力不足的模板用 TopoRef 字面量（依赖 role 传播链实测）；序号一律禁止（坑 23 + edgeRef d.ts 明文）。
+- **产品级翻转**：同 R3 规则——产品完整才发货，兄弟成员仍 gap 的文件不翻转。
+
+### 3.4 发射链寻址备选方案（G2 定案前的预案）
+
+| 方案 | 优点 | 风险 | 裁决点 |
+| --- | --- | --- | --- |
+| A. CadQuery 选择器字符串 | 可移植、运行期原生 | 表达力：簇/坐标过滤能否精确圈住目标边且不误选 | G2 逐模板实测 |
+| B. TopoRef 字面量（role 线路） | 精确到边 | 依赖 extrude/translate/chamfer 的 roleTable 传播链完整 | G2 实测 role 血统 |
+| C. 几何重 derive 后再选（发射期不可行——运行期无 derive 层） | — | 违反发射层形态 | 排除 |
+
+A 为默认，A 不足处 B 补位；两者都不足的特征放弃（诚实降级）。
+
+## 4. 实施顺序
+
+1. **T-A 探针**（G1 fixture `solid-hex-chamfer-nut.brp` 自测 → 全族 interruptor + Nut×3 + Respirador×5 构造性验证 → G2 发射演练 interruptor + Nut 各一）——机制最明确、保底目标 4~9 个；
+2. T-A 落地（若命中）：分析层 + 发射层 + 单测 + census/parity 门；
+3. **T-C 探针**（DIP×2）→ G2（union + 凹棱规避）→ 落地；
+4. **T-B 探针**（TO220 双雄 + Display Cut001001）→ G2（draft 链 + translate + 角倒角选择器）→ 落地；
+5. **T-D/T-E 探针**（Tier H 残差 PT-10×2 + HJC×2）→ 落地；
+6. 每步独立验收，不做大爆炸合并；全部收束后更新 blanket reason 细化（`emit-chain-unsupported`）与 plan 文档。
+
+## 5. 坑与纪律（预判，全部仍生效）
+
+P2-R3 坑 1-24 全部继承。R4 预判新增：
+
+- **R4-1（draft 原点中性点）**：运行期 `cad.draft` neutral 只支持原点（非原点显式报错）；发射链必须 z=0 建模 + `cad.translate` 回位，且 translate 后 roleTable 传播需 G2 实证。
+- **R4-2（序号禁令）**：发射脚本边/面寻址禁止序号（`cad.edgeRef` 是查询桥，d.ts 明文「不用于脚本生成」）——只能选择器字符串或 TopoRef 字面量。
+- **R4-3（选择器误选）**：`|Z` 类方向选择器会选中所有平行边（含轮廓竖边），chamfer 误选 = 几何破坏——G2 必须逐模板验证选中集与目标边集**恰好相等**，宁缺毋滥。
+- **R4-4（union 凹棱）**：fuse 后主体/法兰交线是凹棱，任何后续 chamfer/fillet 碰到凹棱 → `E_CHAMFER_REFLEX_EDGE`/内核异常——发射顺序设计避开（先特征后 fuse 或该特征放弃）。
+- **R4-5（预算）**：多 op 链组合爆炸风险高于 R3——链深/件数/边数预算必须在探针就位，同形状永远同判定同成本。
+- **R4-6（raw ≠ L1 ≠ 运行期 op 三层契约）**：坑 23 的扩展——探针 G1 走 raw kernel 契约、G2 走运行期 `cad.*` op 契约（参数名/单位/寻址形态都不同），两层各自实证，禁止互相推演。
+
+## 6. 开放问题（需用户裁决）
+
+- **O1（范围）**：本轮做哪些模板？(a) 仅 T-A（保底 4 个，最小风险）；(b) T-A + T-C（保底 6~7 个，**推荐**）；(c) T-A/B/C/D/E 全做（乐观 15~20，T-B 的 draft 链与 Display 12 边特征风险高）。
+- **O2（Display Cut001001）**：12 个边特征（4.0 vol，0.23%）逐边可解析才做，还是直接显式 gap？推荐探针阶段实测后裁决。
+- **O3（Respirador 沉头）**：punchHole + 孔边 chamfer 的组合比纯 prism+chamfer 多一跳，5 个成员值不值得做由 T-A 探针实测命中率决定（推荐随 T-A 顺带，不单独立项）。
+
+## 7. 验收清单
+
+- [ ] T-A 探针：G1 fixture 自测 HIT + 全族构造性验证 + G2 发射演练（interruptor + Nut 代表成员）双门结论
+- [ ] T-A 落地（若命中）：分析层 + 发射层 + 正反例单测；census flips 记录；parity 三锚点零回归
+- [ ] T-C 探针 + 落地（同上口径）
+- [ ] T-B/T-D/T-E 探针 + 落地（按 O1 裁决范围）
+- [ ] 全量 vitest 零回归；census 门 802 零漂移（仅记录 flips）
+- [ ] 本文档随每步更新坑册与验收记录
