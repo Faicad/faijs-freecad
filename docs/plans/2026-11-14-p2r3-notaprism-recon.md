@@ -121,9 +121,19 @@ census 稳定性：`p2f1-partfeature-tier-census.ts` 桶键改前缀匹配（`no
 **教训**：侦察族「tapered-loft」标签的假设（平行 cap 对面积不等 ⇒ 可双截面 loft 重建）被整体证伪——cap 不等只是「非 prism」的判据，不构成「可 loft」的证据；族内成员（托盘支架、散热器、二极管体）实为多 op 复杂体。P2-R3 单 op 层挖掘至此两条路证伪（Tier E 0/18、Tier G 0/22）。
 
 
-### 3.5 R3e — 阶梯孔 / 部分回转（revolve-variant 19）
+### 3.5 R3e — Tier H：prism + pocket cut（revolve-variant 19）—— 探针完成，**6/19 落地中**
 
 HJC_040 类阶梯孔壳体：prism 层 cap extrude 因阶梯孔失败 ⇒ 识别阶梯圆柱族（轴 ∥、半径分段）⇒ prism + `cad.punchHole` 序列。构造性验证逐 op。部分回转（cap 对缺失但轴对称）⇒ 截面 + `cad.revolve`（角度 < 2π）。命中不了的成员留在 `not-a-prism`。
+
+**探针结论（2026-11-15，`scripts/p2r3-tierh-probe.ts` + `scripts/p2r3-tierh-recon.ts`，`out/p2r3-tierh-probe.tsv`）**：**6/19 命中** —— P2-R3 四个探针里第一个正命中 tier（E 0/18、G 0/22、F 0/48 之后）。机制（双 op 纪律内：extrude + cut，运行期 `cad.cut`/`cad.subtract` 实测存在）：cap 对 → 底轮廓 prism extrude（vol ≥ target 预滤，pocket 只删料）→ 内部 ∥ cap 的 shelf 面（0 < s < d 严格居间）即 pocket 底面，其轮廓就是槽轮廓 → tool = shelf 面沿开口方向 extrude（depth = d−s 或 s）→ 逐 `kernel.cut` → vol/COM 1e-6。自测 `solid-pocket-box.brp`（10×10×4 盒顶切 r=1.5 圆角槽深 1.5，vol 380.3971）HIT。
+
+| 结果（计数） | 成员 | 定性 |
+| --- | --- | --- |
+| **HIT 6** | HJC_040 Assembly Common001/002/003 + Insert_GND/Insert_phase_neutral Common001（各 cuts=1，双 op）+ Switching power supply Part__Feature009（cuts=3） | HJC_040 插片/端子板族：成形轮廓 prism + 单圆角槽 pocket；插片族 recon 定点手验：111.18×2 − 19.14×1 = 203.22 ≈ 203.228（shelf 面积精确 = cap 面积差） |
+| MISS no-cap-pair 7 | DaggerPod、PT-10 Cut001×2、TO18 Pad003、interruptor Offset001、Respirador×2 | 无反平行 cap 对（外壳/罐体/薄壁 Offset 体/电位器壳） |
+| MISS vol-mismatch 6 | PT-10 Fillet001001×2（7 pockets，filleted pocket 槽口收缩 shelf 面更大 → 过切）、TO39（revolution 面）、LMK10luu（圆柱外壁主导）、HJC Assembly Common + Body Common001001（3 pockets，含 boss 上升料 → 过切） | 诚实失配：pocket 边圆角 / boss 上升 / 圆柱外壁超出双 op 范围 |
+
+**落地裁决**：命中率 6/19 且 5 成员为纯双 op —— 落地（`PocketPrismRebuild` 分析层 + `feature-translate` 发射 sketchOnPlane+extrude+cut 链 + pocket-box 单测 + census/parity 门）。产品级翻转受「产品完整才发货」规则约束：HJC_040 Assembly/Common 兄弟成员仍 gap 的文件不翻转，Insert_GND 等单成员文件视其余对象健康度而定。
 
 ### 3.6 Tier D 维持：spline-surface 85 + revolution-surface 1
 

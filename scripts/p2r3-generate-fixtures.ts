@@ -207,3 +207,29 @@ function save(handle: number, name: string): void {
   if (vol < 700 || vol > 1000) throw new Error(`mixed fillet box volume ${vol} out of range`);
   save(fl, 'solid-fillet-mixed-box.brp');
 }
+
+// solid-pocket-box.brp — a 10×10×4 box with a rounded-end slot pocket
+// (centerline x 4..6, r=1.5, depth 1.5) cut from the top: the bottom cap
+// stays the full 10×10 rect, the top cap carries the slot as an inner wire,
+// the shelf plane at z=2.5 keeps the slot footprint (the `revolve-variant`
+// Tier H target class — prism + shelf-contour pocket cut, the HJC_040
+// insert/plate family; vol = 400 − (6 + 2.25π)·1.5 = 380.3971̄).
+{
+  const box = kernel.makeBox(10, 10, 4);
+  const solid = kernel.getSubShapes(box, 'solid')[0]!;
+  const z = 2.5;
+  const a1 = kernel.makeArcEdge(p(4, 3.5, z), p(2.5, 5, z), p(4, 6.5, z));
+  const l1 = kernel.makeLineEdge(p(4, 6.5, z), p(6, 6.5, z));
+  const a2 = kernel.makeArcEdge(p(6, 6.5, z), p(7.5, 5, z), p(6, 3.5, z));
+  const l2 = kernel.makeLineEdge(p(6, 3.5, z), p(4, 3.5, z));
+  const slotFace = kernel.makeFace(kernel.makeWire([a1, l1, a2, l2]));
+  // tool overhangs above the box top (z 2.5..5) so the boolean is clean
+  const tool = kernel.extrude(slotFace, 0, 0, 2.5);
+  const cut = kernel.cut(solid, tool);
+  const cutSolid = kernel.getShapeType(cut) === 'solid' ? cut : kernel.getSubShapes(cut, 'solid')[0]!;
+  if (kernel.getShapeType(cutSolid) !== 'solid') throw new Error('pocket cut did not give a solid');
+  const vol = kernel.getVolume(cutSolid);
+  const expect = 400 - (6 + 2.25 * Math.PI) * 1.5;
+  if (Math.abs(vol - expect) > 1e-6) throw new Error(`pocket box volume ${vol} != ${expect}`);
+  save(cutSolid, 'solid-pocket-box.brp');
+}
