@@ -82,6 +82,15 @@ G2 重点验证清单（发射层风险，全部要在演练里定案）：
 3. **union 变参**：`cad.union(a, b, c)` 多输入实测（tierh4 只实证了 intersect）；
 4. **chamfer 凹棱**：DIP 法兰与主体相交的凹棱 chamfer → `E_CHAMFER_REFLEX_EDGE` 的规避（避免选凹棱 or 该特征放弃）。
 
+**T-A G2 结论（2026-11-16，`scripts/p2r4a-g2-emit.ts`）：PASS** —— hex-nut / countersink / interruptor 三成员双门全过（chain vol+COM 1e-6：dVol ≤ 1.2e-11 / 2.5e-12 / 0.00；选择器精确集逐边证明通过）。发射层定案：
+
+1. **选边表达力**：选择器字符串足以表达三成员——hex `'(>Z and %LINE) or (<Z and %LINE)'`（12 边）、countersink `'>Z and %CIRCLE'`（孔口整圆）、interruptor `'>Z and |X'`（变参 union 后仍可寻址）；序号零使用（R4-2 遵守）；
+2. **union 变参**：`cad.union(s0, s1, s2)` 运行期实证（清单 #3 ✓）；
+3. **整圆缝分裂**（R4-7）：`sketchOnPlane` 整圆轮廓（两半弧形态）下游成为**两条半圆边**——一条 circle spec ↔ 2 条选中边；精确集证明必须按覆盖（Σsweep=2π）而非 1:1 句柄；chamfer 同时收到两半=整圆，行为正确；
+4. **选择器优先级**（R4-8）：grammar `and`（最低）< `or`——合取的并必须显式括号 `(A and B) or (C and D)`，否则解析成 `A and (B or C) and D` 退化；
+5. `>Z[k]` 字面 k 不支持（解析抛错）；stepped-plate 的 0.3 组在中间 x 层（2.5/5.5），DirectionMinMax 不可达（该体 max-z 是 3.8 台阶缘，`>X and >Z` 为空）——**中间极值寻址**延后到落地 backlog（当前无语料目标需要）；
+6. RADIAN 角度包装（`declareContourRadianDimensions` 约定）运行期 round-trip 实证；role 血统经 extrude 传播完好（`resolveSelectorToEdgeRefs` 产出 origin/role 可解析的 EdgeTopoRef）——§3.4 方案 B（TopoRef 字面量）通路确认可用。
+
 ### 3.3 落地设计（G1+G2 双门通过后）
 
 - **分析层** `src/rebuild/brep-analytic.ts`：每模板一个 `XxxSpec`/`Rebuild` 接口，探针语义逐字复刻（Tier H 模式）+ 确定性预算（faces≤96、groups≤24、链深 ops≤32、chamfer 边数≤16、fuse 件数≤4、pocket 层≤4）；`analyzeSolidHandle` 链接线顺序按模板优先级，前模板 miss 不阻塞后模板。
@@ -118,6 +127,8 @@ P2-R3 坑 1-24 全部继承。R4 预判新增：
 - **R4-4（union 凹棱）**：fuse 后主体/法兰交线是凹棱，任何后续 chamfer/fillet 碰到凹棱 → `E_CHAMFER_REFLEX_EDGE`/内核异常——发射顺序设计避开（先特征后 fuse 或该特征放弃）。
 - **R4-5（预算）**：多 op 链组合爆炸风险高于 R3——链深/件数/边数预算必须在探针就位，同形状永远同判定同成本。
 - **R4-6（raw ≠ L1 ≠ 运行期 op 三层契约）**：坑 23 的扩展——探针 G1 走 raw kernel 契约、G2 走运行期 `cad.*` op 契约（参数名/单位/寻址形态都不同），两层各自实证，禁止互相推演。
+- **R4-7（整圆缝分裂，G2 实测 2026-11-16）**：`cad.sketchOnPlane` 的整圆轮廓（两半弧形态）在下游形状上是**两条半圆边**（每半弧一条）——「一条 circle spec ↔ 2 条边」；任何逐边精确集证明/选择器核对必须按覆盖（Σsweep=2π）判整圆，不能按句柄 1:1；chamfer 对两半同时作用 = 对整圆作用（行为正确，实测 vol 精确）。
+- **R4-8（选择器优先级，G2 实测 2026-11-16）**：CadQuery 选择器 grammar 优先级 `and`（最低）< `or` < `exc` < `not`——「合取的并」必须显式括号 `(A and B) or (C and D)`；无括号解析为 `A and (B or C) and D`，hex-nut 场景会退化成只选顶边（体积门会抓住，但要在发射层一次性写对）。
 
 ## 6. 开放问题（需用户裁决）
 
@@ -127,7 +138,7 @@ P2-R3 坑 1-24 全部继承。R4 预判新增：
 
 ## 7. 验收清单
 
-- [ ] T-A 探针：G1 fixture 自测 HIT + 全族构造性验证 + G2 发射演练（interruptor + Nut 代表成员）双门结论
+- [x] T-A 探针：G1 fixture 自测 HIT（3/3）+ 全族构造性验证（interruptor HIT 1/1 真实；8 颗 DIN 934 螺母重分类 T-C——revolve∩prism 家族，`unconsumed-cone` post-mortem 在案）+ G2 发射演练 PASS（hex-nut / countersink / interruptor 双门全过，2026-11-16；发现 R4-7/R4-8）
 - [ ] T-A 落地（若命中）：分析层 + 发射层 + 正反例单测；census flips 记录；parity 三锚点零回归
 - [ ] T-C 探针 + 落地（同上口径）
 - [ ] T-B/T-D/T-E 探针 + 落地（按 O1 裁决范围）

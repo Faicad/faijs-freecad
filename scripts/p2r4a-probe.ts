@@ -66,6 +66,10 @@ interface K {
 
 const kernel = (await initOcctWasm()) as never as K;
 const DEBUG = process.argv.includes('--debug');
+// G2 feed: on every HIT, print the fitted spec as one JSON line ('[fit] {...}')
+// — the convert-time analysis output the emit rehearsal (p2r4a-g2-emit.ts)
+// consumes to bake emitted-chain literals.
+const DUMP_FIT = process.argv.includes('--dump-fit');
 
 const sub = (a: V3, b: V3): V3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const dot = (a: V3, b: V3): number => a.x * b.x + a.y * b.y + a.z * b.z;
@@ -953,6 +957,45 @@ function runAxis(solid: number, u: V3, groups: PlaneGroup[], targetVol: number, 
     Math.abs(com.y - tcom.y) <= 1e-6 * Math.max(1, Math.abs(tcom.y)) &&
     Math.abs(com.z - tcom.z) <= 1e-6 * Math.max(1, Math.abs(tcom.z));
   if (volOk && comOk) {
+    if (DUMP_FIT) {
+      const fit = {
+        u: [u.x, u.y, u.z],
+        levels,
+        targetVol,
+        targetCom: [tcom.x, tcom.y, tcom.z],
+        slabs: slabDef.map(([l0, l1], i) => ({
+          l0,
+          l1,
+          loops: profiles[i]!.loops.map((lp) => ({
+            material: lp.material,
+            edges: lp.edges.map((e) =>
+              e.kind === 'line'
+                ? { kind: 'line', a: [e.a.x, e.a.y, e.a.z], b: [e.b.x, e.b.y, e.b.z] }
+                : {
+                    kind: 'circle',
+                    center: [e.center!.x, e.center!.y, e.center!.z],
+                    radius: e.radius!,
+                    a: [e.a.x, e.a.y, e.a.z],
+                    b: [e.b.x, e.b.y, e.b.z],
+                    closed: e.closed,
+                  },
+            ),
+          })),
+        })),
+        matches: matches.map((m) => ({
+          kind: m.spec.kind,
+          level: m.spec.level,
+          side: m.side,
+          w: m.w,
+          a: [m.spec.a.x, m.spec.a.y, m.spec.a.z],
+          b: [m.spec.b.x, m.spec.b.y, m.spec.b.z],
+          dir: [m.spec.dir.x, m.spec.dir.y, m.spec.dir.z],
+          center: [m.spec.center.x, m.spec.center.y, m.spec.center.z],
+          radius: m.spec.radius,
+        })),
+      };
+      console.log(`[fit] ${JSON.stringify(fit)}`);
+    }
     return {
       hit: true,
       reason: 'stacked-chamfer-prism',
