@@ -511,3 +511,124 @@ function makeDraftedBox(angleDeg: number): number {
   if (!hasCone) throw new Error('countersink plate has no cone face');
   save(solid, 'solid-countersink-plate.brp');
 }
+
+// solid-turned-hex-nut-45.brp / solid-turned-hex-nut-15.brp — the DIN 934
+// turned-nut class (P2-R4 T-C, revolve∩prism, plan 2026-11-15 §3.1): hex
+// prism (circumradius R) ∩ revolve ring whose closed profile carries the 45°
+// crown cones (inscribed-circle rim a=R√3/2 at the faces, flaring out to the
+// vertices at depth c=R−a), the through hole r0, and the hole flare cones —
+// 45° for the -45 fixture, 15°-from-face for the -15 fixture (the M3 corpus
+// signature). Cone∩hex-wall = hyperbola edges; the cap face is the annulus
+// rf..a with area π(a²−rf²) — both the G1 post-mortem invariants. The volume
+// is checked against the EXACT piecewise section area
+//   A(z) = hexArea − 6·A_corner(a+min(z,H−z)) − π(r0+ρ(z))²,
+//   A_corner(t) = a²tan(π/6) − a²tan(acos(a/t)) − t²(π/6 − acos(a/t)),
+// integrated by adaptive Simpson converged to 1e-11 (A_corner verified by
+// hand at t=a: hex-corner-triangle minus inscribed-circle segment = R²√3/16
+// − a²(π/6 − √3/4) = a²(tan30 − π/6) ✓).
+function turnedHexNut(holeFlareFromFace: number, name: string): void {
+  const R = 3;
+  const a = (Math.sqrt(3) / 2) * R;
+  const H = 2.4;
+  const c = R - a;
+  const r0 = 1.25;
+  const run = holeFlareFromFace === 45 ? 0.25 : 0.3; // radial flare run
+  // cone angle from the FACE plane = holeFlareFromFace → axial depth = run·tan(angle)
+  const fd = run * Math.tan((holeFlareFromFace * Math.PI) / 180);
+  const fr = r0 + run;
+  const hexArea = (3 * Math.sqrt(3) / 2) * R * R;
+  // ring profile in the xz half-plane (y=0, x=r>0), CCW, closed, never
+  // touching the revolve axis — revolved 2π about z it is the ring solid.
+  const pts: [number, number][] = [
+    [fr, H],
+    [r0, H - fd],
+    [r0, fd],
+    [fr, 0],
+    [a, 0],
+    [R, c],
+    [R, H - c],
+    [a, H],
+  ];
+  const wire = kernel.makeWire(pts.map((q, i) => kernel.makeLineEdge(p(q[0], 0, q[1]), p(pts[(i + 1) % 8]![0], 0, pts[(i + 1) % 8]![1]))));
+  const ringFace = kernel.makeFace(wire);
+  const rev = kernel.revolve(ringFace, { point: p(0, 0, 0), direction: p(0, 0, 1) }, Math.PI * 2);
+  const ring = kernel.getShapeType(rev) === 'solid' ? rev : kernel.getSubShapes(rev, 'solid')[0]!;
+  if (kernel.getShapeType(ring) !== 'solid') throw new Error('ring revolve did not give a solid');
+  const hexPts = Array.from({ length: 6 }, (_, i) => {
+    const t = (i * Math.PI) / 3;
+    return p(R * Math.cos(t), R * Math.sin(t), 0);
+  });
+  const prism = kernel.extrude(kernel.makeFace(kernel.makeWire(hexPts.map((q, i) => kernel.makeLineEdge(q, hexPts[(i + 1) % 6]!)))), 0, 0, H);
+  if (kernel.getShapeType(prism) !== 'solid') throw new Error('hex prism extrude did not give a solid');
+  const both = kernel.intersect(prism, ring);
+  const nut = kernel.getShapeType(both) === 'solid' ? both : kernel.getSubShapes(both, 'solid')[0]!;
+  if (kernel.getShapeType(nut) !== 'solid') throw new Error('turned nut intersect did not give a solid');
+  // exact piecewise section area, adaptive Simpson to convergence
+  const aCorner = (t: number): number => {
+    const u = Math.acos(a / t);
+    return a * a * Math.tan(Math.PI / 6) - a * a * Math.tan(u) - t * t * (Math.PI / 6 - u);
+  };
+  const cot = 1 / Math.tan((holeFlareFromFace * Math.PI) / 180);
+  const area = (z: number): number => {
+    const h = Math.min(z, H - z);
+    const corner = h <= c ? 6 * aCorner(a + h) : 0;
+    const rho = z < fd ? (fd - z) * cot : z > H - fd ? (z - (H - fd)) * cot : 0;
+    return hexArea - corner - Math.PI * (r0 + rho) * (r0 + rho);
+  };
+  const simpsonF = (f: (x: number) => number, x0: number, x1: number): number => {
+    let n = 16;
+    const once = (m: number): number => {
+      const hstep = (x1 - x0) / m;
+      let s = f(x0) + f(x1);
+      for (let i = 1; i < m; i++) s += f(x0 + i * hstep) * (i % 2 ? 4 : 2);
+      return (s * hstep) / 3;
+    };
+    let prev = once(n);
+    for (;;) {
+      n *= 2;
+      const next = once(n);
+      if (Math.abs(next - prev) < 1e-12) return next;
+      prev = next;
+      if (n > 4096) throw new Error('simpson piece did not converge');
+    }
+  };
+  // integrate between the EXACT kink points (flare bands, crown bands); the
+  // pieces touching z=0 / z=H carry A_corner's integrable sqrt singularity
+  // (t→a) — the z=s² substitution removes it, plain Simpson handles the rest.
+  const breaks = [0, fd, c, H - c, H - fd, H].filter((v, i, arr) => v > arr[i - 1]! || i === 0);
+  const expect = (() => {
+    let total = 0;
+    for (let i = 0; i + 1 < breaks.length; i++) {
+      const x0 = breaks[i]!;
+      const x1 = breaks[i + 1]!;
+      if (x0 === 0) total += simpsonF((s) => 2 * s * area(s * s), 0, Math.sqrt(x1));
+      else if (x1 === H) total += simpsonF((s) => 2 * s * area(H - s * s), 0, Math.sqrt(H - x0));
+      else total += simpsonF(area, x0, x1);
+    }
+    return total;
+  })();
+  const vol = kernel.getVolume(nut);
+  if (Math.abs(vol - expect) > 1e-6) throw new Error(`${name} volume ${vol} != simpson ${expect}`);
+  // the G1 post-mortem invariants: cone faces + hyperbola edges + cap annulus
+  const faces = kernel.getSubShapes(nut, 'face');
+  if (!faces.some((f) => kernel.surfaceType(f) === 'cone')) throw new Error(`${name} has no cone face`);
+  const kinds = new Set<string>();
+  for (const e of kernel.getSubShapes(nut, 'edge')) kinds.add(kernel.curveType(e));
+  if (!kinds.has('hyperbola')) throw new Error(`${name} has no hyperbola edge (kinds: ${[...kinds].join(',')})`);
+  const capArea = Math.PI * (a * a - fr * fr);
+  let capFound = false;
+  for (const f of faces) {
+    if (kernel.surfaceType(f) !== 'plane') continue;
+    const com = kernel.getSurfaceCenterOfMass(f);
+    if (Math.abs(com.z - H) > 1e-7) continue;
+    if (Math.abs(kernel.getSurfaceArea(f) - capArea) > 1e-9) continue;
+    capFound = true;
+    break;
+  }
+  if (!capFound) throw new Error(`${name} cap annulus area π(a²−rf²)=${capArea} not found`);
+  console.log(`${name}: vol=${vol} (simpson ${expect}), edge kinds: ${[...kinds].sort().join(',')}`);
+  save(nut, name);
+}
+
+turnedHexNut(45, 'solid-turned-hex-nut-45.brp');
+turnedHexNut(15, 'solid-turned-hex-nut-15.brp');

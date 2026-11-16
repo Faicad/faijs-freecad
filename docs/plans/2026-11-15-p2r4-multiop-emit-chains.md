@@ -100,6 +100,26 @@ G2 重点验证清单（发射层风险，全部要在演练里定案）：
 - **单测**：`stacked-chamfer.test.ts` ×6（真 kernel+runtime：hex-nut/countersink rehearsal PASS、stepped-plate 精确 `selector-unreachable`、3 fixture 分析断言）；`feature-translate.test.ts` +5 发射序列测试；`brep-analytic.test.ts` chamfered-box 断言更新为 stacked 命中（tier 语义正确性内证）。全量 vitest **501 passed / 22 skipped**，零回归；typecheck 仅剩 `codegen.test.ts:122` 预存基线红。
 - **backlog**：stepped-plate 中间层 selector 不可达（R4 方案 A/B 之外的 DirectionMinMax 寻址，无语料目标需要，挂 T-C 后再议）；8 颗 DIN 934 螺母 `unconsumed-cone` → T-C 家族。
 
+**T-C 范围修订（2026-11-16）**：原 T-C「DIP×2 法兰 fuse」deferred——实际轨迹里 T-C = **turned-nut（revolve∩prism，DIN 934 螺母家族）**，即 T-A backlog 的 8 颗 `unconsumed-cone` 螺母（TO3 Nut002001/Nut003001、TO220 Nut001、Respirador Part__Feature013/015/016/017/018）。机制：六角 prism ∩ 回转环（45° 皇冠锥 + 孔口 flare）——Tier I 时代 `unconsumed-cone` 的 post-mortem 诊断直接兑现。
+
+**T-C G1 结论（2026-11-16，`scripts/p2r4c-probe.ts`）：PASS** —— selftest 6/6 + 真实 8/8 HIT（`out/p2r4c-probe.tsv`）。机制（全部 raw kernel 构造性验证 vol+COM 1e-6）：
+
+1. **轴候选** = anti-parallel 平面组法线（按 −count, firstSeen 排序，≤16）；沿轴顶点跨度 [tMin, tMax]（边端点投影）；
+2. **棱柱截面**：⊥ 轴中截面 t_mid → chain loops（≤8，全闭合）= 六角外环 + 孔内环；外环离轴最远**线边端点**定 corner 方位角 d̂（六角顶点）；
+3. **母线**：过 com、含 (u, d̂) 的平面剖切 → 投影 (t, r) keep r≥0 → **恰 1 闭环**（≤96 边）= 环形母线（皇冠锥 hyperbola 边 + flare + 孔壁）；
+4. **重建**：prism face（外环 + addHolesInFace 内环）平移 t_min 后 extrude 全跨度；profile face revolve 2π；`intersect`；vol+COM 1e-6。
+5. **selftest 判别力**（构造性 MISS，非启发式）：chamfered-box / stepped-plate `profile-open`（平面剖切不闭环）；**hex-chamfer-nut `vol-mismatch`（13.6998 vs 12.7292）**——平面 chamfer 回转成锥的体积差被构造性抓住，T-A/T-C 家族判别 ✓；countersink HIT（与 T-A stacked 双命中——落地 tier 顺序保 stacked，零 census 漂移）。
+6. **fixture**（`p2r3-generate-fixtures.ts` 追加 `turnedHexNut(angle, name)`）：`solid-turned-hex-nut-45.brp`（vol=43.28630686052812）/ `-15.brp`（vol=43.60535134300852）——hex prism(R=3,H=2.4,r0=1.25) ∩ revolve ring；45° 皇冠锥（c=R−a）+ 孔口 45°/15°-from-face flare；vol 用精确分段面积 A(z) 自适应 Simpson 验证（折点分段 + z=s² 代换去 corner 锥的 sqrt 奇性）；hyperbola 边断言 ✓；旧 fixture 零漂移。
+
+**T-C G2 结论（2026-11-16，`scripts/p2r4c-g2-emit.ts`）：PASS** —— **全部 11 个 fit**（3 selftest + 8 真实）经真实 CadRuntime 执行发射链 `sketchOnPlane(prism 截面 @ t_min) → extrude(全跨度) → sketchOnPlane(母线 @ com) → revolve(2π) → intersect`，vol+COM 1e-6 全过；代表成员（turned-45、TO3 Nut002001、Respirador Part__Feature013）PASS。发射层定案：
+
+1. **帧契约**：prism 帧 origin=com+u·tMin / normal=u / xAxis=d̂；profile 帧 origin=com / normal=u×d̂ / xAxis=u——运行期 sketch 平台 yAxis = normal× xAxis，两帧均与 probe 序列化帧逐字一致（右手系自洽）；
+2. **revolve 形态**：`cad.revolve(face, { axis, at, angle: 2π })`（Part::Revolution 形态）运行期实证——环形母线（y≥r0>0，不触轴），轴 = sketch 自身 x 轴，G6-2c 安全形态结构性排除；
+3. **intersect 变参**：`cad.intersect(prism, ring)` 运行期实证（api/boolean.js BREP 路径，清单 #4 ✓）；
+4. **发射层偏差 ~3e-7 rel**（sketch 求解器收敛精度；G1 kernel 层 ~1e-12）——1e-6 构造门内裕度约 3~4×；**落地 rehearsal 门必须沿用 1e-6（不得收紧）**；
+5. 本家族**无 selector**（无 chamfer/draft 尾巴）——R4-2/R4-3/R4-8 不涉及；整圆孔轮廓以两半弧规范形态（0→π→2π）随 sketch 传播，与 R4-7 一致；
+6. **fit 契约**（G2 消费，`out/p2r4c-fits.jsonl`）：`{ tag, axis, at, tMin, tMax, corner, targetVol, prismContours, profileContour }`。
+
 ### 3.3 落地设计（G1+G2 双门通过后）
 
 - **分析层** `src/rebuild/brep-analytic.ts`：每模板一个 `XxxSpec`/`Rebuild` 接口，探针语义逐字复刻（Tier H 模式）+ 确定性预算（faces≤96、groups≤24、链深 ops≤32、chamfer 边数≤16、fuse 件数≤4、pocket 层≤4）；`analyzeSolidHandle` 链接线顺序按模板优先级，前模板 miss 不阻塞后模板。
@@ -149,7 +169,8 @@ P2-R3 坑 1-24 全部继承。R4 预判新增：
 
 - [x] T-A 探针：G1 fixture 自测 HIT（3/3）+ 全族构造性验证（interruptor HIT 1/1 真实；8 颗 DIN 934 螺母重分类 T-C——revolve∩prism 家族，`unconsumed-cone` post-mortem 在案）+ G2 发射演练 PASS（hex-nut / countersink / interruptor 双门全过，2026-11-16；发现 R4-7/R4-8）
 - [x] T-A 落地（2026-11-16）：分析层（stacked-chamfer.ts + brep-analytic 接线）+ 转换期 rehearsal 门（emit-rehearsal.ts）+ 发射层 stacked 分支 + 正反例单测 ×11（全量 501 passed 零回归）；corpus flip 实证（interruptor Chamfer001 shape-asset→brep-rebuilt:stacked-chamfer-prism，`scripts/p2r4a-land-flip.ts` 含 stash 基线对比）；census flip 1 个（interruptor，G1 探针在案）
-- [ ] T-C 探针 + 落地（同上口径）
+- [x] T-C 探针（2026-11-16）：G1 fixture 自测 HIT/MISS 判别 6/6（含 hex-chamfer-nut 构造性 vol-mismatch MISS——家族判别 ✓）+ 真实构造性验证 **8/8 HIT**（TO3 Nut002001/003001、TO220 Nut001、Respirador ×5；`out/p2r4c-probe.tsv`）+ G2 发射演练 **PASS 11/11**（含 3 代表成员；revolve/intersect 运行期实证；发射层偏差 ~3e-7 rel 在 1e-6 门内）
+- [ ] T-C 落地（同上口径：分析层 + rehearsal 门 + 发射分支 + 单测 + corpus flip）
 - [ ] T-B/T-D/T-E 探针 + 落地（按 O1 裁决范围）
 - [ ] 全量 vitest 零回归；census 门 802 零漂移（仅记录 flips）
 - [ ] 本文档随每步更新坑册与验收记录
