@@ -41,6 +41,29 @@ mkdirSync(outDir, { recursive: true });
 
 const p = (x: number, y: number, z: number) => ({ x, y, z });
 
+/** circumcenter + radius of the circle through 3 points (they lie in one plane). */
+function circumcircle(
+  a: { x: number; y: number; z: number },
+  b: { x: number; y: number; z: number },
+  c: { x: number; y: number; z: number },
+): { center: { x: number; y: number; z: number }; radius: number } | undefined {
+  const ab = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+  const ac = { x: c.x - a.x, y: c.y - a.y, z: c.z - a.z };
+  const n = { x: ab.y * ac.z - ab.z * ac.y, y: ab.z * ac.x - ab.x * ac.z, z: ab.x * ac.y - ab.y * ac.x };
+  const nn = n.x * n.x + n.y * n.y + n.z * n.z;
+  if (nn < 1e-18) return undefined;
+  const v = {
+    x: ac.x * (ab.x * ab.x + ab.y * ab.y + ab.z * ab.z) - ab.x * (ac.x * ac.x + ac.y * ac.y + ac.z * ac.z),
+    y: ac.y * (ab.x * ab.x + ab.y * ab.y + ab.z * ab.z) - ab.y * (ac.x * ac.x + ac.y * ac.y + ac.z * ac.z),
+    z: ac.z * (ab.x * ab.x + ab.y * ab.y + ab.z * ab.z) - ab.z * (ac.x * ac.x + ac.y * ac.y + ac.z * ac.z),
+  };
+  const cx = v.y * n.z - v.z * n.y;
+  const cy = v.z * n.x - v.x * n.z;
+  const cz = v.x * n.y - v.y * n.x;
+  const center = { x: a.x + cx / (2 * nn), y: a.y + cy / (2 * nn), z: a.z + cz / (2 * nn) };
+  return { center, radius: Math.hypot(center.x - a.x, center.y - a.y, center.z - a.z) };
+}
+
 function rectWire(x0: number, y0: number, z: number, w: number): number {
   const pts: [number, number, number][] = [
     [x0, y0, z],
@@ -334,4 +357,157 @@ function makeDraftedBox(angleDeg: number): number {
   const vol = kernel.getVolume(cutSolid);
   if (Math.abs(vol - expect) > 1e-4) throw new Error(`drafted pocket box volume ${vol} != ${expect}`);
   save(cutSolid, 'solid-drafted-pocket-box.brp');
+}
+
+// --- P2-R4 T-A fixtures (plan 2026-11-15-p2r4 §3.1) --------------------------
+// The stacked-section-prism + chamfer family: full-width material between the
+// chamfer bands means the cap contour is NOT the base — the probe must section
+// at mid-slab instead (sectionPlane → makeFace/addHolesInFace → extrude →
+// fuse stack → chamfer the level-plane edges at derived widths).
+
+// solid-hex-chamfer-nut.brp — the SK88/SK09 Nut class: hex prism (R=2) with
+// top+bottom equal chamfers (w=0.4) and a through hole (r=1). The caps are
+// small hexagons (cap-extrusion base = 0.79×); the mid-band section is the
+// full hex + hole. vol = 2√3[2(a³−(a−w)³)/3 + (H−2w)a²] − πr²H, a=√3 = 12.728.
+{
+  const R = 2;
+  const H = 2;
+  const w = 0.4;
+  const r = 1;
+  const kp = kernel as never as {
+    curveParameters(e: number): { first: number; last: number };
+    curvePointAtParam(e: number, t: number): { x: number; y: number; z: number };
+  };
+  const pts = Array.from({ length: 6 }, (_, i) => {
+    const a = (i * Math.PI) / 3;
+    return p(R * Math.cos(a), R * Math.sin(a), 0);
+  });
+  const hexFace = kernel.makeFace(kernel.makeWire(pts.map((q, i) => kernel.makeLineEdge(q, pts[(i + 1) % 6]!))));
+  const prism = kernel.extrude(hexFace, 0, 0, H);
+  if (kernel.getShapeType(prism) !== 'solid') throw new Error('hex prism extrude did not give a solid');
+  const capEdges: number[] = [];
+  for (const e of kernel.getSubShapes(prism, 'edge')) {
+    const { first, last } = kp.curveParameters(e);
+    const a = kp.curvePointAtParam(e, first);
+    const b = kp.curvePointAtParam(e, last);
+    if (Math.abs(a.z - b.z) > 1e-9) continue;
+    if (Math.abs(a.z) > 1e-9 && Math.abs(a.z - H) > 1e-9) continue;
+    if (Math.hypot(a.x - b.x, a.y - b.y) < 1e-9) continue;
+    capEdges.push(e);
+  }
+  if (capEdges.length !== 12) throw new Error(`expected 12 hex cap edges, got ${capEdges.length}`);
+  const cham = kernel.chamfer(prism, capEdges, w);
+  if (kernel.getShapeType(cham) !== 'solid') throw new Error('hex chamfer did not give a solid');
+  const hole = kernel.translate(kernel.makeCylinder(r, H + 2), 0, 0, -1);
+  const cut = kernel.cut(cham, hole);
+  const nut = kernel.getShapeType(cut) === 'solid' ? cut : kernel.getSubShapes(cut, 'solid')[0]!;
+  if (kernel.getShapeType(nut) !== 'solid') throw new Error('nut hole cut did not give a solid');
+  const a = (Math.sqrt(3) / 2) * R;
+  const expect = 2 * Math.sqrt(3) * ((2 * (a ** 3 - (a - w) ** 3)) / 3 + (H - 2 * w) * a * a) - Math.PI * r * r * H;
+  const vol = kernel.getVolume(nut);
+  if (Math.abs(vol - expect) > 1e-6) throw new Error(`hex chamfer nut volume ${vol} != ${expect}`);
+  // section sanity — the probe's core move: mid-band section = hex (6 lines)
+  // + hole (1 circle) = 7 edges in a compound (sectionPlane returns EDGES,
+  // not wires — the probe chains them into loops before makeFace/makeWire).
+  const sec = kernel.sectionPlane(nut, p(0, 0, H / 2), p(0, 0, 1));
+  const secEdges = kernel.getSubShapes(sec, 'edge');
+  if (secEdges.length !== 7) throw new Error(`mid-band section has ${secEdges.length} edges, expected 7 (hex + hole circle)`);
+  save(nut, 'solid-hex-chamfer-nut.brp');
+}
+
+// solid-stepped-chamfer-plate.brp — the interruptor class: plate (8×6×2) +
+// centered boss (3×3×1.8) with plate-top (w=0.5) and boss-top (w=0.3) equal
+// chamfers. Two slabs sectioned at z=1 (8×6 rect) and z=2.9 (3×3 rect) fuse
+// into the stepped stack, then the level-plane edges chamfer at derived
+// widths. vol = 96−28·0.5²/2+4·0.5³/3 + 16.2−12·0.3²/2+4·0.3³/3 = 108.3627.
+{
+  const pw = 8;
+  const pd = 6;
+  const ph = 2;
+  const bw = 3;
+  const bh = 1.8;
+  const wPlate = 0.5;
+  const wBoss = 0.3;
+  const kp = kernel as never as {
+    curveParameters(e: number): { first: number; last: number };
+    curvePointAtParam(e: number, t: number): { x: number; y: number; z: number };
+  };
+  const topEdgesAt = (solid: number, z: number): number[] => {
+    const out: number[] = [];
+    for (const e of kernel.getSubShapes(solid, 'edge')) {
+      const { first, last } = kp.curveParameters(e);
+      const a = kp.curvePointAtParam(e, first);
+      const b = kp.curvePointAtParam(e, last);
+      if (Math.abs(a.z - z) > 1e-9 || Math.abs(b.z - z) > 1e-9) continue;
+      if (Math.hypot(a.x - b.x, a.y - b.y) < 1e-9) continue;
+      out.push(e);
+    }
+    return out;
+  };
+  const plate = kernel.getSubShapes(kernel.makeBox(pw, pd, ph), 'solid')[0]!;
+  const plateTop = topEdgesAt(plate, ph);
+  if (plateTop.length !== 4) throw new Error(`expected 4 plate top edges, got ${plateTop.length}`);
+  const plateCh = kernel.chamfer(plate, plateTop, wPlate);
+  if (kernel.getShapeType(plateCh) !== 'solid') throw new Error('plate chamfer did not give a solid');
+  const boss = kernel.translate(kernel.getSubShapes(kernel.makeBox(bw, bw, bh), 'solid')[0]!, (pw - bw) / 2, (pd - bw) / 2, ph);
+  const bossTop = topEdgesAt(boss, ph + bh);
+  if (bossTop.length !== 4) throw new Error(`expected 4 boss top edges, got ${bossTop.length}`);
+  const bossCh = kernel.chamfer(boss, bossTop, wBoss);
+  if (kernel.getShapeType(bossCh) !== 'solid') throw new Error('boss chamfer did not give a solid');
+  const fused = kernel.fuseAll([plateCh, bossCh]);
+  const solid = kernel.getShapeType(fused) === 'solid' ? fused : kernel.getSubShapes(fused, 'solid')[0]!;
+  if (kernel.getShapeType(solid) !== 'solid') throw new Error('stepped plate fuse did not give a solid');
+  const expect =
+    pw * pd * ph - (2 * (pw + pd) * wPlate * wPlate) / 2 + (4 * wPlate ** 3) / 3 + (bw * bw * bh - (4 * bw * wBoss * wBoss) / 2 + (4 * wBoss ** 3) / 3);
+  const vol = kernel.getVolume(solid);
+  if (Math.abs(vol - expect) > 1e-6) throw new Error(`stepped chamfer plate volume ${vol} != ${expect}`);
+  save(solid, 'solid-stepped-chamfer-plate.brp');
+}
+
+// solid-countersink-plate.brp — the Respirador countersink class: plate
+// (8×8×2) with a through hole (r=1.2) and an equal top chamfer (w=0.5) on the
+// hole edge → conical countersink. The mid-slab section is the square + hole
+// circle; the top hole circle edge matches the frozen cone's boundary circle
+// (r=1.2 at z=2, cone to r=1.7 at z=1.5). vol = 128 − πr²h − π(r+w/3)w² =
+// 117.8788 (ring removal via Pappus: triangle legs w, centroid r+w/3).
+{
+  const s = 8;
+  const h = 2;
+  const r = 1.2;
+  const w = 0.5;
+  const kp = kernel as never as {
+    curveParameters(e: number): { first: number; last: number };
+    curvePointAtParam(e: number, t: number): { x: number; y: number; z: number };
+  };
+  const plate = kernel.getSubShapes(kernel.makeBox(s, s, h), 'solid')[0]!;
+  const hole = kernel.translate(kernel.makeCylinder(r, h + 2), s / 2, s / 2, -1);
+  const drilled = kernel.cut(plate, hole);
+  const drillSolid = kernel.getShapeType(drilled) === 'solid' ? drilled : kernel.getSubShapes(drilled, 'solid')[0]!;
+  if (kernel.getShapeType(drillSolid) !== 'solid') throw new Error('countersink drill did not give a solid');
+  // the top hole circle edge (z=h, centered, radius r) — picked geometrically
+  let holeEdge = -1;
+  for (const e of kernel.getSubShapes(drillSolid, 'edge')) {
+    if (kernel.curveType(e) !== 'circle') continue;
+    const { first, last } = kp.curveParameters(e);
+    // full circles are periodic (first==last point) — sample thirds instead
+    const a = kp.curvePointAtParam(e, first + ((last - first) * 1) / 3);
+    const b = kp.curvePointAtParam(e, first + ((last - first) * 2) / 3);
+    const c = kp.curvePointAtParam(e, first + ((last - first) * 3) / 3);
+    const cc = circumcircle(a, b, c);
+    if (!cc) continue;
+    if (Math.hypot(cc.center.x - s / 2, cc.center.y - s / 2, cc.center.z - h) > 1e-7) continue;
+    if (Math.abs(cc.radius - r) > 1e-7) continue;
+    holeEdge = e;
+    break;
+  }
+  if (holeEdge < 0) throw new Error('top hole circle edge not found');
+  const cham = kernel.chamfer(drillSolid, [holeEdge], w);
+  const solid = kernel.getShapeType(cham) === 'solid' ? cham : kernel.getSubShapes(cham, 'solid')[0]!;
+  if (kernel.getShapeType(solid) !== 'solid') throw new Error('countersink chamfer did not give a solid');
+  const expect = s * s * h - Math.PI * r * r * h - Math.PI * (r + w / 3) * w * w;
+  const vol = kernel.getVolume(solid);
+  if (Math.abs(vol - expect) > 1e-6) throw new Error(`countersink plate volume ${vol} != ${expect}`);
+  const hasCone = kernel.getSubShapes(solid, 'face').some((f) => kernel.surfaceType(f) === 'cone');
+  if (!hasCone) throw new Error('countersink plate has no cone face');
+  save(solid, 'solid-countersink-plate.brp');
 }
