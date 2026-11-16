@@ -39,8 +39,8 @@ import type { SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 import { isDraft2DObject, extractDraftDrawing } from './draft-draw.js';
 import type { DraftDrawing } from './draft-draw.js';
 import { generateModel } from './codegen.js';
-import { analyzePartFeatureBrp, type AnalyticKernel, type PartFeatureRebuild, type StackedChamferPrismRebuild } from './rebuild/brep-analytic.js';
-import { rehearseStackedChamferPrism } from './rebuild/emit-rehearsal.js';
+import { analyzePartFeatureBrp, type AnalyticKernel, type PartFeatureRebuild, type StackedChamferPrismRebuild, type TurnedNutRebuild } from './rebuild/brep-analytic.js';
+import { rehearseStackedChamferPrism, rehearseTurnedNut } from './rebuild/emit-rehearsal.js';
 import { collectLeafParams, sketchConstraintCandidate } from './params.js';
 import type { SketchConstraintParam } from './params.js';
 import { fcstdObjectLabel } from './expressions.js';
@@ -499,6 +499,26 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
             : [];
       for (const plan of stackedMembers) {
         const outcome = await rehearseStackedChamferPrism(plan);
+        if (!outcome.ok) {
+          partFeatureRebuilds.set(name, { tier: 'gap', reason: `emit-chain-unsupported:${outcome.reason}` });
+          break;
+        }
+      }
+      // P2-R4 T-C (plan §3.2): every turned-nut plan — single or a compound
+      // member — goes through the same convert-time emit rehearsal (the
+      // family has no selector; the gate is the full-chain constructive
+      // vol+COM check). Failure rewrites the whole object's rebuild to an
+      // explicit `emit-chain-unsupported` gap — an unproven chain never
+      // ships, and a failed compound member gaps the compound.
+      const turnedMembers: TurnedNutRebuild[] =
+        rebuild.tier === 'turned-nut' ? [rebuild]
+          : rebuild.tier === 'compound'
+            ? rebuild.solids.filter(
+                (s): s is TurnedNutRebuild => s.tier === 'turned-nut',
+              )
+            : [];
+      for (const plan of turnedMembers) {
+        const outcome = await rehearseTurnedNut(plan);
         if (!outcome.ok) {
           partFeatureRebuilds.set(name, { tier: 'gap', reason: `emit-chain-unsupported:${outcome.reason}` });
           break;

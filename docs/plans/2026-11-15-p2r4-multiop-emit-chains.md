@@ -120,6 +120,14 @@ G2 重点验证清单（发射层风险，全部要在演练里定案）：
 5. 本家族**无 selector**（无 chamfer/draft 尾巴）——R4-2/R4-3/R4-8 不涉及；整圆孔轮廓以两半弧规范形态（0→π→2π）随 sketch 传播，与 R4-7 一致；
 6. **fit 契约**（G2 消费，`out/p2r4c-fits.jsonl`）：`{ tag, axis, at, tMin, tMax, corner, targetVol, prismContours, profileContour }`。
 
+**T-C 落地结论（2026-11-16）：完成** —— 分析层 + rehearsal 门 + 发射分支 + 单测 + corpus flip 全链落地：
+
+1. **分析层** `src/rebuild/turned-nut.ts`（`analyzeTurnedNutSolidHandle`，probe G1 语义逐字移植，预算 FACES=96/CANDIDATES=16/LOOPS=8/PROFILE_EDGES=96/OPS=64）+ `brep-analytic.ts` tier 接线（prism→revolute→pocket→stacked→**turned-nut** 第 5 位；`TurnedNutRebuild` 计划形态 = G2 定案的帧契约）；miss 前缀 `turned-nut:`，double-refusal 保留 prism reason（census 稳定）；countersink/hex-chamfer-nut 双命中由 tier 顺序保 stacked（零漂移，单测断言）。
+2. **rehearsal 门** `emit-rehearsal.ts` `rehearseTurnedNut`：全链构造性 vol+COM @ 1e-6（门沿 G2 定案不收紧）；`convert.ts` 接线——单 plan 与 compound.solids 成员都过门，失败 ⇒ `emit-chain-unsupported:<reason>` gap。
+3. **发射分支** `feature-translate.ts` `plan.tier==='turned-nut'`：`sketchOnPlane(prism 全中截面环) → extrude(全跨度向量) → sketchOnPlane(profile 单环) → revolve(2π) → intersect`，命名 `<obj>__nut[_<p>]_{prism|prismbody|profile|ring}`；reason `brep-rebuilt:turned-nut`；`parametricLevel:'rebuilt'` 记账。
+4. **单测**：`src/rebuild/turned-nut.test.ts` 6 测（两 fixture 分析断言 + tier 顺序双负例 + 两 rehearsal PASS）+ `feature-translate.test.ts` 发射序列 1 测；全量 **508 passed / 22 skipped 零回归**。
+5. **corpus flip**（`scripts/p2r4c-land-flip.ts`）：8/8 真实螺母 mapping flip `brep-rebuilt:turned-nut`（TO3×2、TO220×1、Respirador×5），三文件发射模块全部执行到 STEP 终态。预存 gap（Compound002/Cut001/Screw001 等 brep-dependency、Respirador 1 baked）与 T-C 前完全一致——非回归（T-C 前后均为 `ok=false`，flip 证据在 mapping 而非产品发货状态）。
+
 ### 3.3 落地设计（G1+G2 双门通过后）
 
 - **分析层** `src/rebuild/brep-analytic.ts`：每模板一个 `XxxSpec`/`Rebuild` 接口，探针语义逐字复刻（Tier H 模式）+ 确定性预算（faces≤96、groups≤24、链深 ops≤32、chamfer 边数≤16、fuse 件数≤4、pocket 层≤4）；`analyzeSolidHandle` 链接线顺序按模板优先级，前模板 miss 不阻塞后模板。
@@ -170,7 +178,7 @@ P2-R3 坑 1-24 全部继承。R4 预判新增：
 - [x] T-A 探针：G1 fixture 自测 HIT（3/3）+ 全族构造性验证（interruptor HIT 1/1 真实；8 颗 DIN 934 螺母重分类 T-C——revolve∩prism 家族，`unconsumed-cone` post-mortem 在案）+ G2 发射演练 PASS（hex-nut / countersink / interruptor 双门全过，2026-11-16；发现 R4-7/R4-8）
 - [x] T-A 落地（2026-11-16）：分析层（stacked-chamfer.ts + brep-analytic 接线）+ 转换期 rehearsal 门（emit-rehearsal.ts）+ 发射层 stacked 分支 + 正反例单测 ×11（全量 501 passed 零回归）；corpus flip 实证（interruptor Chamfer001 shape-asset→brep-rebuilt:stacked-chamfer-prism，`scripts/p2r4a-land-flip.ts` 含 stash 基线对比）；census flip 1 个（interruptor，G1 探针在案）
 - [x] T-C 探针（2026-11-16）：G1 fixture 自测 HIT/MISS 判别 6/6（含 hex-chamfer-nut 构造性 vol-mismatch MISS——家族判别 ✓）+ 真实构造性验证 **8/8 HIT**（TO3 Nut002001/003001、TO220 Nut001、Respirador ×5；`out/p2r4c-probe.tsv`）+ G2 发射演练 **PASS 11/11**（含 3 代表成员；revolve/intersect 运行期实证；发射层偏差 ~3e-7 rel 在 1e-6 门内）
-- [ ] T-C 落地（同上口径：分析层 + rehearsal 门 + 发射分支 + 单测 + corpus flip）
+- [x] T-C 落地（2026-11-16，同上口径：分析层 `turned-nut.ts` + rehearsal 门 `rehearseTurnedNut`（1e-6 不收紧）+ 发射分支 + 单测 7（全量 508 passed 零回归）+ corpus flip **8/8**（`scripts/p2r4c-land-flip.ts`；三文件 STEP 执行全过；预存 gap 零漂移））
 - [ ] T-B/T-D/T-E 探针 + 落地（按 O1 裁决范围）
 - [ ] 全量 vitest 零回归；census 门 802 零漂移（仅记录 flips）
 - [ ] 本文档随每步更新坑册与验收记录

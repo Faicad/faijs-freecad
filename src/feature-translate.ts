@@ -1175,7 +1175,7 @@ export function translateObject(
       // construction.
       const plans =
         rebuild.tier === 'prism' || rebuild.tier === 'revolute' || rebuild.tier === 'pocket-prism'
-          || rebuild.tier === 'stacked-chamfer-prism'
+          || rebuild.tier === 'stacked-chamfer-prism' || rebuild.tier === 'turned-nut'
           ? [rebuild]
           : rebuild.solids;
       const single = plans.length === 1;
@@ -1315,6 +1315,68 @@ export function translateObject(
             });
             bodyVar = outVar;
           }
+        } else if (plan.tier === 'turned-nut') {
+          // P2-R4 T-C: the rehearsal-proven turned-nut (revolve∩prism)
+          // chain — the prism sketch (ALL mid-section loops, nesting
+          // re-derived by organiseBlueprints) extruded the full extent,
+          // the profile sketch (single closed ring contour, revolve axis
+          // = the sketch's own x-axis — the proven-safe Part::Revolution
+          // form) revolved 2π, then cad.intersect. The convert-time
+          // rehearsal (emit-rehearsal.ts rehearseTurnedNut) already
+          // executed exactly this chain through a real CadRuntime and
+          // gated vol+COM at 1e-6 — what ships here is what was proven.
+          const msfx = single ? '' : `${p}`;
+          const prismSkVar = `${obj.name}__nut${msfx}_prism`;
+          const prismVar = `${obj.name}__nut${msfx}_prismbody`;
+          const profVar = `${obj.name}__nut${msfx}_profile`;
+          const ringVar = `${obj.name}__nut${msfx}_ring`;
+          calls.push(
+            {
+              out: prismSkVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
+              params: {
+                contours: declareContourRadianDimensions(
+                  plan.prismContours.map((c) => ({ segments: c.segments })),
+                ),
+                plane: {
+                  origin: [...plan.prismPlane.origin],
+                  normal: [...plan.prismPlane.normal],
+                  xAxis: [...plan.prismPlane.xAxis],
+                },
+              },
+            },
+            {
+              out: prismVar, op: 'cad.extrude', source: obj.name, inputs: [prismSkVar],
+              literals: [[plan.prismDir[0], plan.prismDir[1], plan.prismDir[2]]],
+              params: {},
+            },
+            {
+              out: profVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
+              params: {
+                contours: declareContourRadianDimensions(
+                  [{ segments: plan.profileContour.segments }],
+                ),
+                plane: {
+                  origin: [...plan.profilePlane.origin],
+                  normal: [...plan.profilePlane.normal],
+                  xAxis: [...plan.profilePlane.xAxis],
+                },
+              },
+            },
+            {
+              // positional input profile + { axis, at, angle } — the Part::
+              // Revolution form (A3 GOTCHA: never noPositionalArgs here).
+              out: ringVar, op: 'cad.revolve', source: obj.name, inputs: [profVar],
+              params: {
+                axis: [...plan.axis],
+                at: [...plan.at],
+                angle: 2 * Math.PI,
+              },
+            },
+            {
+              out: solidVar, op: 'cad.intersect', source: obj.name, inputs: [prismVar, ringVar],
+              params: {},
+            },
+          );
         } else if (plan.tier === 'prism') {
           const capVar = single ? `${obj.name}__cap` : `${obj.name}__cap${p}`;
           calls.push(
@@ -1393,7 +1455,9 @@ export function translateObject(
               ? 'brep-rebuilt:pocket-prism'
               : plans[0]!.tier === 'stacked-chamfer-prism'
                 ? 'brep-rebuilt:stacked-chamfer-prism'
-                : 'brep-rebuilt:revolute'
+                : plans[0]!.tier === 'turned-nut'
+                  ? 'brep-rebuilt:turned-nut'
+                  : 'brep-rebuilt:revolute'
           : 'brep-rebuilt:compound',
       };
     } else if (rebuild !== undefined && rebuild.tier === 'gap' && rebuild.reason.startsWith('emit-chain-unsupported')) {

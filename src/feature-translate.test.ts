@@ -7,7 +7,7 @@ import { translateObject, isWhitelisted, placementPos, isJsExpr, type CadCall } 
 import type { FcstdObject, FcstdProperty } from './document.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
 import { arcSegment, lineSegment, type DraftContour } from './draft-draw.js';
-import type { FaceRebuild, PartFeatureRebuild, PrismRebuild, StackedChamferEdgeSpec, StackedChamferPrismRebuild } from './rebuild/brep-analytic.js';
+import type { FaceRebuild, PartFeatureRebuild, PrismRebuild, StackedChamferEdgeSpec, StackedChamferPrismRebuild, TurnedNutRebuild } from './rebuild/brep-analytic.js';
 
 function prop(
   name: string,
@@ -2772,5 +2772,80 @@ describe('P2-R4 T-A Part::Feature stacked-chamfer-prism rebuild (brep-analytic w
     ]);
     const v = translateObject(partFeature, () => undefined, undefined, new Set(['Nut']), undefined, undefined, undefined, undefined, undefined, rebuilds);
     expect(v).toMatchObject({ kind: 'baked', reason: 'emit-chain-unsupported:selector-unreachable' });
+  });
+});
+
+describe('P2-R4 T-C Part::Feature turned-nut rebuild (revolve∩prism emission)', () => {
+  const partFeature = obj('Part::Feature', 'Nut', []);
+
+  it('emits the rehearsal-proven chain: prism sketch + extrude, profile sketch + revolve 2π, intersect — terminal var is the object', () => {
+    // hex outer loop (6 lines) + bore circle (two half arcs) — the mid-section
+    const hex: DraftContour = {
+      segments: [
+        lineSegment([1, 0], [0.5, Math.sqrt(3) / 2]),
+        lineSegment([0.5, Math.sqrt(3) / 2], [-0.5, Math.sqrt(3) / 2]),
+        lineSegment([-0.5, Math.sqrt(3) / 2], [-1, 0]),
+        lineSegment([-1, 0], [-0.5, -Math.sqrt(3) / 2]),
+        lineSegment([-0.5, -Math.sqrt(3) / 2], [0.5, -Math.sqrt(3) / 2]),
+        lineSegment([0.5, -Math.sqrt(3) / 2], [1, 0]),
+      ],
+      closed: true,
+    };
+    const bore: DraftContour = {
+      segments: [arcSegment([0.5, 0], [-0.5, 0], [0, 0.5])!, arcSegment([-0.5, 0], [0.5, 0], [0, -0.5])!],
+      closed: true,
+    };
+    const plan: TurnedNutRebuild = {
+      tier: 'turned-nut',
+      prismPlane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+      prismContours: [hex, bore],
+      prismDir: [0, 0, 2.4],
+      profilePlane: { origin: [0, 0, 0], normal: [0, 1, 0], xAxis: [0, 0, 1] },
+      profileContour: {
+        segments: [
+          lineSegment([0, 0.5], [0, 1.1]),
+          lineSegment([0, 1.1], [0.4, 1.2]),
+          lineSegment([0.4, 1.2], [0.4, 1.5]),
+          lineSegment([0.4, 1.5], [0, 1.6]),
+          lineSegment([0, 1.6], [0, 2.4]),
+          lineSegment([0, 2.4], [-0.4, 1.5]),
+          lineSegment([-0.4, 1.5], [-0.4, 1.2]),
+          lineSegment([-0.4, 1.2], [0, 0.5]),
+        ],
+        closed: true,
+      },
+      axis: [0, 0, 1],
+      at: [0, 0, 0],
+      targetVol: 43.28630686052812,
+      targetCom: [0, 0, 1.2],
+    };
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Nut', plan]]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Nut']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.reason).toBe('brep-rebuilt:turned-nut');
+    // prism sketch + extrude + profile sketch + revolve + intersect
+    expect(v.calls).toHaveLength(5);
+    const [prismSk, ext, profSk, rev, inter] = v.calls as [CadCall, CadCall, CadCall, CadCall, CadCall];
+    expect(prismSk.op).toBe('cad.sketchOnPlane');
+    expect(prismSk.out).toBe('Nut__nut_prism');
+    expect((prismSk.params['contours'] as unknown[]).length).toBe(2);
+    expect(prismSk.params['plane']).toEqual({ origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] });
+    expect(ext.op).toBe('cad.extrude');
+    expect(ext.out).toBe('Nut__nut_prismbody');
+    expect(ext.inputs).toEqual(['Nut__nut_prism']);
+    expect(ext.literals).toEqual([[0, 0, 2.4]]);
+    expect(profSk.op).toBe('cad.sketchOnPlane');
+    expect(profSk.out).toBe('Nut__nut_profile');
+    expect((profSk.params['contours'] as unknown[]).length).toBe(1);
+    expect(rev.op).toBe('cad.revolve');
+    expect(rev.out).toBe('Nut__nut_ring');
+    expect(rev.inputs).toEqual(['Nut__nut_profile']);
+    expect(rev.params['axis']).toEqual([0, 0, 1]);
+    expect(rev.params['at']).toEqual([0, 0, 0]);
+    expect(rev.params['angle']).toBeCloseTo(2 * Math.PI, 12);
+    expect(inter.op).toBe('cad.intersect');
+    expect(inter.out).toBe('Nut');
+    expect(inter.inputs).toEqual(['Nut__nut_prismbody', 'Nut__nut_ring']);
   });
 });

@@ -33,6 +33,12 @@
  * failure returns an explicit reason — convert records the plan as an
  * `emit-chain-unsupported:<reason>` gap and nothing ships (plan §3.2's
  * sanctioned degrade path).
+ *
+ * P2-R4 T-C (plan §3.2 landing, 2026-11-16) adds `rehearseTurnedNut`: the
+ * same convert-time gate for the turned-nut (revolve∩prism) family — its
+ * chain (sketchOnPlane → extrude → sketchOnPlane → revolve → intersect)
+ * carries no selector, so the gate is the full-chain constructive vol+COM
+ * check alone.
  */
 import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
@@ -43,6 +49,7 @@ import type {
   StackedChamferEdgeSpec,
   StackedChamferGroup,
   StackedChamferPrismRebuild,
+  TurnedNutRebuild,
 } from './brep-analytic.js';
 import type { DraftArcSegment, DraftSegment } from '../draft-draw.js';
 
@@ -406,6 +413,68 @@ export async function rehearseStackedChamferPrism(plan: StackedChamferPrismRebui
   }
   // the full chain through a real CadRuntime, constructive vol+COM gate
   const r = await runChainSource(renderChainSource(plan, plan.groups.length, 'final'));
+  if (r.failed) return { ok: false, reason: r.failed };
+  const volOk = Math.abs(r.vol! - plan.targetVol) <= REL_TOL * Math.max(1, Math.abs(plan.targetVol));
+  if (!volOk) return { ok: false, reason: `chain-vol-mismatch: ${r.vol!.toPrecision(8)} vs ${plan.targetVol.toPrecision(8)}` };
+  const tc = plan.targetCom;
+  const comOk =
+    Math.abs(r.com!.x - tc[0]) <= REL_TOL * Math.max(1, Math.abs(tc[0])) &&
+    Math.abs(r.com!.y - tc[1]) <= REL_TOL * Math.max(1, Math.abs(tc[1])) &&
+    Math.abs(r.com!.z - tc[2]) <= REL_TOL * Math.max(1, Math.abs(tc[2]));
+  if (!comOk) {
+    return {
+      ok: false,
+      reason: `chain-com-mismatch: (${r.com!.x.toPrecision(8)},${r.com!.y.toPrecision(8)},${r.com!.z.toPrecision(8)})`,
+    };
+  }
+  return { ok: true };
+}
+
+// ---- P2-R4 T-C: the turned-nut (revolve∩prism) rehearsal gate ------------------------
+
+/**
+ * The T-C chain source: the prism sketch (ALL mid-section loops — faijs'
+ * `organiseBlueprints` re-derives the nesting the analysis proved) extruded
+ * the full extent, the profile sketch (the single closed ring contour,
+ * revolve axis = the sketch's own x-axis — the proven-safe Part::Revolution
+ * form) revolved 2π, then `cad.intersect`. Mirrors the landed emission's
+ * call layout one-to-one. The terminal variable is always `part0`.
+ */
+function renderTurnedNutSource(plan: TurnedNutRebuild, tag: string): string {
+  const prismContours = plan.prismContours
+    .map((c) => `{ segments: [${c.segments.map(segmentSource).join(', ')}] }`)
+    .join(', ');
+  const prof = plan.profileContour;
+  return [
+    `// P2-R4 T-C emit rehearsal — ${tag}`,
+    `const fPrism = cad.sketchOnPlane({ contours: [${prismContours}], ` +
+      `plane: { origin: [${plan.prismPlane.origin.map(num).join(', ')}], ` +
+      `normal: [${plan.prismPlane.normal.map(num).join(', ')}], ` +
+      `xAxis: [${plan.prismPlane.xAxis.map(num).join(', ')}] } })`,
+    `const prism = cad.extrude(fPrism, [${plan.prismDir.map(num).join(', ')}])`,
+    `const fProfile = cad.sketchOnPlane({ contours: [{ segments: [${prof.segments.map(segmentSource).join(', ')}] }], ` +
+      `plane: { origin: [${plan.profilePlane.origin.map(num).join(', ')}], ` +
+      `normal: [${plan.profilePlane.normal.map(num).join(', ')}], ` +
+      `xAxis: [${plan.profilePlane.xAxis.map(num).join(', ')}] } })`,
+    `const ring = cad.revolve(fProfile, { axis: [${plan.axis.map(num).join(', ')}], ` +
+      `at: [${plan.at.map(num).join(', ')}], angle: 2 * Math.PI })`,
+    `const part0 = cad.intersect(prism, ring)`,
+  ].join('\n');
+}
+
+/**
+ * Convert-time emit rehearsal of one turned-nut plan (plan §3.2 landing,
+ * 2026-11-16). The family has NO selector (no chamfer/draft tail —
+ * R4-2/R4-3/R4-8 do not apply): the gate is the full chain through a real
+ * CadRuntime with the constructive vol+COM check at 1e-6 (the same gate G1
+ * and G2 passed; the emit layer's own measured deviation is ~3e-7 rel —
+ * sketch-solver convergence — so the gate stays at 1e-6, never tighter).
+ * Failure means the plan must NOT emit (convert records
+ * `emit-chain-unsupported:<reason>`).
+ */
+export async function rehearseTurnedNut(plan: TurnedNutRebuild): Promise<RehearsalOutcome> {
+  await initOcctWasm();
+  const r = await runChainSource(renderTurnedNutSource(plan, 'final'));
   if (r.failed) return { ok: false, reason: r.failed };
   const volOk = Math.abs(r.vol! - plan.targetVol) <= REL_TOL * Math.max(1, Math.abs(plan.targetVol));
   if (!volOk) return { ok: false, reason: `chain-vol-mismatch: ${r.vol!.toPrecision(8)} vs ${plan.targetVol.toPrecision(8)}` };
