@@ -91,6 +91,15 @@ G2 重点验证清单（发射层风险，全部要在演练里定案）：
 5. `>Z[k]` 字面 k 不支持（解析抛错）；stepped-plate 的 0.3 组在中间 x 层（2.5/5.5），DirectionMinMax 不可达（该体 max-z 是 3.8 台阶缘，`>X and >Z` 为空）——**中间极值寻址**延后到落地 backlog（当前无语料目标需要）；
 6. RADIAN 角度包装（`declareContourRadianDimensions` 约定）运行期 round-trip 实证；role 血统经 extrude 传播完好（`resolveSelectorToEdgeRefs` 产出 origin/role 可解析的 EdgeTopoRef）——§3.4 方案 B（TopoRef 字面量）通路确认可用。
 
+**T-A 落地结论（2026-11-16，提交见 git log `t-a(p2r4a)`）：PASS** —— 全管线端到端打通，corpus flip 实证：
+
+- **分析层** `src/rebuild/stacked-chamfer.ts`（raw kernel，G1 语义逐字复刻）+ `src/rebuild/brep-analytic.ts` 接线（tier 顺序 prism→revolute→pocket→stacked，`analyzeSolidHandle` 链尾；预算 faces≤96 / groups≤24 / axes≤16 / levels≤8 / slabs≤8 / section edges≤96 / 宽度组≤8 / 每组≤32 边）；`Vec3` 辅助入 `brep-analytic.ts`。
+- **转换期 rehearsal 门** `src/rebuild/emit-rehearsal.ts`：真实 CadRuntime 把分析产出的 plan（sketchOnPlane→extrude→union→chamfer）逐 op 演练 + vol/COM 1e-6 构造性验证 + **selector 合成**（kernel `getSubShapes` 枚举全边 → greedy 覆盖 spec 数 → 单部分裸 selector / 多部分 `(p1) or (p2)` → exact-set 证明：lineTaken 全真 + circle Σsweep=2π + orphans=0；空 selector 组防御 `stacked-chamfer-selector-unproven`）。rehearsal 失败 ⇒ `emit-chain-unsupported:<reason>`（convert.ts 回写，compound 成员全体 gap；feature-translate 守卫 surface）——静态判定铁律满足：发射与否在转换期决定，零运行期尝试。
+- **发射层** `src/feature-translate.ts` stacked 分支：命名约定 `${name}__stack${msfx}_{sk,slab,body,chamfer}${i}`；单 slab 无 chamfer → extrude 直出、多 slab 无 chamfer → union 变参直出；chamfer selector 来自 rehearsal（R4-8 括号规则内置于合成器）；序号零使用（R4-2 遵守）。
+- **corpus flip（`scripts/p2r4a-land-flip.ts`，含 git stash 基线对比）**：interruptor `Chamfer001` 从 `shape-asset / parametricLevel: gap`（基线，stash 实测）翻转为 `translated / reason brep-rebuilt:stacked-chamfer-prism / parametricLevel: rebuilt`；发射源码 3 slabs→union→`cad.chamfer(edges: ">Z and |X", width: 0.3)` 与 G2 定案逐字一致。产品其余 gap（Fillet lineage、兄弟成员 import_brep）均为预存，与 T-A 无关（该文件本就非发货对象）。
+- **单测**：`stacked-chamfer.test.ts` ×6（真 kernel+runtime：hex-nut/countersink rehearsal PASS、stepped-plate 精确 `selector-unreachable`、3 fixture 分析断言）；`feature-translate.test.ts` +5 发射序列测试；`brep-analytic.test.ts` chamfered-box 断言更新为 stacked 命中（tier 语义正确性内证）。全量 vitest **501 passed / 22 skipped**，零回归；typecheck 仅剩 `codegen.test.ts:122` 预存基线红。
+- **backlog**：stepped-plate 中间层 selector 不可达（R4 方案 A/B 之外的 DirectionMinMax 寻址，无语料目标需要，挂 T-C 后再议）；8 颗 DIN 934 螺母 `unconsumed-cone` → T-C 家族。
+
 ### 3.3 落地设计（G1+G2 双门通过后）
 
 - **分析层** `src/rebuild/brep-analytic.ts`：每模板一个 `XxxSpec`/`Rebuild` 接口，探针语义逐字复刻（Tier H 模式）+ 确定性预算（faces≤96、groups≤24、链深 ops≤32、chamfer 边数≤16、fuse 件数≤4、pocket 层≤4）；`analyzeSolidHandle` 链接线顺序按模板优先级，前模板 miss 不阻塞后模板。
@@ -139,7 +148,7 @@ P2-R3 坑 1-24 全部继承。R4 预判新增：
 ## 7. 验收清单
 
 - [x] T-A 探针：G1 fixture 自测 HIT（3/3）+ 全族构造性验证（interruptor HIT 1/1 真实；8 颗 DIN 934 螺母重分类 T-C——revolve∩prism 家族，`unconsumed-cone` post-mortem 在案）+ G2 发射演练 PASS（hex-nut / countersink / interruptor 双门全过，2026-11-16；发现 R4-7/R4-8）
-- [ ] T-A 落地（若命中）：分析层 + 发射层 + 正反例单测；census flips 记录；parity 三锚点零回归
+- [x] T-A 落地（2026-11-16）：分析层（stacked-chamfer.ts + brep-analytic 接线）+ 转换期 rehearsal 门（emit-rehearsal.ts）+ 发射层 stacked 分支 + 正反例单测 ×11（全量 501 passed 零回归）；corpus flip 实证（interruptor Chamfer001 shape-asset→brep-rebuilt:stacked-chamfer-prism，`scripts/p2r4a-land-flip.ts` 含 stash 基线对比）；census flip 1 个（interruptor，G1 探针在案）
 - [ ] T-C 探针 + 落地（同上口径）
 - [ ] T-B/T-D/T-E 探针 + 落地（按 O1 裁决范围）
 - [ ] 全量 vitest 零回归；census 门 802 零漂移（仅记录 flips）

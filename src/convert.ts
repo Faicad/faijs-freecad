@@ -39,7 +39,8 @@ import type { SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 import { isDraft2DObject, extractDraftDrawing } from './draft-draw.js';
 import type { DraftDrawing } from './draft-draw.js';
 import { generateModel } from './codegen.js';
-import { analyzePartFeatureBrp, type AnalyticKernel, type PartFeatureRebuild } from './rebuild/brep-analytic.js';
+import { analyzePartFeatureBrp, type AnalyticKernel, type PartFeatureRebuild, type StackedChamferPrismRebuild } from './rebuild/brep-analytic.js';
+import { rehearseStackedChamferPrism } from './rebuild/emit-rehearsal.js';
 import { collectLeafParams, sketchConstraintCandidate } from './params.js';
 import type { SketchConstraintParam } from './params.js';
 import { fcstdObjectLabel } from './expressions.js';
@@ -478,6 +479,31 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       const brpText = memberText(unpacked.value, shapeFile);
       if (!brpText) continue;
       partFeatureRebuilds.set(obj.name, analyzePartFeatureBrp(kernel, brpText));
+    }
+    // P2-R4 T-A (plan §3.2): every stacked-chamfer-prism plan — single or a
+    // compound member — goes through the convert-time emit rehearsal BEFORE
+    // any code is emitted (iron rule): selector synthesis + exact-set proof
+    // (R4-2 forbids ordinals, R4-3 requires the proof) and the full-chain
+    // constructive vol+COM gate through a real CadRuntime. Success fills the
+    // groups' proven selectors (the translator reads them); failure rewrites
+    // the whole object's rebuild to an explicit `emit-chain-unsupported` gap
+    // — an unproven chain never ships, and a failed compound member gaps the
+    // compound (members only ever ship complete).
+    for (const [name, rebuild] of partFeatureRebuilds) {
+      const stackedMembers: StackedChamferPrismRebuild[] =
+        rebuild.tier === 'stacked-chamfer-prism' ? [rebuild]
+          : rebuild.tier === 'compound'
+            ? rebuild.solids.filter(
+                (s): s is StackedChamferPrismRebuild => s.tier === 'stacked-chamfer-prism',
+              )
+            : [];
+      for (const plan of stackedMembers) {
+        const outcome = await rehearseStackedChamferPrism(plan);
+        if (!outcome.ok) {
+          partFeatureRebuilds.set(name, { tier: 'gap', reason: `emit-chain-unsupported:${outcome.reason}` });
+          break;
+        }
+      }
     }
   }
 

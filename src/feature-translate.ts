@@ -1175,6 +1175,7 @@ export function translateObject(
       // construction.
       const plans =
         rebuild.tier === 'prism' || rebuild.tier === 'revolute' || rebuild.tier === 'pocket-prism'
+          || rebuild.tier === 'stacked-chamfer-prism'
           ? [rebuild]
           : rebuild.solids;
       const single = plans.length === 1;
@@ -1248,6 +1249,71 @@ export function translateObject(
               },
             );
             curVar = outVar;
+          }
+        } else if (plan.tier === 'stacked-chamfer-prism') {
+          // P2-R4 T-A: the rehearsal-proven stacked-section chamfered-prism
+          // chain — per-slab sketchOnPlane + extrude, variadic union, then
+          // ONE cad.chamfer per width group addressed by its PROVEN
+          // geometric selector (R4-2: never ordinals; R4-3: exact-set
+          // proof). The convert-time rehearsal (emit-rehearsal.ts) already
+          // executed exactly this chain through a real CadRuntime and gated
+          // vol+COM at 1e-6 — what ships here is what was proven.
+          const msfx = single ? '' : `${p}`;
+          const singleSlab = plan.slabs.length === 1;
+          const chamfered = plan.groups.length > 0;
+          // belt-and-braces: a group whose selector the rehearsal never
+          // filled must not emit — the honest verdict is an explicit bake,
+          // never an unproven chain (the iron rule).
+          if (plan.groups.some((g) => g.selector === '')) {
+            return { kind: 'baked', reason: 'stacked-chamfer-selector-unproven' };
+          }
+          const slabVars: string[] = [];
+          for (let i = 0; i < plan.slabs.length; i++) {
+            const slab = plan.slabs[i]!;
+            const skVar = `${obj.name}__stack${msfx}_sk${i}`;
+            // a lone unchamfered slab's extrude IS the member (terminal
+            // var); everything else goes through slab vars (→ union →
+            // chamfer chain).
+            const outVar = singleSlab && !chamfered ? solidVar : `${obj.name}__stack${msfx}_slab${i}`;
+            calls.push(
+              {
+                out: skVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
+                params: {
+                  contours: declareContourRadianDimensions(
+                    slab.contours.map((c) => ({ segments: c.segments })),
+                  ),
+                  plane: {
+                    origin: [...slab.plane.origin],
+                    normal: [...slab.plane.normal],
+                    xAxis: [...slab.plane.xAxis],
+                  },
+                },
+              },
+              {
+                out: outVar, op: 'cad.extrude', source: obj.name, inputs: [skVar],
+                literals: [[slab.dir[0], slab.dir[1], slab.dir[2]]],
+                params: {},
+              },
+            );
+            slabVars.push(outVar);
+          }
+          let bodyVar = slabVars[0]!;
+          if (!singleSlab) {
+            // the union is an intermediate unless the chain ends here
+            bodyVar = chamfered ? `${obj.name}__stack${msfx}_body` : solidVar;
+            calls.push({
+              out: bodyVar, op: 'cad.union', source: obj.name, inputs: slabVars, params: {},
+            });
+          }
+          for (let g = 0; g < plan.groups.length; g++) {
+            const grp = plan.groups[g]!;
+            const last = g === plan.groups.length - 1;
+            const outVar = last ? solidVar : `${obj.name}__stack${msfx}_chamfer${g}`;
+            calls.push({
+              out: outVar, op: 'cad.chamfer', source: obj.name, inputs: [bodyVar],
+              params: { edges: grp.selector, type: 'equal', width: grp.width },
+            });
+            bodyVar = outVar;
           }
         } else if (plan.tier === 'prism') {
           const capVar = single ? `${obj.name}__cap` : `${obj.name}__cap${p}`;
@@ -1325,9 +1391,17 @@ export function translateObject(
             ? 'brep-rebuilt:prism'
             : plans[0]!.tier === 'pocket-prism'
               ? 'brep-rebuilt:pocket-prism'
-              : 'brep-rebuilt:revolute'
+              : plans[0]!.tier === 'stacked-chamfer-prism'
+                ? 'brep-rebuilt:stacked-chamfer-prism'
+                : 'brep-rebuilt:revolute'
           : 'brep-rebuilt:compound',
       };
+    } else if (rebuild !== undefined && rebuild.tier === 'gap' && rebuild.reason.startsWith('emit-chain-unsupported')) {
+      // P2-R4 T-A: a failed convert-time emit rehearsal is an explicit
+      // verdict of its own — surface the reason instead of letting the
+      // generic frozen-shape fall-through swallow it (the census must see
+      // WHY the proven chain did not ship).
+      return { kind: 'baked', reason: rebuild.reason };
     }
   }
   // H7 follow-up (Body-less CAM corpus, 2026-09-20): a SubShape property whose

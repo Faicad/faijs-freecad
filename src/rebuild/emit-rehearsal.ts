@@ -1,0 +1,424 @@
+/**
+ * P2-R4 T-A (plan §3.2 landing, 2026-11-16) — the convert-time emit
+ * rehearsal for a stacked-chamfer-prism plan.
+ *
+ * G2 (`scripts/p2r4a-g2-emit.ts`) proved the emit-layer mechanism on three
+ * hand-baked members (hex-nut / countersink / interruptor: both gates PASS).
+ * This module automates that gate for every plan the analysis tier
+ * (`src/rebuild/stacked-chamfer.ts`) produces, at convert time, BEFORE any
+ * code ships:
+ *
+ *   1. SELECTOR SYNTHESIS + EXACT-SET PROOF (R4-2/R4-3): every chamfer
+ *      width group gets its edges addressed by a geometric selector string
+ *      (ordinals are forbidden — subshape ids are per-call). The selector
+ *      is synthesized by an orphan-free greedy set cover over the
+ *      selector-grammar atoms (`>A and %LINE`, `>A and |B`, `>A and
+ *      %CIRCLE`, …, deterministic order), then PROVEN: the combined
+ *      selector's resolved edge set must equal the group's spec edge set —
+ *      line specs bijectively, circle specs by total sweep ≈ 2π (a
+ *      `sketchOnPlane` full circle travels as TWO seam-split half edges,
+ *      R4-7), zero orphan edges.
+ *   2. CONSTRUCTIVE VOL+COM GATE: the FULL chain (sketchOnPlane per slab →
+ *      extrude → union → chamfer groups) is executed by a real CadRuntime
+ *      and volume + center of mass must match the plan's frozen targets at
+ *      1e-6 relative. The rehearsal source and the landed emission render
+ *      the same numbers at full precision — what is proven here is what
+ *      ships.
+ *
+ * A group is chamfered only after the previous groups' selectors are
+ * proven, so each synthesis runs on the exact body the emitted chain will
+ * present (chamfer re-derivation is incremental, G2 item 3).
+ *
+ * Success fills `group.selector` on the plan (the emission reads it);
+ * failure returns an explicit reason — convert records the plan as an
+ * `emit-chain-unsupported:<reason>` gap and nothing ships (plan §3.2's
+ * sanctioned degrade path).
+ */
+import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
+import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
+import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
+import { resolveEdgeSelection } from '@faicad/faijs/api/cadquery-selectors';
+import { asPartName } from '@faicad/faijs/identity';
+import type {
+  StackedChamferEdgeSpec,
+  StackedChamferGroup,
+  StackedChamferPrismRebuild,
+} from './brep-analytic.js';
+import type { DraftArcSegment, DraftSegment } from '../draft-draw.js';
+
+/** Geometric matching tolerance (the G2 emit rehearsal's CHAIN_TOL). */
+const CHAIN_TOL = 1e-6;
+/** Constructive verification tolerance (relative, vol + COM). */
+const REL_TOL = 1e-6;
+
+export type RehearsalOutcome = { ok: true } | { ok: false; reason: string };
+
+// ---- source rendering (the landed emission's exact semantics) -----------------------
+
+/** Full-precision literal — the landed emission (codegen renderValue)
+ * serializes numbers the same way, so the rehearsal proves what ships. */
+function num(v: number): string {
+  return JSON.stringify(v);
+}
+
+/** Arc angles travel in radians on the script face — wrap as `n * RADIAN`
+ * (declareContourRadianDimensions convention; 0 needs no wrap). */
+function ang(v: number): string {
+  return v === 0 ? '0' : `${JSON.stringify(v)} * RADIAN`;
+}
+
+function segmentSource(s: DraftSegment): string {
+  if (s.kind === 'line') {
+    return `{ kind: 'line', x1: ${num(s.x1)}, y1: ${num(s.y1)}, x2: ${num(s.x2)}, y2: ${num(s.y2)} }`;
+  }
+  if (s.kind !== 'arc') {
+    // unreachable: the stacked tier's loopSegments only ever produces
+    // analytic line/arc segments (bspline edges gap upstream) — fail loudly
+    // rather than render a contour this chain never verified
+    throw new Error(`rehearsal segment kind '${s.kind}' not analytic line/arc`);
+  }
+  const a: DraftArcSegment = s;
+  return (
+    `{ kind: 'arc', cx: ${num(a.cx)}, cy: ${num(a.cy)}, radius: ${num(a.radius)}, ` +
+    `startAngle: ${ang(a.startAngle)}, endAngle: ${ang(a.endAngle)}, ccw: ${a.ccw}, ` +
+    `x1: ${num(a.x1)}, y1: ${num(a.y1)}, x2: ${num(a.x2)}, y2: ${num(a.y2)} }`
+  );
+}
+
+/**
+ * The chain source: `chamferCount` = how many of the plan's width groups
+ * are chamfered at the tail (their selectors must already be filled). The
+ * terminal variable is always `part0`. Mirrors the landed emission's call
+ * layout one-to-one (sketchOnPlane per slab → extrude → variadic union →
+ * per-group `cad.chamfer` with `{ edges: selector, type: 'equal', width }`).
+ */
+function renderChainSource(plan: StackedChamferPrismRebuild, chamferCount: number, tag: string): string {
+  const single = plan.slabs.length === 1;
+  const lines: string[] = [`// P2-R4 T-A emit rehearsal — ${tag}`];
+  const slabVars: string[] = [];
+  plan.slabs.forEach((slab, i) => {
+    const out = single && chamferCount === 0 ? 'part0' : `s${i}`;
+    const contours = slab.contours
+      .map((c) => `{ segments: [${c.segments.map(segmentSource).join(', ')}] }`)
+      .join(', ');
+    lines.push(
+      `const f${i} = cad.sketchOnPlane({ contours: [${contours}], ` +
+        `plane: { origin: [${slab.plane.origin.map(num).join(', ')}], ` +
+        `normal: [${slab.plane.normal.map(num).join(', ')}], ` +
+        `xAxis: [${slab.plane.xAxis.map(num).join(', ')}] } })`,
+    );
+    lines.push(
+      `const ${out} = cad.extrude(f${i}, [${slab.dir.map(num).join(', ')}])`,
+    );
+    slabVars.push(out);
+  });
+  let bodyVar = slabVars[0]!;
+  if (!single) {
+    bodyVar = chamferCount > 0 ? 'body' : 'part0';
+    lines.push(`const ${bodyVar} = cad.union(${slabVars.join(', ')})`);
+  }
+  for (let g = 0; g < chamferCount; g++) {
+    const grp = plan.groups[g]!;
+    const cur = g === 0 ? bodyVar : `ch${g - 1}`;
+    const out = g === chamferCount - 1 ? 'part0' : `ch${g}`;
+    lines.push(
+      `const ${out} = cad.chamfer(${cur}, { edges: '${grp.selector}', type: 'equal', width: ${num(grp.width)} })`,
+    );
+  }
+  return lines.join('\n');
+}
+
+// ---- runtime execution (G2's runSource, verbatim shape) ----------------------------
+
+/** The kernel slice this rehearsal queries (structural — no engine import). */
+interface KernelSlice {
+  getVolume(h: number): number;
+  getCenterOfMass(h: number): { x: number; y: number; z: number };
+  getSubShapes(shape: number, type: string): number[];
+  curveType(e: number): string;
+  curveParameters(e: number): { first: number; last: number };
+  curvePointAtParam(e: number, t: number): { x: number; y: number; z: number };
+}
+
+interface ExecOutcome {
+  failed?: string;
+  kernel?: KernelSlice;
+  solid?: number;
+  shape?: unknown;
+  vol?: number;
+  com?: { x: number; y: number; z: number };
+}
+
+async function runChainSource(src: string): Promise<ExecOutcome> {
+  const ports = { events: { emit: () => {} } } as HostPorts;
+  const rt = createRuntime(ports, 'brep');
+  const res = await rt.execute(src);
+  if (res.failedAt) {
+    return { failed: `chain execution failed at ${res.failedAt.callee}: ${res.failedAt.message}` };
+  }
+  const part0 = asPartName('part0');
+  const entry = res.brepSolids?.get(part0);
+  if (!entry) {
+    return { failed: `no brepSolids entry 'part0' (keys: ${[...(res.brepSolids?.keys() ?? [])].join(', ')})` };
+  }
+  const kernel = entry.kernel as never as KernelSlice;
+  const solid = entry.solid as never as number;
+  const shape = res.outputs.get(part0);
+  if (shape === undefined) {
+    return { failed: `no output named 'part0' (keys: ${[...res.outputs.keys()].join(', ')})` };
+  }
+  return { solid, kernel, shape, vol: kernel.getVolume(solid), com: kernel.getCenterOfMass(solid) };
+}
+
+// ---- geometric edge classification (G2's exact-set machinery) -----------------------
+
+interface P3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+const nearP = (p: P3, q: P3): boolean =>
+  Math.abs(p.x - q.x) <= CHAIN_TOL && Math.abs(p.y - q.y) <= CHAIN_TOL && Math.abs(p.z - q.z) <= CHAIN_TOL;
+const distP = (p: P3, q: P3): number => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+
+function circumcircle3(a: P3, b: P3, c: P3): { center: P3; radius: number } | undefined {
+  const d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
+  if (Math.abs(d) < 1e-12) return undefined;
+  const s =
+    (a.x * a.x + a.y * a.y) * (b.y - c.y) +
+    (b.x * b.x + b.y * b.y) * (c.y - a.y) +
+    (c.x * c.x + c.y * c.y) * (a.y - b.y);
+  const t =
+    (a.x * a.x + a.y * a.y) * (c.x - b.x) +
+    (b.x * b.x + b.y * b.y) * (a.x - c.x) +
+    (c.x * c.x + c.y * c.y) * (b.x - a.x);
+  const center: P3 = { x: s / d, y: t / d, z: a.z };
+  return { center, radius: Math.hypot(a.x - center.x, a.y - center.y) };
+}
+
+/** One body edge, geometrically classified against the group's specs. */
+interface EdgeView {
+  kind: 'line' | 'circle' | 'other';
+  /** line: endpoints; circle: sampled points (a, third, 2/3, b). */
+  pa?: P3;
+  pb?: P3;
+  center?: P3;
+  radius?: number;
+  /** the matched spec index, or −1 (orphan). */
+  spec: number;
+  /** circle: the edge's sweep in radians (closed edge = 2π). */
+  sweep?: number;
+}
+
+function classifyBodyEdge(kernel: KernelSlice, h: number, specs: StackedChamferEdgeSpec[]): EdgeView {
+  const kind = kernel.curveType(h);
+  const { first, last } = kernel.curveParameters(h);
+  if (kind === 'line') {
+    const pa = kernel.curvePointAtParam(h, first);
+    const pb = kernel.curvePointAtParam(h, last);
+    let spec = -1;
+    for (let i = 0; i < specs.length && spec < 0; i++) {
+      const s = specs[i]!;
+      if (s.kind !== 'line') continue;
+      const sa = { x: s.a[0], y: s.a[1], z: s.a[2] };
+      const sb = { x: s.b[0], y: s.b[1], z: s.b[2] };
+      if ((nearP(sa, pa) && nearP(sb, pb)) || (nearP(sa, pb) && nearP(sb, pa))) spec = i;
+    }
+    return { kind, pa, pb, spec };
+  }
+  if (kind === 'circle') {
+    const pa = kernel.curvePointAtParam(h, first);
+    const p1 = kernel.curvePointAtParam(h, first + (last - first) / 3);
+    const p2 = kernel.curvePointAtParam(h, first + (2 * (last - first)) / 3);
+    const pb = kernel.curvePointAtParam(h, last);
+    const g = circumcircle3(pa, p1, p2);
+    if (!g) return { kind, spec: -1 };
+    let spec = -1;
+    for (let i = 0; i < specs.length && spec < 0; i++) {
+      const s = specs[i]!;
+      if (s.kind !== 'circle') continue;
+      const sc = { x: s.center[0], y: s.center[1], z: s.center[2] };
+      if (nearP(sc, g.center) && Math.abs(s.radius - g.radius) <= CHAIN_TOL) spec = i;
+    }
+    const sweep = distP(pa, pb) < 1e-9 ? 2 * Math.PI : 2 * Math.asin(Math.min(1, distP(pa, pb) / (2 * g.radius)));
+    return { kind, pa, pb, center: g.center, radius: g.radius, spec, sweep };
+  }
+  return { kind: 'other', spec: -1 };
+}
+
+// ---- selector synthesis (orphan-free greedy set cover) + exact-set proof ------------
+
+/** Deterministic candidate order: axis X→Y→Z, dir >→<, refinement families
+ * in the order the G2-proven members need them (line minmax, line
+ * parallel-refined, circle minmax, bare minmax). */
+function candidateSelectors(): string[] {
+  const axes = ['X', 'Y', 'Z'];
+  const out: string[] = [];
+  for (const a of axes) out.push(`>${a} and %LINE`, `<${a} and %LINE`);
+  for (const a of axes) {
+    for (const b of axes) {
+      if (a === b) continue;
+      out.push(`>${a} and |${b}`, `<${a} and |${b}`);
+    }
+  }
+  for (const a of axes) out.push(`>${a} and %CIRCLE`, `<${a} and %CIRCLE`);
+  for (const a of axes) out.push(`>${a}`, `<${a}`);
+  return out;
+}
+
+interface SelectorOutcome {
+  ok: boolean;
+  selector?: string;
+  reason?: string;
+}
+
+/**
+ * Synthesize one group's selector on the CURRENT body and prove it. The
+ * greedy only ever accepts a candidate whose resolved edge set is entirely
+ * within the group's target edge set (orphan-free), maximizing newly
+ * covered specs; the combined selector is then re-resolved and proven the
+ * G2 way (line bijection, circle sweep coverage, zero orphans).
+ */
+function synthesizeSelector(body: ExecOutcome, group: StackedChamferGroup): SelectorOutcome {
+  const kernel = body.kernel!;
+  const specs = group.specs;
+  // all body edges, geometrically classified (kernel enumeration — never
+  // compare subshape ids across calls, R4-7)
+  const views: EdgeView[] = [];
+  for (const h of kernel.getSubShapes(body.solid!, 'edge')) {
+    views.push(classifyBodyEdge(kernel, h, specs));
+  }
+
+  const resolveViews = (sel: string): EdgeView[] | undefined => {
+    let handles: unknown[];
+    try {
+      handles = resolveEdgeSelection(body.shape as never, sel) as unknown[];
+    } catch {
+      return undefined;
+    }
+    const byHandle = new Map<number, EdgeView>();
+    // re-classify the resolved handles directly — same geometry, no id juggling
+    const out: EdgeView[] = [];
+    for (const hRaw of handles) {
+      const h = hRaw as never as number;
+      if (!byHandle.has(h)) {
+        byHandle.set(h, classifyBodyEdge(kernel, h, specs));
+      }
+      const v = byHandle.get(h)!;
+      if (v !== undefined) out.push(v);
+    }
+    return out;
+  };
+
+  // greedy: orphan-free parts, most newly covered specs, earliest candidate
+  const candidates = candidateSelectors();
+  const resolved = new Map<string, EdgeView[]>();
+  const covered = new Set<number>();
+  const parts: string[] = [];
+  for (;;) {
+    if (covered.size === [...new Set(specs.map((_, i) => i))].length) break;
+    if (covered.size >= specs.length) break;
+    let bestSel = '';
+    let bestViews: EdgeView[] | undefined;
+    let bestCover = 0;
+    for (const sel of candidates) {
+      if (parts.includes(sel)) continue;
+      let vs = resolved.get(sel);
+      if (vs === undefined) {
+        vs = resolveViews(sel);
+        if (vs === undefined) continue; // engine cannot parse/resolve — skip
+        resolved.set(sel, vs);
+      }
+      if (vs.some((v) => v.spec < 0)) continue; // orphan — unusable
+      const newCover = new Set(vs.filter((v) => v.spec >= 0).map((v) => v.spec).filter((s) => !covered.has(s))).size;
+      if (newCover > bestCover) {
+        bestCover = newCover;
+        bestSel = sel;
+        bestViews = vs;
+      }
+    }
+    if (bestViews === undefined || bestCover === 0) {
+      return { ok: false, reason: 'selector-unreachable' };
+    }
+    parts.push(bestSel);
+    for (const v of bestViews) covered.add(v.spec);
+  }
+  // grammar precedence: `and` binds weaker than `or` — a union of
+  // conjunctions MUST be parenthesized (R4-8)
+  const combined = parts.length === 1 ? parts[0]! : `(${parts.join(') or (')})`;
+
+  // ---- exact-set proof on the combined selector (G2's proveExactSet) ----
+  const selected = resolveViews(combined);
+  if (selected === undefined) return { ok: false, reason: `selector-proof-failed: cannot resolve '${combined}'` };
+  const lineTaken = new Array<boolean>(specs.length).fill(false);
+  const circleSweep = new Array<number>(specs.length).fill(0);
+  let orphans = 0;
+  for (const v of selected) {
+    if (v.spec < 0) {
+      orphans++;
+      continue;
+    }
+    if (v.kind === 'line') {
+      lineTaken[v.spec] = true;
+    } else if (v.kind === 'circle') {
+      circleSweep[v.spec] += v.sweep ?? 0;
+    } else {
+      orphans++;
+    }
+  }
+  const linesOk = specs.every((s, i) => s.kind !== 'line' || lineTaken[i]);
+  const circlesOk = specs.every((s, i) => s.kind !== 'circle' || Math.abs(circleSweep[i]! - 2 * Math.PI) <= 1e-6);
+  if (!linesOk || !circlesOk || orphans > 0) {
+    const why = !linesOk
+      ? 'line spec unmatched'
+      : !circlesOk
+        ? 'circle sweep coverage incomplete (expected 2pi per circle spec)'
+        : `${orphans} orphan selected edge(s)`;
+    return { ok: false, reason: `selector-proof-failed: ${why} [${combined}]` };
+  }
+  return { ok: true, selector: combined };
+}
+
+// ---- the gate ----------------------------------------------------------------------
+
+/**
+ * Convert-time emit rehearsal of one stacked-chamfer-prism plan. On
+ * success every width group carries its proven selector and the full
+ * chain passed the constructive vol+COM gate. On failure the plan must
+ * NOT emit (convert records `emit-chain-unsupported:<reason>`).
+ *
+ * The kernel singleton is initialized first (`initOcctWasm` is an
+ * idempotent singleton — convert.ts:474 precedent); each group's selector
+ * is synthesized on the body the previous groups' chamfers produce, then
+ * the full chain runs once for the constructive gate.
+ */
+export async function rehearseStackedChamferPrism(plan: StackedChamferPrismRebuild): Promise<RehearsalOutcome> {
+  await initOcctWasm();
+  for (let k = 0; k < plan.groups.length; k++) {
+    const group = plan.groups[k]!;
+    // the body as the emitted chain presents it after groups 0..k−1
+    const body = await runChainSource(renderChainSource(plan, k, `group ${k} body`));
+    if (body.failed) return { ok: false, reason: body.failed };
+    const sel = synthesizeSelector(body, group);
+    if (!sel.ok || sel.selector === undefined) return { ok: false, reason: sel.reason ?? 'selector-synthesis-failed' };
+    group.selector = sel.selector;
+  }
+  // the full chain through a real CadRuntime, constructive vol+COM gate
+  const r = await runChainSource(renderChainSource(plan, plan.groups.length, 'final'));
+  if (r.failed) return { ok: false, reason: r.failed };
+  const volOk = Math.abs(r.vol! - plan.targetVol) <= REL_TOL * Math.max(1, Math.abs(plan.targetVol));
+  if (!volOk) return { ok: false, reason: `chain-vol-mismatch: ${r.vol!.toPrecision(8)} vs ${plan.targetVol.toPrecision(8)}` };
+  const tc = plan.targetCom;
+  const comOk =
+    Math.abs(r.com!.x - tc[0]) <= REL_TOL * Math.max(1, Math.abs(tc[0])) &&
+    Math.abs(r.com!.y - tc[1]) <= REL_TOL * Math.max(1, Math.abs(tc[1])) &&
+    Math.abs(r.com!.z - tc[2]) <= REL_TOL * Math.max(1, Math.abs(tc[2]));
+  if (!comOk) {
+    return {
+      ok: false,
+      reason: `chain-com-mismatch: (${r.com!.x.toPrecision(8)},${r.com!.y.toPrecision(8)},${r.com!.z.toPrecision(8)})`,
+    };
+  }
+  return { ok: true };
+}

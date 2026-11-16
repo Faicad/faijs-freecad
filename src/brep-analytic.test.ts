@@ -256,9 +256,23 @@ describe('analyzePartFeatureBrp — P2-R3 not-a-prism refinement (machine-readab
     expect(v).toEqual({ tier: 'gap', reason: 'not-a-prism:revolution-surface' });
   });
 
-  it('an all-plane chamfered box keeps the blanket not-a-prism (Tier E constructive-family candidate)', () => {
+  it('an all-plane chamfered box rebuilds as a stacked-chamfer-prism (P2-R4 T-A: the old Tier E blanket gap is gone)', () => {
+    // P2-R3 era this was the blanket `not-a-prism` (Tier E constructive-
+    // family candidate); P2-R4 T-A lands the family — the fit is
+    // constructively verified (slab sketch + extrude + one chamfer group
+    // reproduced vol 930.667 at 1e-6 in-kernel before the plan returned).
     const v = analyzePartFeatureBrp(kernel, brp3('solid-chamfered-box.brp'));
-    expect(v).toEqual({ tier: 'gap', reason: 'not-a-prism' });
+    expect(v.tier).toBe('stacked-chamfer-prism');
+    if (v.tier !== 'stacked-chamfer-prism') return;
+    // one slab (the 6-line footprint: 10×10 minus the 2×2 corner chamfers),
+    // ONE w=2 group addressing the two end rims
+    expect(v.slabs).toHaveLength(1);
+    expect(v.slabs[0]!.contours[0]!.segments).toHaveLength(6);
+    expect(v.groups).toHaveLength(1);
+    expect(v.groups[0]!.width).toBeCloseTo(2, 6);
+    expect(v.groups[0]!.specs).toHaveLength(2);
+    expect(v.groups[0]!.specs.every((s) => s.kind === 'line')).toBe(true);
+    expect(v.targetVol).toBeCloseTo(930.6666666667, 6);
   });
 
   it('a compound with a tessellated member stays solid-count (census-stable — the refinement never leaks)', () => {
@@ -291,8 +305,10 @@ describe('analyzePartFeatureBrp — P2-R3 Tier H pocket prism (constructively ve
     expect(v).toEqual({ tier: 'gap', reason: 'not-a-prism' });
   });
 
-  it('a chamfered box keeps the blanket not-a-prism (chamfer slants are not shelf pockets)', () => {
+  it('a chamfered box rebuilds as a stacked-chamfer-prism (chamfer slants are not shelf pockets)', () => {
+    // the Tier H walk must NOT claim it (no pocket-prism) — P2-R4 T-A
+    // legitimately does: one slab + one chamfer width group (detail above).
     const v = analyzePartFeatureBrp(kernel, brp3('solid-chamfered-box.brp'));
-    expect(v).toEqual({ tier: 'gap', reason: 'not-a-prism' });
+    expect(v.tier).toBe('stacked-chamfer-prism');
   });
 });

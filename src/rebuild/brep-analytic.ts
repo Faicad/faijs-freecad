@@ -53,6 +53,20 @@ import {
   type DraftSegment,
   type Point2,
 } from '../draft-draw.js';
+import { analyzeStackedChamferPrismSolidHandle } from './stacked-chamfer.js';
+import type {
+  StackedChamferEdgeSpec,
+  StackedChamferGroup,
+  StackedChamferPrismRebuild,
+  StackedChamferSlab,
+} from './stacked-chamfer.js';
+
+export type {
+  StackedChamferEdgeSpec,
+  StackedChamferGroup,
+  StackedChamferPrismRebuild,
+  StackedChamferSlab,
+};
 
 /** Structural view of the occt wasm kernel this module reads (convert time). */
 export interface AnalyticKernel {
@@ -82,6 +96,12 @@ export interface AnalyticKernel {
   sectionPlane(shape: number, origin: KVec3, normal: KVec3): number;
   /** BRepPrimAPI_MakeRevol around the axis (point, direction) by angleRad. */
   revolve(shape: number, axis: { point: KVec3; direction: KVec3 }, angleRad: number): number;
+  /** Rigid translation by (dx, dy, dz) (the T-A slab placement). */
+  translate(shape: number, dx: number, dy: number, dz: number): number;
+  /** Point-in-shape classification (the T-A material vote / convexity probe). */
+  containsPoint(shape: number, point: KVec3, tolerance?: number): boolean;
+  /** Equal-distance chamfer of the given edge handles (the T-A constructive check). */
+  chamfer(solid: number, edges: number[], distance: number): number;
   makeLineEdge(start: KVec3, end: KVec3): number;
   makeArcEdge(start: KVec3, mid: KVec3, end: KVec3): number;
   makeWire(edges: number[]): number;
@@ -95,7 +115,7 @@ export interface AnalyticKernel {
   release(shape: number): void;
 }
 
-type Vec3 = [number, number, number];
+export type Vec3 = [number, number, number];
 
 /** The kernel's own 3D point/direction shape ({x,y,z} objects, NOT tuples). */
 interface KVec3 {
@@ -158,8 +178,8 @@ export interface PocketPrismRebuild {
 /** Rebuild plan for a verified multi-solid compound (L2 `rebuilt`). */
 export interface CompoundRebuild {
   tier: 'compound';
-  /** per-solid verified plans (any prism/revolute/pocket-prism mix), TopExp solid order */
-  solids: (PrismRebuild | RevoluteRebuild | PocketPrismRebuild)[];
+  /** per-solid verified plans (any prism/revolute/pocket-prism/stacked mix), TopExp solid order */
+  solids: (PrismRebuild | RevoluteRebuild | PocketPrismRebuild | StackedChamferPrismRebuild)[];
 }
 
 /**
@@ -187,6 +207,7 @@ export type PartFeatureRebuild =
   | PrismRebuild
   | RevoluteRebuild
   | PocketPrismRebuild
+  | StackedChamferPrismRebuild
   | CompoundRebuild
   | FaceRebuild
   | RebuildGap;
@@ -255,7 +276,7 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
     // bspline-wire / descriptive topology buckets). Every verdict is still
     // decided statically here, before any code is emitted.
     if (solids.length === 0) return analyzeNoSolidShape(kernel, handle);
-    const plans: (PrismRebuild | RevoluteRebuild | PocketPrismRebuild)[] = [];
+    const plans: (PrismRebuild | RevoluteRebuild | PocketPrismRebuild | StackedChamferPrismRebuild)[] = [];
     for (const solid of solids) {
       const plan = analyzeSolidHandle(kernel, solid);
       if (plan.tier === 'gap') {
@@ -282,7 +303,7 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
  * new verdict. The one exception (P2-R3): the blanket `not-a-prism` is
  * refined into machine-readable sub-reasons ({@link refineNotAPrism}).
  */
-function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild | RevoluteRebuild | PocketPrismRebuild | RebuildGap {
+function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild | RevoluteRebuild | PocketPrismRebuild | StackedChamferPrismRebuild | RebuildGap {
   const prism = analyzePrismSolidHandle(kernel, solid);
   if (prism.tier !== 'gap') return prism;
   const revolute = analyzeRevoluteSolidHandle(kernel, solid);
@@ -292,6 +313,13 @@ function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild
   // revolute attempt), the prism path's reason stays census-stable.
   const pocket = analyzePocketPrismSolidHandle(kernel, solid);
   if (pocket.tier !== 'gap') return pocket;
+  // P2-R4 T-A (plan §3.1, landed 2026-11-16) — the stacked-section
+  // chamfered-prism walk runs LAST: it only ever sees shapes the first
+  // three tiers refused (zero census drift by construction), and its
+  // plan still needs the convert-time emit rehearsal
+  // (rehearseStackedChamferPrism) before anything ships.
+  const stacked = analyzeStackedChamferPrismSolidHandle(kernel, solid);
+  if (stacked.tier !== 'gap') return stacked;
   // P2-R3 — a double refusal keeps the prism path's reason (census-stable);
   // the blanket `not-a-prism` is refined into machine-readable sub-reasons so
   // the census distinguishes spline-grade refusals and tessellated solid

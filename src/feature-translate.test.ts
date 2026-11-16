@@ -7,7 +7,7 @@ import { translateObject, isWhitelisted, placementPos, isJsExpr, type CadCall } 
 import type { FcstdObject, FcstdProperty } from './document.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
 import { arcSegment, lineSegment, type DraftContour } from './draft-draw.js';
-import type { FaceRebuild, PartFeatureRebuild, PrismRebuild } from './rebuild/brep-analytic.js';
+import type { FaceRebuild, PartFeatureRebuild, PrismRebuild, StackedChamferEdgeSpec, StackedChamferPrismRebuild } from './rebuild/brep-analytic.js';
 
 function prop(
   name: string,
@@ -2644,5 +2644,133 @@ describe('P2-R2 Part::Feature face rebuild (brep-analytic wiring)', () => {
     expect(contours).toHaveLength(2);
     expect(contours.every((c) => c.segments.length === 4)).toBe(true);
     expect(contours.every((c) => c.segments.every((s) => s.kind === 'line'))).toBe(true);
+  });
+});
+
+describe('P2-R4 T-A Part::Feature stacked-chamfer-prism rebuild (brep-analytic wiring)', () => {
+  const lineContour = (pts: [number, number][]): DraftContour => ({
+    segments: pts.slice(0, -1).map((p, i) => lineSegment(p, pts[i + 1]!)),
+    closed: true,
+  });
+
+  const partFeature = obj('Part::Feature', 'Nut', []);
+
+  /** audit-only spec (the emission reads selector + width, never the specs). */
+  const lineSpec = (a: [number, number, number], b: [number, number, number]): StackedChamferEdgeSpec => ({
+    kind: 'line',
+    level: 2,
+    side: -1,
+    a,
+    b,
+    dir: [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+    center: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
+    radius: 0,
+  });
+
+  // hex-nut-shaped plan: 2 slabs (stack along z) + one w=0.3 chamfer group
+  // whose selector the convert-time rehearsal already proved.
+  const stacked: StackedChamferPrismRebuild = {
+    tier: 'stacked-chamfer-prism',
+    u: [0, 0, 1],
+    levels: [0, 1, 2],
+    slabs: [
+      {
+        plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+        contours: [lineContour([[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]])],
+        dir: [0, 0, 1],
+      },
+      {
+        plane: { origin: [0, 0, 1], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+        contours: [lineContour([[1, 1], [9, 1], [9, 9], [1, 9], [1, 1]])],
+        dir: [0, 0, 1],
+      },
+    ],
+    groups: [
+      {
+        width: 0.3,
+        selector: '>Z and %LINE',
+        specs: [lineSpec([0, 1, 2], [10, 1, 2]), lineSpec([0, 9, 2], [10, 9, 2])],
+      },
+    ],
+    targetVol: 190,
+    targetCom: [5, 5, 0.9736842105263158],
+  };
+
+  it('emits per-slab sketchOnPlane + extrude, variadic union, then one chamfer per proven width group', () => {
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Nut', stacked]]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Nut']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.reason).toBe('brep-rebuilt:stacked-chamfer-prism');
+    // 2 slabs × (sketch + extrude) + union + chamfer
+    expect(v.calls).toHaveLength(6);
+    const [sk0, sl0, sk1, sl1, union, chamfer] = v.calls as [CadCall, CadCall, CadCall, CadCall, CadCall, CadCall];
+    expect(sk0.op).toBe('cad.sketchOnPlane');
+    expect(sk0.out).toBe('Nut__stack_sk0');
+    expect(sl0.op).toBe('cad.extrude');
+    expect(sl0.out).toBe('Nut__stack_slab0');
+    expect(sl0.inputs).toEqual(['Nut__stack_sk0']);
+    expect(sl0.literals).toEqual([[0, 0, 1]]);
+    expect(sk1.out).toBe('Nut__stack_sk1');
+    expect(sl1.out).toBe('Nut__stack_slab1');
+    expect(union.op).toBe('cad.union');
+    expect(union.out).toBe('Nut__stack_body');
+    expect(union.inputs).toEqual(['Nut__stack_slab0', 'Nut__stack_slab1']);
+    // the LAST chamfer result takes the object's variable name
+    expect(chamfer.op).toBe('cad.chamfer');
+    expect(chamfer.out).toBe('Nut');
+    expect(chamfer.inputs).toEqual(['Nut__stack_body']);
+    expect(chamfer.params['edges']).toBe('>Z and %LINE');
+    expect(chamfer.params['type']).toBe('equal');
+    expect(chamfer.params['width']).toBeCloseTo(0.3, 12);
+  });
+
+  it('a lone unchamfered slab stack is the plain prism chain: sketches + extrudes + union, terminal var is the object', () => {
+    const plan: StackedChamferPrismRebuild = { ...stacked, groups: [] };
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Nut', plan]]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Nut']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.reason).toBe('brep-rebuilt:stacked-chamfer-prism');
+    expect(v.calls).toHaveLength(5);
+    const [sk0, sl0, _sk1, sl1, union] = v.calls as [CadCall, CadCall, CadCall, CadCall, CadCall];
+    expect(sk0.op).toBe('cad.sketchOnPlane');
+    expect(sl0.out).toBe('Nut__stack_slab0');
+    expect(sl1.out).toBe('Nut__stack_slab1');
+    // no chamfer follows: the union IS the member (terminal var)
+    expect(union.op).toBe('cad.union');
+    expect(union.out).toBe('Nut');
+  });
+
+  it('a single unchamfered slab extrudes straight to the object var (no union, no intermediate)', () => {
+    const plan: StackedChamferPrismRebuild = { ...stacked, slabs: [stacked.slabs[0]!], groups: [] };
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Nut', plan]]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Nut']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.calls).toHaveLength(2);
+    const [sk0, ext] = v.calls as [CadCall, CadCall];
+    expect(sk0.op).toBe('cad.sketchOnPlane');
+    expect(sk0.out).toBe('Nut__stack_sk0');
+    expect(ext.op).toBe('cad.extrude');
+    expect(ext.out).toBe('Nut');
+  });
+
+  it('a group without its rehearsal-proven selector never emits (baked stacked-chamfer-selector-unproven)', () => {
+    const plan: StackedChamferPrismRebuild = {
+      ...stacked,
+      groups: [{ width: 0.3, selector: '', specs: stacked.groups[0]!.specs }],
+    };
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Nut', plan]]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Nut']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v).toMatchObject({ kind: 'baked', reason: 'stacked-chamfer-selector-unproven' });
+  });
+
+  it('a failed convert-time rehearsal surfaces as an explicit emit-chain-unsupported bake, never the generic fall-through', () => {
+    const rebuilds = new Map<string, PartFeatureRebuild>([
+      ['Nut', { tier: 'gap', reason: 'emit-chain-unsupported:selector-unreachable' }],
+    ]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Nut']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v).toMatchObject({ kind: 'baked', reason: 'emit-chain-unsupported:selector-unreachable' });
   });
 });
