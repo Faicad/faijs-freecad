@@ -50,6 +50,7 @@ import type {
   StackedChamferGroup,
   StackedChamferPrismRebuild,
   TurnedNutRebuild,
+  StepUnionRebuild,
 } from './brep-analytic.js';
 import type { DraftArcSegment, DraftSegment } from '../draft-draw.js';
 
@@ -475,6 +476,62 @@ function renderTurnedNutSource(plan: TurnedNutRebuild, tag: string): string {
 export async function rehearseTurnedNut(plan: TurnedNutRebuild): Promise<RehearsalOutcome> {
   await initOcctWasm();
   const r = await runChainSource(renderTurnedNutSource(plan, 'final'));
+  if (r.failed) return { ok: false, reason: r.failed };
+  const volOk = Math.abs(r.vol! - plan.targetVol) <= REL_TOL * Math.max(1, Math.abs(plan.targetVol));
+  if (!volOk) return { ok: false, reason: `chain-vol-mismatch: ${r.vol!.toPrecision(8)} vs ${plan.targetVol.toPrecision(8)}` };
+  const tc = plan.targetCom;
+  const comOk =
+    Math.abs(r.com!.x - tc[0]) <= REL_TOL * Math.max(1, Math.abs(tc[0])) &&
+    Math.abs(r.com!.y - tc[1]) <= REL_TOL * Math.max(1, Math.abs(tc[1])) &&
+    Math.abs(r.com!.z - tc[2]) <= REL_TOL * Math.max(1, Math.abs(tc[2]));
+  if (!comOk) {
+    return {
+      ok: false,
+      reason: `chain-com-mismatch: (${r.com!.x.toPrecision(8)},${r.com!.y.toPrecision(8)},${r.com!.z.toPrecision(8)})`,
+    };
+  }
+  return { ok: true };
+}
+
+// ---- P2-R4 T-B1: the step-union (4-piece prism union) rehearsal gate -----------------
+
+/**
+ * The T-B1 chain source: per piece a `sketchOnPlane` of its closed
+ * all-line polygon contour (the plan's serialized 2D projection) followed
+ * by its `extrude`, then the VARIADIC `cad.union` of all pieces (one of the
+ * plan's unverified ops — the probe's G2 is its first evidence). Mirrors
+ * the landed emission's call layout one-to-one. The terminal variable is
+ * always `part0`.
+ */
+function renderStepUnionSource(plan: StepUnionRebuild, tag: string): string {
+  const lines: string[] = [`// P2-R4 T-B1 emit rehearsal — ${tag}`];
+  const partVars: string[] = [];
+  plan.pieces.forEach((pc, i) => {
+    const contour = `{ segments: [${pc.contour.segments.map(segmentSource).join(', ')}] }`;
+    lines.push(
+      `const f${i} = cad.sketchOnPlane({ contours: [${contour}], ` +
+        `plane: { origin: [${pc.plane.origin.map(num).join(', ')}], ` +
+        `normal: [${pc.plane.normal.map(num).join(', ')}], ` +
+        `xAxis: [${pc.plane.xAxis.map(num).join(', ')}] } })`,
+    );
+    lines.push(`const p${i} = cad.extrude(f${i}, [${pc.dir.map(num).join(', ')}])`);
+    partVars.push(`p${i}`);
+  });
+  lines.push(`const part0 = cad.union(${partVars.join(', ')})`);
+  return lines.join('\n');
+}
+
+/**
+ * Convert-time emit rehearsal of one step-union plan (plan §3.3 landing,
+ * 2026-11-23). The family has NO selector (no chamfer/draft tail —
+ * R4-2/R4-3/R4-8 do not apply): the gate is the full chain through a real
+ * CadRuntime with the constructive vol+COM check at 1e-6 (the same dual
+ * gate the probe's G1+G2 passed). Failure means the plan must NOT emit
+ * (convert records `emit-chain-unsupported:<reason>`).
+ */
+export async function rehearseStepUnion(plan: StepUnionRebuild): Promise<RehearsalOutcome> {
+  await initOcctWasm();
+  const r = await runChainSource(renderStepUnionSource(plan, 'final'));
   if (r.failed) return { ok: false, reason: r.failed };
   const volOk = Math.abs(r.vol! - plan.targetVol) <= REL_TOL * Math.max(1, Math.abs(plan.targetVol));
   if (!volOk) return { ok: false, reason: `chain-vol-mismatch: ${r.vol!.toPrecision(8)} vs ${plan.targetVol.toPrecision(8)}` };

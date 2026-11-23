@@ -1176,6 +1176,7 @@ export function translateObject(
       const plans =
         rebuild.tier === 'prism' || rebuild.tier === 'revolute' || rebuild.tier === 'pocket-prism'
           || rebuild.tier === 'stacked-chamfer-prism' || rebuild.tier === 'turned-nut'
+          || rebuild.tier === 'step-union'
           ? [rebuild]
           : rebuild.solids;
       const single = plans.length === 1;
@@ -1377,6 +1378,46 @@ export function translateObject(
               params: {},
             },
           );
+        } else if (plan.tier === 'step-union') {
+          // P2-R4 T-B1: the rehearsal-proven step-union (4-piece prism
+          // union) chain — per piece a sketchOnPlane of its closed all-line
+          // polygon contour (the plan's serialized emission-frame
+          // projection) + its verified extrude, then the VARIADIC
+          // cad.union. The convert-time rehearsal (emit-rehearsal.ts
+          // rehearseStepUnion) already executed exactly this chain through
+          // a real CadRuntime and gated vol+COM at 1e-6 — what ships here
+          // is what was proven.
+          const msfx = single ? '' : `${p}`;
+          const pieceVars: string[] = [];
+          for (let i = 0; i < plan.pieces.length; i++) {
+            const pc = plan.pieces[i]!;
+            const skVar = `${obj.name}__su${msfx}_sk${i}`;
+            const pieceVar = `${obj.name}__su${msfx}_piece${i}`;
+            calls.push(
+              {
+                out: skVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
+                params: {
+                  contours: declareContourRadianDimensions(
+                    [{ segments: pc.contour.segments }],
+                  ),
+                  plane: {
+                    origin: [...pc.plane.origin],
+                    normal: [...pc.plane.normal],
+                    xAxis: [...pc.plane.xAxis],
+                  },
+                },
+              },
+              {
+                out: pieceVar, op: 'cad.extrude', source: obj.name, inputs: [skVar],
+                literals: [[pc.dir[0], pc.dir[1], pc.dir[2]]],
+                params: {},
+              },
+            );
+            pieceVars.push(pieceVar);
+          }
+          calls.push({
+            out: solidVar, op: 'cad.union', source: obj.name, inputs: pieceVars, params: {},
+          });
         } else if (plan.tier === 'prism') {
           const capVar = single ? `${obj.name}__cap` : `${obj.name}__cap${p}`;
           calls.push(
@@ -1457,7 +1498,9 @@ export function translateObject(
                 ? 'brep-rebuilt:stacked-chamfer-prism'
                 : plans[0]!.tier === 'turned-nut'
                   ? 'brep-rebuilt:turned-nut'
-                  : 'brep-rebuilt:revolute'
+                  : plans[0]!.tier === 'step-union'
+                    ? 'brep-rebuilt:step-union'
+                    : 'brep-rebuilt:revolute'
           : 'brep-rebuilt:compound',
       };
     } else if (rebuild !== undefined && rebuild.tier === 'gap' && rebuild.reason.startsWith('emit-chain-unsupported')) {

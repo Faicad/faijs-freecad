@@ -39,8 +39,8 @@ import type { SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 import { isDraft2DObject, extractDraftDrawing } from './draft-draw.js';
 import type { DraftDrawing } from './draft-draw.js';
 import { generateModel } from './codegen.js';
-import { analyzePartFeatureBrp, type AnalyticKernel, type PartFeatureRebuild, type StackedChamferPrismRebuild, type TurnedNutRebuild } from './rebuild/brep-analytic.js';
-import { rehearseStackedChamferPrism, rehearseTurnedNut } from './rebuild/emit-rehearsal.js';
+import { analyzePartFeatureBrp, type AnalyticKernel, type PartFeatureRebuild, type StackedChamferPrismRebuild, type TurnedNutRebuild, type StepUnionRebuild } from './rebuild/brep-analytic.js';
+import { rehearseStackedChamferPrism, rehearseTurnedNut, rehearseStepUnion } from './rebuild/emit-rehearsal.js';
 import { collectLeafParams, sketchConstraintCandidate } from './params.js';
 import type { SketchConstraintParam } from './params.js';
 import { fcstdObjectLabel } from './expressions.js';
@@ -519,6 +519,27 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
             : [];
       for (const plan of turnedMembers) {
         const outcome = await rehearseTurnedNut(plan);
+        if (!outcome.ok) {
+          partFeatureRebuilds.set(name, { tier: 'gap', reason: `emit-chain-unsupported:${outcome.reason}` });
+          break;
+        }
+      }
+      // P2-R4 T-B1 (plan §3.3): every step-union plan — single or a compound
+      // member — goes through the same convert-time emit rehearsal (the
+      // family has no selector; the gate is the full-chain constructive
+      // vol+COM check through the 4×sketchOnPlane→extrude→variadic-union
+      // chain). Failure rewrites the whole object's rebuild to an explicit
+      // `emit-chain-unsupported` gap — an unproven chain never ships, and a
+      // failed compound member gaps the compound.
+      const stepUnionMembers: StepUnionRebuild[] =
+        rebuild.tier === 'step-union' ? [rebuild]
+          : rebuild.tier === 'compound'
+            ? rebuild.solids.filter(
+                (s): s is StepUnionRebuild => s.tier === 'step-union',
+              )
+            : [];
+      for (const plan of stepUnionMembers) {
+        const outcome = await rehearseStepUnion(plan);
         if (!outcome.ok) {
           partFeatureRebuilds.set(name, { tier: 'gap', reason: `emit-chain-unsupported:${outcome.reason}` });
           break;

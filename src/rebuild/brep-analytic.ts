@@ -62,6 +62,8 @@ import type {
 } from './stacked-chamfer.js';
 import { analyzeTurnedNutSolidHandle } from './turned-nut.js';
 import type { TurnedNutRebuild } from './turned-nut.js';
+import { analyzeStepUnionSolidHandle } from './step-union.js';
+import type { StepUnionRebuild } from './step-union.js';
 
 export type {
   StackedChamferEdgeSpec,
@@ -69,6 +71,7 @@ export type {
   StackedChamferPrismRebuild,
   StackedChamferSlab,
   TurnedNutRebuild,
+  StepUnionRebuild,
 };
 
 /** Structural view of the occt wasm kernel this module reads (convert time). */
@@ -107,6 +110,9 @@ export interface AnalyticKernel {
   chamfer(solid: number, edges: number[], distance: number): number;
   /** boolean common `a ∩ b` (the T-C turned-nut constructive check). */
   intersect(a: number, b: number): number;
+  /** Orientation flip of a shape whose volume computed negative (the T-B1
+   * step-union piece fallback — makeFace accepts any winding). */
+  reverseShape(shape: number): number;
   makeLineEdge(start: KVec3, end: KVec3): number;
   makeArcEdge(start: KVec3, mid: KVec3, end: KVec3): number;
   makeWire(edges: number[]): number;
@@ -183,8 +189,8 @@ export interface PocketPrismRebuild {
 /** Rebuild plan for a verified multi-solid compound (L2 `rebuilt`). */
 export interface CompoundRebuild {
   tier: 'compound';
-  /** per-solid verified plans (any prism/revolute/pocket-prism/stacked/turned mix), TopExp solid order */
-  solids: (PrismRebuild | RevoluteRebuild | PocketPrismRebuild | StackedChamferPrismRebuild | TurnedNutRebuild)[];
+  /** per-solid verified plans (any prism/revolute/pocket-prism/stacked/turned/step-union mix), TopExp solid order */
+  solids: (PrismRebuild | RevoluteRebuild | PocketPrismRebuild | StackedChamferPrismRebuild | TurnedNutRebuild | StepUnionRebuild)[];
 }
 
 /**
@@ -214,6 +220,7 @@ export type PartFeatureRebuild =
   | PocketPrismRebuild
   | StackedChamferPrismRebuild
   | TurnedNutRebuild
+  | StepUnionRebuild
   | CompoundRebuild
   | FaceRebuild
   | RebuildGap;
@@ -282,7 +289,7 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
     // bspline-wire / descriptive topology buckets). Every verdict is still
     // decided statically here, before any code is emitted.
     if (solids.length === 0) return analyzeNoSolidShape(kernel, handle);
-    const plans: (PrismRebuild | RevoluteRebuild | PocketPrismRebuild | StackedChamferPrismRebuild | TurnedNutRebuild)[] = [];
+    const plans: (PrismRebuild | RevoluteRebuild | PocketPrismRebuild | StackedChamferPrismRebuild | TurnedNutRebuild | StepUnionRebuild)[] = [];
     for (const solid of solids) {
       const plan = analyzeSolidHandle(kernel, solid);
       if (plan.tier === 'gap') {
@@ -309,7 +316,7 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
  * new verdict. The one exception (P2-R3): the blanket `not-a-prism` is
  * refined into machine-readable sub-reasons ({@link refineNotAPrism}).
  */
-function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild | RevoluteRebuild | PocketPrismRebuild | StackedChamferPrismRebuild | TurnedNutRebuild | RebuildGap {
+function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild | RevoluteRebuild | PocketPrismRebuild | StackedChamferPrismRebuild | TurnedNutRebuild | StepUnionRebuild | RebuildGap {
   const prism = analyzePrismSolidHandle(kernel, solid);
   if (prism.tier !== 'gap') return prism;
   const revolute = analyzeRevoluteSolidHandle(kernel, solid);
@@ -333,6 +340,13 @@ function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild
   // before anything ships.
   const turned = analyzeTurnedNutSolidHandle(kernel, solid);
   if (turned.tier !== 'gap') return turned;
+  // P2-R4 T-B1 (plan §3.3, landing 2026-11-23) — the step-union
+  // (4-piece prism union) walk runs after turned-nut: the TO220_curved
+  // molded-package family the first five tiers refuse; a miss again
+  // contributes no new verdict, and its plan still needs the convert-time
+  // emit rehearsal (rehearseStepUnion) before anything ships.
+  const stepUnion = analyzeStepUnionSolidHandle(kernel, solid);
+  if (stepUnion.tier !== 'gap') return stepUnion;
   // P2-R3 — a double refusal keeps the prism path's reason (census-stable);
   // the blanket `not-a-prism` is refined into machine-readable sub-reasons so
   // the census distinguishes spline-grade refusals and tessellated solid

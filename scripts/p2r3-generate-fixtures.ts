@@ -739,3 +739,100 @@ turnedHexNut(15, 'solid-turned-hex-nut-15.brp');
   console.log(`solid-step-union.brp: vol=${vol} (shoelace ${expect})`);
   save(solidUnion, 'solid-step-union.brp');
 }
+
+// solid-step-union-concave.brp — P2-R4 T-B1 NEGATIVE discriminator: the
+// same 4-piece structure, but the cap polygon carries a NOTCH (the right
+// bump's corner (3.2,1.9)→(2.5,4.2) is cut by the interior point
+// (2.9,2.8)), so its two roof-side planes are NOT supporting lines — they
+// strictly cut the cap polygon and the step-union walk counts 4 strict
+// cutters instead of 2 (the first-version fixture's constructive refusal:
+// `stepfaces-ne-2`). The full tier chain must therefore leave the shape a
+// gap — a mis-judged shape never ships.
+{
+  const capPoly: [number, number][] = [
+    [2.5, 0],
+    [3.2, 1.9],
+    [2.9, 2.8],
+    [2.5, 4.2],
+    [-4.8, 4.2],
+    [-7.55, 1.6],
+    [-7.4, 1.6],
+    [-3, 0],
+  ];
+  const SHELF = 1.6;
+  const lerp2 = (a: [number, number], b: [number, number], t: number): [number, number] => [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+  ];
+  const clipMin = (poly: [number, number][], axis: 0 | 1, min: number): [number, number][] => {
+    const out: [number, number][] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!;
+      const b = poly[(i + 1) % poly.length]!;
+      const da = a[axis] - min;
+      const db = b[axis] - min;
+      if (da >= 0) out.push(a);
+      if ((da >= 0) !== (db >= 0)) out.push(lerp2(a, b, da / (da - db)));
+    }
+    const dedup: [number, number][] = [];
+    for (const q of out) {
+      const last = dedup[dedup.length - 1];
+      if (!last || Math.abs(last[0] - q[0]) > 1e-12 || Math.abs(last[1] - q[1]) > 1e-12) dedup.push(q);
+    }
+    if (dedup.length > 2) {
+      const first = dedup[0]!;
+      const last = dedup[dedup.length - 1]!;
+      if (Math.abs(first[0] - last[0]) <= 1e-12 && Math.abs(first[1] - last[1]) <= 1e-12) dedup.pop();
+    }
+    return dedup;
+  };
+  const area2 = (poly: [number, number][]): number => {
+    let s = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!;
+      const b = poly[(i + 1) % poly.length]!;
+      s += a[0] * b[1] - b[0] * a[1];
+    }
+    return Math.abs(s) / 2;
+  };
+  const A = clipMin(capPoly, 0, -3); // y ≥ legline
+  const B = clipMin(capPoly, 1, SHELF); // z ≥ shelf
+  const AB = clipMin(A, 1, SHELF); // A∩B
+  if (A.length < 3 || B.length < 3 || AB.length < 3) {
+    throw new Error(`step-union-concave clip degenerate ${A.length}/${B.length}/${AB.length}`);
+  }
+  const legP: [number, number][] = [
+    [2, -3],
+    [3.5, -3],
+    [3.5, -7.5],
+    [2, -6.9],
+  ];
+  const legN: [number, number][] = [
+    [-2, -3],
+    [-3.5, -3],
+    [-3.5, -7.5],
+    [-2, -6.9],
+  ];
+  const expect = 7 * (area2(A) + area2(B) - area2(AB)) + SHELF * (area2(legP) + area2(legN));
+  const prismX = (poly: [number, number][], x0: number, w: number): number => {
+    const wire = kernel.makeWire(poly.map((q, i) => kernel.makeLineEdge(p(x0, q[0], q[1]), p(x0, poly[(i + 1) % poly.length]![0], poly[(i + 1) % poly.length]![1]))));
+    let s = kernel.extrude(kernel.makeFace(wire), w, 0, 0);
+    if (kernel.getVolume(s) < 0) s = kernel.reverseShape(s);
+    return s;
+  };
+  const legZ = (quad: [number, number][], h: number): number => {
+    const wire = kernel.makeWire(quad.map((q, i) => kernel.makeLineEdge(p(q[0], q[1], 0), p(quad[(i + 1) % quad.length]![0], quad[(i + 1) % quad.length]![1], 0))));
+    let s = kernel.extrude(kernel.makeFace(wire), 0, 0, h);
+    if (kernel.getVolume(s) < 0) s = kernel.reverseShape(s);
+    return s;
+  };
+  const parts = [prismX(A, -3.5, 7), prismX(B, -3.5, 7), legZ(legP, SHELF), legZ(legN, SHELF)];
+  const fusedRaw = kernel.fuseAll(parts);
+  const fused = kernel.unifySameDomain(fusedRaw);
+  const solidUnion = kernel.getShapeType(fused) === 'solid' ? fused : kernel.getSubShapes(fused, 'solid')[0]!;
+  if (kernel.getShapeType(solidUnion) !== 'solid') throw new Error('step-union-concave fuse did not give a solid');
+  const vol = kernel.getVolume(solidUnion);
+  if (Math.abs(vol - expect) > 1e-6) throw new Error(`step-union-concave volume ${vol} != shoelace ${expect}`);
+  console.log(`solid-step-union-concave.brp: vol=${vol} (shoelace ${expect})`);
+  save(solidUnion, 'solid-step-union-concave.brp');
+}

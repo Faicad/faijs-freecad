@@ -128,6 +128,23 @@ G2 重点验证清单（发射层风险，全部要在演练里定案）：
 4. **单测**：`src/rebuild/turned-nut.test.ts` 6 测（两 fixture 分析断言 + tier 顺序双负例 + 两 rehearsal PASS）+ `feature-translate.test.ts` 发射序列 1 测；全量 **508 passed / 22 skipped 零回归**。
 5. **corpus flip**（`scripts/p2r4c-land-flip.ts`）：8/8 真实螺母 mapping flip `brep-rebuilt:turned-nut`（TO3×2、TO220×1、Respirador×5），三文件发射模块全部执行到 STEP 终态。预存 gap（Compound002/Cut001/Screw001 等 brep-dependency、Respirador 1 baked）与 T-C 前完全一致——非回归（T-C 前后均为 `ok=false`，flip 证据在 mapping 而非产品发货状态）。
 
+**T-B 范围修订（2026-11-17 recon，`scripts/p2r4b-recon*.ts`）**：T-B 拆三个子机制——**T-B1（TO220_curved Cut002002 4-extrusion union）→ T-B2（TO220_Std Chamfer001 真 draft+chamfer+step，最难）→ T-B3（Display Cut001001 陡壁 pocket，「12 边逐边可解析」门槛未达 v1）**。TO220_curved 真实结构从 fits.jsonl 完整重构：A=capPoly∩{y≥legline}、B=capPoly∩{z≥shelf}（均全宽 x 挤出）、腿=(x,y) 四边形 z∈[0,shelf] 挤出；前底斜面 p5→p6 被完全吞没（内侧槽 void、外侧腿材料）——这正是恰 2 个 step face、13 faces 的原因。
+
+**T-B1 探针结论（2026-11-17，`scripts/p2r4b-probe.ts`，双门 PASS）**：机制（全部 convert-time 静态判定 + 构造性 vol+COM 1e-6）：
+
+1. **G1 几何门**：ordered anti-parallel cap pair (u,d,k0)；interior walls 恰 2（anti-parallel，槽壁）；最大 cap 面 line-edge 环（≤96）= capPoly；step faces = ⊥u 平面面对 capPoly 的 material-side Sutherland–Hodgman 裁剪（keep {(q−c)·n≤0}）产生**严格切割**（非空且 < 全面积）的恰 2 个——shelf 合并面跨全宽，extent 测试找不到它，但严格切割判据可以；shelf/legline 指派两种都枚举、构造性门裁决；每腿侧恰 1 个 oblique 平面组（chamfer，⊥腿挤出轴，两角点必须在 legline void 侧）。真实 TO220_curved Cut002002 G1 精确命中（vol=367.751414720）。
+2. **凹多边形教训**：capPoly 每条边必须是支撑线（整个多边形同侧）——第一版 fixture 的屋脊/斜边侧面成额外 strict cutter → `stepfaces-ne-2`（4≠2）构造性拒绝；修正版 capPoly 7 顶点每边支撑线后命中。
+3. **G2 发射演练门**：4×`cad.sketchOnPlane → cad.extrude → cad.union(p0,p1,p2,p3)`（变参 union 首次 4 参实证）真实 CadRuntime vol+COM 1e-6 PASS（TO220_curved + fixture 双双通过）。
+4. **fixture**（`p2r3-generate-fixtures.ts` step-union builder，capPoly 单一来源 + 代码内 Sutherland–Hodgman 推导 A/B/AB）：`solid-step-union.brp`（vol=249.935 精确命中 shoelace；shelf=1.6、leg=−3、pieces 6+5+4+4；13 faces 同构）；fuseAll+unifySameDomain 必需（cap 面碎片合并回单面）。
+
+**T-B1 落地结论（2026-11-23）：完成** —— 分析层 + rehearsal 门 + 发射分支 + 单测 + corpus flip 全链落地：
+
+1. **分析层** `src/rebuild/step-union.ts`（`analyzeStepUnionSolidHandle`，probe G1 语义逐字移植，预算 FACES=96/PLANE_GROUPS=24/CAP_EDGES=96/OPS=256）+ `brep-analytic.ts` tier 接线（prism→revolute→pocket→stacked→turned→**step-union** 第 6 位；`StepUnionRebuild` 计划形态 = 每 piece 的发射帧 + 闭合全 line 多边形轮廓（emitG2 投影全精度）+ 挤出向量）；miss 前缀 `step-union:`，miss 不改判（prism reason 保 census 稳定）；`AnalyticKernel` 增 `reverseShape`（extrudePolygon 负体积兜底）。
+2. **rehearsal 门** `emit-rehearsal.ts` `rehearseStepUnion`：全链构造性 vol+COM @ 1e-6（门沿 G2 定案不收紧）；`convert.ts` 接线——单 plan 与 compound.solids 成员都过门，失败 ⇒ `emit-chain-unsupported:<reason>` gap。
+3. **发射分支** `feature-translate.ts` `plan.tier==='step-union'`：4×`sketchOnPlane(单环) → extrude → 变参 union`，命名 `<obj>__su[_<p>]_{sk<piece>|piece}<i>`；reason `brep-rebuilt:step-union`；`parametricLevel:'rebuilt'` 记账。
+4. **单测**：`src/rebuild/step-union.test.ts` 6 测——fixture 分析断言（4 pieces 6+5+4+4、vol=249.935）+ **构造性 MISS 判别器**（新 fixture `solid-step-union-concave.brp`：capPoly 带凹口 → 两屋脊面非支撑线 → `step-union:stepfaces-ne-2` 拒绝，全链 gap——误判形状永远不发货）+ tier 顺序双负例（countersink 保 stacked、pocket box 保 pocket，零 census 漂移）+ rehearsal PASS；全量 **514 passed / 22 skipped 零回归**。
+5. **corpus flip**（`scripts/p2r4b-land-flip.ts`）：TO220_curved `Cut002002` mapping flip `translated / brep-rebuilt:step-union / parametricLevel: rebuilt`（保底 KPI 第 7 位达成），发射模块执行到 STEP 终态；发射源码 4×sketch→extrude→变参 union 与 G2 定案一致。文件级 `ok=false` 为预存 gap（`Cut002001001` brep-dependency），与 T-B1 无关（flip 证据在 mapping）。
+
 ### 3.3 落地设计（G1+G2 双门通过后）
 
 - **分析层** `src/rebuild/brep-analytic.ts`：每模板一个 `XxxSpec`/`Rebuild` 接口，探针语义逐字复刻（Tier H 模式）+ 确定性预算（faces≤96、groups≤24、链深 ops≤32、chamfer 边数≤16、fuse 件数≤4、pocket 层≤4）；`analyzeSolidHandle` 链接线顺序按模板优先级，前模板 miss 不阻塞后模板。
@@ -179,6 +196,7 @@ P2-R3 坑 1-24 全部继承。R4 预判新增：
 - [x] T-A 落地（2026-11-16）：分析层（stacked-chamfer.ts + brep-analytic 接线）+ 转换期 rehearsal 门（emit-rehearsal.ts）+ 发射层 stacked 分支 + 正反例单测 ×11（全量 501 passed 零回归）；corpus flip 实证（interruptor Chamfer001 shape-asset→brep-rebuilt:stacked-chamfer-prism，`scripts/p2r4a-land-flip.ts` 含 stash 基线对比）；census flip 1 个（interruptor，G1 探针在案）
 - [x] T-C 探针（2026-11-16）：G1 fixture 自测 HIT/MISS 判别 6/6（含 hex-chamfer-nut 构造性 vol-mismatch MISS——家族判别 ✓）+ 真实构造性验证 **8/8 HIT**（TO3 Nut002001/003001、TO220 Nut001、Respirador ×5；`out/p2r4c-probe.tsv`）+ G2 发射演练 **PASS 11/11**（含 3 代表成员；revolve/intersect 运行期实证；发射层偏差 ~3e-7 rel 在 1e-6 门内）
 - [x] T-C 落地（2026-11-16，同上口径：分析层 `turned-nut.ts` + rehearsal 门 `rehearseTurnedNut`（1e-6 不收紧）+ 发射分支 + 单测 7（全量 508 passed 零回归）+ corpus flip **8/8**（`scripts/p2r4c-land-flip.ts`；三文件 STEP 执行全过；预存 gap 零漂移））
-- [ ] T-B/T-D/T-E 探针 + 落地（按 O1 裁决范围）
+- [x] T-B1 探针 + 落地（2026-11-23，保底 KPI 收官）：探针双门 PASS（G1 TO220_curved Cut002002 构造性 vol=367.751414720 精确 + G2 运行期 4×sketch→extrude→变参 union 首次 4 参实证 1e-6）；落地 = 分析层 `step-union.ts` 第 6 tier + rehearsal 门 `rehearseStepUnion`（1e-6 不收紧）+ 发射分支 + 单测 6（含凹多边形负例 fixture 构造性判别；全量 **514 passed / 22 skipped 零回归**）+ corpus flip TO220_curved Cut002002 `translated / brep-rebuilt:step-union`（**保底 7 全达成**：interruptor + Nut×3 + DIP×2 + TO220_curved）
+- [ ] T-B2（TO220_Std Chamfer001）/ T-B3（Display Cut001001）/ T-D / T-E 探针 + 落地（按 O1 裁决范围）
 - [ ] 全量 vitest 零回归；census 门 802 零漂移（仅记录 flips）
 - [ ] 本文档随每步更新坑册与验收记录
