@@ -44,7 +44,7 @@ const DIM_NEUTRAL_OPS: ReadonlySet<string> = new Set([
 
 /** 已知「二维/一维」的 op（明确不构成实体证据）。 */
 const PLANAR_OPS: ReadonlySet<string> = new Set([
-  'cad.profile', 'cad.sketch', 'cad.helix', 'cad.import_brep',
+  'cad.profile', 'cad.createSketch', 'cad.helix', 'cad.import_brep',
 ]);
 
 export type ProductViability =

@@ -17,7 +17,7 @@
  * 第一 token，与 fcstd-port 的 reason 归一口径兼容），冒号后携带明细。
  *
  * 同时承担账本标注（方案 §5.2 产物契约）：每个对象标注 `parametricLevel`
- *   - `native`：L1 结构参数化（cad.sketch / 白名单特征 op，零 BREP 依赖）；
+ *   - `native`：L1 结构参数化（cad.createSketch / 白名单特征 op，零 BREP 依赖）；
  *   - `rebuilt`：L2 解析重建 / 几何固化（cad.profile、cad.sketchOnPlane、
  *     `assets/*.contour.json`）——合法过渡但**不计入 L1 覆盖率**；
  *   - `datum`：结构 / 基准 / 数据载体（preserved-only）；

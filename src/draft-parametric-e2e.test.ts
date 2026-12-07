@@ -172,7 +172,7 @@ const CASES: Case[] = [
     // baked as `chain replay failed` because a parametric profile in its base
     // chain failed the replay (and broke the chain). N-5.1 (2026-10-16) routes
     // parametric profiles through `buildContourFace` — the SAME face the
-    // runtime `cad.sketch` builds (sketch-local contours, not the frozen
+    // runtime `cad.createSketch` builds (sketch-local contours, not the frozen
     // Shape's edge order) — so that profile now replays, the chain completes,
     // and `Fillet` resolves to `cad.edgeRef(Body__chain_3, 31/51)`: a correct
     // (runtime-ordinal-matching) map, not a gap. Its run-time is still

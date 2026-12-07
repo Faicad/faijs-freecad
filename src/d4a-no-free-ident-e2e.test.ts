@@ -105,7 +105,7 @@ function analyze(src: string): { declared: Set<string>; referenced: Set<string> 
       if (isBinding(n, parent)) declared.add(n.name);
       else referenced.add(n.name);
     }
-    // A property NAME is not a variable reference: `cad.sketch(...)` must not
+    // A property NAME is not a variable reference: `cad.createSketch(...)` must not
     // report `sketch`, and `{ geoms: ... }` must not report `geoms`. Only a
     // computed key (`{ [x]: 1 }` / `a[x]`) is a real reference.
     if (n.type === 'Property' && n.key?.type === 'Identifier' && !n.computed) {

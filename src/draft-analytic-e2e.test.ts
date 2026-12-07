@@ -97,7 +97,7 @@ describe.skipIf(!existsSync(CORPUS))('A1 analytic Draft rebuild (real FreeCAD do
       // `cad.sketchOnPlane` feeds into `profileSegToCurve` → makeLineEdge/makeArcEdge.
       expect(src).toMatch(/cad\.sketchOnPlane\(\{ contours: \[\{/);
       // GOTCHA: count INSIDE the Draft loop only. The same module also carries a
-      // parametric `cad.sketch({ geoms: [{ "kind": "arc", … }] })` for the Groove
+      // parametric `cad.createSketch({ geoms: [{ "kind": "arc", … }] })` for the Groove
       // profile (A2 path) — a document-wide `"kind":"arc"` grep counts that too and
       // reads 128 instead of 126.
       const loopStart = src.indexOf('cad.sketchOnPlane(');

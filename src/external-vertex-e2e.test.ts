@@ -19,7 +19,7 @@
  * 2026-10-16 (N-4.4): this file is also the guard-SCOPE regression carrier.
  * Sketch001 is loop-less at convert time with open constraint topology
  * (`sketch-solved-no-closed-loop` — codegen bakes it from FreeCAD's on-disk
- * geometry, no `cad.sketch` emission), so the N-4.4 projected-solve guard in
+ * geometry, no `cad.createSketch` emission), so the N-4.4 projected-solve guard in
  * convert.ts must NOT re-decide it (its projected path agrees — 0 contours —
  * but there is no runtime attempt to protect). The l2===0 assertion below
  * pins that scope: a guard that fires here churns the verdict L0→L2 without

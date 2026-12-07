@@ -183,7 +183,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   const sketchContours = new Map<string, Contour[]>();
   // A2 (2026-09-28 plan): canonical geoms+constraints per parameterizable sketch —
   // the convert-time solve is now only a FIDELITY PRECHECK; the emitted
-  // `cad.sketch` re-solves at run time (D2 decision (b)).
+  // `cad.createSketch` re-solves at run time (D2 decision (b)).
   const sketchInputs = new Map<string, { geoms: SketchGeom[]; constraints: SketchConstraint[]; external?: { geoId: number; polyline: [number, number][] }[] }>();
   // C2 (2026-09-28 plan): named dimensional constraints lifted to `const p_*`.
   // The candidate list feeds the shared parameter allocator; the index list says
@@ -251,7 +251,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       if (verdict.level === 'L0') sketchContours.set(obj.name, contours);
       // D2 (b): non-failed outcomes keep the parametric translation — the
       // convert-time solve above stays only as the fidelity precheck; the
-      // emitted `cad.sketch` re-solves at run time. GOTCHA: FcstdSolveOutcome
+      // emitted `cad.createSketch` re-solves at run time. GOTCHA: FcstdSolveOutcome
       // has no `status` field (that is the canonical SolveOutcome) — failed is
       // `!converged && reason === 'failed'`; conflicting/redundant stay
       // parametric per D2.
@@ -269,7 +269,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         // run time against pinned fixed points — no run-time attempt.
         if (proj.unmapped.length === 0) {
           // N-4.4 (2026-10-16, USB-micro-B Sketch009): the runtime re-solves
-          // the PROJECTED inputs (the emitted `cad.sketch` payload), not the
+          // the PROJECTED inputs (the emitted `cad.createSketch` payload), not the
           // original FCStd ones. The projection is lossless for mapped kinds,
           // but the runtime hand-off RECOMPUTES arc/bspline/ellipse endpoints
           // from center/radius/angles (project.ts `toFreeCadGeoms`) instead of
@@ -320,7 +320,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
             }
           }
           if (projectionUnsafe) {
-            // Downgrade to L2 so codegen bakes the sketch (no cad.sketch
+            // Downgrade to L2 so codegen bakes the sketch (no cad.createSketch
             // emission) and drop the contour entry so the N-4.4 remap domain
             // check does not treat this sketch as contour-emitted.
             sketchVerdict.set(obj.name, {
@@ -562,7 +562,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   );
   if (g3Targets.length > 0) {
     const kernel = (await initOcctWasm()) as unknown as EdgeRemapKernel;
-    // N-4.4: 运行期以 contour 形态发射的草图（parametric `cad.sketch` 或 L0
+    // N-4.4: 运行期以 contour 形态发射的草图（parametric `cad.createSketch` 或 L0
     // fallback `cad.profile`）→ 其解算 contour 的边数。edge-remap 用它核对
     // profile 特征重放的冻结草图 Shape 边数：不符即域漂移（内环几何），
     // 诚实 bake。L1/L2 草图（运行期整体 bake 成资产）不入表。
@@ -632,7 +632,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   setParamContext(paramTable);
   // C2: rewrite each lifted sketch constraint's value to its parameter
   // reference. The canonical type declares `value?: number`; the reference is a
-  // JsExpr that the M5 renderer emits verbatim, and the run-time `cad.sketch`
+  // JsExpr that the M5 renderer emits verbatim, and the run-time `cad.createSketch`
   // re-solves with the parameter's value — the geometry is identical to the
   // convert-time solve (the `const` default IS that value).
   for (const [sketch, lifted] of sketchConParamIdx) {

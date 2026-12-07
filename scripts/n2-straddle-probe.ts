@@ -16,7 +16,7 @@ const { loader } = openContainer(bytes);
 for (const key of loader.listModules()) {
   const src = await loader.readSource(key);
   for (const line of src.split('\n')) {
-    const m = /let\s+(\w+)\s*=\s*cad\.sketch\(\{ geoms: (\[.*\]), plane:/.exec(line);
+    const m = /let\s+(\w+)\s*=\s*cad\.createSketch\(\{ geoms: (\[.*\]), plane:/.exec(line);
     if (!m) continue;
     const geoms = JSON.parse(m[2]!) as Array<Record<string, number | string>>;
     const pts: Array<[number, number]> = [];

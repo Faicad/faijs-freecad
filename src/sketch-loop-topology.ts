@@ -1,6 +1,6 @@
 /**
  * Constraint-topology closed-loop discriminator for the parametric
- * `cad.sketch` emission gate.
+ * `cad.createSketch` emission gate.
  *
  * Background (K 组 2026-10-04): the convert-time zero-loop verdict
  * (`verdict.loopCount === 0`) CANNOT gate the emission by itself —
@@ -62,12 +62,12 @@ function endOrdinal(at: At | undefined): 0 | 1 | undefined {
 
 /**
  * Decide whether canonical sketch geometry + constraints guarantee a closed
- * profile loop (gate for baking a parametric `cad.sketch`).
+ * profile loop (gate for baking a parametric `cad.createSketch`).
  *
- * @param geoms canonical sketch geometry (the would-be `cad.sketch` inputs)
+ * @param geoms canonical sketch geometry (the would-be `cad.createSketch` inputs)
  * @param constraints canonical constraints travelling with them
  * @returns true when a closed profile loop is topologically guaranteed —
- *   emit the parametric `cad.sketch`; false when the profile is provably open
+ *   emit the parametric `cad.createSketch`; false when the profile is provably open
  *   (the run-time op will throw E_SKETCHC_NO_CONTOUR — bake with an explicit
  *   gap instead of shipping a guaranteed run failure).
  */

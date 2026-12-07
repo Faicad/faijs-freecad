@@ -7,7 +7,7 @@ import { convertFcstdFile } from './convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { readZipEntries, DEFAULT_MAX_ENTRIES, DEFAULT_MAX_TOTAL_BYTES } from '@faicad/faijs/io';
 import { cliRun } from '@faicad/faijs/node';
-// A2 (2026-09-28): converted models now emit `cad.sketch` (parametric
+// A2 (2026-09-28): converted models now emit `cad.createSketch` (parametric
 // sketches) — since faijs 0.35 the sketch op is built into the cad namespace;
 // the host only has to inject the planegcs solver, as a real host would.
 import { setSketchSolverInitFn } from '@faicad/faijs/sketch';

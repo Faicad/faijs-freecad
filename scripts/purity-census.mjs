@@ -8,7 +8,7 @@
  *   - 每产品发射了多少 `cad.import_brep`（L3 冻结加载，目标为 0）；
  *   - 每产品携带多少 `assets/*.brp`（E2 无条件复制，目标为 0）；
  *   - `cad.profile` / `cad.sketchOnPlane` / `assets/*.contour.json`（L2 解析重建/几何固化）；
- *   - `cad.sketch`（L1 参数化草图）；
+ *   - `cad.createSketch`（L1 参数化草图）；
  *   - mapping.json 的对象级 disposition / reason 分布；
  *   - shape-asset 对象的「根对象类型」直方图（P2 分桶选点依据）；
  *   - CONV-FAIL 产品的 gap reason 直方图。

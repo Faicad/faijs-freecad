@@ -51,7 +51,7 @@ describe('checkProductViability', () => {
   })
 
   it('只有二维 op、没有 import_brep ⇒ no-solid-geometry', () => {
-    expect(checkProductViability([call('cad.profile'), call('cad.sketch')], noBrep))
+    expect(checkProductViability([call('cad.profile'), call('cad.createSketch')], noBrep))
       .toEqual({ ok: false, reason: 'no-solid-geometry' })
   })
 

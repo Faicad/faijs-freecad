@@ -22,7 +22,7 @@
  *
  * N-4.4 轮廓域保真守卫（2026-10-16）：profile 特征的重放 extrusion 用的是
  * **冻结草图 Shape**（FreeCAD 存下的 geometry 线集合），而运行期发射的是
- * `cad.sketch`（解算 → contour 构面）后的 extrude——两者的边集只当「冻结
+ * `cad.createSketch`（解算 → contour 构面）后的 extrude——两者的边集只当「冻结
  * 线集 ≡ contour 边集」时才相等。草图带**不在任何 contour 上的几何**（内环
  * 线，如把引脚方框切开的对角线）时冻结线集更大，两个序号域漂移，映射出的
  * 每个序号都是毒药（运行期 edgeRef 解析错边/邻面无 role lineage）。调用方
@@ -44,7 +44,7 @@ export type EdgeOrdinalRemap = { ok: true; map: Map<number, number> } | { ok: fa
 
 /**
  * N-5.1：草图解算后的 2D 轮廓（sketch-local，z=0 平面）——与 faijs
- * `extractContours` 产出的 `Contour` 结构同形。运行期 `cad.sketch` 用同样的
+ * `extractContours` 产出的 `Contour` 结构同形。运行期 `cad.createSketch` 用同样的
  * 轮廓构面后 extrude；重放走同一条路（绕过冻结草图 Shape 的边枚举序），使重放域
  * == 运行期域，序号漂移从根上消失。
  */
@@ -125,7 +125,7 @@ export interface EdgeRemapKernel {
   release(shape: unknown): void;
   /** N-5.1: occt-wasm L1 face construction from solved contours (raw kernel,
    *  no brep-engine assembly) — lets the replay build the SAME face the
-   *  runtime `cad.sketch` builds, so the replay ordinal domain == runtime. */
+   *  runtime `cad.createSketch` builds, so the replay ordinal domain == runtime. */
   makeVertex(x: number, y: number, z: number): unknown;
   makeEdge(v1: unknown, v2: unknown): unknown;
   makeArcEdge(start: { x: number; y: number; z: number }, mid: { x: number; y: number; z: number }, end: { x: number; y: number; z: number }): unknown;
@@ -419,7 +419,7 @@ function singleStepShape(
       const sketch = doc.objects.find((o) => o.name === profileLink);
       if (!sketch) return { ok: false, reason: `profile sketch ${profileLink} missing` };
       // N-5.1 (2026-10-16): when the runtime emits this profile via the solved
-      // contours (`cad.sketch` / L0 `cad.profile`), replay the SAME face from
+      // contours (`cad.createSketch` / L0 `cad.profile`), replay the SAME face from
       // those contours instead of the frozen sketch Shape. The frozen Shape
       // enumerates edges in FreeCAD's stored order (circle-first), while the
       // runtime builds the face from contour segments (Tab-first for DIN93) —
@@ -578,7 +578,7 @@ function singleStepShape(
 /**
  * N-4.4 轮廓域保真守卫（2026-10-16）：当重放走冻结草图 Shape 路径时，核对冻结
  * Shape 的边数与运行期解算 contour 的边数。运行期对本 profile 发射的是
- * `cad.sketch`（解算 → contour 构面）后的 extrude，其棱柱边集 = contour 边集；
+ * `cad.createSketch`（解算 → contour 构面）后的 extrude，其棱柱边集 = contour 边集；
  * 冻结 Shape 携带的是全部 geometry 边（含内环线），边数更大时两个序号域漂移，
  * 指纹匹配仍可能"唯一命中"在错的域里，运行期 edgeRef 遂解析错边。计数判据框架
  * 无关（两侧都是拓扑计数），不依赖 placement。返回 reason 字符串表示域漂移（调用方 bake）。
@@ -699,7 +699,7 @@ function bboxDiag(b: { xmin: number; ymin: number; zmin: number; xmax: number; y
 }
 
 /**
- * N-5.1: 从与运行期 `cad.sketch` 同形的解算轮廓（sketch-local z=0 平面）构面。
+ * N-5.1: 从与运行期 `cad.createSketch` 同形的解算轮廓（sketch-local z=0 平面）构面。
  * 重放径直复用这条面（而非冻结草图 Shape 的边枚举序），使重放域 == 运行期域，
  * 序号漂移从根上消失（DIN93 实证 15/15 零漂移）。
  *
@@ -712,7 +712,7 @@ export function buildContourFace(
   kernel: EdgeRemapKernel,
   contours: readonly SketchContour[],
   /** N-7.3 (2026-10-17): source sketch Placement. The solved contours are
-   *  sketch-LOCAL 2D (the same coords the runtime feeds `cad.sketch` before the
+   *  sketch-LOCAL 2D (the same coords the runtime feeds `cad.createSketch` before the
    *  sketch placement is applied). Building the face at z=0 with no placement
    *  drops the sketch plane's offset/tilt, so pads whose profile sketch sits at
    *  z≠0 (or is tilted) are rebuilt in the wrong frame — the frozen cumulative
@@ -857,11 +857,11 @@ export async function computeEdgeOrdinalRemap(deps: {
    *  缺省 = 全部边（过度保守，见 matchEdgeOrdinals 的 R-C 注）。 */
   only?: readonly number[];
   /** N-4.4: 草图名 → 该草图转换期解算 contour 的边数（仅运行期以 contour
-   *  形态发射的草图——parametric `cad.sketch` 或 L0 fallback `cad.profile`）。
+   *  形态发射的草图——parametric `cad.createSketch` 或 L0 fallback `cad.profile`）。
    *  profile 特征重放前核对冻结草图 Shape 的边数；不符 ⇒ 域漂移 ⇒ bake。
    *  不在表内的草图（L1/L2，运行期整体 bake 成资产）不触发本核对。 */
   profileContourEdgeCounts?: ReadonlyMap<string, number>;
-  /** N-5.1: 草图名 → 该草图解算后的 2D 轮廓（与运行期 `cad.sketch` 同形）。
+  /** N-5.1: 草图名 → 该草图解算后的 2D 轮廓（与运行期 `cad.createSketch` 同形）。
    *  当 profile 特征的草图在此表内时，重放改为从这些轮廓构面（绕过冻结
    *  Shape 的边枚举序），使重放域 == 运行期域，序号漂移从根上消失。 */
   emittedSketchContours?: ReadonlyMap<string, SketchContour[]>;

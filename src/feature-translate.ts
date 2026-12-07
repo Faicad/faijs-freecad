@@ -119,7 +119,7 @@ type SegmentedContour = { segments: ReadonlyArray<unknown> };
  * ~57×, collapsing the arc to a near-zero sliver so the hole/face quietly
  * vanishes (see sketch-contour.test.ts).
  *
- * Mirror `declareRadianDimensions` (the `cad.sketch` path): wrap each arc angle
+ * Mirror `declareRadianDimensions` (the `cad.createSketch` path): wrap each arc angle
  * in `* RADIAN`. `n * RADIAN` folds to `n·180/π` (degrees, the base unit), which
  * the op then converts back to `n` radians — the value round-trips exactly,
  * regardless of the runtime's angle base-unit configuration. Returns NEW contours
@@ -1022,7 +1022,7 @@ export function translateObject(
    *  unresolvable ⇒ the feature bakes (iron rule: no unverified emission). */
   edgeRemaps?: ReadonlyMap<string, EdgeOrdinalRemap>,
   /** N-2 (2026-10-14): names of sketch objects codegen emitted PARAMETRICALLY
-   *  with a non-identity `plane` frame (`cad.sketch({..., plane})` — codegen's
+   *  with a non-identity `plane` frame (`cad.createSketch({..., plane})` — codegen's
    *  `frameCarriers`). Such a sketch's profile ALREADY lands in world
    *  coordinates, so a consumer that would rigidly `cad.place` the profile by
    *  the sketch's own Placement (Part::Revolution, Part::Loft sections) must
@@ -2406,7 +2406,7 @@ export function translateObject(
         // (codegen.ts), so a baked profile lands in sketch-LOCAL frame and must
         // be rigidly placed by the sketch's own Placement before revolving
         // around the world axis. But a PARAMETERIZABLE sketch now emits
-        // `cad.sketch({..., plane})` (faijs-sketch 0.30.10 projection fix), and
+        // `cad.createSketch({..., plane})` (faijs-sketch 0.30.10 projection fix), and
         // codegen bakes the SAME Placement into that plane frame
         // (`frameCarriers`) — the profile is ALREADY in world coordinates, so
         // this place would apply the frame a SECOND time and rotate the contour
@@ -2910,7 +2910,7 @@ export function translateObject(
       }
       // N-3 (2026-10-14): faijs 0.31.2 split sweep into the dual-kernel basic
       // `cad.sweep(profile, spine)` — option set EMPTY (two-kernel
-      // intersection) — and the occt-only `cad.sweepAdvanced`. The old
+      // intersection) — and the occt-only escape hatch. The old
       // emission `cad.sweep(..., { frenet, transitionMode })` was silently
       // dropped by the op wrapper (define-op `runImpl(...args)` ignores extra
       // positionals), i.e. every option we "passed" was a lie the kernel
@@ -2921,12 +2921,12 @@ export function translateObject(
       //        probe: basic zero-option == orientation:'fixed' ==
       //        sweepPipeShell(false,false), and OCCT's default transition is
       //        Transformed — 'right' is its legacy alias)
-      //   Frenet=true  + Transformed(0)  → sweepAdvanced { frenet: true }
+      //   Frenet=true  + Transformed(0)  → sweepRaw { frenet: true }
       //       (old sweepPipeShell path — documented byte-compatible with the
       //        pre-S3 behavior; FreeCAD Frenet=true is SetMode(true))
-      //   *            + Right corner(1) → sweepAdvanced { [orientation:
+      //   *            + Right corner(1) → sweepRaw { [orientation:
       //       'frenet',] transitionMode: 'rightCorner' }   (sweepFull path)
-      //   *            + Round corner(2) → sweepAdvanced { [orientation:
+      //   *            + Round corner(2) → sweepRaw { [orientation:
       //       'frenet',] transitionMode: 'roundCorner' }
       //
       // GOTCHA: in the sweepFull path `frenet` is IGNORED (sweepFns.js
@@ -2935,14 +2935,15 @@ export function translateObject(
       // class this branch is fixing). Probe-verified all three sweepFull
       // forms run on occt-wasm, and rightCorner vs roundCorner produce
       // measurably different solids (vol 3571.754 vs 3529.416).
-      // sweepAdvanced is occt-only; this pipeline's consumption surface is
+      // sweepRaw (renamed from sweepAdvanced in faijs 2026-11-16, same option
+      // object) is occt-only; this pipeline's consumption surface is
       // occt-wasm (mode:'brep') — documented, not gated (feature-translate is
       // engine-agnostic and has no engine input).
       const calls: CadCall[] = [];
       if (transition === 'right') {
         if (frenet) {
           calls.push({
-            out, op: 'cad.sweepAdvanced', source: obj.name, inputs: [profileVar, spineVar],
+            out, op: 'cad.sweepRaw', source: obj.name, inputs: [profileVar, spineVar],
             params: { frenet: true },
           });
         } else {
@@ -2954,7 +2955,7 @@ export function translateObject(
         const adv: Record<string, unknown> = { transitionMode: transition };
         if (frenet) adv.orientation = 'frenet';
         calls.push({
-          out, op: 'cad.sweepAdvanced', source: obj.name, inputs: [profileVar, spineVar], params: adv,
+          out, op: 'cad.sweepRaw', source: obj.name, inputs: [profileVar, spineVar], params: adv,
         });
       }
       return { kind: 'translated', calls };

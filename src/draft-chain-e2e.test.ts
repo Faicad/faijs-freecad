@@ -52,7 +52,7 @@ const CASES = [
     name: 'Kitchen_cabinet_base (17 Draft objects / 60 contours)',
     rel: join('Architectural Parts', 'Kitchen', 'Kitchen_cabinet_base.FCStd'),
     // N-3 (2026-10-14): the sweep-transition blocker is RESOLVED — Right/
-    // Round corner now ride on cad.sweepAdvanced. What remains is the sketch
+    // Round corner now ride on cad.sweepRaw. What remains is the sketch
     // asset family (Sketch037/229/036… bake as sketch-solved-no-closed-loop)
     // and its sweep-spine-baked-upstream cascade, so this document's
     // execution is still pinned with `it.fails` below.
@@ -107,7 +107,7 @@ describe.skipIf(!existsSync(CORPUS))('A4 Draft drawing chain (real FreeCAD docum
       it('emits one ProfileLoop per wire, lifted by a sketchOnPlane placement', async () => {
         const summary = await convertFcstdFile(join(CORPUS, c.rel));
         // N-3 (2026-10-14): the sweep-transition gate is gone (Right/Round
-        // corner ride on cad.sweepAdvanced now) — what remains for Kitchen is
+        // corner ride on cad.sweepRaw now) — what remains for Kitchen is
         // the sketch asset family and its upstream-baked spine cascade, all
         // inherited verdicts, so tolerate those alongside the pre-existing
         // sketch-solved-no-closed-loop / extrusion-missing-base classes.

@@ -10,7 +10,7 @@
  * every PartDesign::Revolution/Groove feature whose profile sketch has a
  * NON-IDENTITY Placement (545 features / 485 products). For each product this
  * script converts once and classifies each feature's profile emission:
- *   parametric — `cad.sketch({..., plane})` (world-framed; axis semantics OK)
+ *   parametric — `cad.createSketch({..., plane})` (world-framed; axis semantics OK)
  *   baked      — `cad.profile({...})` (local frame; world axis = MISMATCH)
  * Classification reads the generated source's `// sN <SourceObjectName>`
  * annotations, so it observes exactly what ships.
@@ -88,7 +88,7 @@ for (const [rel, feats] of byRel) {
     verdicts.push({
       rel, feature: f.feature, type: f.type, profile: f.profile, placement: f.placement,
       profileOp: p?.op ?? '(not emitted)', profileHasPlane: p?.hasPlane ?? false,
-      classification: !p ? 'unknown' : p.op.endsWith('cad.sketch') ? 'parametric' : p.op.endsWith('cad.profile') ? 'baked' : `other:${p.op}` as never,
+      classification: !p ? 'unknown' : p.op.endsWith('cad.createSketch') ? 'parametric' : p.op.endsWith('cad.profile') ? 'baked' : `other:${p.op}` as never,
       featureOp: feat?.op, convertOk,
     });
   }

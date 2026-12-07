@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { symbolTableNames } from '@faicad/faijs/symbol-table';
-// A2 (2026-09-28): the lowering emits `cad.sketch` (parametric sketch
+// A2 (2026-09-28): the lowering emits `cad.createSketch` (parametric sketch
 // translation). Since faijs 0.35 the sketch op is part of the built-in cad
 // namespace and its symbol is in the GENERATED symbol table, so the boundary
 // guard sees it without any host-side registration.

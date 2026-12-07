@@ -154,10 +154,10 @@ describe('M5 codegen', () => {
 
   // A2 (2026-09-28 plan, D2 (b)): when the convert-time precheck produced
   // canonical inputs (solve status !== failed), the sketch emits a PARAMETRIC
-  // `cad.sketch({ geoms, constraints })` — geometry AND constraints travel
+  // `cad.createSketch({ geoms, constraints })` — geometry AND constraints travel
   // into the .fai.js and the run-time op re-solves. The old
   // solved-contour → cad.profile emission is the A5 fallback only.
-  it('emits parametric cad.sketch (geoms + constraints) when sketch inputs are provided', () => {
+  it('emits parametric cad.createSketch (geoms + constraints) when sketch inputs are provided', () => {
     const doc: FcstdDocument = {
       objects: [
         simpleObj('Sketcher::SketchObject', 'Sketch', {}),
@@ -181,7 +181,7 @@ describe('M5 codegen', () => {
     const r = generateModel(doc, new Map(), NO_CONTOURS, 't', undefined, undefined, undefined, undefined, undefined, inputs);
     const sketch = r.objects.find((o) => o.name === 'Sketch');
     expect(sketch).toMatchObject({ disposition: 'translated' });
-    expect(r.code).toContain('cad.sketch');
+    expect(r.code).toContain('cad.createSketch');
     // constraints must survive verbatim into the generated source
     expect(r.code).toContain('"kind":"length"');
     expect(r.code).toContain('"value":40');
@@ -195,13 +195,13 @@ describe('M5 codegen', () => {
 
   // A3 (D3 (b), 2026-09-28): a parametric sketch with a NON-identity
   // Placement emits the explicit plane frame { origin, normal, xAxis } inside
-  // the cad.sketch call itself (one-step placement via the shared
+  // the cad.createSketch call itself (one-step placement via the shared
   // sketchOnPlane core) — the post-hoc cad.place re-orientation must NOT be
   // applied to the sketch statement.
   // GOTCHA (两帧往返): the frame axes come from the SAME placement quaternion
   // the run-time re-solve assumes (u = R·X, n = R·Z) — mixing frames would
   // double-rotate the sketch.
-  it('emits a rotated sketch as cad.sketch with an explicit plane frame (no cad.place on the sketch)', () => {
+  it('emits a rotated sketch as cad.createSketch with an explicit plane frame (no cad.place on the sketch)', () => {
     const sketch = simpleObj('Sketcher::SketchObject', 'Sketch199', {});
     sketch.properties.set('Placement', {
       name: 'Placement', type: 'App::PropertyPlacement', tagName: 'Property',
@@ -224,8 +224,8 @@ describe('M5 codegen', () => {
     const r = generateModel(doc, new Map(), NO_CONTOURS, 't', placements, undefined, undefined, undefined, undefined, inputs);
     const sketchRes = r.objects.find((o) => o.name === 'Sketch199');
     expect(sketchRes).toMatchObject({ disposition: 'translated' });
-    // the frame rides INSIDE the cad.sketch params…
-    expect(r.code).toContain('cad.sketch');
+    // the frame rides INSIDE the cad.createSketch params…
+    expect(r.code).toContain('cad.createSketch');
     expect(r.code).toContain('"normal"');
     expect(r.code).toContain('"origin"');
     // …and the sketch statement is not re-placed afterwards
@@ -254,7 +254,7 @@ describe('M5 codegen', () => {
     const inputs = new Map([['Sketch199', { geoms: [{ kind: 'line' as const, x1: 0, y1: 0, x2: 40, y2: 0 }], constraints: [] }]]);
     const placements = new Map([['Sketch199', { p: [0, 0, 250] as [number, number, number], q: [0, 0, 0, 1] as [number, number, number, number] }]]);
     const r = generateModel(doc, new Map(), NO_CONTOURS, 't', placements, undefined, undefined, undefined, undefined, inputs);
-    // the frame rides inside cad.sketch's plane…
+    // the frame rides inside cad.createSketch's plane…
     expect(r.code).toContain('"origin"');
     // …so the Pad must NOT be re-placed by the same +250 (double application).
     expect(r.code).not.toMatch(/cad\.place\(/);
@@ -266,7 +266,7 @@ describe('M5 codegen', () => {
   // place exists for the A5 BAKE path (`cad.profile` has no `plane` parameter,
   // so a baked profile lands sketch-local and must be placed by the sketch's
   // own Placement before revolving around the world axis). A parameterizable
-  // sketch now emits `cad.sketch({..., plane})` with the SAME Placement baked
+  // sketch now emits `cad.createSketch({..., plane})` with the SAME Placement baked
   // into the frame (faijs-sketch 0.30.10 projection fix), so the profile is
   // already in world coordinates and the place would apply the frame twice —
   // measured on ISO4762 M1,6x10: `revolve(plane-sketch, Z)` OK vs
@@ -297,7 +297,7 @@ describe('M5 codegen', () => {
     const inputs = new Map([['Sketch', { geoms: [{ kind: 'line' as const, x1: 0, y1: 0, x2: 10, y2: 0 }], constraints: [] }]]);
     const placements = new Map([['Sketch', { p: [0, 0, 0] as [number, number, number], q: [0.5, 0.5, 0.5, 0.5] as [number, number, number, number] }]]);
     const r = generateModel(doc, new Map(), NO_CONTOURS, 't', placements, undefined, undefined, undefined, undefined, inputs);
-    // The frame rides inside cad.sketch's plane…
+    // The frame rides inside cad.createSketch's plane…
     expect(r.code).toContain('"normal"');
     expect(r.code).toContain('"xAxis"');
     // …so NO profile place may re-apply it, and the revolve consumes the sketch var directly.
@@ -547,7 +547,7 @@ describe('M5 codegen', () => {
   it('N-2: main re-emits a JsExpr-referenced section var consumed by an op inside its Body (A-9)', () => {
     // SketchPad is the Pad's profile — consumed by cad.extrude INSIDE the Body
     // module, so it is not in the Body's liveShapes and cannot be imported
-    // (BINDING_NOT_EXPORTED); main must re-emit the cad.sketch call locally.
+    // (BINDING_NOT_EXPORTED); main must re-emit the cad.createSketch call locally.
     const doc: FcstdDocument = {
       objects: [
         mkBodyObj('Body', ['Pad', 'SketchPad', 'SketchB']),
@@ -565,8 +565,8 @@ describe('M5 codegen', () => {
     ]);
     const placements = new Map([['SketchPad', placeQ], ['SketchB', { ...placeQ, p: [10, 0, 20] as [number, number, number] }]]);
     const r = generateModel(doc, new Map(), NO_CONTOURS, 't', placements, undefined, undefined, undefined, undefined, inputs);
-    // Re-emitted locally (a full cad.sketch statement in main, before the loft)…
-    expect(r.code, `expected a local re-emit of SketchPad:\n${r.code}`).toMatch(/let SketchPad = cad\.sketch\(/);
+    // Re-emitted locally (a full cad.createSketch statement in main, before the loft)…
+    expect(r.code, `expected a local re-emit of SketchPad:\n${r.code}`).toMatch(/let SketchPad = cad\.createSketch\(/);
     // …and NOT imported (importing a home-consumed shape fails A-9).
     expect(r.code).not.toContain("import { SketchPad }");
     // The live-at-home section keeps the import path.
@@ -831,7 +831,7 @@ describe('M5 codegen', () => {
   // the run-time op throws E_SKETCHC_NO_GEOMS on empty geoms (see the GOTCHA
   // in packages/sketch/src/op-entry-schema-gotcha.test.ts). The codegen bakes
   // it with an explicit `sketch-empty-geoms` reason instead.
-  it('bakes a sketch with canonical inputs but zero geoms as sketch-empty-geoms (no cad.sketch emission)', () => {
+  it('bakes a sketch with canonical inputs but zero geoms as sketch-empty-geoms (no cad.createSketch emission)', () => {
     const doc: FcstdDocument = {
       objects: [
         simpleObj('Sketcher::SketchObject', 'Sketch', {}),
@@ -844,7 +844,7 @@ describe('M5 codegen', () => {
     const r = generateModel(doc, new Map(), NO_CONTOURS, 't', undefined, undefined, undefined, undefined, undefined, inputs);
     const sketch = r.objects.find((o) => o.name === 'Sketch');
     expect(sketch).toMatchObject({ disposition: 'baked', reason: 'sketch-empty-geoms' });
-    expect(r.code).not.toContain('cad.sketch(');
+    expect(r.code).not.toContain('cad.createSketch(');
   });
 
   // GOTCHA (K 组 2026-10-04, Kitchen_cabinet vs Maxim Air): a convert-time
@@ -879,12 +879,12 @@ describe('M5 codegen', () => {
     );
     const sketch = r.objects.find((o) => o.name === 'Sketch');
     expect(sketch).toMatchObject({ disposition: 'baked', reason: 'sketch-solved-no-closed-loop' });
-    expect(r.code).not.toContain('cad.sketch(');
+    expect(r.code).not.toContain('cad.createSketch(');
   });
 
   // Kitchen 型反例：转换期零环但 coincident 约束链首尾闭合 → 照常参数化发射
   // （运行期重解吸合端点后能提出环——bake 会误杀）。
-  it('emits the parametric cad.sketch for a zero-loop verdict whose constraint topology CLOSES (Kitchen type)', () => {
+  it('emits the parametric cad.createSketch for a zero-loop verdict whose constraint topology CLOSES (Kitchen type)', () => {
     const doc: FcstdDocument = {
       objects: [
         simpleObj('Sketcher::SketchObject', 'Sketch', {}),
@@ -914,7 +914,7 @@ describe('M5 codegen', () => {
     );
     const sketch = r.objects.find((o) => o.name === 'Sketch');
     expect(sketch).toMatchObject({ disposition: 'translated' });
-    expect(r.code).toContain('cad.sketch(');
+    expect(r.code).toContain('cad.createSketch(');
   });
 
   // reason 三元扩展（P3-4 判据的 loopCount 口径补全）：verdict L0 + loopCount 0
@@ -941,7 +941,7 @@ describe('M5 codegen', () => {
 
   // 门禁的反面：loopCount ≥ 1（或 verdict 缺 loopCount）时，非空 inputs 照常
   // 参数化发射——门禁只拦「确定的零环」，不惩罚无法判定的情况。
-  it('still emits the parametric cad.sketch when the verdict has a loop (loopCount 1)', () => {
+  it('still emits the parametric cad.createSketch when the verdict has a loop (loopCount 1)', () => {
     const doc: FcstdDocument = {
       objects: [
         simpleObj('Sketcher::SketchObject', 'Sketch', {}),
@@ -962,7 +962,7 @@ describe('M5 codegen', () => {
     );
     const sketch = r.objects.find((o) => o.name === 'Sketch');
     expect(sketch).toMatchObject({ disposition: 'translated' });
-    expect(r.code).toContain('cad.sketch(');
+    expect(r.code).toContain('cad.createSketch(');
   });
 
   it('groups multiple roots via cad.compound', () => {
@@ -2115,7 +2115,7 @@ describe('A1 Draft emission — closed contours are faces, open contours are wir
   // of a frozen shape, leaving the sketch referenced by nothing). A fixture
   // whose sketch IS consumed proves nothing — verified by mutation: reverting
   // the filter kept that variant green.
-  it('excludes a LOOSE cad.sketch from the terminal compound', () => {
+  it('excludes a LOOSE cad.createSketch from the terminal compound', () => {
     const doc: FcstdDocument = {
       objects: [
         // The sketch's only would-be consumer is an unsupported feature type,
@@ -2140,7 +2140,7 @@ describe('A1 Draft emission — closed contours are faces, open contours are wir
       undefined, undefined, undefined, undefined, undefined,
       new Map([['Sketch', { geoms, constraints: [] }]]),
     );
-    expect(r.code, 'fixture must actually emit a profile').toContain('cad.sketch');
+    expect(r.code, 'fixture must actually emit a profile').toContain('cad.createSketch');
     const compound = r.code.match(/cad\.compound\(\{ members: \[([^\]]*)\]/);
     expect(compound, `no terminal compound in:\n${r.code}`).not.toBeNull();
     const members = compound![1]!.split(',').map((s) => s.trim());
@@ -2167,7 +2167,7 @@ describe('A1 Draft emission — closed contours are faces, open contours are wir
       undefined, undefined, undefined, undefined, undefined,
       new Map([['Sketch', { geoms, constraints: [] }]]),
     );
-    expect(r.code).toContain('cad.sketch');
+    expect(r.code).toContain('cad.createSketch');
     expect(r.code).not.toContain('cad.compound');
   });
 });

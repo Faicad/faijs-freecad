@@ -4,7 +4,7 @@
  * The gap reason `sketch-solved-no-closed-loop` is emitted at codegen.ts:469 as a
  * catch-all for "verdict.level === 'L0' && loopCount === 0". It is reached ONLY
  * through the bake branch (codegen.ts:455-475), i.e. when the parametric
- * `cad.sketch` path (codegen.ts:380-418) was NOT taken. That path requires
+ * `cad.createSketch` path (codegen.ts:380-418) was NOT taken. That path requires
  *   inputs && inputs.geoms.length > 0 && !provablyOpen
  * where `provablyOpen = !!inputs && loopCount===0 && !hasConstraintClosedLoop(...)`.
  *

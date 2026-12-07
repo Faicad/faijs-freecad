@@ -1,7 +1,7 @@
 /**
  * C1/C2/C3/C4 (2026-09-28 plan) — the emitted `.fai.js` end of the parameter
  * work: the `const p_*` header, the inline parameter expression in the op
- * argument, and the parameter reference inside a `cad.sketch` constraint.
+ * argument, and the parameter reference inside a `cad.createSketch` constraint.
  *
  * Runs the real wiring (`collectLeafParams` → `setParamContext` →
  * `generateModel`), not a mock, so a regression in any of the three hops shows
@@ -133,7 +133,7 @@ describe('C3: bound properties stay symbolic in the emitted code', () => {
 });
 
 describe('C2: a lifted sketch constraint renders as its parameter reference', () => {
-  it('emits `value: p_…` inside cad.sketch instead of the baked number', () => {
+  it('emits `value: p_…` inside cad.createSketch instead of the baked number', () => {
     const doc: FcstdDocument = {
       objects: [
         {

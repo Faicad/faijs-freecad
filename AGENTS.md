@@ -9,7 +9,7 @@
 
 对 sketch 处理的具体含义：
 
-- **约束必须全量投影。** `fromFreeCadConstraints` 投影存在 unmapped（映射不了的约束：轴引用、外部几何引用等）时，**禁止静默丢弃后继续发射**。正确做法：该 sketch 立即判显式 gap（reason 写明 `constraint-projection-incomplete` 之类原因），终止参数化路径——不发射 `cad.sketch`、不运行期重解、不产生运行期失败。
+- **约束必须全量投影。** `fromFreeCadConstraints` 投影存在 unmapped（映射不了的约束：轴引用、外部几何引用等）时，**禁止静默丢弃后继续发射**。正确做法：该 sketch 立即判显式 gap（reason 写明 `constraint-projection-incomplete` 之类原因），终止参数化路径——不发射 `cad.createSketch`、不运行期重解、不产生运行期失败。
 - **落盘几何的出路分两级（2026-11-12 修订，依据 `docs/plans/2026-11-11-forced-parametric-fcstd-plan.md` §1.2，用户已裁决 D4）。**
   - **L2 解析重建：合法但必须显式标记。** 从落盘几何读出解析曲线/曲面参数、重新发射 faijs 解析构造语句（`cad.sketchOnPlane`、`cad.profile`、`assets/*.contour.json` 等）是转换期的静态决策，不是运行期尝试；但账本必须显式标注 `parametricLevel: 'rebuilt'`，**不计入 L1（结构参数化）覆盖率**。
   - **L3 冻结加载：非法。** 发射 `cad.import_brep` 指向 FCStd 预打包 `.brp`（或任何「直接加载冻结形状充当结果」的等价形态）一律被纯度门禁（`src/parametric-purity.ts`）拒绝——含 L3 依赖的产品不得发货，必须转为显式 KNOWN-GAP。

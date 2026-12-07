@@ -48,10 +48,10 @@ import { cliRun } from '@faicad/faijs/node';
 import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
 import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 
-// The generated code calls `cad.sketch`, which ships in the built-in cad
+// The generated code calls `cad.createSketch`, which ships in the built-in cad
 // namespace since faijs 0.35. Only the GCS solver has to be installed (same
 // wiring as scripts/rebased-sweep.ts). Without it every sample fails at
-// statement 0 with "__ns.cad.sketch is not a function" — nothing about the frame.
+// statement 0 with "__ns.cad.createSketch is not a function" — nothing about the frame.
 setSketchSolverInitFn(createNodePlanegcsSolver);
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -110,11 +110,11 @@ describe.skipIf(available.length === 0)('I-group frame: truth-side double-apply 
       const { src } = await runProduct(sample.rel);
       // GOTCHA (UPDATED 2026-10-04, axis-anchor projection): the sketch now
       // FULLY projects (pointOnObject-on-axis etc. resolve against the fixed
-      // axis lines L-1/L-2), so it emits parametric `cad.sketch` — the frame
+      // axis lines L-1/L-2), so it emits parametric `cad.createSketch` — the frame
       // rides on the sketch's `plane:` block and the M8.3 re-orient is
       // suppressed (frameCarriers). Zero `cad.place` is the parametric
       // contract; the 90deg X rotation arrives through the plane normal.
-      expect(src).toMatch(/cad\.sketch\(\{.*index":-1/);
+      expect(src).toMatch(/cad\.createSketch\(\{.*index":-1/);
       const places = src.match(/cad\.place\(/g) ?? [];
       expect(places.length, `expected zero cad.place:\n${src.slice(0, 400)}`).toBe(0);
     });

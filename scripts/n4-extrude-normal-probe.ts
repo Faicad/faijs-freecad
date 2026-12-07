@@ -28,7 +28,7 @@ import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 setSketchSolverInitFn(createNodePlanegcsSolver);
 await initOcctWasm();
 
-const SQUARE = (plane?: string) => `cad.sketch({ geoms: [
+const SQUARE = (plane?: string) => `cad.createSketch({ geoms: [
   { kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 },
   { kind: 'line', x1: 10, y1: 0, x2: 10, y2: 10 },
   { kind: 'line', x1: 10, y1: 10, x2: 0, y2: 10 },

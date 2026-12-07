@@ -8,7 +8,7 @@
  * 411-product bolt family that regressed to
  * `Execution failed at statement 2 (callee: revolve): CONSTRUCTION_FAILED`
  * after faijs-sketch 0.30.10's projection fix made bolt sketches emit
- * PARAMETRICALLY (`cad.sketch({..., plane})` — the 120° cyclic rotation
+ * PARAMETRICALLY (`cad.createSketch({..., plane})` — the 120° cyclic rotation
  * Q=(.5,.5,.5,.5) baked into the plane frame) while Part::Revolution's R-2
  * profile place applied the very same Placement a second time.
  *
@@ -29,7 +29,7 @@ import { tmpdir } from 'node:os';
 import { convertFcstdFile } from './convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
-// A2: converted models emit `cad.sketch` (built into the cad namespace since
+// A2: converted models emit `cad.createSketch` (built into the cad namespace since
 // faijs 0.35) — the host only injects the planegcs solver, the same
 // assembly c3-sketch-frame-e2e.test.ts uses.
 import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
@@ -54,7 +54,7 @@ describe.skipIf(!sampleAvailable)('N-2 bolt family: plane frame applied once (IS
     const { loader } = openContainer(summary.zip);
     const src = await loader.readSource('main.fai.js');
 
-    // The 120° frame rides inside cad.sketch's plane block…
+    // The 120° frame rides inside cad.createSketch's plane block…
     expect(src).toContain('"normal":[1,0,0]');
     // …and NOTHING may re-apply it: no place on the sketch, no place on the
     // profile (the pre-fix emission had `Revolve__profile = cad.place(Sketch, Q)`).

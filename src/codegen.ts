@@ -165,7 +165,7 @@ export function bodyFeatureNames(obj: FcstdDocument['objects'][number]): string[
  * @param brokenShapeAssets objects whose Shape `file` attribute points at a missing/empty member (explicit gap)
  * @param filletEdgesData parsed PropertyFilletEdges binaries keyed by object name (Part::Chamfer/Fillet)
  * @param prePlacedAssets pre-placed .brp assets (embedded Locations ≠ identity) that must not be re-placed
- * @param sketchInputs canonical geoms+constraints per parameterizable sketch (cad.sketch emission)
+ * @param sketchInputs canonical geoms+constraints per parameterizable sketch (cad.createSketch emission)
  * @param draftDrawings rebuilt Draft drawings per Part::Part2DObjectPython (cad.sketchOnPlane ProfileLoop emission)
  * @param mirrorPlanes Pre-resolved PartDesign::Mirrored face-reference planes (see `resolveMirrorPlaneFace`) — the translator is synchronous, so face normals arrive pre-resolved.
  * @param params the document's leaf parameters, emitted as `const p_*` headers in the
@@ -193,7 +193,7 @@ export function generateModel(
    *  shape-asset is always re-placed by its Document Placement (truth applies it
    *  on top) — HBS_assembly Cut002 (C2, 2026-10-01). See `childShapeAssets`. */
   prePlacedAssets?: ReadonlySet<string>,
-  /** A2: canonical geoms+constraints per parameterizable sketch (cad.sketch emission). */
+  /** A2: canonical geoms+constraints per parameterizable sketch (cad.createSketch emission). */
   sketchInputs?: ReadonlyMap<string, { geoms: SketchGeom[]; constraints: SketchConstraint[]; external?: { geoId: number; polyline: [number, number][] }[] }>,
   /** A1: rebuilt Draft drawings per Part::Part2DObjectPython (cad.sketchOnPlane ProfileLoop emission). */
   draftDrawings?: ReadonlyMap<string, DraftDrawing>,
@@ -249,7 +249,7 @@ export function generateModel(
   // applying its +0.5 on top of the parent's baked frame double-places it).
   const childShapeAssets = new Set<string>();
   // C3 (2026-10-04): sketches that emitted an explicit plane frame at their
-  // call site (`cad.sketch` OR the A5 `cad.profile` fallback — both carry
+  // call site (`cad.createSketch` OR the A5 `cad.profile` fallback — both carry
   // `plane:` now). The downstream M8.3 re-orient guard must consult THIS set,
   // not sketchInputs: keying on sketchInputs alone let a fallback sketch's
   // profile get placed twice (frame at emission + M8.3 re-orientation).
@@ -394,7 +394,7 @@ export function generateModel(
     if (obj.type === 'Sketcher::SketchObject') {
       const verdict = sketchVerdict.get(name);
       // A2 (D2 (b)): when the convert-time precheck produced canonical inputs
-      // (solve status !== failed), emit a PARAMETRIC `cad.sketch` — geometry +
+      // (solve status !== failed), emit a PARAMETRIC `cad.createSketch` — geometry +
       // constraints travel into the .fai.js and the run-time op re-solves via
       // the same planegcs backend. The old solved-contour → `cad.profile`
       // emission becomes the A5 fallback only.
@@ -403,7 +403,7 @@ export function generateModel(
       // constraints FULLY projected (convert.ts gaps anything with unmapped
       // constraints or external geometry), so a sketch that reaches this
       // point has a static, complete contract — emit the parametric
-      // `cad.sketch` unconditionally. There is NO "predict the crash" gate
+      // `cad.createSketch` unconditionally. There is NO "predict the crash" gate
       // here anymore: a static-pass sketch failing at run time is a severe
       // bug by definition, not something to bake around.
       // `hasConstraintClosedLoop` is still used — but ONLY as the static
@@ -433,7 +433,7 @@ export function generateModel(
           const { u, n } = planeBasis(skPl);
           plane = { origin: [...skPl.p], normal: n, xAxis: u };
         }
-        // D8 (faijs 0.33.2 breaking change): the `cad.sketch` script face now
+        // D8 (faijs 0.33.2 breaking change): the `cad.createSketch` script face now
         // reads every angle field as DEGREES (the angle base unit) and converts
         // deg→rad at op entry (`anglesToRadians`). Our canonical geoms/constraints
         // carry angles in RADIANS (faijs-sketch canonical type, line 9-12 of
@@ -447,7 +447,7 @@ export function generateModel(
         const { geoms: emitGeoms, constraints: emitConstraints } =
           declareRadianDimensions(inputs.geoms, inputs.constraints);
         const sketchCall: CadCall = {
-          out: v, op: 'cad.sketch', source: name, inputs: [],
+          out: v, op: 'cad.createSketch', source: name, inputs: [],
           params: {
             geoms: emitGeoms,
             constraints: emitConstraints.length > 0 ? emitConstraints : undefined,
@@ -477,7 +477,7 @@ export function generateModel(
         contours.length > 0;
       if (usable) {
         // A5 (2026-09-28 plan): this is now the FALLBACK branch only — the
-        // parametric cad.sketch path above handles every sketch whose
+        // parametric cad.createSketch path above handles every sketch whose
         // convert-time precheck did not fail. Reaching here means the sketch
         // was NOT parameterizable (no sketchInputs) yet its solved contour is
         // usable as a dead profile — record WHY explicitly.
@@ -782,7 +782,7 @@ export function generateModel(
       const sketchCarriesFrame =
         sketchLinkPlacement !== undefined &&
         !isIdentityPlacement(sketchLinkPlacement) &&
-        // C3: BOTH emission paths (`cad.sketch` parametric AND the A5
+        // C3: BOTH emission paths (`cad.createSketch` parametric AND the A5
         // `cad.profile` fallback) bake the plane frame into the call and
         // register here. Keying on sketchInputs alone let a fallback sketch's
         // profile get the frame twice (at emission + M8.3 re-orientation).
@@ -1538,12 +1538,12 @@ function lowerBody(
  * Ops whose product is a 2D PROFILE (a contour face), not a solid.
  *
  * I-group (2026-10-03): these must never reach the terminal
- * `cad.compound` — see the note in {@link lower}. `cad.sketch` is the
+ * `cad.compound` — see the note in {@link lower}. `cad.createSketch` is the
  * parametric path (A3, re-solved at run time) and `cad.profile` the A5
  * fallback; both carry their contour only, and both are referenced by the
  * extrude/revolve ops through `params`, not `inputs`.
  */
-const PROFILE_OPS = new Set(['cad.sketch', 'cad.profile']);
+const PROFILE_OPS = new Set(['cad.createSketch', 'cad.profile']);
 
 /**
  * E6b (support-chain root mirroring) — truth's container set
@@ -1631,7 +1631,7 @@ function lower(
   // end with the output-producing statement (no return, per fixtures).
   //
   // I-group (2026-10-03, cable-chain-link-25_5x16x12_5mm): "unconsumed" is
-  // NOT the same as "a solid". `cad.sketch` / `cad.profile` emit a 2D contour
+  // NOT the same as "a solid". `cad.createSketch` / `cad.profile` emit a 2D contour
   // face and are declared with `inputs: []` (codegen.ts:368), so a profile that
   // is only referenced as an extrude's `sketch` PARAMETER — not as a positional
   // input — looks unconsumed and was swept into the root `cad.compound`.
@@ -1768,10 +1768,10 @@ function lower(
  * @returns the header lines (empty when nothing is referenced).
  */
 /**
- * declareRadianDimensions — apply the faijs 0.33.2 `cad.sketch` angle-unit
+ * declareRadianDimensions — apply the faijs 0.33.2 `cad.createSketch` angle-unit
  * boundary at the emission site.
  *
- * faijs 0.33.2 changed the `cad.sketch` script face so that every angle field
+ * faijs 0.33.2 changed the `cad.createSketch` script face so that every angle field
  * (`arc.a0/a1`, `ellipse.angle/a0/a1`, `angle` constraint `value`) is read as
  * DEGREES — the angle base unit — and converted deg→rad once at op entry
  * (`sketch` op `anglesToRadians`). Our canonical geoms/constraints carry

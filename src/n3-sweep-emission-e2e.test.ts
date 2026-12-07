@@ -2,7 +2,8 @@
  * N-3 e2e (2026-10-14) — Part::Sweep emission on the faijs 0.31.2+ split.
  *
  * faijs split sweep into the dual-kernel basic `cad.sweep(profile, spine)`
- * (option set EMPTY) and the occt-only `cad.sweepAdvanced`. The old emission
+ * (option set EMPTY) and the occt-only escape hatch (renamed sweepAdvanced →
+ * sweepRaw in faijs 2026-11-16). The old emission
  * `cad.sweep(..., { frenet, transitionMode })` was silently dropped by the op
  * wrapper — every option was a lie the kernel never saw, and the corpus ran
  * on kernel defaults (frenet=false) while FreeCAD documents asked for
@@ -13,7 +14,7 @@
  * Corpus sample: `HVAC/Ducts/Rectangular_oval/Duct_curved_rectangular_oval_
  * complete.FCStd` — the ONLY RUN-OK product carrying sweeps (the regression
  * observation group). Its sweeps are frenet=true + Transition=0 (Transformed),
- * so the faithful emission is `cad.sweepAdvanced(p, s, { frenet: true })`
+ * so the faithful emission is `cad.sweepRaw(p, s, { frenet: true })`
  * (the old sweepPipeShell path). The pre-N-3 run of this product executed
  * with frenet SILENTLY DROPPED (kernel default false) — i.e. the old RUN-OK
  * was achieved on wrong semantics. This test pins both the emission and that
@@ -30,7 +31,7 @@ import { tmpdir } from 'node:os';
 import { convertFcstdFile } from './convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
-// A2: converted models emit `cad.sketch` (built into the cad namespace since
+// A2: converted models emit `cad.createSketch` (built into the cad namespace since
 // faijs 0.35), so the run host only has to inject the planegcs solver.
 import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
 import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
@@ -46,7 +47,7 @@ const SAMPLE = join(
 const sampleAvailable = existsSync(SAMPLE);
 
 describe.skipIf(!sampleAvailable)('N-3 sweep emission (duct family, the RUN-OK observation group)', () => {
-  it('emits cad.sweepAdvanced({ frenet: true }) for Frenet+Transformed sweeps', async () => {
+  it('emits cad.sweepRaw({ frenet: true }) for Frenet+Transformed sweeps', async () => {
     const summary = await convertFcstdFile(SAMPLE);
     expect(summary.ok, `conversion failed: ${JSON.stringify(summary.gaps)}`).toBe(true);
     if (!summary.zip) throw new Error('no product');
@@ -57,7 +58,7 @@ describe.skipIf(!sampleAvailable)('N-3 sweep emission (duct family, the RUN-OK o
     // The duct's Sweep002/003 are frenet=true + Transition=0 (Transformed):
     // the old sweepPipeShell path with the Frenet flag RESTORED (pre-N-3 the
     // flag was silently dropped by the op wrapper).
-    expect(src, `emission:\n${src}`).toMatch(/cad\.sweepAdvanced\([^)]*, \{ frenet: true \}\)/);
+    expect(src, `emission:\n${src}`).toMatch(/cad\.sweepRaw\([^)]*, \{ frenet: true \}\)/);
     // The old lie must be gone: a basic cad.sweep carrying option params.
     expect(src).not.toMatch(/cad\.sweep\([^)]*\{[^}]*frenet/);
     // And a zero-option basic sweep must NOT appear where Frenet was asked

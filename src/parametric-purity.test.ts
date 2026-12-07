@@ -44,9 +44,9 @@ function genOf(partial: Partial<GenObjectResult> & { name: string }): GenObjectR
 describe('checkParametricPurity (P1 G1 gate)', () => {
   it('passes a pure parametric product with empty assets', () => {
     const violations = checkParametricPurity({
-      calls: [call('cad.sketch', 'Sketch'), call('cad.extrude', 'Pad')],
+      calls: [call('cad.createSketch', 'Sketch'), call('cad.extrude', 'Pad')],
       memberNames: ['model/main.fai.js', 'manifest.json', 'mapping.json'],
-      modelTexts: ['const a = cad.sketch({}); const b = cad.extrude(a);'],
+      modelTexts: ['const a = cad.createSketch({}); const b = cad.extrude(a);'],
       mapping: mappingOf(mappingEntry({ name: 'Sketch' }), mappingEntry({ name: 'Pad' })),
     });
     expect(violations).toEqual([]);
@@ -55,11 +55,11 @@ describe('checkParametricPurity (P1 G1 gate)', () => {
   it('fails when the call plan emits cad.import_brep', () => {
     const violations = checkParametricPurity({
       calls: [
-        call('cad.sketch', 'Sketch'),
+        call('cad.createSketch', 'Sketch'),
         call('cad.import_brep', 'PartShape', { asset: 'PartShape' }),
       ],
       memberNames: ['model/main.fai.js'],
-      modelTexts: ['const a = cad.sketch({}); const b = cad.import_brep({ asset: "PartShape" });'],
+      modelTexts: ['const a = cad.createSketch({}); const b = cad.import_brep({ asset: "PartShape" });'],
       mapping: mappingOf(mappingEntry({ name: 'Sketch' })),
     });
     expect(violations.length).toBe(1);
@@ -137,7 +137,7 @@ describe('annotateParametricLevels (P1 ledger marking)', () => {
     );
     annotateParametricLevels(mapping, [
       genOf({ name: 'DraftWire', calls: [call('cad.sketchOnPlane', 'DraftWire')] }),
-      genOf({ name: 'Sketch', type: 'Sketcher::SketchObject', calls: [call('cad.sketch', 'Sketch')] }),
+      genOf({ name: 'Sketch', type: 'Sketcher::SketchObject', calls: [call('cad.createSketch', 'Sketch')] }),
       genOf({ name: 'Pad', type: 'PartDesign::Pad', calls: [call('cad.extrude', 'Pad')] }),
     ]);
     expect(mapping.objects[0]!.parametricLevel).toBe('rebuilt');

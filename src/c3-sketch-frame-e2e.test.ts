@@ -29,7 +29,7 @@ import { tmpdir } from 'node:os';
 import { convertFcstdFile } from './convert.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
-// A2: converted models emit `cad.sketch`. Since faijs 0.35 the sketch op is
+// A2: converted models emit `cad.createSketch`. Since faijs 0.35 the sketch op is
 // built into the cad namespace (createApiNamespace), so the host only has to
 // inject the planegcs solver — same assembly as container-open-e2e.test.ts.
 import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
@@ -77,13 +77,13 @@ describe.skipIf(!sampleAvailable)('C3 sketch plane frame is applied once (Winch 
 
     // GOTCHA (UPDATED 2026-10-04, axis-anchor projection): the sketches now
     // FULLY project (coincident-to-origin rides as a negative Ref anchor), so
-    // they emit PARAMETRIC `cad.sketch` with the frame in the `plane:` block —
+    // they emit PARAMETRIC `cad.createSketch` with the frame in the `plane:` block —
     // the A5 `cad.profile` fallback and the M8.3 `cad.place` re-orientation
     // are both gone. Assert the parametric contract: frame origins appear
     // exactly once (in the plane blocks), no place re-applies them.
     expect(src).toContain('"origin":[0,0,10]');
     expect(src).toContain('"origin":[0,0,72]');
-    expect(src).toMatch(/cad\.sketch\(\{.*index":-1/);
+    expect(src).toMatch(/cad\.createSketch\(\{.*index":-1/);
     expect(src, `unexpected cad.place:\n${src}`).not.toMatch(/cad\.place\(/);
   });
 

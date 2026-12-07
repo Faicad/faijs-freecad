@@ -2059,10 +2059,10 @@ describe('P2-3 sweep / loft / helix (Part-workbench curve/loft features)', () =>
     expect(isWhitelisted('Part::Helix')).toBe(true);
   });
 
-  it('translates Part::Sweep Frenet+default transition → cad.sweepAdvanced({ frenet: true }) (N-3)', () => {
+  it('translates Part::Sweep Frenet+default transition → cad.sweepRaw({ frenet: true }) (N-3)', () => {
     // N-3 (2026-10-14): basic cad.sweep takes ZERO options (dual-kernel
     // intersection) — the old `{ frenet }` param was silently dropped by the
-    // op wrapper. Frenet orientation must travel on sweepAdvanced.
+    // op wrapper. Frenet orientation must travel on sweepRaw.
     const profile = obj('Part::Circle', 'Circle', [prop('Radius', { name: 'Float', attrs: { value: '5' } })]);
     const spine = obj('Part::Line', 'Line', []);
     const sweep = obj('Part::Sweep', 'Sweep', [
@@ -2078,7 +2078,7 @@ describe('P2-3 sweep / loft / helix (Part-workbench curve/loft features)', () =>
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
       const call = v.calls[0]!;
-      expect(call.op).toBe('cad.sweepAdvanced');
+      expect(call.op).toBe('cad.sweepRaw');
       expect(call.inputs).toEqual(['circle0', 'line0']);
       expect(call.params).toEqual({ frenet: true });
     }
@@ -2127,7 +2127,7 @@ describe('P2-3 sweep / loft / helix (Part-workbench curve/loft features)', () =>
       );
       expect(v.kind, `transition '${raw}'`).toBe('translated');
       if (v.kind === 'translated') {
-        expect(v.calls[0]!.op, `transition '${raw}'`).toBe('cad.sweepAdvanced');
+        expect(v.calls[0]!.op, `transition '${raw}'`).toBe('cad.sweepRaw');
         expect(v.calls[0]!.params, `transition '${raw}'`).toEqual(expected);
       }
     };
@@ -2181,7 +2181,7 @@ describe('P2-3 sweep / loft / helix (Part-workbench curve/loft features)', () =>
     // the spine argument; cad.sweep tolerates the face and uses its outer ring.
     // N-3 (2026-10-14): the real corpus never carries `Mode` at all —
     // orientation is the `Frenet` bool property; Mode='0' here is the legacy
-    // defensive spelling. Frenet=true + default transition → sweepAdvanced.
+    // defensive spelling. Frenet=true + default transition → sweepRaw.
     const sweep = obj('Part::Sweep', 'Sweep', [
       linkListProp('Sections', ['SketchA']),
       linkSubProp('Spine', 'SketchB', ['Edge2', 'Edge1']),
@@ -2195,7 +2195,7 @@ describe('P2-3 sweep / loft / helix (Part-workbench curve/loft features)', () =>
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
       const call = v.calls[0]!;
-      expect(call.op).toBe('cad.sweepAdvanced');
+      expect(call.op).toBe('cad.sweepRaw');
       expect(call.inputs).toEqual(['a0', 'b0']);
       expect(call.params).toEqual({ frenet: true });
     }

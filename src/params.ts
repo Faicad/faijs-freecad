@@ -77,7 +77,7 @@ export interface ParamTable {
  * Constraint types carrying a driving scalar dimension (C2 scope: length /
  * distance / angle / radius / diameter). Pure geometric constraints
  * (coincident / horizontal / parallel / tangent / …) stay inside the
- * `cad.sketch` constraint array — they are not user-drivable parameters.
+ * `cad.createSketch` constraint array — they are not user-drivable parameters.
  */
 const DIMENSIONAL_TYPES: ReadonlySet<number> = new Set<number>([
   ConstraintType.Distance,
@@ -136,7 +136,7 @@ function makeParamNamer(): (raw: string) => string {
  * constraint computes from geometry — making it a `const` would invert the
  * dependency); a dimensional type ({@link DIMENSIONAL_TYPES}); own-geometry
  * refs only (`geoId < 0` is an axis/external ref, which `fromFreeCadConstraints`
- * cannot project and the emitted `cad.sketch` therefore cannot carry).
+ * cannot project and the emitted `cad.createSketch` therefore cannot carry).
  *
  * @param sketch - the owning sketch's object name.
  * @param sketchLabel - the owning sketch's Label (reference key fallback).

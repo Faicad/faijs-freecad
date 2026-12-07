@@ -404,7 +404,7 @@ describe('computeEdgeOrdinalRemap × Body-less PartDesign domain-coverage guard 
 // ---- N-4.4 轮廓域保真守卫（2026-10-16, 2mm-pitch headers） ----
 //
 // The replay extrudes the FROZEN sketch Shape (a wire of ALL geometry edges);
-// the runtime emits cad.sketch (solve -> contour faces) whose prism edge
+// the runtime emits cad.createSketch (solve -> contour faces) whose prism edge
 // population = the CONTOUR edges. A sketch carrying geometry on no contour
 // (an interior edge — the header diagonal splitting the pin square) makes the
 // frozen wire strictly larger: the two ordinal domains diverge, fingerprints

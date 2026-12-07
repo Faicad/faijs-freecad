@@ -1,6 +1,6 @@
 /** N-4.4 census (2026-10-16): for every newly-replayed (legacy Sketch) Pad/Pocket,
  * compare the FROZEN sketch Shape topology against the convert-time SOLVED contours.
- * The runtime emits cad.sketch (solve -> contour faces) + extrude; the replay
+ * The runtime emits cad.createSketch (solve -> contour faces) + extrude; the replay
  * extrudes the FROZEN Shape. Any edge-count mismatch = ordinal domain poison.
  * Corpus result: 113 no-profile products, only 5 mismatches (3 = the 2mm-pitch
  * header RUN-FAIL regressions, 2 = already honest bake) — the N-4.4 guard in

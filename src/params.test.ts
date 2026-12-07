@@ -116,7 +116,7 @@ describe('C2: named dimensional sketch constraints become leaf parameters', () =
     // reference-driven: the value computes FROM geometry, lifting it would invert the dependency
     expect(sketchConstraintCandidate('S', 'S', { ...base, name: 'D', isDriving: false })).toBeUndefined();
     // axis (-1/-2) or external (<= -3): cannot be projected into canonical, so the emitted
-    // cad.sketch cannot carry it either — the parameter would be orphaned
+    // cad.createSketch cannot carry it either — the parameter would be orphaned
     expect(sketchConstraintCandidate('S', 'S', { ...base, name: 'D', refs: [{ geoId: -1 }] })).toBeUndefined();
     expect(sketchConstraintCandidate('S', 'S', { ...base, name: 'D', refs: [{ geoId: -3 }] })).toBeUndefined();
     // pure geometric constraint kinds are not dimensions
