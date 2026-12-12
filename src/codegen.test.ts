@@ -9,6 +9,8 @@ import { generateModel } from './codegen.js';
 import { planeBasis } from './placement.js';
 import type { Contour } from '@faicad/faijs/sketch';
 import type { FcstdDocument, FcstdObject, FcstdProperty } from './document.js';
+import type { PartFeatureRebuild } from './rebuild/brep-analytic.js';
+import type { DraftContour } from './draft-draw.js';
 
 function simpleObj(type: string, name: string, props: Record<string, Record<string, string>> = {}): FcstdObject {
   const properties = new Map(
@@ -107,7 +109,7 @@ describe('M5 codegen', () => {
       typeIndex: new Map(),
       meta: new Map(),
     };
-    const rect: Contour = {
+    const rect: DraftContour = {
       segments: [
         { kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 },
         { kind: 'line', x1: 10, y1: 0, x2: 10, y2: 10 },
@@ -116,7 +118,7 @@ describe('M5 codegen', () => {
       ],
       closed: true,
     };
-    const rebuilds = new Map([
+    const rebuilds = new Map<string, PartFeatureRebuild>([
       ['Common', { tier: 'prism', plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] }, contours: [rect], dir: [0, 0, 4] }],
     ]);
     const r = generateModel(doc, new Map(), NO_CONTOURS, 't', undefined, new Set(['Common']), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, rebuilds);

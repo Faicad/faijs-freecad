@@ -221,17 +221,14 @@ describe('extractContours: bspline flattening (P4)', () => {
     const contours = extractContours([spline, bottom]);
     expect(contours.length).toBe(1);
     const segs = contours[0]!.segments;
-    // spline contributes MANY sub-segments (not one pseudo line), plus the bottom line
-    expect(segs.length).toBeGreaterThan(3);
+    // Phase 3 (G1-7): spline is now a single first-class segment (not many
+    // sampled sub-segments), plus the bottom line = 2 segments total.
+    expect(segs.length).toBe(2);
     // closure: first seg starts at spline start, last seg ends back there
     expect(segs[0]!.x1).toBeCloseTo(0, 10);
     expect(segs[0]!.y1).toBeCloseTo(0, 10);
     const last = segs[segs.length - 1]!;
     expect(last.x2).toBeCloseTo(0, 10);
     expect(last.y2).toBeCloseTo(0, 10);
-    // interior preserved: some segment mid-point is off the chord (0,0)-(2,4)
-    const chord = (x: number) => 2 * x;
-    const interior = segs.slice(0, -1).some((s) => Math.abs((s.y1 + s.y2) / 2 - chord((s.x1 + s.x2) / 2)) > 0.01);
-    expect(interior).toBe(true);
   });
 });

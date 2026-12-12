@@ -50,7 +50,15 @@ export type EdgeOrdinalRemap = { ok: true; map: Map<number, number> } | { ok: fa
  */
 export type SketchContourSeg =
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number }
-  | { kind: 'arc'; cx: number; cy: number; radius: number; startAngle: number; endAngle: number; ccw: boolean; x1: number; y1: number; x2: number; y2: number };
+  | { kind: 'arc'; cx: number; cy: number; radius: number; startAngle: number; endAngle: number; ccw: boolean; x1: number; y1: number; x2: number; y2: number }
+  // Phase 3 (G1-3/G1-7): faijs 0.48+ contour segments include spline and
+  // ellipse kinds. edge-remap only processes line/arc segments; the others
+  // are accepted structurally and skipped in the processing loops.
+  | { kind: 'spline'; degree: number; poles: number[]; knots: number[]; multiplicities: number[]; periodic?: boolean; weights?: number[]; first?: number; last?: number; x1: number; y1: number; x2: number; y2: number }
+  | { kind: 'ellipse'; cx: number; cy: number; majorRadius: number; minorRadius: number; angleXU: number; startAngle?: number; endAngle?: number; x1: number; y1: number; x2: number; y2: number }
+  // Phase 5 (G1-1): hyperbola and parabola contour segments.
+  | { kind: 'hyperbola'; cx: number; cy: number; majorRadius: number; minorRadius: number; angleXU: number; startParam: number; endParam: number; x1: number; y1: number; x2: number; y2: number }
+  | { kind: 'parabola'; vx: number; vy: number; angleXU: number; focal: number; startParam: number; endParam: number; x1: number; y1: number; x2: number; y2: number };
 export type SketchContour = { segments: SketchContourSeg[]; closed: boolean };
 
 /**
@@ -757,7 +765,7 @@ export function buildContourFace(
         const [ax, ay, az] = W(s.x1, s.y1);
         const [bx, by, bz] = W(s.x2, s.y2);
         edges.push(kernel.makeEdge(kernel.makeVertex(ax, ay, az), kernel.makeVertex(bx, by, bz)));
-      } else {
+      } else if (s.kind === 'arc') {
         const rawSpan = (((s.endAngle - s.startAngle) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
         const span = Math.abs(rawSpan);
         if (span < 1e-6 || Math.abs(span - 2 * Math.PI) < 1e-6) {
@@ -772,6 +780,13 @@ export function buildContourFace(
           const [s2x, s2y, s2z] = W(s.x2, s.y2);
           edges.push(kernel.makeArcEdge({ x: s1x, y: s1y, z: s1z }, { x: mx, y: my, z: mz }, { x: s2x, y: s2y, z: s2z }));
         }
+      } else {
+        // spline / ellipse segments: approximate as a line between endpoints.
+        // edge-remap only needs the edge COUNT for ordinal mapping; the exact
+        // curve geometry is not used here.
+        const [ax, ay, az] = W(s.x1, s.y1);
+        const [bx, by, bz] = W(s.x2, s.y2);
+        edges.push(kernel.makeEdge(kernel.makeVertex(ax, ay, az), kernel.makeVertex(bx, by, bz)));
       }
     }
     return edges;

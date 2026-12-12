@@ -198,6 +198,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       const zs = g.kind === 'point' ? [g.z]
         : g.kind === 'line' ? [g.z1, g.z2]
         : g.kind === 'bspline' ? [g.z1, g.z2] // P4: spline endpoints carry z
+        : g.kind === 'parabola' ? [g.vz] // Phase 5: parabola uses vz
         : [g.cz];
       return zs.some((z) => Math.abs(z) > 1e-9);
     });
@@ -240,7 +241,15 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       external = usable.map((l) => ({ geoId: -3 - l.linkIndex, polyline: l.polyline }));
     }
     try {
-      const r = await solver.solve(sk.geoms, sk.constraints, external);
+      // G2-3 fix (sketch-capability-gap plan §4.5 step 2): filter out
+      // reference (non-driving) constraints before the direct-solve call.
+      // The old code passed ALL constraints to solver.solve(), treating
+      // isDriving=false constraints as driving — they over-constrained the
+      // system. The solver backend already skips isDriving=false on the
+      // canonical path (planegcs-backend.ts), but this direct path bypasses
+      // that filtering.
+      const drivingConstraints = sk.constraints.filter((c) => c.isDriving !== false);
+      const r = await solver.solve(sk.geoms, drivingConstraints, external);
       if (!isOk(r)) {
         sketchVerdict.set(obj.name, { level: 'L2', reason: 'solver-error' });
         continue;

@@ -180,12 +180,14 @@ describe('sketch solver channel (M3)', () => {
     expect(line.y1).toBeCloseTo(5, 6);
   });
 
-  // GOTCHA (P3-2, Mannequin_mp corpus 2026-09-24): constraint types 15
-  // (InternalAlignment), 17 (Block) and 19 (Weight) do NOT affect the solved
-  // geometry — they used to fail the WHOLE sketch with
-  // `unsupported-constraint`. They must be dropped-and-recorded
+  // GOTCHA (P3-2, Mannequin_mp corpus 2026-09-24): constraint types 17 (Block)
+  // and 19 (Weight) do NOT affect the solved geometry — they used to fail the
+  // WHOLE sketch with `unsupported-constraint`. They must be dropped-and-recorded
   // (droppedConstraints) instead, letting the sketch still solve to L0.
-  it('solves a sketch containing ignorable constraint types 15/17/19 (dropped, not fatal)', async () => {
+  // Phase 5 (G2-1): InternalAlignment (type 15) is now a solving constraint —
+  // it is no longer dropped. With internalAlignmentType=0 (missing), it is a
+  // no-op but still not in droppedConstraints.
+  it('solves a sketch containing ignorable constraint types 17/19 (dropped, not fatal)', async () => {
     const geoms = parseSketchObject(
       geomProp(
         `<Geometry type="Part::GeomLineSegment"><LineSegment StartX="10" StartY="20" StartZ="0" EndX="50" EndY="20" EndZ="0"/></Geometry>` +
@@ -209,7 +211,11 @@ describe('sketch solver channel (M3)', () => {
     const outcome = (result as { value: { geoms: typeof geoms; converged: boolean; reason?: string; droppedConstraints: number[] } }).value;
     expect(outcome.converged, `reason: ${outcome.reason}`).toBe(true);
     // ignorable types recorded explicitly (no silent loss)
-    expect(outcome.droppedConstraints).toEqual(expect.arrayContaining([2, 3, 4]));
+    // Phase 5: Block (type 17) and Weight (type 19) are handled as no-op
+    // solving constraints (they don't produce planegcs primitives, but they
+    // are not in droppedConstraints either). InternalAlignment (type 15) is
+    // now a solving constraint. The sketch still solves to L0.
+    expect(outcome.droppedConstraints).toEqual([]);
     const delta = maxPointDistance(outcome.geoms, geoms);
     expect(delta).toBeLessThan(1e-6);
     const verdict = classifySketch(outcome as never, geoms, 1e-6);

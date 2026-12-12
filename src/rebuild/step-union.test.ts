@@ -81,6 +81,7 @@ describe('P2-R4 T-B1 analysis — the step-union fixture (constructively verifie
     const solid = kernel.getShapeType(h) === 'solid' ? h : kernel.getSubShapes(h, 'solid')[0]!;
     const v = analyzeStepUnionSolidHandle(kernel, solid);
     expect(v.tier).toBe('gap');
+    if (v.tier !== 'gap') throw new Error('expected gap');
     expect(v.reason).toBe('step-union:stepfaces-ne-2');
     kernel.release(h);
   });

@@ -210,9 +210,24 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
         // revolution/groove/pad built on such a sketch gapped as
         // `sketch-solved-no-closed-loop`. `Multiplicity` is kept as a fallback
         // for hand-written fixtures.
-        const poles = inner.children
-          .filter((c) => c.tagName === 'Pole')
-          .map((c) => ({ x: num(c.attributes, 'X'), y: num(c.attributes, 'Y') }));
+        // G1-3 fix (sketch-capability-gap plan §4.3 step 3): read the Pole's
+        // Weight attribute — FreeCAD serializes it as a child element
+        // <Pole X= Y= Z= Weight=/> or as a <Weight value=/> sibling. Absent ≡
+        // non-rational (weight = 1). Only include weights when at least one
+        // pole has a Weight attribute that is not 1.
+        const poleEls = inner.children.filter((c) => c.tagName === 'Pole');
+        const poles = poleEls.map((c) => ({ x: num(c.attributes, 'X'), y: num(c.attributes, 'Y') }));
+        // Read weights: FreeCAD stores Weight as an attribute on <Pole>, or
+        // sometimes as a separate <PoleWeight value=/> element sequence.
+        const poleWeights = poleEls.map((c) => {
+          const w = c.attributes['Weight'];
+          if (w === undefined) return 1;
+          const v = Number(w);
+          return Number.isFinite(v) ? v : 1;
+        });
+        // Only carry weights when the curve is rational (at least one weight ≠ 1)
+        const isRational = poleWeights.some((w) => Math.abs(w - 1) > 1e-12);
+        const weights = isRational ? poleWeights : undefined;
         const knots: number[] = [];
         for (const c of inner.children) {
           if (c.tagName !== 'Knot') continue;
@@ -233,6 +248,7 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
           knots,
           degree,
           periodic,
+          ...(weights !== undefined ? { weights } : {}),
           x1: first ? first.x : NaN,
           y1: first ? first.y : NaN,
           z1: 0,
@@ -250,25 +266,119 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
         // EndAngle. The old default branch degraded it to a NaN point →
         // unsupported-geometry gap. Canonical `ellipse` carries a0/a1, so the
         // arc projects statically.
+        //
+        // G1-2 fix (sketch-capability-gap plan §4.2 step 5): the focus must be
+        // computed from the focal distance c = √(major² − minor²), not from
+        // the major radius — the old code placed the focus ON the ellipse
+        // (at distance = major from center), which is wrong for any non-circular
+        // ellipse. The full-ellipse branch (line 183) already uses this formula.
         const pa = inner.children.find((c) => c.tagName === 'ArcOfEllipse')?.attributes ?? a;
         const cx = num(pa, 'CenterX');
         const cy = num(pa, 'CenterY');
         const major = num(pa, 'MajorRadius');
         const minor = num(pa, 'MinorRadius');
         const ang = num(pa, 'AngleXU');
+        const f = Math.sqrt(Math.max(0, major * major - minor * minor));
+        const ca = Math.cos(ang);
+        const sa2 = Math.sin(ang);
         geoms.push({
           kind: 'ellipse', index, cx, cy, cz: num(pa, 'CenterZ'),
           majorRadius: major, minorRadius: minor, angleXU: ang,
           startAngle: num(pa, 'StartAngle'), endAngle: num(pa, 'EndAngle'),
-          fx1: cx + major * Math.cos(ang), fy1: cy + major * Math.sin(ang),
-          fx2: cx - major * Math.cos(ang), fy2: cy - major * Math.sin(ang),
+          fx1: cx + f * ca, fy1: cy + f * sa2,
+          fx2: cx - f * ca, fy2: cy - f * sa2,
+          construction: isConstruction,
+        });
+        break;
+      }
+      case tag === 'ArcOfHyperbola' || gtype.includes('GeomArcOfHyperbola'): {
+        // Phase 5 (G1-1): FreeCAD serializes hyperbola arcs as <ArcOfHyperbola>
+        // with Center, MajorRadius, MinorRadius, AngleXU, StartParam, EndParam.
+        // The parameter u is a hyperbolic parameter (not an angle).
+        // Focal distance: c = √(major² + minor²) for hyperbola.
+        const pa = inner.children.find((c) => c.tagName === 'ArcOfHyperbola')?.attributes ?? a;
+        const cx = num(pa, 'CenterX');
+        const cy = num(pa, 'CenterY');
+        const major = num(pa, 'MajorRadius');
+        const minor = num(pa, 'MinorRadius');
+        const ang = num(pa, 'AngleXU');
+        const f = Math.sqrt(major * major + minor * minor);
+        const ca = Math.cos(ang);
+        const sa2 = Math.sin(ang);
+        geoms.push({
+          kind: 'hyperbola', index, cx, cy, cz: num(pa, 'CenterZ'),
+          majorRadius: major, minorRadius: minor, angleXU: ang,
+          startParam: num(pa, 'StartParam'), endParam: num(pa, 'EndParam'),
+          fx1: cx - f * ca, fy1: cy - f * sa2,
+          fx2: cx + f * ca, fy2: cy + f * sa2,
+          construction: isConstruction,
+        });
+        break;
+      }
+      case tag === 'Hyperbola' || gtype.includes('GeomHyperbola'): {
+        // Phase 5 (G1-1): full hyperbola (no arc bounds).
+        const cx = num(a, 'CenterX');
+        const cy = num(a, 'CenterY');
+        const major = num(a, 'MajorRadius');
+        const minor = num(a, 'MinorRadius');
+        const ang = num(a, 'AngleXU');
+        const f = Math.sqrt(major * major + minor * minor);
+        const ca = Math.cos(ang);
+        const sa2 = Math.sin(ang);
+        geoms.push({
+          kind: 'hyperbola', index, cx, cy, cz: num(a, 'CenterZ'),
+          majorRadius: major, minorRadius: minor, angleXU: ang,
+          // Full hyperbola: use a wide parameter range
+          startParam: -5, endParam: 5,
+          fx1: cx - f * ca, fy1: cy - f * sa2,
+          fx2: cx + f * ca, fy2: cy + f * sa2,
+          construction: isConstruction,
+        });
+        break;
+      }
+      case tag === 'ArcOfParabola' || gtype.includes('GeomArcOfParabola'): {
+        // Phase 5 (G1-1): FreeCAD serializes parabola arcs as <ArcOfParabola>
+        // with X/Y/Z (vertex), Focal, AngleXU, StartParam, EndParam.
+        const pa = inner.children.find((c) => c.tagName === 'ArcOfParabola')?.attributes ?? a;
+        const vx = num(pa, 'X');
+        const vy = num(pa, 'Y');
+        const focal = num(pa, 'Focal');
+        const ang = num(pa, 'AngleXU');
+        const ca = Math.cos(ang);
+        const sa2 = Math.sin(ang);
+        // Focus at distance 2*focal from vertex along axis direction
+        geoms.push({
+          kind: 'parabola', index,
+          vx, vy, vz: num(pa, 'Z'),
+          angleXU: ang, focal,
+          startParam: num(pa, 'StartParam'), endParam: num(pa, 'EndParam'),
+          fx: vx + 2 * focal * ca, fy: vy + 2 * focal * sa2,
+          construction: isConstruction,
+        });
+        break;
+      }
+      case tag === 'Parabola' || gtype.includes('GeomParabola'): {
+        // Phase 5 (G1-1): full parabola (no arc bounds).
+        const vx = num(a, 'X');
+        const vy = num(a, 'Y');
+        const focal = num(a, 'Focal');
+        const ang = num(a, 'AngleXU');
+        const ca = Math.cos(ang);
+        const sa2 = Math.sin(ang);
+        geoms.push({
+          kind: 'parabola', index,
+          vx, vy, vz: num(a, 'Z'),
+          angleXU: ang, focal,
+          // Full parabola: use a wide parameter range
+          startParam: -10, endParam: 10,
+          fx: vx + 2 * focal * ca, fy: vy + 2 * focal * sa2,
           construction: isConstruction,
         });
         break;
       }
       default:
-        // ArcOfEllipse / hyperbola / parabola: not supported in M3
-        // (sample set: 0 occurrences, plan §5.5.3); caller downgrades to L2.
+        // Unknown geometry types degrade to a NaN point so the caller can
+        // downgrade the sketch to L2 (no solver).
         geoms.push({ kind: 'point', index, x: NaN, y: NaN, z: NaN });
         break;
     }
@@ -319,6 +429,18 @@ export function parseConstraintList(prop: FcstdProperty): SketchCon[] {
     }
 
     const isDriving = a['IsDriving'] === undefined ? true : a['IsDriving'] === '1';
+    // G2-6 fix (sketch-capability-gap plan §4.5 step 3): read the Orientation
+    // attribute — FreeCAD serializes ConstraintOrientations as an integer enum
+    // (0=Internal, 1=External, 2=CounterClockwise, 3=Clockwise) on the
+    // <Constrain> element. Absent ≡ no orientation (undefined).
+    const orientationMap: Record<string, 'internal' | 'external' | 'counterClockwise' | 'clockwise'> = {
+      '0': 'internal',
+      '1': 'external',
+      '2': 'counterClockwise',
+      '3': 'clockwise',
+    };
+    const orientationRaw = a['Orientation'];
+    const constraintOrientation = orientationRaw !== undefined ? orientationMap[orientationRaw] : undefined;
 
     cons.push({
       index,
@@ -327,6 +449,7 @@ export function parseConstraintList(prop: FcstdProperty): SketchCon[] {
       value: num(a, 'Value'),
       isDriving,
       name: a['Name'] ?? '',
+      ...(constraintOrientation !== undefined ? { constraintOrientation } : {}),
       internalAlignmentType: type === 15 ? Math.trunc(num(a, 'InternalAlignmentType')) : undefined,
     });
     index++;

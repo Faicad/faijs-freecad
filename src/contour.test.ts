@@ -31,7 +31,9 @@ describe('contour extraction (M3.6)', () => {
   // A6 (2026-09-28 plan) GOTCHA: ellipses were silently DROPPED before — the
   // segEnds default branch returned undefined and no other pass picked them
   // up. FCStd stores no partial ellipse arcs in Geometry, so every ellipse is
-  // a closed whole: it must yield one self-closed sampled polyline contour.
+  // a closed whole: it must yield one self-closed contour.
+  // Phase 3 (G1-7): ellipses are now first-class contour segments (single
+  // 'ellipse' segment), not 64-chord sampled polylines.
   it('GOTCHA (A6): an ellipse yields one self-closed contour (was silently dropped before)', () => {
     const geoms: SketchGeom[] = [{
       kind: 'ellipse', index: 0, cx: 10, cy: 20, cz: 0,
@@ -41,8 +43,9 @@ describe('contour extraction (M3.6)', () => {
     const contours = extractContours(geoms);
     expect(contours.length).toBe(1);
     expect(contours[0]!.closed).toBe(true);
-    // 64-chord sampled polyline run
-    expect(contours[0]!.segments.length).toBe(64);
+    // Phase 3: single ellipse segment (not 64-chord polyline)
+    expect(contours[0]!.segments.length).toBe(1);
+    expect(contours[0]!.segments[0]!.kind).toBe('ellipse');
     // all points lie on the rotated ellipse (max radial error < chord sagitta)
     const ca = Math.cos(Math.PI / 6);
     const sa = Math.sin(Math.PI / 6);
