@@ -28,13 +28,13 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { cliRun } from '@faicad/faijs/node';
 import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
 import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { convertFcstdFile } from './convert.js';
+import { corpusRoot } from './corpus-root.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 
 setSketchSolverInitFn(createNodePlanegcsSolver);
@@ -43,9 +43,8 @@ setSketchSolverInitFn(createNodePlanegcsSolver);
 // (2026-09-29) removed the Draft `cad.draw` emission — the contours travel as
 // `ProfileLoop` data — so the draw library is no longer part of this host.
 
-const here = dirname(fileURLToPath(import.meta.url));
-// src → repo root → D:/Faicad (sibling checkout).
-const CORPUS = join(here, '..', '..', 'FreeCAD-library');
+// corpusRoot(): FAIJS_FCSTD_CORPUS first, else the sibling ../../FreeCAD-library.
+const CORPUS = corpusRoot();
 
 const CASES = [
   {

@@ -29,16 +29,15 @@
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { parse as acornParse } from 'acorn';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { SCRIPT_UNIT_CONSTANTS } from '@faicad/faijs/units';
 import { convertFcstdFile } from './convert.js';
+import { corpusRoot } from './corpus-root.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
-// src → repo root → D:/Faicad (sibling checkout).
-const CORPUS = join(here, '..', '..', 'FreeCAD-library');
+// corpusRoot(): FAIJS_FCSTD_CORPUS first, else the sibling ../../FreeCAD-library.
+const CORPUS = corpusRoot();
 const dec = new TextDecoder();
 
 /**

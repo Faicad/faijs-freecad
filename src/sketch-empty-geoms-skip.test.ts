@@ -13,13 +13,12 @@
 // 真的 .fcstd（合成 Document.xml，零几何草图）跑完整条链路，不能只测 codegen 半边。
 import { describe, it, expect, afterAll } from 'vitest';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { writeZipEntries } from '@faicad/faijs/io';
 import { convertFcstdFile, ALLOWED_DISPOSITIONS } from './convert.js';
+import { corpusRoot } from './corpus-root.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
 const tmpRoot = mkdtempSync(join(tmpdir(), 'faijs-freecad-empty-sketch-'));
 
 afterAll(() => {
@@ -62,7 +61,7 @@ writeFileSync(EMPTY_SKETCH_FCSTD, writeZipEntries({
 // sibling of this repo by default, or wherever FAIJS_CORPUS points (it used to be
 // a hardcoded D:/Faicad path, unreachable for anyone but that machine). CI has no
 // corpus, so this case skips there; the synthetic anchor above always runs.
-const CORPUS = process.env.FAIJS_CORPUS ?? join(here, '..', '..', 'FreeCAD-library');
+const CORPUS = corpusRoot();
 const SAMPLE = join(CORPUS, 'Electrical Parts', 'Endstop', 'endstop-v1-2-makerbot.fcstd');
 
 describe('K 组: sketch-empty-geoms is a skip, not a gap', () => {

@@ -23,10 +23,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync, mkdirSync, writeFileSync, mkdtempSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { convertFcstdFile } from './convert.js';
+import { corpusPath } from './corpus-root.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
 // A2: converted models emit `cad.createSketch` (built into the cad namespace since
@@ -37,12 +37,7 @@ import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 
 setSketchSolverInitFn(createNodePlanegcsSolver);
 
-const here = dirname(fileURLToPath(import.meta.url));
-const SAMPLE = join(
-  here, '..', '..',
-  'FreeCAD-library', 'Mechanical Parts', 'Fasteners', 'Bolts & Screws', 'Metric',
-  'ISO4762 Hexagon socket head cap screws', 'Screw M1,6x10 ISO4762 8,8 A2K.FCStd',
-);
+const SAMPLE = corpusPath('Mechanical Parts/Fasteners/Bolts & Screws/Metric/ISO4762 Hexagon socket head cap screws/Screw M1,6x10 ISO4762 8,8 A2K.FCStd');
 const sampleAvailable = existsSync(SAMPLE);
 
 describe.skipIf(!sampleAvailable)('N-2 bolt family: plane frame applied once (ISO4762 M1,6x10)', () => {

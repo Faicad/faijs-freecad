@@ -24,7 +24,7 @@ import { ALLOWED_DISPOSITIONS } from './convert.js';
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
-// src → repo root → D:/Faicad (sibling checkout).
+// corpusRoot(): FAIJS_FCSTD_CORPUS first, else the sibling ../../FreeCAD-library.
 const FIXTURE_DIR = join(here, '..', '..', 'fcstd-port', 'test', 'FreeCAD', 'fixtures');
 const SAMPLE = join(FIXTURE_DIR, 'taperedballnose.fcstd');
 

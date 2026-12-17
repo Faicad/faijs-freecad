@@ -2,9 +2,9 @@
 
 - 日期：2026-10-05
 - 状态：**执行中 —— G0 + G1 + G0-C 已完成（2026-10-06）；G0-D 修复已实施，V-2 通过（60 样本差分零差异，2026-10-06），V-3 全量 parity 待跑；G2 起未开工**
-- 仓库：`D:\Faicad\faijs-freecad`（`@faicad/faijs-freecad`，已从 faijs monorepo 拆出为独立 git 仓）
-- 语料：`D:\Faicad\FreeCAD-library`（3,201 个 `.FCStd`）
-- 转换工程（工具侧，非本仓）：`D:\Faicad\fcstd-port`（`run-sweep` / `step-invariants.py` / `parity-judge.py` / truth）
+- 仓库：本仓（`@faicad/faijs-freecad`，已从 faijs monorepo 拆出为独立 git 仓；撰写时机器位于 `D:\Faicad\faijs-freecad`）
+- 语料：`<CORPUS_ROOT>`（撰写时机器为 `D:\Faicad\FreeCAD-library`，约 3,200 个 `.FCStd`；本机现为 `C:\git\F-CAD\FreeCAD-library`，经 `FAIJS_FCSTD_CORPUS` 注入，见 README 与 `2026-12-17-faijs-050-upgrade-audit.md` §9.1）
+- 转换工程（工具侧，非本仓）：`../fcstd-port`（`run-sweep` / `step-invariants.py` / `parity-judge.py` / truth；撰写时机器为 `D:\Faicad\fcstd-port`）
 - 内核：`occt-wasm@5.6.0`（peer `^5.6.0`）
 - 前置文档（在 monorepo）：`docs/plans/2026-10-03-fcstd-post-rebaseline-dev-plan.md`、`2026-10-01-fcstd-port-next-dev-plan.md`、`2026-10-05-occt-wasm-upgrade-3-8-to-5-6-plan.md`
 
@@ -64,7 +64,7 @@
 | ------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | **S-1** | 本仓**只生成代码**，几何能力全部经 core 的 `cad.*` op 面（`feature-translate.ts` 发射 `cad.sweep` / `cad.helix` 等）    | **5.6 的新内核 API 不能由本仓直接接**（与 cadquery 不同：cadquery 有 `src/workplane.ts:570` 直连 `getKernel()`）。⇒ 本仓的解封路径必须经 **core 扩展** 或 **转换期烘焙** |
 | **S-2** | 本仓确有内核直连，用于**转换期静态判定**（`src/external-geo.ts:265` 用 kernel 读 `.brp`；`src/draft-draw.ts:195` 声明内核面） | 「转换期调 kernel 做静态决策/烘焙」是**已有先例的合法路径**，符合 §1.3 铁律                                                                                  |
-| **S-3** | 语料与转换工程都在（`D:\Faicad\FreeCAD-library`、`D:\Faicad\fcstd-port`），`fcstd-port/out` 有产物                | 验证链路可用                                                                                                                           |
+| **S-3** | 语料与转换工程都在（`<CORPUS_ROOT>`、`../fcstd-port`；撰写时机器为 `D:\Faicad\FreeCAD-library`，本机现为 `C:\git\F-CAD\FreeCAD-library`，经 `FAIJS_FCSTD_CORPUS` 注入），`fcstd-port/out` 有产物 | 验证链路可用                                                                                                                           |
 | **S-4** | 本仓 `scripts/rebased-sweep.ts` 免 tgz 直跑工作树代码                                                       | 测量门可用                                                                                                                            |
 | **S-5** | 依赖靠 registry（`@faicad/faijs` peer ^0.29.0、`@faicad/faijs-sketch` 依赖、`occt-wasm` peer ^5.6.0）      | 拆分后**首次 install/build/test 是否真绿未在本轮验证**（见 G0-1）                                                                                  |
 

@@ -140,7 +140,7 @@ import type { Shape } from '@faicad/faijs/mesh/types'   // ← 断
 
 - **不做运行期兜底**：不允许用 try/catch 或启发式（含 `angleSlotToDegrees`）掩盖发射错误——发现漂移就改发射端（AGENTS.md 铁律）。
 - **不引入批量 git 操作**：回退只针对自己改过的具体文件；工作区有其他人的未提交改动时不动索引。
-- **parity 回归**：Phase 2 改单位后必须用外部语料（D:\Faicad\FreeCAD-library 3,201 件）抽跑 revolve/groove 相关产品，确认 1e-5 相对误差口径不劣化——单测绿不等于 parity 绿。
+- **parity 回归**：Phase 2 改单位后必须用外部语料（约 3,200 件；路径随机器而异，本机为 `C:\git\F-CAD\FreeCAD-library`，经 `FAIJS_FCSTD_CORPUS` 注入）抽跑 revolve/groove 相关产品，确认 1e-5 相对误差口径不劣化——单测绿不等于 parity 绿。
 - **跨仓依赖**：§2.3 方案 A、§5.1 需 core 侧配合，排期以 core 迭代为准，本仓先留本地过渡方案。
 
 ## 9. 执行记录（2026-12-17）
@@ -152,3 +152,16 @@ Phase 0-4 已完成，Code 层收口：
 - **Phase 3**：hyperbola 类型按 §2.3 方案 B 落地；依赖改为 registry `@faicad/faijs ^0.50.2`（不再依赖不存在的 tgz）、`occt-wasm` 下限抬到 `^5.24.1`、本包 bump 0.36.0；`/result` 复核后保持原路径。
 - **验收**：`npm run typecheck` 通过（0 错误）；`npx vitest run` 全绿——524 passed / 22 skipped，38 files passed / 13 skipped，与基线一致；e2e 中依赖外部语料的部分维持 skip。
 - **遗留（发布时做）**：按 README dist 纪律 build → npm pack → fcstd-port 重装 tgz 验证；Phase 5（edge lineage / 分组布尔 / 统一 pattern）未动，另行立项。
+
+### 9.1 语料路径可移植化 + 本机语料点跑（2026-12-17 追加）
+
+语料库实际在本机 `C:\git\F-CAD\FreeCAD-library`（3,191 个 `.FCStd`；不在旧文档写的 `D:\Faicad\...`，也不在仓库同级）。新增 `src/corpus-root.ts` 统一解析：`FAIJS_FCSTD_CORPUS`（兼容 `FAIJS_CORPUS`）优先，回退到仓库同级相对推导；13 个 e2e/语料测试改走该 helper。此前这些用例因语料缺失一直**静默 skip**，等于零覆盖。
+
+设 `FAIJS_FCSTD_CORPUS='C:\git\F-CAD\FreeCAD-library'` 后实跑（本仓 src + faijs 0.50.2）：p2-3、container-open、c2、d4a、external-vertex、compound-members 等通过；**3 个测试转红**（`c3-sketch-frame-e2e` 的 2 个断言 + `sketch-empty-geoms-skip` 的 1 个），**均为「启用语料后才暴露的既存漂移」，与本次 0.50 升级无关**，需另行定性处理：
+
+| 用例 | 现象 | 初判 |
+| --- | --- | --- |
+| `c3-sketch-frame-e2e`（Winch Roll-Vertical） | 发射源码含 `cad.place(Sketch00x, position:[0,0,10/72])`，STL zMax=144（真值 82） | 737f307 引入的装配「feature-placement wrap」对已带 plane frame 的 sketch 又放了一次（双重帧），老断言「不得出现 cad.place」也被该特性打破 |
+| `sketch-empty-geoms-skip`（endstop-v1-2-makerbot） | `ok=false` | gap `brep-dependency: cad.import_brep emitted (asset PartShape25)`——L3 纯度门禁按 AGENTS.md 拒绝发货；用例期望 `ok=true` 早于 P1 政策 |
+
+结论：`npm test` 不设该环境变量时维持 skip、保持绿；设了变量则按上表 triage。脚本侧（`scripts/*.ts` 内 `D:/Faicad/FreeCAD-library` 常量与内联路径，约 25 处）未迁移，沿用历史路径。

@@ -25,10 +25,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync, mkdirSync, writeFileSync, mkdtempSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { convertFcstdFile } from './convert.js';
+import { corpusPath } from './corpus-root.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
 // A2: converted models emit `cad.createSketch` (built into the cad namespace since
@@ -38,12 +38,7 @@ import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 
 setSketchSolverInitFn(createNodePlanegcsSolver);
 
-const here = dirname(fileURLToPath(import.meta.url));
-const SAMPLE = join(
-  here, '..', '..',
-  'FreeCAD-library', 'HVAC', 'Ducts', 'Rectangular_oval',
-  'Duct_curved_rectangular_oval_complete.FCStd',
-);
+const SAMPLE = corpusPath('HVAC/Ducts/Rectangular_oval/Duct_curved_rectangular_oval_complete.FCStd');
 const sampleAvailable = existsSync(SAMPLE);
 
 describe.skipIf(!sampleAvailable)('N-3 sweep emission (duct family, the RUN-OK observation group)', () => {

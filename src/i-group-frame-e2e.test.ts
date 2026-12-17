@@ -39,10 +39,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync, mkdirSync, writeFileSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { convertFcstdFile } from './convert.js';
+import { corpusRoot } from './corpus-root.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
 import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
@@ -54,8 +54,7 @@ import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 // statement 0 with "__ns.cad.createSketch is not a function" — nothing about the frame.
 setSketchSolverInitFn(createNodePlanegcsSolver);
 
-const here = dirname(fileURLToPath(import.meta.url));
-const LIB = join(here, '..', '..', 'FreeCAD-library');
+const LIB = corpusRoot();
 
 const SAMPLES = [
   {

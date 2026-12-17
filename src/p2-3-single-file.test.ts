@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync as fsExists } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { convertFcstdFile } from './convert.js';
+import { corpusRoot } from './corpus-root.js';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { cliRun } from '@faicad/faijs/node';
 
@@ -21,13 +21,12 @@ import { cliRun } from '@faicad/faijs/node';
  * already shipped in 0.15.1, unaffected by this change).
  *
  * GOTCHA (same corpus-skip pattern as cli-smoke.test.ts): the corpus lives in
- * the sibling D:/Faicad/FreeCAD-library checkout; when absent the suite skips
- * instead of failing.
+ * the external `<CORPUS_ROOT>` checkout (see corpus-root.ts); when absent the
+ * suite skips instead of failing.
  */
 
-const here = dirname(fileURLToPath(import.meta.url));
-// src → repo root → D:/Faicad (sibling checkout).
-const CORPUS = join(here, '..', '..', 'FreeCAD-library');
+// corpusRoot(): FAIJS_FCSTD_CORPUS first, else the sibling ../../FreeCAD-library.
+const CORPUS = corpusRoot();
 const TARGET_TYPES = new Set(['Part::Sweep', 'Part::Loft', 'Part::Helix']);
 
 const CASES = [

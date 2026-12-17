@@ -1,7 +1,7 @@
 # 强制参数化：FCStd → faijs 转换的现状分析与开发计划
 
 - 日期：2026-11-11
-- 归属：`D:/Faicad/faijs-freecad`（读层 + 转换层），涉及 `D:/Faicad/fcstd-port`（语料、批量驱动、parity 判据）与 `D:/Faicad/faijs`（op 能力）
+- 归属：本仓（读层 + 转换层；撰写时机器为 `D:/Faicad/faijs-freecad`），涉及 `../fcstd-port`（语料、批量驱动、parity 判据）与 `../faijs`（op 能力）
 - 文档性质：**分析 + 计划（plan-only）**。本轮不修改任何源码、不修改 AGENTS.md、不重跑语料、不写 faijs 仓文件
 - 触发需求（用户原话口径）：「不准在 faijs 不支持、或没搞懂 FCStd 格式时，直接用 FCStd 内部预打包的 BREP 让 faijs 加载；必须强制转换为等价的参数化 faijs 格式」
 
@@ -60,7 +60,7 @@ FreeCAD 的 `Part::Feature`（纯 Shape 载体）、`*Python` 对象（Draft/Arc
 | 仓 | 角色 | 关键事实 |
 |---|---|---|
 | `faijs-freecad` | FCStd 读层 + 唯一转换实现 + CLI + `.fai.zip` 产出 | 版本 0.35.2；peer/dev `@faicad/faijs ^0.44.1`、`occt-wasm ^5.6.0`；`src` 66 个 `.ts`（含 30 个测试）；无 pre-commit hook，`npm test` 是唯一门禁（编码检查 + vitest） |
-| `fcstd-port` | 语料画像、批量驱动、STEP sweep、truth/parity 判据、产物库 | 私有工程，依赖本地 tgz `file:../faijs-freecad/faicad-faijs-freecad-0.35.2.tgz`；`AGENTS.md` 规定唯一 KPI = parity pass 计数；3201 个 FCStd 语料在仓外 `D:/Faicad/FreeCAD-library` |
+| `fcstd-port` | 语料画像、批量驱动、STEP sweep、truth/parity 判据、产物库 | 私有工程，依赖本地 tgz `file:../faijs-freecad/faicad-faijs-freecad-0.35.2.tgz`（2026-12-17 已升 0.36.0）；`AGENTS.md` 规定唯一 KPI = parity pass 计数；约 3,200 个 FCStd 语料在仓外 `<CORPUS_ROOT>`（撰写时机器为 `D:/Faicad/FreeCAD-library`，本机现为 `C:\git\F-CAD\FreeCAD-library`，经 `FAIJS_FCSTD_CORPUS` 注入） |
 | `faijs` | 内核与 `cad` op 面 | 当前发布 0.44.1；`@faicad/faijs/sketch` 提供 `fromFreeCadGeoms/Constraints`、`solveSketch`、`extractContours`；`cad` 命名空间由内核内建 |
 
 **dist 纪律**（README）：fcstd-port 消费本仓 `dist`，改 `src` 后必须 `npm run build` → `npm pack` → 在 fcstd-port 重装 tgz；只改 `src` 不 rebuild 的直转验证不算数。
