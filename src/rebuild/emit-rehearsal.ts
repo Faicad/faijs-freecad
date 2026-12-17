@@ -159,7 +159,7 @@ interface ExecOutcome {
 
 async function runChainSource(src: string): Promise<ExecOutcome> {
   const ports = { events: { emit: () => {} } } as HostPorts;
-  const rt = createRuntime(ports, 'brep');
+  const rt = createRuntime(ports);
   const res = await rt.execute(src);
   if (res.failedAt) {
     return { failed: `chain execution failed at ${res.failedAt.callee}: ${res.failedAt.message}` };
@@ -458,7 +458,7 @@ function renderTurnedNutSource(plan: TurnedNutRebuild, tag: string): string {
       `normal: [${plan.profilePlane.normal.map(num).join(', ')}], ` +
       `xAxis: [${plan.profilePlane.xAxis.map(num).join(', ')}] } })`,
     `const ring = cad.revolve(fProfile, { axis: [${plan.axis.map(num).join(', ')}], ` +
-      `at: [${plan.at.map(num).join(', ')}], angle: 2 * Math.PI })`,
+      `axisPoint: [${plan.at.map(num).join(', ')}], angle: 360 })`,
     `const part0 = cad.intersect(prism, ring)`,
   ].join('\n');
 }

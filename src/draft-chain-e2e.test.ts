@@ -90,7 +90,7 @@ async function runProduct(zip: Uint8Array): Promise<string | undefined> {
   for (const m of manifest.models) {
     const out = join(scratch, `out-${m.id}.step`);
     const r = await cliRun(join(scratch, m.entry), out, {
-      mode: 'brep', assetsDir, projectRoot: scratch,
+      assetsDir, projectRoot: scratch,
     });
     if (!r.ok) return `${m.id} failed: ${String((r as { error?: unknown }).error ?? '')}`;
     const stepBytes = readdirSync(scratch)

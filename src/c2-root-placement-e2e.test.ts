@@ -77,7 +77,7 @@ describe.skipIf(!sampleAvailable)('C2 root shape-asset Placement (HBS_assembly)'
     const run = await cliRun(
       join(scratch, 'model', 'main.fai.js'),
       join(scratch, 'out.step'),
-      { mode: 'brep', assetsDir, projectRoot: scratch },
+      { assetsDir, projectRoot: scratch },
     );
     expect(run.ok, `run failed: ${JSON.stringify((run as { error?: unknown }).error ?? '')}`).toBe(true);
     const steps = readdirSync(scratch).filter((f) => f.endsWith('.step'));

@@ -93,7 +93,7 @@ describe.skipIf(!sampleAvailable)('N-2 audit: Hirth-joint loft sections bind acr
     const run = await cliRun(
       join(scratch, 'model', 'main.fai.js'),
       join(scratch, 'out.step'),
-      { mode: 'brep', assetsDir, projectRoot: scratch },
+      { assetsDir, projectRoot: scratch },
     );
     expect(run.ok, `run failed: ${JSON.stringify((run as { error?: unknown }).error ?? '')}`).toBe(true);
     // Terminals: assembly (Body chain) + the two frozen-shape lofts + the cut chain.

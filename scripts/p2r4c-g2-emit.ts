@@ -151,7 +151,7 @@ function emitChain(fit: Fit): string {
     `const prism = cad.extrude(fPrism, [${v3(mul3(u, span))}])`,
     `const fProfile = cad.sketchOnPlane({ contours: [${contourSource(fit.profileContour)}], ` +
       `plane: { origin: [${v3(com)}], normal: [${v3(profNormal)}], xAxis: [${v3(u)}] } })`,
-    `const ring = cad.revolve(fProfile, { axis: [${v3(u)}], at: [${v3(com)}], angle: 2 * Math.PI })`,
+    `const ring = cad.revolve(fProfile, { axis: [${v3(u)}], axisPoint: [${v3(com)}], angle: 360 })`,
     `const part0 = cad.intersect(prism, ring)`,
   ].join('\n');
 }
@@ -175,7 +175,7 @@ interface Kernel2 {
 
 async function runSource(src: string): Promise<ExecOutcome> {
   const ports = { events: { emit: () => {} } } as HostPorts;
-  const rt = createRuntime(ports, 'brep');
+  const rt = createRuntime(ports);
   const res = await rt.execute(src);
   if (res.failedAt) {
     return { failed: `execution failed at ${res.failedAt.callee}: ${res.failedAt.message}` };

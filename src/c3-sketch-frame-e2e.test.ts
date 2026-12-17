@@ -107,7 +107,7 @@ describe.skipIf(!sampleAvailable)('C3 sketch plane frame is applied once (Winch 
     const run = await cliRun(
       join(scratch, 'model', 'main.fai.js'),
       join(scratch, 'out.stl'),
-      { mode: 'brep', assetsDir, projectRoot: scratch },
+      { assetsDir, projectRoot: scratch },
     );
     expect(run.ok, `run failed: ${JSON.stringify((run as { error?: unknown }).error ?? '')}`).toBe(true);
 

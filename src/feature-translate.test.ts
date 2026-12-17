@@ -412,10 +412,11 @@ describe('P6 Part::Revolution', () => {
     if (v.kind !== 'translated') return;
     expect(v.calls[0]!.op).toBe('cad.revolve');
     expect(v.calls[0]!.inputs).toEqual(['sk0']);
-    const p = v.calls[0]!.params as { axis: number[]; at: number[]; angle: number };
+    const p = v.calls[0]!.params as { axis: number[]; axisPoint: number[]; angle: number };
     expect(p.axis[2]).toBeCloseTo(1, 10);
-    expect(p.angle).toBeCloseTo(Math.PI * 2, 10);
-    expect(p.at).toEqual([0, -5, 712.877]);
+    // 2026-12-17：angle 单位改为度，整周 = 360（不再发 2π）。
+    expect(p.angle).toBe(360);
+    expect(p.axisPoint).toEqual([0, -5, 712.877]);
   });
 
   // R-2 (2026-10-08, bolt family 411/435 RUN-FAIL): `cad.profile` has no
@@ -915,7 +916,7 @@ describe('M4.6 Pad/Pocket', () => {
     if (v.kind === 'translated') {
       expect(v.calls[0]!.op).toBe('cad.revolve');
       expect(v.calls[0]!.inputs).toEqual(['sketch0']);
-      expect(v.calls[0]!.params).toMatchObject({ axis: [0, 0, 1], at: [0, 0, 0] });
+      expect(v.calls[0]!.params).toMatchObject({ axis: [0, 0, 1], axisPoint: [0, 0, 0] });
     }
   });
 
@@ -959,7 +960,7 @@ describe('M4.6 Pad/Pocket', () => {
     if (v.kind === 'translated') {
       expect(v.calls).toHaveLength(2);
       expect(v.calls[0]!.op).toBe('cad.revolve');
-      expect(v.calls[0]!.params).toMatchObject({ axis: [0, 0, 1], at: [0, 0, 0] });
+      expect(v.calls[0]!.params).toMatchObject({ axis: [0, 0, 1], axisPoint: [0, 0, 0] });
       expect(v.calls[1]!.op).toBe('cad.subtract');
       expect(v.calls[1]!.inputs).toEqual(['::body-chain-base::', 'Groove_groove']);
     }
@@ -2568,11 +2569,12 @@ describe('P2-R1 Part::Feature revolute rebuild (brep-analytic wiring)', () => {
     expect(profile.params['plane']).toEqual({ origin: [0, 0, 7], normal: [0, 1, 0], xAxis: [0, 0, 1] });
     expect(solid.op).toBe('cad.revolve');
     expect(solid.out).toBe('Can');
-    // positional profile input (A3 GOTCHA) + full 2π
+    // positional profile input (A3 GOTCHA) + full turn.
+    // 2026-12-17：faijs 0.50 起 angle 单位是度，at 改名 axisPoint。
     expect(solid.inputs).toEqual(['Can__profile']);
     expect(solid.params['axis']).toEqual([0, 0, 1]);
-    expect(solid.params['at']).toEqual([0, 0, 7]);
-    expect(solid.params['angle']).toBeCloseTo(2 * Math.PI, 12);
+    expect(solid.params['axisPoint']).toEqual([0, 0, 7]);
+    expect(solid.params['angle']).toBe(360);
   });
 
   it('emits per-solid mixed rebuilds (prism extrude + revolute revolve) + cad.compound', () => {
@@ -2842,8 +2844,8 @@ describe('P2-R4 T-C Part::Feature turned-nut rebuild (revolve∩prism emission)'
     expect(rev.out).toBe('Nut__nut_ring');
     expect(rev.inputs).toEqual(['Nut__nut_profile']);
     expect(rev.params['axis']).toEqual([0, 0, 1]);
-    expect(rev.params['at']).toEqual([0, 0, 0]);
-    expect(rev.params['angle']).toBeCloseTo(2 * Math.PI, 12);
+    expect(rev.params['axisPoint']).toEqual([0, 0, 0]);
+    expect(rev.params['angle']).toBe(360);
     expect(inter.op).toBe('cad.intersect');
     expect(inter.out).toBe('Nut');
     expect(inter.inputs).toEqual(['Nut__nut_prismbody', 'Nut__nut_ring']);

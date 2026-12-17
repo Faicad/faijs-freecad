@@ -1873,7 +1873,7 @@ describe('M5 codegen', () => {
     expect(r.code).toContain('cad.mirror(Box, {');
   });
 
-  it('Part::Revolution lowers to cad.revolve(<input>, { axis, at, angle }) with the source as a positional arg', () => {
+  it('Part::Revolution lowers to cad.revolve(<input>, { axis, axisPoint, angle }) with the source as a positional arg', () => {
     const doc: FcstdDocument = {
       objects: [
         simpleObj('Part::Box', 'Box', {}),
@@ -1891,6 +1891,9 @@ describe('M5 codegen', () => {
     expect(call, 'revolve must translate').toBeDefined();
     expect(call!.inputs[0], 'source shape must be a positional input').toBe('Box');
     expect(call!.noPositionalArgs, 'GOTCHA: source must NOT be suppressed by noPositionalArgs').toBeFalsy();
+    // 2026-12-17：angle 直发度数（不做 deg→rad），轴点参数名 axisPoint。
+    expect(call!.params['angle']).toBe(360);
+    expect(call!.params['axisPoint']).toEqual([0, 0, 0]);
     expect(r.code).toContain('cad.revolve(Box, {');
   });
 

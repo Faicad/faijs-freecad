@@ -67,7 +67,7 @@ let path = ${spineOverride ?? SPINE};
 let p = ${call};
 `;
   const ports = { events: { emit: () => {} } } as HostPorts;
-  const rt = createRuntime(ports, 'brep');
+  const rt = createRuntime(ports);
   const result = await rt.execute(code);
   if (result.failedAt) {
     console.log(`${name.padEnd(28)} FAILED at ${result.failedAt.callee}: ${result.failedAt.message}`);

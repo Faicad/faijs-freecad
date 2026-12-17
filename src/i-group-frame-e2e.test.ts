@@ -96,7 +96,7 @@ async function runProduct(rel: string): Promise<{ src: string; steps: string[]; 
   const run = await cliRun(
     join(scratch, 'model', 'main.fai.js'),
     join(scratch, 'out.step'),
-    { mode: 'brep', assetsDir, projectRoot: scratch },
+    { assetsDir, projectRoot: scratch },
   );
   expect(run.ok, `run failed: ${JSON.stringify((run as { error?: unknown }).error ?? '')}`).toBe(true);
   return { src, steps: readdirSync(scratch).filter((f) => f.endsWith('.step')), scratch };

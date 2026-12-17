@@ -67,7 +67,7 @@ let ch = cad.chamfer(pad, { edges: [cad.edgeRef(pad, 4)], size: 1 });`,
 
 for (const v of VARIANTS) {
   const ports = { events: { emit: () => {} } } as HostPorts;
-  const rt = createRuntime(ports, 'brep');
+  const rt = createRuntime(ports);
   try {
     const r = await rt.execute(v.code);
     const terminal = r.terminals?.[0];

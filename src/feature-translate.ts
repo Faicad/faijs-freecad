@@ -1364,13 +1364,13 @@ export function translateObject(
               },
             },
             {
-              // positional input profile + { axis, at, angle } — the Part::
+              // positional input profile + { axis, axisPoint, angle } — the Part::
               // Revolution form (A3 GOTCHA: never noPositionalArgs here).
               out: ringVar, op: 'cad.revolve', source: obj.name, inputs: [profVar],
               params: {
                 axis: [...plan.axis],
-                at: [...plan.at],
-                angle: 2 * Math.PI,
+                axisPoint: [...plan.at],
+                angle: 360,
               },
             },
             {
@@ -1467,13 +1467,13 @@ export function translateObject(
               },
             },
             {
-              // positional input profile + { axis, at, angle } — the Part::
+              // positional input profile + { axis, axisPoint, angle } — the Part::
               // Revolution form (A3 GOTCHA: never noPositionalArgs here).
               out: solidVar, op: 'cad.revolve', source: obj.name, inputs: [profVar],
               params: {
                 axis: [...plan.axis],
-                at: [...plan.at],
-                angle: 2 * Math.PI,
+                axisPoint: [...plan.at],
+                angle: 360,
               },
             },
           );
@@ -2374,11 +2374,14 @@ export function translateObject(
       const base = propVecXYZ(obj, 'Base') ?? [0, 0, 0];
       const [rpx, rpy, rpz] = placementPos(obj);
       const at = [base[0]! + rpx, base[1]! + rpy, base[2]! + rpz] as [number, number, number];
-      const revAngleDeg = propNum(obj, 'Angle') ?? 360;
-      if (revAngleDeg <= 0 || revAngleDeg > 360) {
+      // 2026-12-17：faijs 0.50 起 `cad.revolve.angle` 的单位是**度**（语言基
+      // 单位），不再收弧度。这里直接发射 FreeCAD 的角度字面值，不做 deg→rad
+      // 换算——运行时 `angleSlotToDegrees` 的启发式兜底只报 notice，属运行期
+      // 猜测，违反本仓「禁止运行期尝试」铁律（见 AGENTS.md）。
+      const revAngle = propNum(obj, 'Angle') ?? 360;
+      if (revAngle <= 0 || revAngle > 360) {
         return { kind: 'baked', reason: 'part-revolution-angle-out-of-range' };
       }
-      const revAngle = (revAngleDeg * Math.PI) / 180;
       if (propStr(obj, 'Symmetric') === 'true') {
         return { kind: 'baked', reason: 'part-revolution-symmetric-unsupported' };
       }
@@ -2427,12 +2430,13 @@ export function translateObject(
       }
       calls.push({
         // GOTCHA (2026-09-25, A3 revolve REVOLVE_FAILED): same root cause as
-        // the mirror branch — `cad.revolve(input, { axis, at, angle })` takes
-        // the source shape as a POSITIONAL arg. `noPositionalArgs: true` made
-        // renderArgs drop `inputs[0]`, emitting `cad.revolve({ axis, at, angle })`
-        // with no geometry → REVOLVE_FAILED at run.
+        // the mirror branch — `cad.revolve(input, { axis, axisPoint, angle })`
+        // takes the source shape as a POSITIONAL arg. `noPositionalArgs: true`
+        // made renderArgs drop `inputs[0]`, emitting
+        // `cad.revolve({ axis, axisPoint, angle })` with no geometry →
+        // REVOLVE_FAILED at run.
         out, op: 'cad.revolve', source: obj.name, inputs: [profileVar],
-        params: { axis, at, angle: revAngle },
+        params: { axis, axisPoint: at, angle: revAngle },
       });
       return { kind: 'translated', calls };
     }
@@ -2448,7 +2452,6 @@ export function translateObject(
         return { kind: 'baked', reason: profile ? `revolution-profile-baked-upstream:${profile}` : 'revolution-missing-profile' };
       }
       const angleDeg = propNum(obj, 'Angle') ?? 360;
-      const angle = (angleDeg * Math.PI) / 180;
       // ReferenceAxis is a LinkSub: the axis name (H_Axis/V_Axis/EdgeN…) is the
       // <Sub> child, not the value attribute (which names the linked sketch).
       const axisInfo = resolveAxisRef(obj, 'ReferenceAxis');
@@ -2463,7 +2466,8 @@ export function translateObject(
         kind: 'translated',
         calls: [{
           out, op: 'cad.revolve', source: obj.name, inputs: [profileVar],
-          params: { axis: axisInfo.axis, at: axisInfo.at, angle },
+          // 2026-12-17：angle 直发度数（0.50 基单位），at → axisPoint。
+          params: { axis: axisInfo.axis, axisPoint: axisInfo.at, angle: angleDeg },
         }],
       };
     }
@@ -2490,7 +2494,6 @@ export function translateObject(
       const baseVar = inputVar(grooveBase) ? BODY_CHAIN_BASE : undefined;
       if (!baseVar) return { kind: 'baked', reason: 'groove-missing-base' };
       const gAngleDeg = propNum(obj, 'Angle') ?? 360;
-      const gAngle = (gAngleDeg * Math.PI) / 180;
       const gAxis = resolveAxisRef(obj, 'ReferenceAxis');
       if (!gAxis) return { kind: 'baked', reason: 'groove-edge-axis-unsupported' };
       // G6-2c: same axis-touch check as Revolution — the Groove profile lies
@@ -2504,7 +2507,8 @@ export function translateObject(
         calls: [
           {
             out: grooveVar, op: 'cad.revolve', source: obj.name, inputs: [grooveProfileVar],
-            params: { axis: gAxis.axis, at: gAxis.at, angle: gAngle },
+            // 2026-12-17：angle 直发度数，at → axisPoint。
+            params: { axis: gAxis.axis, axisPoint: gAxis.at, angle: gAngleDeg },
           },
           { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, grooveVar], params: {} },
         ],
@@ -2937,7 +2941,7 @@ export function translateObject(
       // measurably different solids (vol 3571.754 vs 3529.416).
       // sweepRaw (renamed from sweepAdvanced in faijs 2026-11-16, same option
       // object) is occt-only; this pipeline's consumption surface is
-      // occt-wasm (mode:'brep') — documented, not gated (feature-translate is
+      // occt-wasm — documented, not gated (feature-translate is
       // engine-agnostic and has no engine input).
       const calls: CadCall[] = [];
       if (transition === 'right') {

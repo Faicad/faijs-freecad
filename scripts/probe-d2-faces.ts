@@ -60,7 +60,7 @@ const code = lines
   .join('\n');
 
 const ports = { events: { emit: () => {} } } as HostPorts;
-const rt = createRuntime(ports, 'brep');
+const rt = createRuntime(ports);
 const result = await rt.execute(code);
 if (result.failedAt) {
   console.error(`prefix execution failed at ${result.failedAt.callee}: ${result.failedAt.message}`);

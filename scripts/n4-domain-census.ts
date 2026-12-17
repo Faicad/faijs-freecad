@@ -23,7 +23,7 @@ import { shapeBrpFile } from '../src/external-geo.js';
 
 setSketchSolverInitFn(createNodePlanegcsSolver);
 await initOcctWasm();
-await createRuntime({ events: { emit: () => {} } } as HostPorts, 'brep').execute('const warmup = 1;');
+await createRuntime({ events: { emit: () => {} } } as HostPorts).execute('const warmup = 1;');
 const kernel = getBrepApi() as unknown as Record<string, (...a: unknown[]) => unknown>;
 const solver = await createNodePlanegcsSolver();
 

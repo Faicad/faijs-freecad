@@ -28,7 +28,7 @@ await initOcctWasm();
 // GOTCHA (same as n3-sweep-default-probe): getBrepApi() throws until the
 // runtime has executed at least once — execute a no-op first.
 const warmPorts = { events: { emit: () => {} } } as HostPorts;
-await createRuntime(warmPorts, 'brep').execute('const warmup = 1;');
+await createRuntime(warmPorts).execute('const warmup = 1;');
 const kernel = getBrepApi() as unknown as {
   fromBREP: (s: string) => unknown;
   getSubShapes: (s: unknown, t: string) => unknown[];
@@ -86,7 +86,7 @@ const ports = {
     resolveUrl: async () => new ArrayBuffer(0),
   },
 } as unknown as HostPorts;
-const rt = createRuntime(ports, 'brep');
+const rt = createRuntime(ports);
 const res = await rt.execute(prefix) as unknown as {
   outputs: Map<string, unknown>;
   brepSolids?: Map<string, { solid: unknown; kernel: { getSubShapes: (s: unknown, t: string) => unknown[] } }>;

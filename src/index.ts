@@ -17,7 +17,7 @@ export type { FcstdArchive, FcstdMember, UnpackError } from './unpack.js';
 export { parseDocumentXml } from './document.js';
 export type { FcstdDocument, FcstdObject, FcstdProperty, ParseError } from './document.js';
 export { parseSketchObject, parseGeometryList, parseConstraintList, CONSTRAINT_NAMES } from './sketch-parse.js';
-export type { ConstraintType, GeoId, GeoRef, PointPos, SketchCon, SketchGeom, ParsedSketch } from './sketch-parse.js';
+export type { ConstraintType, GeoId, GeoRef, PointPos, SketchCon, SketchGeom, ParsedSketch, SketchGeomMeta, ParsedSketchGeom, ParsedSketchWithMeta } from './sketch-parse.js';
 export { parseExpressionEngine } from './expressions.js';
 export type { ExpressionBinding } from './expressions.js';
 // The `.fai.zip` container layer is NOT re-exported here: it is faijs' own

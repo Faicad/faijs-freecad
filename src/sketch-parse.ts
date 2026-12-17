@@ -37,6 +37,25 @@ export type {
   FcstdParsedSketch as ParsedSketch,
 } from '@faicad/faijs/sketch';
 
+/**
+ * FC-6/FC-7 几何元数据（virtual space 标志 / 持久化 geometry id），由
+ * `<GeoExtension type="Sketcher::SketchGeometryExtension">` 解析而来。
+ */
+export type SketchGeomMeta = { id?: number; virtual?: boolean };
+
+/**
+ * 本仓读取层的几何类型：core `FcstdSketchGeom` + 上述元数据。
+ *
+ * 2026-12-17：core 的 hyperbola 变体漏声明 `id?`/`virtual?`（parabola、point、
+ * line、circle、arc、ellipse、bspline 都有）——上游自身不一致，见升级审计
+ * §2.3。本类型只做**读取入口的放宽**，让 `geomMeta` 的 spread 有类型落点；
+ * 向 faijs sketch API 传参时它仍是 `FcstdSketchGeom`（交集可赋形）。
+ */
+export type ParsedSketchGeom = SketchGeom & SketchGeomMeta;
+
+/** `parseSketchObject` 的返回：geoms 携带 FC-6/FC-7 元数据（结构上仍是 core 的 ParsedSketch）。 */
+export type ParsedSketchWithMeta = Omit<ParsedSketch, 'geoms'> & { geoms: ParsedSketchGeom[] };
+
 function num(attrs: Record<string, string>, key: string): number {
   const v = attrs[key];
   return v === undefined ? 0 : Number(v);
@@ -45,13 +64,27 @@ function num(attrs: Record<string, string>, key: string): number {
 /**
  * `std::bitset<32>` `geometryModeFlags` (MSB-first string) carries the
  * Sketcher `GeometryMode` bits. FreeCAD's `SketchGeometryExtension.h`:
- * `GeometryMode { Blocked = 0, Construction = 1 }`, so `test(1)` — bit index 1
- * — is the Construction flag. Indexed from the right so a trimmed
- * (leading-zero-stripped) string is still read correctly.
+ * `GeometryMode { Blocked = 0, Construction = 1, VirtualSpace = 2 }`,
+ * so bit index 1 = Construction, bit index 2 = VirtualSpace.
+ * Indexed from the right so a trimmed (leading-zero-stripped) string is
+ * still read correctly.
  */
 function geometryModeIsConstruction(flags: string): boolean {
   const f = flags.trim();
   const idx = f.length - 1 - 1; // Construction = 1
+  return idx >= 0 && f[idx] === '1';
+}
+
+/**
+ * Check bit 2 (VirtualSpace) of `geometryModeFlags`.
+ *
+ * FC-6 (G4-1): FreeCAD stores the virtual-space flag in the same bitset as
+ * Construction. Virtual-space geometry participates in solving but is
+ * skipped when building the profile face (see canonical.ts GeomMeta.virtual).
+ */
+function geometryModeIsVirtual(flags: string): boolean {
+  const f = flags.trim();
+  const idx = f.length - 1 - 2; // VirtualSpace = 2
   return idx >= 0 && f[idx] === '1';
 }
 
@@ -96,17 +129,51 @@ function isConstructionGeometry(child: FcstdProperty): boolean {
 }
 
 /**
+ * Extract FC-6 (virtual space) and FC-7 (geometry id) metadata from
+ * `<GeoExtension type="Sketcher::SketchGeometryExtension">` elements.
+ *
+ * FC-6 (G4-1): `geometryModeFlags` bit 2 = VirtualSpace. Virtual-space
+ * geometry participates in solving but is skipped when building the profile
+ * face (see canonical.ts GeomMeta.virtual).
+ *
+ * FC-7 (G4-6): The `id` attribute on `SketchGeometryExtension` carries the
+ * persistent geometry id. FreeCAD assigns these sequentially and they survive
+ * read/write round-trips. Absent `id` ⇒ undefined (no id to carry).
+ *
+ * @returns `{ virtual, id }` — both optional, undefined when not serialized.
+ */
+function extractGeomMeta(child: FcstdProperty): { virtual?: boolean; id?: number } {
+  let virtual: boolean | undefined;
+  let id: number | undefined;
+  for (const ext of child.children) {
+    if (ext.tagName !== 'GeoExtensions') continue;
+    for (const g of ext.children) {
+      if (g.tagName !== 'GeoExtension') continue;
+      if (g.attributes['type'] !== 'Sketcher::SketchGeometryExtension') continue;
+      const flags = g.attributes['geometryModeFlags'];
+      if (flags !== undefined && geometryModeIsVirtual(flags)) virtual = true;
+      const idRaw = g.attributes['id'];
+      if (idRaw !== undefined) {
+        const v = Number(idRaw);
+        if (Number.isFinite(v)) id = v;
+      }
+    }
+  }
+  return { virtual, id };
+}
+
+/**
  * Parse a sketch's `<GeometryList>` property into typed geometry elements.
  *
  * @param prop - the sketch's Geometry property.
  * @returns the parsed geometry list; unsupported element kinds degrade to a
  *   NaN point so the caller can downgrade the sketch.
  */
-export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
+export function parseGeometryList(prop: FcstdProperty): ParsedSketchGeom[] {
   // <GeometryList count="N"><Geometry type="...">...</Geometry>...</GeometryList>
   const listEl = prop.children[0];
   if (!listEl) return [];
-  const geoms: SketchGeom[] = [];
+  const geoms: ParsedSketchGeom[] = [];
   let index = 0;
   for (const child of listEl.children) {
     const gtype = child.attributes['type'] ?? '';
@@ -119,6 +186,9 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
     // `<GeoExtension>` are honored — see isConstructionGeometry (GOTCHA
     // 2026-09-27).
     const isConstruction = isConstructionGeometry(child);
+    // FC-6/FC-7: extract virtual-space flag and persistent geometry id from
+    // <GeoExtension> metadata. Both are optional; undefined when absent.
+    const geomMeta = extractGeomMeta(child);
     const inner = child.children.find(
       (c) => c.tagName !== 'Construction' && c.tagName !== 'GeoExtensions' && c.tagName !== 'UID',
     );
@@ -133,6 +203,7 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
           x1: num(a, 'StartX'), y1: num(a, 'StartY'), z1: num(a, 'StartZ'),
           x2: num(a, 'EndX'), y2: num(a, 'EndY'), z2: num(a, 'EndZ'),
           construction: isConstruction,
+          ...geomMeta,
         });
         break;
       }
@@ -143,6 +214,7 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
           cx: num(a, 'CenterX'), cy: num(a, 'CenterY'), cz: num(a, 'CenterZ'),
           radius: num(a, 'Radius'),
           construction: isConstruction,
+          ...geomMeta,
         });
         break;
       }
@@ -159,6 +231,7 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
           x1: cx + r * Math.cos(sa), y1: cy + r * Math.sin(sa), z1: cz,
           x2: cx + r * Math.cos(ea), y2: cy + r * Math.sin(ea), z2: cz,
           construction: isConstruction,
+          ...geomMeta,
         });
         break;
       }
@@ -171,7 +244,7 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
         // for otherwise-clean sketches. Read the child element when present.
         const ptEl = inner.children.find((c) => c.tagName === 'GeomPoint' || c.tagName === 'Point');
         const pa = ptEl ? ptEl.attributes : a;
-        geoms.push({ kind: 'point', index, x: num(pa, 'X'), y: num(pa, 'Y'), z: num(pa, 'Z'), construction: isConstruction });
+        geoms.push({ kind: 'point', index, x: num(pa, 'X'), y: num(pa, 'Y'), z: num(pa, 'Z'), construction: isConstruction, ...geomMeta });
         break;
       }
       case tag === 'Ellipse' || gtype.includes('GeomEllipse'): {
@@ -189,6 +262,7 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
           fx1: cx + f * ca, fy1: cy + f * sa2,
           fx2: cx - f * ca, fy2: cy - f * sa2,
           construction: isConstruction,
+          ...geomMeta,
         });
         break;
       }
@@ -256,6 +330,7 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
           y2: last ? last.y : NaN,
           z2: 0,
           construction: isConstruction,
+          ...geomMeta,
         });
         break;
       }
@@ -288,6 +363,7 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
           fx1: cx + f * ca, fy1: cy + f * sa2,
           fx2: cx - f * ca, fy2: cy - f * sa2,
           construction: isConstruction,
+          ...geomMeta,
         });
         break;
       }
@@ -312,6 +388,7 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
           fx1: cx - f * ca, fy1: cy - f * sa2,
           fx2: cx + f * ca, fy2: cy + f * sa2,
           construction: isConstruction,
+          ...geomMeta,
         });
         break;
       }
@@ -333,6 +410,7 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
           fx1: cx - f * ca, fy1: cy - f * sa2,
           fx2: cx + f * ca, fy2: cy + f * sa2,
           construction: isConstruction,
+          ...geomMeta,
         });
         break;
       }
@@ -354,6 +432,7 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
           startParam: num(pa, 'StartParam'), endParam: num(pa, 'EndParam'),
           fx: vx + 2 * focal * ca, fy: vy + 2 * focal * sa2,
           construction: isConstruction,
+          ...geomMeta,
         });
         break;
       }
@@ -373,6 +452,7 @@ export function parseGeometryList(prop: FcstdProperty): SketchGeom[] {
           startParam: -10, endParam: 10,
           fx: vx + 2 * focal * ca, fy: vy + 2 * focal * sa2,
           construction: isConstruction,
+          ...geomMeta,
         });
         break;
       }
@@ -442,6 +522,17 @@ export function parseConstraintList(prop: FcstdProperty): SketchCon[] {
     const orientationRaw = a['Orientation'];
     const constraintOrientation = orientationRaw !== undefined ? orientationMap[orientationRaw] : undefined;
 
+    // FC-6 (G4-1): read IsInVirtualSpace — FreeCAD serializes it as "1"/"0" on
+    // <Constrain>. Absent ≡ not virtual (undefined, not false, to match the
+    // optional field semantics of ConstraintMeta.virtual).
+    const isVirtual = a['IsInVirtualSpace'] === '1' ? true : undefined;
+
+    // FC-7 (G4-6): read GeometryId — FreeCAD serializes the persistent
+    // constraint id as an integer attribute on <Constrain>. Absent ⇒ undefined.
+    const conIdRaw = a['GeometryId'];
+    const conId = conIdRaw !== undefined ? Number(conIdRaw) : undefined;
+    const constraintId = conId !== undefined && Number.isFinite(conId) ? conId : undefined;
+
     cons.push({
       index,
       type,
@@ -450,6 +541,8 @@ export function parseConstraintList(prop: FcstdProperty): SketchCon[] {
       isDriving,
       name: a['Name'] ?? '',
       ...(constraintOrientation !== undefined ? { constraintOrientation } : {}),
+      ...(isVirtual !== undefined ? { virtual: isVirtual } : {}),
+      ...(constraintId !== undefined ? { id: constraintId } : {}),
       internalAlignmentType: type === 15 ? Math.trunc(num(a, 'InternalAlignmentType')) : undefined,
     });
     index++;
@@ -469,7 +562,7 @@ export function parseSketchObject(
   geometryProp: FcstdProperty | undefined,
   constraintsProp: FcstdProperty | undefined,
   fullyConstrained: boolean,
-): ParsedSketch {
+): ParsedSketchWithMeta {
   const geoms = geometryProp ? parseGeometryList(geometryProp) : [];
   const constraints = constraintsProp ? parseConstraintList(constraintsProp) : [];
   const externalGeoIds = new Set<number>();

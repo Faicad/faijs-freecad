@@ -13,7 +13,7 @@ import { createRuntime } from '@faicad/faijs/cad-runtime/runtime'
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports'
 import { asPartName } from '@faicad/faijs/identity'
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import type { Contour } from '@faicad/faijs/sketch'
 
 beforeAll(async () => {
@@ -38,7 +38,7 @@ async function runSketch(contours: Contour[]): Promise<Shape> {
 
 /** Execute arbitrary .fai.js code in BREP mode and return the named output Shape. */
 async function runCode(code: string, part: string): Promise<Shape> {
-  const rt = createRuntime(defaultPorts(), 'brep')
+  const rt = createRuntime(defaultPorts())
   const result = await rt.execute(code)
   if (result.failedAt) {
     throw new Error(`execution failed at ${result.failedAt.callee}: ${result.failedAt.message}`)

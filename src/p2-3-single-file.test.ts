@@ -107,7 +107,7 @@ describe.skipIf(!existsSync(CORPUS))('P2-3 single-file acceptance (real FreeCAD 
         }
         expect(mainPath, 'container had no model/*.fai.js').not.toBeNull();
         const outStep = join(scratch, 'out.step');
-        const run = await cliRun(mainPath!, outStep, { mode: 'brep', assetsDir });
+        const run = await cliRun(mainPath!, outStep, { assetsDir });
         expect(run.ok, `cliRun failed: ${String((run as { error?: unknown }).error ?? '')}`).toBe(true);
         expect(fsExists(outStep), 'STEP file not written').toBe(true);
         const size = readFileSync(outStep).length;

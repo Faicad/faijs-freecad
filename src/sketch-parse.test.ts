@@ -11,7 +11,7 @@
  *    `ellipse` 自带 a0/a1，可静态投影。
  */
 import { describe, expect, it } from 'vitest';
-import { parseGeometryList } from './sketch-parse.js';
+import { parseGeometryList, parseConstraintList } from './sketch-parse.js';
 import type { FcstdProperty } from './document.js';
 
 function mkChild(tagName: string, attributes: Record<string, string | number>, children: FcstdProperty[] = []): FcstdProperty {
@@ -60,5 +60,173 @@ describe('parseGeometryList: GeomPoint / ArcOfEllipse（unsupported-geometry 修
     const g = geoms[0]!;
     expect(g.kind).toBe('ellipse');
     if (g.kind === 'ellipse') expect(Number.isFinite(g.fx1)).toBe(true);
+  });
+});
+
+// ── FC-6 / FC-7: virtual space + geometry/constraint id ───────────────────
+//
+// FC-6 (G4-1): FreeCAD stores IsInVirtualSpace in geometryModeFlags bit 2
+// (SketchGeometryExtension) and as IsInVirtualSpace="1" on <Constrain>.
+// FC-7 (G4-6): persistent geometry id on <GeoExtension id="…"> and
+// GeometryId="…" on <Constrain>.
+//
+// Both are optional; absent ⇒ undefined (not false/0) so downstream code can
+// distinguish "not serialized" from "serialized as false/0".
+
+describe('FC-6: virtual space (IsInVirtualSpace)', () => {
+  it('geometry: geometryModeFlags bit 2 set → virtual=true', () => {
+    // bit 2 = VirtualSpace: ...100 = 0b100
+    const prop = mkChild('Property', {}, [
+      mkChild('GeometryList', {}, [
+        mkChild('Geometry', { type: 'Part::GeomCircle' }, [
+          mkChild('GeoExtensions', { count: '1' }, [
+            mkChild('GeoExtension', {
+              type: 'Sketcher::SketchGeometryExtension',
+              geometryModeFlags: '00000000000000000000000000000100', // bit2=VirtualSpace
+            }),
+          ]),
+          mkChild('Circle', { CenterX: '0', CenterY: '0', CenterZ: '0', Radius: '5' }),
+        ]),
+      ]),
+    ]) as unknown as FcstdProperty;
+    const geoms = parseGeometryList(prop);
+    expect(geoms[0]).toMatchObject({ kind: 'circle', radius: 5 });
+    expect(geoms[0]!.virtual).toBe(true);
+  });
+
+  it('geometry: geometryModeFlags bit 2 clear → virtual=undefined (not false)', () => {
+    const prop = mkChild('Property', {}, [
+      mkChild('GeometryList', {}, [
+        mkChild('Geometry', { type: 'Part::GeomCircle' }, [
+          mkChild('GeoExtensions', { count: '1' }, [
+            mkChild('GeoExtension', {
+              type: 'Sketcher::SketchGeometryExtension',
+              geometryModeFlags: '00000000000000000000000000000000',
+            }),
+          ]),
+          mkChild('Circle', { CenterX: '0', CenterY: '0', CenterZ: '0', Radius: '5' }),
+        ]),
+      ]),
+    ]) as unknown as FcstdProperty;
+    const geoms = parseGeometryList(prop);
+    expect(geoms[0]!.virtual).toBeUndefined();
+  });
+
+  it('geometry: no GeoExtensions → virtual=undefined', () => {
+    const prop = mkChild('Property', {}, [
+      mkChild('GeometryList', {}, [
+        mkChild('Geometry', { type: 'Part::GeomCircle' }, [
+          mkChild('Circle', { CenterX: '0', CenterY: '0', CenterZ: '0', Radius: '5' }),
+        ]),
+      ]),
+    ]) as unknown as FcstdProperty;
+    const geoms = parseGeometryList(prop);
+    expect(geoms[0]!.virtual).toBeUndefined();
+  });
+
+  it('constraint: IsInVirtualSpace="1" → virtual=true', () => {
+    const prop = mkChild('Property', {}, [
+      mkChild('ConstraintList', { count: '1' }, [
+        mkChild('Constrain', {
+          Type: '6', First: '0', FirstPos: '1', Second: '1', SecondPos: '1',
+          Value: '10', IsDriving: '1', IsInVirtualSpace: '1',
+        }),
+      ]),
+    ]) as unknown as FcstdProperty;
+    const cons = parseConstraintList(prop);
+    expect(cons[0]!.virtual).toBe(true);
+  });
+
+  it('constraint: IsInVirtualSpace absent → virtual=undefined', () => {
+    const prop = mkChild('Property', {}, [
+      mkChild('ConstraintList', { count: '1' }, [
+        mkChild('Constrain', {
+          Type: '6', First: '0', FirstPos: '1', Second: '1', SecondPos: '1',
+          Value: '10', IsDriving: '1',
+        }),
+      ]),
+    ]) as unknown as FcstdProperty;
+    const cons = parseConstraintList(prop);
+    expect(cons[0]!.virtual).toBeUndefined();
+  });
+
+  it('constraint: IsInVirtualSpace="0" → virtual=undefined (not false)', () => {
+    const prop = mkChild('Property', {}, [
+      mkChild('ConstraintList', { count: '1' }, [
+        mkChild('Constrain', {
+          Type: '6', First: '0', FirstPos: '1', Second: '1', SecondPos: '1',
+          Value: '10', IsDriving: '1', IsInVirtualSpace: '0',
+        }),
+      ]),
+    ]) as unknown as FcstdProperty;
+    const cons = parseConstraintList(prop);
+    // "0" is explicitly not virtual — but we use undefined to mean "not virtual"
+    // consistent with the optional field semantics (absent ≡ not virtual).
+    expect(cons[0]!.virtual).toBeUndefined();
+  });
+});
+
+describe('FC-7: geometry/constraint persistent id', () => {
+  it('geometry: <GeoExtension id="42"> → id=42', () => {
+    const prop = mkChild('Property', {}, [
+      mkChild('GeometryList', {}, [
+        mkChild('Geometry', { type: 'Part::GeomLineSegment' }, [
+          mkChild('GeoExtensions', { count: '1' }, [
+            mkChild('GeoExtension', {
+              type: 'Sketcher::SketchGeometryExtension',
+              id: '42',
+              geometryModeFlags: '00000000000000000000000000000000',
+            }),
+          ]),
+          mkChild('LineSegment', { StartX: '0', StartY: '0', StartZ: '0', EndX: '10', EndY: '0', EndZ: '0' }),
+        ]),
+      ]),
+    ]) as unknown as FcstdProperty;
+    const geoms = parseGeometryList(prop);
+    expect(geoms[0]!.id).toBe(42);
+  });
+
+  it('geometry: no id attribute → id=undefined', () => {
+    const prop = mkChild('Property', {}, [
+      mkChild('GeometryList', {}, [
+        mkChild('Geometry', { type: 'Part::GeomLineSegment' }, [
+          mkChild('GeoExtensions', { count: '1' }, [
+            mkChild('GeoExtension', {
+              type: 'Sketcher::SketchGeometryExtension',
+              geometryModeFlags: '00000000000000000000000000000000',
+            }),
+          ]),
+          mkChild('LineSegment', { StartX: '0', StartY: '0', StartZ: '0', EndX: '10', EndY: '0', EndZ: '0' }),
+        ]),
+      ]),
+    ]) as unknown as FcstdProperty;
+    const geoms = parseGeometryList(prop);
+    expect(geoms[0]!.id).toBeUndefined();
+  });
+
+  it('constraint: GeometryId="7" → id=7', () => {
+    const prop = mkChild('Property', {}, [
+      mkChild('ConstraintList', { count: '1' }, [
+        mkChild('Constrain', {
+          Type: '2', First: '0', FirstPos: '0',
+          Value: '0', IsDriving: '1', GeometryId: '7',
+        }),
+      ]),
+    ]) as unknown as FcstdProperty;
+    const cons = parseConstraintList(prop);
+    expect(cons[0]!.id).toBe(7);
+  });
+
+  it('constraint: no GeometryId → id=undefined', () => {
+    const prop = mkChild('Property', {}, [
+      mkChild('ConstraintList', { count: '1' }, [
+        mkChild('Constrain', {
+          Type: '2', First: '0', FirstPos: '0',
+          Value: '0', IsDriving: '1',
+        }),
+      ]),
+    ]) as unknown as FcstdProperty;
+    const cons = parseConstraintList(prop);
+    expect(cons[0]!.id).toBeUndefined();
   });
 });

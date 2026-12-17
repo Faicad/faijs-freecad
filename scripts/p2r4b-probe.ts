@@ -564,7 +564,7 @@ interface ExecOutcome {
 
 async function runSource(src: string): Promise<ExecOutcome> {
   const ports = { events: { emit: () => {} } } as HostPorts;
-  const rt = createRuntime(ports, 'brep');
+  const rt = createRuntime(ports);
   const res = await rt.execute(src);
   if (res.failedAt) {
     return { failed: `execution failed at ${res.failedAt.callee}: ${res.failedAt.message}` };
