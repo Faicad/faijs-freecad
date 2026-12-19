@@ -69,6 +69,13 @@ function isShapeRef(v: unknown): v is ShapeRef {
   return !!v && typeof v === 'object' && '$shape' in (v as object) && typeof (v as ShapeRef).$shape === 'string';
 }
 
+interface EdgeRefMarker { $edgeRef: { base: string; edge: number } }
+function isEdgeRefMarker(v: unknown): v is EdgeRefMarker {
+  if (!v || typeof v !== 'object' || !('$edgeRef' in (v as object))) return false;
+  const e = (v as EdgeRefMarker).$edgeRef;
+  return !!e && typeof e.base === 'string' && typeof e.edge === 'number';
+}
+
 type ResolveResult = { ok: true; value: unknown } | { ok: false; reason: string };
 
 class LineFail extends Error {
@@ -735,6 +742,19 @@ export function planFcstd(ctx: PlanContext): FcModel {
           if (v === undefined) return { ok: false, reason: `unresolved-expr:${text}` };
           return { ok: true, value: v };
         }
+        if (raw.kind === 'call-ref') {
+          const call = raw as unknown as { callee?: unknown; args?: unknown };
+          if (call.callee === 'edgeRef' && Array.isArray(call.args)) {
+            const a0 = call.args[0] as { kind?: unknown; name?: unknown } | undefined;
+            const n = call.args[1];
+            if (a0 && a0.kind === 'var-ref' && typeof a0.name === 'string'
+              && typeof n === 'number' && Number.isInteger(n) && n >= 1) {
+              return { ok: true, value: { $edgeRef: { base: a0.name, edge: n } } };
+            }
+            return { ok: false, reason: 'edgeRef-bad-args' };
+          }
+          return { ok: false, reason: `unsupported-arg-ref:${raw.kind}` };
+        }
       }
       if (Array.isArray(raw)) {
         const out: unknown[] = [];
@@ -778,6 +798,38 @@ export function planFcstd(ctx: PlanContext): FcModel {
     }
     Object.assign(out, named);
     return out;
+  };
+
+  let filletEdgesFileCounter = 0;
+  const allocFilletEdgesFile = (): string => {
+    const file = filletEdgesFileCounter === 0 ? 'Edges' : `Edges${filletEdgesFileCounter}`;
+    filletEdgesFileCounter++;
+    return file;
+  };
+
+  /** fillet/chamfer edges 解析：字符串选择器用转换期解析事实，edgeRef 直接用 1 起枚举序。 */
+  const resolveEdgeNumbers = (line: FrontendLine, baseVar: string, edgesRaw: unknown): number[] => {
+    const specs = Array.isArray(edgesRaw) ? edgesRaw : edgesRaw === undefined ? [] : [edgesRaw];
+    if (specs.length === 0) fail(`${line.callee}-no-edges`);
+    const fact = facts.edgeSelections.get(line.id);
+    let strIdx = 0;
+    const collected: number[] = [];
+    for (const spec of specs) {
+      if (typeof spec === 'string') {
+        if (!fact || fact.error) fail(`edge-selector-unresolved:${spec}${fact?.error ? `(${fact.error})` : ''}`);
+        const picked = fact.selections[strIdx++];
+        if (!picked || picked.length === 0) fail(`edge-selector-empty:${spec}`);
+        collected.push(...picked);
+      } else if (isEdgeRefMarker(spec)) {
+        if (spec.$edgeRef.base !== baseVar) fail(`edgeRef-base-mismatch:${spec.$edgeRef.base}`);
+        collected.push(spec.$edgeRef.edge);
+      } else {
+        fail('edge-selection-unsupported');
+      }
+    }
+    const unique = [...new Set(collected)].sort((a, b) => a - b);
+    if (unique.length === 0) fail(`${line.callee}-no-edges`);
+    return unique;
   };
 
   const pushNode = (node: FcNode) => {
@@ -1441,6 +1493,48 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const revName = emitRevolutionCore(line, v, baseName, { axis, at, angleDeg });
           // FreeCAD PropertyAngle 表达式求值为「度」；仅当脚本裸数值与度制一致时绑定（弧度启发式值不绑定）
           if (Math.abs(angleDeg - angleRaw) < 1e-12) bindProp(revName, 'Angle', line, anglePathCandidates);
+          break;
+        }
+        case 'fillet': {
+          const baseVar = shapeRef(positional[0], 'fillet-base');
+          const baseName = varToNode.get(baseVar)!;
+          const opts = optionsFrom(positional, 1, named);
+          const edges = resolveEdgeNumbers(line, baseVar, opts.edges);
+          const radius = num(opts.radius, 'fillet.radius');
+          if (!(radius > 0)) fail('fillet-radius-nonpositive');
+          const v = singleOut(line);
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Base', fprops.link(baseName));
+          props.set('EdgeLinks', fprops.linkSub(baseName, edges.map((n) => `Edge${n}`)));
+          props.set('Edges', fprops.filletEdges(
+            allocFilletEdgesFile(),
+            edges.map((edge) => ({ edge, r1: radius, r2: radius })),
+          ));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Fillet', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          break;
+        }
+        case 'chamfer': {
+          const baseVar = shapeRef(positional[0], 'chamfer-base');
+          const baseName = varToNode.get(baseVar)!;
+          const opts = optionsFrom(positional, 1, named);
+          const ctype = opts.type === undefined ? 'equal' : String(opts.type);
+          if (ctype !== 'equal') fail(`chamfer-type-unsupported:${ctype}`);
+          const edges = resolveEdgeNumbers(line, baseVar, opts.edges);
+          const width = num(opts.width, 'chamfer.width');
+          if (!(width > 0)) fail('chamfer-width-nonpositive');
+          const v = singleOut(line);
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Base', fprops.link(baseName));
+          props.set('EdgeLinks', fprops.linkSub(baseName, edges.map((n) => `Edge${n}`)));
+          props.set('Edges', fprops.filletEdges(
+            allocFilletEdgesFile(),
+            edges.map((edge) => ({ edge, r1: width, r2: width })),
+          ));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Chamfer', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
           break;
         }
         case 'boolean': {

@@ -3,7 +3,7 @@
  */
 import { writeZipEntries } from '@faicad/faijs/io/zip';
 import { analyzeFaijs } from './frontend.js';
-import { rehearse, exportLocalizedBreps, exportBuilderSketchBreps, applyBrepLocation } from './rehearse.js';
+import { rehearse, exportLocalizedBreps, exportBuilderSketchBreps, applyBrepLocation, type EdgeSelectorJob } from './rehearse.js';
 import { IDENTITY_PLACEMENT } from './ir.js';
 import { planFcstd } from './plan.js';
 import { buildDocumentXml, fprops, type FcObjectXml } from './xml.js';
@@ -32,6 +32,44 @@ export interface ConvertToFcstdResult {
   expected: Record<string, { volume: number; bbox: [number, number, number, number, number, number] }>;
 }
 
+/** 从语句表提取 fillet/chamfer 字符串选择器任务（基体变量直接引用 + 非空选择器字符串）。 */
+function collectEdgeSelectorJobs(frontend: ReturnType<typeof analyzeFaijs>): EdgeSelectorJob[] {
+  const jobs: EdgeSelectorJob[] = [];
+  for (const line of frontend.lines) {
+    if (line.callee !== 'fillet' && line.callee !== 'chamfer') continue;
+    const baseRaw = line.positional[0] as { kind?: string; name?: string } | undefined;
+    if (!baseRaw || baseRaw.kind !== 'var-ref' || typeof baseRaw.name !== 'string') continue;
+    const optObj = line.positional[1];
+    let edgesRaw: unknown = line.args.edges;
+    if (edgesRaw === undefined && optObj && typeof optObj === 'object' && !Array.isArray(optObj)) {
+      edgesRaw = (optObj as Record<string, unknown>).edges;
+    }
+    if (edgesRaw === undefined) continue;
+    const selectors: string[] = [];
+    if (typeof edgesRaw === 'string') selectors.push(edgesRaw);
+    else if (Array.isArray(edgesRaw)) {
+      for (const e of edgesRaw) if (typeof e === 'string') selectors.push(e);
+    }
+    if (selectors.length > 0) jobs.push({ stmtId: line.id, baseVar: baseRaw.name, selectors });
+  }
+  return jobs;
+}
+
+/** FreeCAD Part::PropertyFilletEdges 二进制成员编码：count(u32) + N × (edge:i32, 0:u32, r1:f64, r2:f64)。 */
+function encodeFilletEdges(entries: { edge: number; r1: number; r2: number }[]): Uint8Array {
+  const buf = new ArrayBuffer(4 + entries.length * 24);
+  const dv = new DataView(buf);
+  dv.setUint32(0, entries.length, true);
+  entries.forEach((e, i) => {
+    const o = 4 + i * 24;
+    dv.setInt32(o, e.edge, true);
+    dv.setUint32(o + 4, 0, true);
+    dv.setFloat64(o + 8, e.r1, true);
+    dv.setFloat64(o + 16, e.r2, true);
+  });
+  return new Uint8Array(buf);
+}
+
 function toObjectXml(n: FcNode): FcObjectXml {
   return {
     type: n.type,
@@ -51,7 +89,7 @@ function toObjectXml(n: FcNode): FcObjectXml {
  */
 export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOptions = {}): Promise<ConvertToFcstdResult> {
   const frontend = analyzeFaijs(code, { params: opts.params });
-  const facts = await rehearse(frontend.expandedCode, opts.params);
+  const facts = await rehearse(frontend.expandedCode, opts.params, collectEdgeSelectorJobs(frontend));
   if (facts.failedAt) {
     const f = facts.failedAt;
     throw new Error(`faijs execution failed at ${f.callee} (line ${f.lineNo ?? '?'}): ${f.message}`);
@@ -112,6 +150,9 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
   const entries: Record<string, Uint8Array> = { 'Document.xml': new TextEncoder().encode(documentXml) };
   for (const n of model.nodes) {
     if (n.brep) entries[`${n.name}.Shape.brp`] = new TextEncoder().encode(n.brep);
+    for (const p of n.props.values()) {
+      if (p.tag === 'filletEdges') entries[p.file] = encodeFilletEdges(p.entries);
+    }
   }
 
   // 写后自读回校验（静态层级：结构/引用/草图约束合法性），不过不发货。

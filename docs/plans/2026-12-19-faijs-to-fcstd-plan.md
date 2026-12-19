@@ -536,3 +536,19 @@ type FcNode =
   - 建模语句中嵌套 `expr-ref` 统一按参数环境求值。
 - 校验：`to-fcstd.test.ts` 12 项全过（新增 VarSet 派生参数、extrude 表达式绑定、createSketch shapes、builder build()、builder 终端隐式草图），全部经本机 `freecadcmd` touch+recompute 比对；lint/typecheck/build/编码检查通过。
 - 下一步（F3 余项）：`fillet/chamfer` 选择器→几何签名→`EdgeN` 拓扑对齐；`hole/pocket/drill`；`translate/rotate_euler/scale/mirror` 与 `linearPattern/circularPattern`；`sweep/loft/helix`；`import_brep`；之后 F4 PartDesign Body 提升 pass + 批量语料回归。
+
+### 11.3 增量（F3：fillet / chamfer 原生映射）
+
+- **FreeCAD 原生二进制格式（实测）**：`Part::Fillet` / `Part::Chamfer` 的 `Edges` 属性不内联在 Document.xml，而是
+  `<Property name="Edges" type="Part::PropertyFilletEdges"><FilletEdges file="Edges"/></Property>` 指向 FCStd zip 独立成员；
+  二进制布局：`uint32 LE count`，随后每项 `int32 LE edge(1 起) + uint32 LE 0 + float64 LE r1 + float64 LE r2`（每项 24 字节）。
+  `EdgeLinks` 为 `App::PropertyLinkSub`（`<LinkSub value="base" count="N"><Sub value="EdgeN"/>…</LinkSub>`），`Base` 为 `App::PropertyLink`。
+- **选择器拓扑对齐**：
+  - 字符串选择器（如 `'|Z'`、`'>X'`）在 `rehearse` 里用 `@faicad/faijs/shape` `brepOf(shape)` + `@faicad/faijs/api/cadquery-selectors` `resolveEdgeSelection(shape, selector)` 解析，再通过 `getSubShapes(edge)` 枚举序与 `kernel.isSame` 回查 1 起边序号；
+    实测 faijs occt-wasm 与 FreeCAD 对同一原生 `Part::Box` 的边枚举顺序完全一致（12 条边 center 逐条一致）。
+  - `cad.edgeRef(base, n)` 在 metadata 为 `call-ref`（`callee:'edgeRef'`），规划器静态解析为 `{baseVar, 1 起序号}` 并校验 base 与首个实参一致。
+  - 选择器解析为空/失败、非字符串非 edgeRef、chamfer 非 `equal`（如 `twoDistances`/`distanceAngle`）均显式 gap，不猜编号；
+    发射后由本机 FreeCAD 重算比对体积/包围盒兜底，编号错位即门禁失败。
+- **映射**：`fillet(shape,{edges,radius})` → `Part::Fillet`（`EdgeLinks` + `Edges` 二进制，r1=r2=radius）；`chamfer(shape,{edges,type:'equal',width})` → `Part::Chamfer`（r1=r2=width）；输出对象带本地 `.brp` Shape 缓存（由转换期 rehearse 形状局部化导出），体积/bbox 期望取自 faijs 事实。
+- **IR/序列化/自检**：`FcProp` 新增 `linkSub`/`filletEdges`；`convert.ts` 按节点 `filletEdges` 生成 `Edges`/`Edges1` 等 zip 成员并分配唯一文件名；`verifyFcstdDocument` 校验 `linkSub.base` 引用存在，`verifyFcstdEntries` 校验 `FilletEdges` 成员存在且字节数 = `4 + count*24`。
+- 校验：`to-fcstd.test.ts` 15 项全过（新增 fillet 选择器字符串 `|Z`、fillet `cad.edgeRef(b,1)`、chamfer equal `|Z`，三者均经本机 `freecadcmd` 重算体积校验：圆角四边 `(100-4*(4-π))*10`、单边 `1000-(4-π)*10`、倒角 `920`）；lint/typecheck/build/编码检查通过。

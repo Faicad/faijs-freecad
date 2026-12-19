@@ -185,23 +185,81 @@ const e = cad.extrude(s, len)
 
   it('严格模式（D1）：未映射 op → 显式 gap 拒绝发货；--allow-frozen 时降级 Part::Feature 并记账', async () => {
     const code = `const b = cad.box(10, 20, 30)
-const f = cad.fillet(b, { edges: '|Z', radius: 2 })
+const f = cad.translate(b, [1, 0, 0])
 `;
     await expect(convertFaijsToFcstd(code)).rejects.toBeInstanceOf(FcGapError);
     try {
       await convertFaijsToFcstd(code);
     } catch (e) {
-      expect(e instanceof FcGapError && e.gaps[0]?.reason).toBe('unmapped-op:fillet');
+      expect(e instanceof FcGapError && e.gaps[0]?.reason).toBe('unmapped-op:translate');
     }
 
     const frozen = await convertFaijsToFcstd(code, { allowFrozen: true });
     expect(frozen.ledger.gaps).toEqual([]);
-    const fEntry = frozen.ledger.entries.find((e) => e.callee === 'fillet')!;
+    const fEntry = frozen.ledger.entries.find((e) => e.callee === 'translate')!;
     expect(fEntry.disposition).toBe('frozen');
     expect(frozen.model.nodes.find((n) => n.name === 'f')?.type).toBe('Part::Feature');
     const v = await verifyWithFreeCad(frozen.bytes, frozen.expected);
     expect(v.ran).toBe(true);
     expect(v.problems).toEqual([]);
+  }, 180000);
+
+  it('fillet（选择器字符串 |Z）→ Part::Fillet + EdgeLinks + Edges 二进制成员，FreeCAD 重算体积正确', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const f = cad.fillet(b, { edges: '|Z', radius: 2 })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'fillet' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => [n.name, n.type])).toEqual([
+      ['b', 'Part::Box'],
+      ['f', 'Part::Fillet'],
+    ]);
+    const parsed = await parseDocumentXml(res.documentXml);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const props = parsed.value.objects[1]!.properties;
+    expect(props.get('EdgeLinks')?.valueXml).toContain('count="4"');
+    expect(props.get('Edges')?.valueXml).toContain('<FilletEdges file="Edges"/>');
+    expect(res.entries['Edges']).toBeInstanceOf(Uint8Array);
+    expect(res.entries['Edges']!.length).toBe(4 + 4 * 24);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['f']?.volume).toBeCloseTo((100 - 4 * (4 - Math.PI)) * 10, 1);
+  }, 180000);
+
+  it('fillet（cad.edgeRef(b, 1)）→ 单边圆角 Part::Fillet，FreeCAD 重算体积正确', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const f = cad.fillet(b, { edges: [cad.edgeRef(b, 1)], radius: 2 })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'filletref' });
+    expect(res.ledger.gaps).toEqual([]);
+    const parsed = await parseDocumentXml(res.documentXml);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const props = parsed.value.objects[1]!.properties;
+    expect(props.get('EdgeLinks')?.valueXml).toContain('count="1"');
+    expect(props.get('EdgeLinks')?.valueXml).toContain('Edge1');
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['f']?.volume).toBeCloseTo(1000 - (4 - Math.PI) * 10, 1);
+  }, 180000);
+
+  it('chamfer equal（选择器 |Z）→ Part::Chamfer，FreeCAD 重算体积正确', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const c = cad.chamfer(b, { edges: '|Z', type: 'equal', width: 2 })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'chamfer' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => [n.name, n.type])).toEqual([
+      ['b', 'Part::Box'],
+      ['c', 'Part::Chamfer'],
+    ]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['c']?.volume).toBeCloseTo(920, 1);
   }, 180000);
 
   it('sketchOnPlane(contours) → SketchObject + Part::Extrusion，FreeCAD 重算体积 1000', async () => {

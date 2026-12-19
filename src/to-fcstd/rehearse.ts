@@ -10,6 +10,9 @@ import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
 import { asPartName } from '@faicad/faijs/identity';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import type { Shape } from '@faicad/faijs/shape/types';
+import { brepOf } from '@faicad/faijs/shape';
+import { getBrepApi } from '@faicad/faijs/brep/handle-bridge';
+import { resolveEdgeSelection, subShapeHandles } from '@faicad/faijs/api/cadquery-selectors';
 
 export interface ShapeFacts {
   /** 网格三角化后的体积（mm³，绝对值）。 */
@@ -29,6 +32,19 @@ export interface RehearsalFacts {
   failedAt?: { index: number; callee: string; message: string; lineNo?: number };
   /** 非 Shape 的活跃值（如查询结果）。 */
   scalars: Map<string, unknown>;
+  /** fillet/chamfer 选择器字符串 → 基体 `getSubShapes(edge)` 1 起序号（按 job.selectors 顺序）。 */
+  edgeSelections: Map<string, EdgeSelectionFact>;
+}
+
+export interface EdgeSelectorJob {
+  stmtId: string;
+  baseVar: string;
+  selectors: string[];
+}
+
+export interface EdgeSelectionFact {
+  selections: number[][];
+  error?: string;
 }
 
 let occtReady: Promise<unknown> | null = null;
@@ -84,9 +100,13 @@ function shapeMetrics(s: Shape): { volume: number; bbox: [number, number, number
  * @param code faijs 源码
  * @param params 参数覆盖（参数特化）
  */
-export async function rehearse(code: string, params?: Record<string, unknown>): Promise<RehearsalFacts> {
+export async function rehearse(
+  code: string,
+  params?: Record<string, unknown>,
+  selectorJobs?: EdgeSelectorJob[],
+): Promise<RehearsalFacts> {
   await ensureOcct();
-  const out: RehearsalFacts = { shapes: new Map(), outputs: [], scalars: new Map() };
+  const out: RehearsalFacts = { shapes: new Map(), outputs: [], scalars: new Map(), edgeSelections: new Map() };
 
   // 第 1 趟：原样执行，得知哪些输出变量是 Shape（outputs）。
   const rt1 = createRuntime(ports());
@@ -107,6 +127,33 @@ export async function rehearse(code: string, params?: Record<string, unknown>): 
   if (res1.activeValues) {
     for (const [k, v] of res1.activeValues as Map<string, unknown>) {
       if (!(v && typeof v === 'object' && 'positions' in (v as object))) out.scalars.set(String(k), v);
+    }
+  }
+
+  // 选择器字符串解析（fillet/chamfer 拓扑对齐）：基体子形状枚举序 = faijs/FreeCAD 的 TopExp 序，
+  // 解析出实际选中 edge 句柄后回查 `getSubShapes(edge)` 序号（1 起）。
+  if (selectorJobs && selectorJobs.length > 0) {
+    const kernel = getBrepApi();
+    for (const job of selectorJobs) {
+      const shape = res1.outputs.get(asPartName(job.baseVar)) as Shape | undefined;
+      if (!shape) continue;
+      const fact: EdgeSelectionFact = { selections: [] };
+      try {
+        const owner = brepOf(shape) as never;
+        const allEdges = subShapeHandles(owner, 'edge');
+        for (const sel of job.selectors) {
+          const chosen = resolveEdgeSelection(shape, sel) as unknown[];
+          const indices: number[] = [];
+          for (const h of chosen) {
+            const idx = allEdges.findIndex((e) => kernel.isSame(e, h as never));
+            if (idx >= 0 && !indices.includes(idx + 1)) indices.push(idx + 1);
+          }
+          fact.selections.push(indices);
+        }
+      } catch (e) {
+        fact.error = e instanceof Error ? e.message : String(e);
+      }
+      out.edgeSelections.set(job.stmtId, fact);
     }
   }
 

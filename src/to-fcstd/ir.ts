@@ -36,7 +36,9 @@ export type FcProp =
   | { tag: 'partShape'; file: string | undefined }
   | { tag: 'geometryList'; geoms: FcstdSketchGeom[] }
   | { tag: 'constraintList'; constraints: FcstdSketchCon[] }
-  | { tag: 'expressionEngine'; bindings: { path: string; expression: string }[] };
+  | { tag: 'expressionEngine'; bindings: { path: string; expression: string }[] }
+  | { tag: 'linkSub'; base: string; subs: string[] }
+  | { tag: 'filletEdges'; file: string; entries: { edge: number; r1: number; r2: number }[] };
 
 /** 保真度处置（与方案 §4.3 一致）。 */
 export type Fidelity = 'native' | 'rebuilt' | 'frozen' | 'datum';

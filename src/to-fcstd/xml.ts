@@ -106,6 +106,13 @@ export function serializeProperty(name: string, p: FcProp): string {
       .join('')}</ExpressionEngine>`;
     return `<Property name="${geomEsc(name)}" type="App::PropertyExpressionEngine" status="67108864">${inner}</Property>`;
   }
+  if (p.tag === 'linkSub') {
+    const subs = p.subs.map((s) => `<Sub value="${geomEsc(s)}"/>`).join('');
+    return `<Property name="${geomEsc(name)}" type="App::PropertyLinkSub"><LinkSub value="${geomEsc(p.base)}" count="${p.subs.length}">${subs}</LinkSub></Property>`;
+  }
+  if (p.tag === 'filletEdges') {
+    return `<Property name="${geomEsc(name)}" type="Part::PropertyFilletEdges"><FilletEdges file="${geomEsc(p.file)}"/></Property>`;
+  }
   let inner = '';
   let type = '';
   switch (p.tag) {
@@ -172,8 +179,9 @@ function propsOf(o: FcObjectXml): [string, FcProp][] {
 function objectDeps(o: FcObjectXml): string[] {
   const deps = new Set<string>();
   for (const [, p] of propsOf(o)) {
-    if (p.tag === 'link' && p.value) deps.add(p.value);
+    if (p.tag === 'link') if (p.value) deps.add(p.value);
     if (p.tag === 'linkList') for (const v of p.value) if (v) deps.add(v);
+    if (p.tag === 'linkSub' && p.base) deps.add(p.base);
     if (p.tag === 'expressionEngine') {
       for (const b of p.bindings) {
         for (const m of b.expression.matchAll(/([A-Za-z_][A-Za-z0-9_]*)\.[A-Za-z_]/g)) {
@@ -254,6 +262,8 @@ export const fprops = {
   angle: (value: number): FcProp => ({ tag: 'float', type: 'App::PropertyAngle', value }),
   float: (value: number, type = 'App::PropertyFloat'): FcProp => ({ tag: 'float', type, value }),
   varFloat: (value: number): FcProp => ({ tag: 'varFloat', value }),
+  linkSub: (base: string, subs: string[]): FcProp => ({ tag: 'linkSub', base, subs }),
+  filletEdges: (file: string, entries: { edge: number; r1: number; r2: number }[]): FcProp => ({ tag: 'filletEdges', file, entries }),
   enum: (value: number): FcProp => ({ tag: 'int', type: 'App::PropertyEnumeration', value }),
   placement: (value: FcPlacement): FcProp => ({ tag: 'placement', value }),
   vector: (value: Vec3): FcProp => ({ tag: 'vector', value }),

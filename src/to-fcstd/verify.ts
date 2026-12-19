@@ -40,6 +40,9 @@ export async function verifyFcstdDocument(xml: string, model: FcModel): Promise<
       if (p.tag === 'linkList') {
         for (const v of p.value) if (v && !names.has(v)) problems.push(`${n.name}.${propName} links unknown object ${v}`);
       }
+      if (p.tag === 'linkSub' && p.base && !names.has(p.base)) {
+        problems.push(`${n.name}.${propName} links unknown object ${p.base}`);
+      }
     }
     if (n.type === 'Sketcher::SketchObject') {
       const geoProp = o.properties.get('Geometry');
@@ -73,6 +76,15 @@ export function verifyFcstdEntries(entries: Record<string, Uint8Array>): string[
   for (const f of files) {
     const b = entries[f];
     if (!b || b.length === 0) problems.push(`missing or empty Shape cache member: ${f}`);
+  }
+  const filletFiles = [...xml.matchAll(/<FilletEdges file="([^"]+)"\/>/g)].map((m) => m[1]!);
+  for (const f of filletFiles) {
+    const b = entries[f];
+    if (!b || b.length < 4) problems.push(`missing or empty FilletEdges member: ${f}`);
+    else {
+      const count = new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0, true);
+      if (b.length !== 4 + count * 24) problems.push(`malformed FilletEdges member ${f}: count=${count}, bytes=${b.length}`);
+    }
   }
   for (const [k, v] of Object.entries(entries)) {
     if (k.endsWith('.brp') && v.length === 0) problems.push(`empty brp member: ${k}`);
