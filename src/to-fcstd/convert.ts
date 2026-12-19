@@ -7,7 +7,7 @@ import { rehearse, exportLocalizedBreps, exportBuilderSketchBreps, applyBrepLoca
 import { IDENTITY_PLACEMENT } from './ir.js';
 import { planFcstd } from './plan.js';
 import { liftToBodies } from './lift.js';
-import { buildDocumentXml, fprops, type FcObjectXml } from './xml.js';
+import { buildDocumentXml, buildGuiDocumentXml, fprops, type FcObjectXml } from './xml.js';
 import { verifyFcstdDocument, verifyFcstdEntries } from './verify.js';
 import type { FcLedger, FcModel, FcNode } from './ir.js';
 import { FcGapError } from './ir.js';
@@ -174,6 +174,14 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
   });
 
   const entries: Record<string, Uint8Array> = { 'Document.xml': new TextEncoder().encode(documentXml) };
+  if (model.nodes.some((n) => n.appearance && (n.appearance.color || n.appearance.opacity !== undefined))) {
+    const guiXml = buildGuiDocumentXml(model.nodes.map((n) => {
+      const vis = n.props.get('Visibility');
+      const visible = vis && vis.tag === 'bool' ? vis.value : true;
+      return { name: n.name, visible, ...(n.appearance?.color ? { color: n.appearance.color } : {}), ...(n.appearance?.opacity !== undefined ? { opacity: n.appearance.opacity } : {}) };
+    }));
+    entries['GuiDocument.xml'] = new TextEncoder().encode(guiXml);
+  }
   for (const n of model.nodes) {
     if (n.brep) entries[`${n.name}.Shape.brp`] = new TextEncoder().encode(n.brep);
     for (const p of n.props.values()) {

@@ -257,6 +257,36 @@ export function buildDocumentXml(opts: BuildDocumentOptions): string {
 `;
 }
 
+/**
+ * 构造最小 GuiDocument.xml：仅写 ShapeColor / Transparency / Visibility。
+ * FreeCAD PropertyColor 的打包值布局为 0xRRGGBB00（低 8 位为 0，透明/透明度在 Transparency Percent 属性）。
+ */
+export function buildGuiDocumentXml(items: { name: string; visible: boolean; color?: Vec3; opacity?: number }[]): string {
+  const vps = items.map((it) => {
+    const props: string[] = [];
+    if (it.color) {
+      const [r, g, b] = it.color.map((v) => Math.max(0, Math.min(255, Math.round(v)))) as Vec3;
+      const packed = (((r << 24) | (g << 16) | (b << 8)) >>> 0).toString();
+      props.push(`<Property name="ShapeColor" type="App::PropertyColor" status="1"><PropertyColor value="${packed}"/></Property>`);
+    }
+    if (it.opacity !== undefined) {
+      const transparency = Math.max(0, Math.min(100, Math.round((1 - it.opacity) * 100)));
+      props.push(`<Property name="Transparency" type="App::PropertyPercent" status="1"><Integer value="${transparency}"/></Property>`);
+    }
+    props.push(`<Property name="Visibility" type="App::PropertyBool" status="1"><Bool value="${it.visible ? 'true' : 'false'}"/></Property>`);
+    return `<ViewProvider name="${geomEsc(it.name)}" expanded="0"><Properties Count="${props.length}" TransientCount="0">${props.join('')}</Properties></ViewProvider>`;
+  }).join('');
+  return `<?xml version='1.0' encoding='utf-8'?>
+<!--
+ FreeCAD Document, see https://www.freecad.org for more information...
+-->
+<Document SchemaVersion="1" HasExpansion="1">
+    <Expand />
+    <ViewProviderData Count="${items.length}">${vps}</ViewProviderData>
+</Document>
+`;
+}
+
 /** 常用属性构造器。 */
 export const fprops = {
   string: (value: string): FcProp => ({ tag: 'string', type: 'App::PropertyString', value }),

@@ -788,4 +788,98 @@ const sw = cad.sweep(sec, sp)
     expect(v.ran).toBe(true);
     expect(v.problems).toEqual([]);
   }, 180000);
+
+  it('外观 setColor/setOpacity/setAppearance → GuiDocument.xml（ShapeColor/Transparency），FreeCAD 重算仍通过', async () => {
+    const code = `const b = cad.box(20, 20, 10)
+const c = b.setColor('#ff0000')
+c.setOpacity(0.5)
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'appearance' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
+      ['box', 'native'], ['setColor', 'non-modeling'], ['setOpacity', 'non-modeling'],
+    ]);
+    expect(Object.keys(res.entries)).toContain('GuiDocument.xml');
+    const gui = new TextDecoder().decode(res.entries['GuiDocument.xml']);
+    // 0xFF0000 打包为 0xRRGGBB00 = 4278190080；opacity 0.5 → Transparency 50
+    expect(gui).toContain('name="b"');
+    expect(gui).toContain('<PropertyColor value="4278190080"/>');
+    expect(gui).toContain('<Integer value="50"/>');
+    expect(gui).toContain('<Bool value="true"/>');
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+  }, 180000);
+
+  it('setAppearance({color:[r,g,b,a], opacity}) → GuiDocument.xml', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+b.setAppearance({ color: [0, 128, 255, 153], opacity: 0.8 })
+`;
+    const res = await convertFaijsToFcstd(code);
+    expect(res.ledger.gaps).toEqual([]);
+    const gui = new TextDecoder().decode(res.entries['GuiDocument.xml']);
+    // 0x0080FF00 = 8453888；(1-0.8)*100 = 20
+    expect(gui).toContain('<PropertyColor value="8453888"/>');
+    expect(gui).toContain('<Integer value="20"/>');
+  }, 180000);
+
+  it('setFaceColor 显式 gap（面级外观暂不支持）', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+b.setFaceColor([0], '#00ff00')
+`;
+    let err: unknown;
+    try { await convertFaijsToFcstd(code); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(FcGapError);
+    expect((err as FcGapError).gaps[0]?.reason).toBe('appearance-face-color-unsupported');
+  }, 180000);
+
+  it('group / assembly（无约束）→ Part::Compound，do_assemble 记 non-modeling；带约束显式 gap', async () => {
+    const code = `const a = cad.box(10, 10, 10)
+const b = cad.box(10, 10, 10, { pnt: [20, 0, 0] })
+const g = cad.group({ name: 'G', members: [a, b] })
+const asm = cad.assembly({ name: 'A', members: [a, b] })
+asm.do_assemble()
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'asm' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => n.type)).toEqual([
+      'Part::Box', 'Part::Box', 'Part::Compound', 'Part::Compound',
+    ]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
+      ['box', 'native'], ['box', 'native'], ['group', 'native'], ['assembly', 'native'], ['do_assemble', 'non-modeling'],
+    ]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+  }, 180000);
+
+  it('assembly 带 constraints 显式 gap', async () => {
+    const code = `const a = cad.box(10, 10, 10)
+const b = cad.box(10, 10, 10)
+const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part: 'a' }] })
+`;
+    let err: unknown;
+    try { await convertFaijsToFcstd(code); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(FcGapError);
+    expect((err as FcGapError).gaps[0]?.reason).toBe('assembly-constraints-unsupported');
+  }, 180000);
+
+  it('screw / text / svgExtrude → 显式 frozen Part::Feature，FreeCAD 可加载', async () => {
+    for (const [label, code, volCheck] of [
+      ['screw', `const s = cad.screw({ spec: 'M6', length: 20, thread: 'none' })`, 500],
+      ['text', `const t = cad.text({ text: 'Hi', size: 10, depth: 3 })`, 1],
+      ['svgExtrude', `const g = cad.svgExtrude({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="0" y="0" width="20" height="10"/></svg>', depth: 3, targetLongSide: 20 })`, 500],
+    ] as const) {
+      const res = await convertFaijsToFcstd(code, { label });
+      expect(res.ledger.gaps, label).toEqual([]);
+      expect(res.ledger.entries.map((e) => e.disposition), label).toEqual(['frozen']);
+      expect(res.model.nodes[0]!.type, label).toBe('Part::Feature');
+      expect(res.model.nodes[0]!.fidelity, label).toBe('frozen');
+      const v = await verifyWithFreeCad(res.bytes, res.expected);
+      expect(v.ran, label).toBe(true);
+      expect(v.problems, label).toEqual([]);
+      const vol = Object.values(v.report ?? {})[0]?.volume ?? 0;
+      expect(vol, label).toBeGreaterThan(volCheck);
+    }
+  }, 360000);
 });

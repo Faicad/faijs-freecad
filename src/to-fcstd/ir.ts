@@ -64,6 +64,8 @@ export interface FcNode {
   notes?: string[];
   /** FreeCAD 对象扩展（Extensions 段）。 */
   extensions?: { type: string; name: string }[];
+  /** 外观（faijs setColor/setOpacity/setAppearance）：写 GuiDocument.xml 的 ViewProvider。 */
+  appearance?: { color?: Vec3; opacity?: number };
 }
 
 export interface FcGap {

@@ -625,3 +625,17 @@ type FcNode =
 - **`place` 的 Part::Compound 不再写 Shape 缓存**：由 `Links + Placement` 重算；子形状自带非零 Location（如 `import_brep` 冻结体再 `place`）时局部几何不是 Location=0，原缓存无法用单一顶层 Location 表达。`verify.ts` 对草图跳过 bbox 比对（FreeCAD Sketch.Shape bbox 含构造几何，faijs 三角化不含，口径不同）；`convert.ts` 对含草图的 Compound 省略 expected bbox，只校验体积。
 - **Beds.FCStd 已知残差**：已无 gap 产出，但 FreeCAD 重算校验未过——`Fillet` bbox zmin 差约 0.1（体积一致），`assembly` 体积差约 1.5%（compound 含 import 冻结体/草图/多段 Loft 组合，待进一步定位）。
 - 校验：`to-fcstd.test.ts` 增至 34 项（import_brep 成功/缺资产 gap、sketchOnPlane wire + 裁剪一次样条），全过；typecheck / lint / 编码检查 / dist build 通过。
+
+### 11.10 增量（screw/text/svgExtrude 冻结、外观 GuiDocument、group/assembly）
+
+- **`screw` / `text` / `svgExtrude` → 显式 frozen `Part::Feature`**：
+  - `plan.ts` 统一按显式冻结来源处理：取单输出变量的变换期 BREP 缓存写入 Shape 缓存，`fidelity:'frozen'`（无需 `--allow-frozen`），notes 记 `frozen-source:<callee>`；缺 BREP 时显式 gap `${callee}-brep-missing`。原先的 `*-native-unsupported` gap 删除。
+  - `rehearse.ts` 注入 faijs `NodeFontProvider` 并 `setFontLoader`，默认字体按候选路径回退（`FAIJS_DEFAULT_FONT`、npm 包内 assets、兄弟仓 `../faijs/packages/core/src/assets/fonts/OpenSans-Regular.ttf`、系统 Arial/Segoe UI/DejaVu）。
+- **外观（F5）→ `GuiDocument.xml`**：
+  - `ir.ts` `FcNode.appearance?: { color?: Vec3; opacity?: number }`；`plan.ts` 解析接收者方法 `setColor` / `setOpacity` / `setAppearance` / `setMaterial`：颜色支持 `#rgb` / `#rrggbb` / `#rrggbbaa` 与 0..255 的 3/4 数组（alpha 归一为 opacity），非法/越界显式 gap；`setFaceColor` / `setFaceMaterial`（面级外观）显式 gap `appearance-face-color-unsupported`；链式 `.setColor()` 别名回写 outputVar。
+  - `xml.ts` 新增 `buildGuiDocumentXml`：输出最小 `GuiDocument.xml`（ViewProviderData / 每节点 ViewProvider 的 `ShapeColor`（PropertyColor 打包 `0xRRGGBB00`）、`Transparency`（`(1-opacity)*100`）、`Visibility`）。`convert.ts` 仅在存在颜色/透明度时生成该条目，无外观时保持原 entries 集合不变。
+- **`group` / `assembly`（无约束）→ `Part::Compound`**：
+  - 支持 `members` 选项对象、位置成员参数与数组成员三种写法，写 `Links`（不写 Shape 缓存，由 FreeCAD 重算）；`do_assemble` / `solve` 接收者方法记 `non-modeling`。
+  - 带 `constraints` / `joints` / `drive` / `memberColors` 的 `assembly` 显式 gap（`assembly-constraints-unsupported` 等），不静默丢弃；`rehearse.ts` 对无自身三角网格的纯结构 compound 跳过 `exportBrep`，其体积/bbox 由子形状聚合。
+- **仍为显式 gap / 待做**：`pocket`/`punchHole` 仍限 box 顶面（`punchHole` 的六面选择器、`draftAngle`、`scaleMode` 未做）；`extrude upTo` 的 `next`、FaceTopoRef、选择器字符串目标；`drill` 非 +Z（等 faijs 上游修）；`ShapeAppearance`/材质属性与面级颜色；F5 装配约束/关节求解与 `App::Part`/`App::Link` 树；`Beds.FCStd` 残差定位。
+- 校验：`to-fcstd.test.ts` 增至 40 项（新增 screw/text/svgExtrude 冻结、外观 setColor/setOpacity/setAppearance、setFaceColor gap、group/assembly 及约束 gap），全过；typecheck / lint / 编码检查 / dist build 通过。

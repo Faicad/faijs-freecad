@@ -64,6 +64,8 @@ const RECEIVER_QUERY_METHODS = new Set([
   'section', 'sections', 'compareSections', 'isSolid', 'isValid', 'getAppearance',
 ]);
 
+const APPEARANCE_METHODS = new Set(['setColor', 'setOpacity', 'setAppearance', 'setMaterial']);
+
 interface ShapeRef { $shape: string }
 function isShapeRef(v: unknown): v is ShapeRef {
   return !!v && typeof v === 'object' && '$shape' in (v as object) && typeof (v as ShapeRef).$shape === 'string';
@@ -1252,6 +1254,40 @@ export function planFcstd(ctx: PlanContext): FcModel {
     return name;
   };
 
+  const parsePbrColor = (raw: unknown, where: string): { color: Vec3; opacity?: number } => {
+    let r: number, g: number, b: number, alpha: number | undefined;
+    if (typeof raw === 'string') {
+      const m = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.exec(raw.trim());
+      if (!m) fail(`appearance-color-invalid:${where}`);
+      const hex = m[1]!;
+      if (hex.length === 3) {
+        r = parseInt(hex[0]! + hex[0]!, 16);
+        g = parseInt(hex[1]! + hex[1]!, 16);
+        b = parseInt(hex[2]! + hex[2]!, 16);
+      } else {
+        r = parseInt(hex.slice(0, 2), 16);
+        g = parseInt(hex.slice(2, 4), 16);
+        b = parseInt(hex.slice(4, 6), 16);
+        if (hex.length === 8) alpha = parseInt(hex.slice(6, 8), 16) / 255;
+      }
+    } else if (Array.isArray(raw) && (raw.length === 3 || raw.length === 4)) {
+      r = num(raw[0], `${where}.r`);
+      g = num(raw[1], `${where}.g`);
+      b = num(raw[2], `${where}.b`);
+      if (raw.length === 4) alpha = num(raw[3], `${where}.a`) / 255;
+      for (const v of [r, g, b]) if (v < 0 || v > 255) fail(`appearance-color-out-of-range:${where}`);
+    } else {
+      fail(`appearance-color-invalid:${where}`);
+    }
+    return { color: [r!, g!, b!], ...(alpha !== undefined ? { opacity: Math.max(0, Math.min(1, alpha)) } : {}) };
+  };
+
+  const parseOpacity = (raw: unknown, where: string): number => {
+    const v = num(raw, where);
+    if (v < 0 || v > 1) fail(`appearance-opacity-out-of-range:${where}`);
+    return v;
+  };
+
   const resolveExtrudeBase = (opts: Record<string, unknown>): { baseVar: string; baseNode: string } | undefined => {
     if (opts.baseFeature === undefined) return undefined;
     const baseVar = shapeRef(opts.baseFeature, 'extrude.baseFeature');
@@ -1666,6 +1702,42 @@ export function planFcstd(ctx: PlanContext): FcModel {
           entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
           continue;
         }
+        if (callee === 'do_assemble' || callee === 'solve') {
+          const recvName = varToNode.get(line.receiver);
+          if (!recvName) fail(`assembly-receiver-unmapped:${line.receiver}`);
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
+          continue;
+        }
+        if (APPEARANCE_METHODS.has(callee) || callee === 'setFaceColor' || callee === 'setFaceMaterial') {
+          if (callee === 'setFaceColor' || callee === 'setFaceMaterial') fail('appearance-face-color-unsupported');
+          const recvName = varToNode.get(line.receiver);
+          const recvNode = recvName ? nodes.find((n) => n.name === recvName) : undefined;
+          if (!recvNode) fail(`appearance-receiver-unmapped:${line.receiver}`);
+          const { positional, named } = resolveLine(line);
+          const app = recvNode.appearance ?? {};
+          if (callee === 'setColor') {
+            const parsed = parsePbrColor(positional[0] ?? named.color, 'setColor');
+            app.color = parsed.color;
+            if (parsed.opacity !== undefined) app.opacity = parsed.opacity;
+          } else if (callee === 'setOpacity') {
+            app.opacity = parseOpacity(positional[0] ?? named.opacity, 'setOpacity');
+          } else if (callee === 'setAppearance') {
+            const spec = isPlainObject(positional[0]) ? positional[0] : named;
+            if (spec.color !== undefined) {
+              const parsed = parsePbrColor(spec.color, 'setAppearance.color');
+              app.color = parsed.color;
+              if (parsed.opacity !== undefined) app.opacity = parsed.opacity;
+            }
+            if (spec.opacity !== undefined) app.opacity = parseOpacity(spec.opacity, 'setAppearance.opacity');
+          }
+          recvNode.appearance = app;
+          if (outVar) {
+            varToNode.set(outVar, recvNode.name);
+            if (facts.shapes.has(outVar)) recvNode.outputVar = outVar;
+          }
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [recvNode.name] });
+          continue;
+        }
         const state = builderStates.get(line.receiver);
         if (!state) fail(`receiver-method-unmapped:${callee}`);
         const { positional, named } = resolveLine(line);
@@ -1994,6 +2066,41 @@ export function planFcstd(ctx: PlanContext): FcModel {
           props.set('Links', fprops.linkList(refs));
           attachShapeCache(props, v, name);
           pushNode({ name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          break;
+        }
+        case 'group':
+        case 'assembly': {
+          let membersRaw: unknown;
+          let opts: Record<string, unknown>;
+          if (positional.length === 0) {
+            opts = named;
+          } else if (positional.length === 1 && Array.isArray(positional[0])) {
+            membersRaw = positional[0];
+            opts = named;
+          } else if (positional.length === 1 && isPlainObject(positional[0]) && !isShapeRef(positional[0])) {
+            opts = { ...positional[0], ...named };
+          } else {
+            membersRaw = positional;
+            opts = named;
+          }
+          if (callee === 'assembly') {
+            const constraints = opts.constraints;
+            if (Array.isArray(constraints) && constraints.length > 0) fail('assembly-constraints-unsupported');
+            if (constraints !== undefined && !Array.isArray(constraints)) fail('assembly-constraints-invalid');
+            const joints = opts.joints;
+            if (Array.isArray(joints) && joints.length > 0) fail('assembly-joints-unsupported');
+            if (opts.drive !== undefined) fail('assembly-drive-unsupported');
+            if (opts.memberColors !== undefined) fail('assembly-memberColors-unsupported');
+          }
+          membersRaw ??= opts.members ?? opts.shapes ?? opts.children;
+          if (!Array.isArray(membersRaw) || membersRaw.length === 0) fail(`${callee}-missing-members`);
+          const refs = (membersRaw as unknown[]).map((m) => shapeRef(m, `${callee}-member`));
+          const v = singleOut(line);
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Links', fprops.linkList(refs));
+          // 不写 Shape 缓存：group/assembly 的 compound 是结构节点，由 Links 重算。
+          pushNode({ name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v });
           break;
         }
         case 'createSketch': {
@@ -2761,11 +2868,20 @@ export function planFcstd(ctx: PlanContext): FcModel {
           break;
         }
         case 'screw':
-          fail('screw-native-unsupported');
-          break;
         case 'text':
-          fail('text-native-unsupported');
+        case 'svgExtrude': {
+          // 这些是 faijs 的显式几何创建 op：几何在转换期已由 faijs 完整算出（含螺纹/字体/SVG 轮廓），
+          // FreeCAD 无等价原生对象可无损表达；按显式 frozen 来源映射为 Part::Feature + Shape 缓存，
+          // 不做任何运行期尝试，账本 disposition=frozen。
+          const v = singleOut(line);
+          const brep = cacheBrep(v);
+          if (!brep) fail(`${callee}-brep-missing`);
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Shape', fprops.partShape(`${name}.Shape.brp`));
+          pushNode({ name, type: 'Part::Feature', statementId: line.id, fidelity: 'frozen', props, outputVar: v, brep, notes: [`frozen-source:${callee}`] });
           break;
+        }
         case 'import_brep': {
           const opts = optionsFrom(positional, 0, named);
           const asset = typeof opts.asset === 'string' && opts.asset.trim().length > 0 ? opts.asset.trim() : undefined;
@@ -2780,9 +2896,6 @@ export function planFcstd(ctx: PlanContext): FcModel {
           pushNode({ name, type: 'Part::Feature', statementId: line.id, fidelity: 'frozen', props, outputVar: v, brep });
           break;
         }
-        case 'svgExtrude':
-          fail('svgExtrude-native-unsupported');
-          break;
         default:
           fail(MODELING_CALLEES.has(callee) ? `unmapped-op:${callee}` : `unknown-op:${callee}`);
           break;

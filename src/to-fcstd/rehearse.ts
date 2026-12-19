@@ -13,6 +13,25 @@ import type { Shape } from '@faicad/faijs/shape/types';
 import { brepOf } from '@faicad/faijs/shape';
 import { getBrepApi } from '@faicad/faijs/brep/handle-bridge';
 import { resolveEdgeSelection, subShapeHandles, resolveStepHandles } from '@faicad/faijs/api/cadquery-selectors';
+import { NodeFontProvider } from '@faicad/faijs/node';
+import { setFontLoader } from '@faicad/faijs/brep/text/fontRegistry';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+
+function resolveDefaultFontPath(): string | undefined {
+  const candidates = [
+    process.env.FAIJS_DEFAULT_FONT,
+    fileURLToPath(new URL('../../node_modules/@faicad/faijs/dist/assets/fonts/OpenSans-Regular.ttf', import.meta.url)),
+    fileURLToPath(new URL('../../node_modules/@faicad/faijs/assets/fonts/OpenSans-Regular.ttf', import.meta.url)),
+    resolve(process.cwd(), '../faijs/packages/core/src/assets/fonts/OpenSans-Regular.ttf'),
+    'C:\\Windows\\Fonts\\arial.ttf',
+    'C:\\Windows\\Fonts\\segoeui.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    '/System/Library/Fonts/Supplemental/Arial.ttf',
+  ];
+  return candidates.find((p) => typeof p === 'string' && p.length > 0 && existsSync(p));
+}
 
 export interface ShapeFacts {
   /** 网格三角化后的体积（mm³，绝对值）。 */
@@ -83,14 +102,37 @@ function buildAssetResolver(assets: AssetBytesMap) {
 }
 
 function ports(assets?: AssetBytesMap): HostPorts {
-  const base = { events: { emit: () => {} }, hostEnv: 'node' } as HostPorts & { assets?: unknown };
+  if (!fontProvider) {
+    const defaultFontPath = resolveDefaultFontPath();
+    fontProvider = new NodeFontProvider(defaultFontPath ? { defaultFontPath } : undefined);
+    setFontLoader(fontProvider);
+  }
+  const base = { events: { emit: () => {} }, fonts: fontProvider, hostEnv: 'node' } as HostPorts & { assets?: unknown };
   if (assets) base.assets = buildAssetResolver(assets);
   return base;
 }
 
+let fontProvider: NodeFontProvider | null = null;
+
 /** 三角网格体积（绝对值）与包围盒。 */
 function shapeMetrics(s: Shape): { volume: number; bbox: [number, number, number, number, number, number] } {
   const { positions, indices } = s;
+  if (!positions || !indices) {
+    const kids = (s as unknown as { children?: Shape[] }).children;
+    if (Array.isArray(kids) && kids.length > 0) {
+      let volume = 0;
+      let xmin = Infinity, ymin = Infinity, zmin = Infinity;
+      let xmax = -Infinity, ymax = -Infinity, zmax = -Infinity;
+      for (const kid of kids) {
+        const m = shapeMetrics(kid);
+        volume += m.volume;
+        xmin = Math.min(xmin, m.bbox[0]); ymin = Math.min(ymin, m.bbox[1]); zmin = Math.min(zmin, m.bbox[2]);
+        xmax = Math.max(xmax, m.bbox[3]); ymax = Math.max(ymax, m.bbox[4]); zmax = Math.max(zmax, m.bbox[5]);
+      }
+      return { volume, bbox: [xmin, ymin, zmin, xmax, ymax, zmax] };
+    }
+    return { volume: 0, bbox: [0, 0, 0, 0, 0, 0] };
+  }
   let v6 = 0;
   let xmin = Infinity, ymin = Infinity, zmin = Infinity;
   let xmax = -Infinity, ymax = -Infinity, zmax = -Infinity;
@@ -148,6 +190,7 @@ export async function rehearse(
     return out;
   }
   const shapeNames: string[] = [];
+  const brepShapeNames: string[] = [];
   for (const key of res1.outputs.keys()) {
     const name = String(key);
     const shape = res1.outputs.get(asPartName(name)) as Shape;
@@ -155,6 +198,8 @@ export async function rehearse(
     out.shapes.set(name, { volume: m.volume, bbox: m.bbox });
     out.outputs.push(name);
     shapeNames.push(name);
+    // 纯结构 compound（group/assembly）没有自己的 BREP 句柄，跳过 exportBrep。
+    if (shape.positions && shape.indices) brepShapeNames.push(name);
   }
   if (res1.activeValues) {
     for (const [k, v] of res1.activeValues as Map<string, unknown>) {
@@ -193,8 +238,8 @@ export async function rehearse(
   }
 
   // 第 2 趟：给每个 Shape 输出追加 exportBrep，拿 BREP 文本（FCStd Shape 缓存）。
-  if (shapeNames.length > 0) {
-    const exports = shapeNames
+  if (brepShapeNames.length > 0) {
+    const exports = brepShapeNames
       .map((n, i) => `const __fc_brep_${i} = cad.exportBrep(${n})`)
       .join('\n');
     const rt2 = createRuntime(ports(assets));
@@ -205,7 +250,7 @@ export async function rehearse(
     }
     const active = res2.activeValues as Map<string, unknown> | undefined;
     if (active) {
-      shapeNames.forEach((n, i) => {
+      brepShapeNames.forEach((n, i) => {
         const brep = active.get(`__fc_brep_${i}` as never);
         if (typeof brep === 'string' && brep.length > 0) {
           const f = out.shapes.get(n);
