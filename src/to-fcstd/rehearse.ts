@@ -172,6 +172,39 @@ export async function exportLocalizedBreps(
   return out;
 }
 
+/**
+ * 隐式草图（beginSketch 终端，无 JS 变量）的局部 BREP 导出：
+ * builder 的 `build()` 幂等，可在原脚本末尾追加 `<builderVar>.build()` 取面形状，
+ * 再按 Placement 逆变换导出局部 BREP（Location 0；随后由 applyBrepLocation 注入 Placement）。
+ */
+export async function exportBuilderSketchBreps(
+  code: string,
+  params: Record<string, unknown> | undefined,
+  specs: { builderVar: string; placement: { px: number; py: number; pz: number; q0: number; q1: number; q2: number; q3: number } }[],
+): Promise<(string | undefined)[]> {
+  await ensureOcct();
+  if (specs.length === 0) return [];
+  const lines: string[] = [];
+  specs.forEach((s, i) => {
+    const inv = inversePlacement(s.placement);
+    lines.push(`const __fc_bsk_${i} = ${s.builderVar}.build()`);
+    lines.push(
+      `const __fc_bloc_${i} = cad.place(__fc_bsk_${i}, { rotation: [${inv.rotation.join(', ')}], position: [${inv.position.join(', ')}] })`,
+    );
+    lines.push(`const __fc_bbrep_${i} = cad.exportBrep(__fc_bloc_${i})`);
+  });
+  const rt = createRuntime(ports());
+  const res = await rt.execute(`${code}\n${lines.join('\n')}\n`, params ? { params } : undefined);
+  if (res.failedAt) {
+    throw new Error(`faijs implicit-sketch pass failed at ${res.failedAt.callee}: ${res.failedAt.message}`);
+  }
+  const active = res.activeValues as Map<string, unknown> | undefined;
+  return specs.map((_, i) => {
+    const brep = active?.get(`__fc_bbrep_${i}` as never);
+    return typeof brep === 'string' && brep.length > 0 ? brep : undefined;
+  });
+}
+
 /** 四元数 (x,y,z,w) → 旋转矩阵行主序 3x3。 */
 function rotMatrix(q0: number, q1: number, q2: number, q3: number): number[] {
   const x = q0, y = q1, z = q2, w = q3;

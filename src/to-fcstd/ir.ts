@@ -27,6 +27,7 @@ export type FcProp =
   | { tag: 'string'; type: 'App::PropertyString'; value: string }
   | { tag: 'bool'; type: 'App::PropertyBool'; value: boolean }
   | { tag: 'float'; type: string; value: number } // PropertyLength / PropertyDistance / PropertyAngle / ...
+  | { tag: 'varFloat'; value: number } // App::VarSet 动态属性 App::PropertyFloat（带动态属性 XML 属性）
   | { tag: 'int'; type: 'App::PropertyEnumeration' | 'App::PropertyInteger'; value: number }
   | { tag: 'placement'; value: FcPlacement }
   | { tag: 'vector'; value: Vec3 }
@@ -54,6 +55,8 @@ export interface FcNode {
   outputVar?: string;
   /** 转换期 Shape 缓存的 BREP 文本；写入 `<name>.Shape.brp`。 */
   brep?: string;
+  /** 隐式草图（beginSketch 终端，无 JS 变量）的 BREP 来源：builder 变量名，转换期追加 `.build()` 导出缓存。 */
+  brepFromBuilder?: string;
   /** 备注（rebuilt 失去约束等）。 */
   notes?: string[];
 }

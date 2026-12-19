@@ -517,3 +517,22 @@ type FcNode =
   - `place(shape, {rotation:[x,y,z,w], position:[x,y,z]})` → `Part::Compound`（Links=[base] + Placement）。
   - `revolve` 支持真实发射形态 `axisPoint` + 度制 `angle`。
 - 校验：`to-fcstd.test.ts` 7 项全过（新增 sketchOnPlane+extrude、profile+revolve、place+placed-primitive 三例），全部经本机 `freecadcmd` touch+recompute 比对。
+
+### 11.2 增量（builder 链 / 语义图元 / App::VarSet 表达式提升）
+
+- **草图空间姿态（实测）**：
+  - `Sketcher::SketchObject` 无 Shape 缓存时 FreeCAD 读盘会丢弃 `Placement`（实测 Placement 读回零），因此隐式草图也必须写本地 `.brp` 缓存；`convert.ts` 对 builder 终端隐式草图在转换期追加 `<builderVar>.build()` + 逆 Placement 导出局部 BREP，再 `applyBrepLocation` 注入 Location。
+  - `Part::Extrusion.Dir` 是世界系方向：Base 为草图且脚本给标量长度时，默认 `Dir` 取草图平面法向（非恒 `[0,0,1]`），否则 YZ/XZ 等平面拉伸方向错误。
+  - FreeCAD `SketchObject.Shape.Volume` 报 0（平面线框/面），校验期望对草图节点只比 bbox。
+- **`beginSketch` builder 链与 `createSketch({shapes})`**：
+  - builder 逐步静态演进：`beginSketch(plane/opts)` → `rect/roundedRect/circle/ellipse/polygon/slot/trapezoid/line/polyline/arc/...`（`shapeFromBuilderArgs` 位置参数表 + 别名/hole→mode:'s'/at 归一）、`constraint`、`moveTo/lineTo/arcTo/close`（游标累计几何）；`build()` 发射 SketchObject，终端 `.extrude()/.revolve()` 发射隐式草图 + Part::Extrusion/Part::Revolution。
+  - `shapesToCanonical` 对齐 faijs sketch/op.ts：`expandShapes` 展开语义图元（rect 生成 4 line、circle、隐含 coincident/horizontal 等约束）+ `resolveSketchConstraintRefs`；角度经 `angleSlotToRadians`（与运行时启发式一致），`ArcAngle=100` 仍过滤记账。
+  - 限制（显式 gap）：`as:'wire'`、shape 句柄 ref（`rect.corner(0)` / 约束 `{of: refView}`）等未覆盖形态；`at` 仅支持数值点。
+  - 参数嵌套表达式（`pnt: [w/2, d/2, -h]` 等 metadata `expr-ref`）在规划期按 `evalScalarExpr` 求值解析。
+- **F2 `App::VarSet` 表达式提升（`Params`）**：
+  - 仅提升纯标量算术顶层参数（数字 / `+ - * /` / 括号 / 已提升参数 / `Math.PI` / `MM`）；`RADIAN`、函数调用等参数保留具体值不绑定。
+  - `App::VarSet` 动态属性统一用 `App::PropertyFloat`（实测 FreeCAD 对 PropertyLength/PropertyAngle 赋值可隐式按 mm/度接受）；XML 动态属性带 `group/doc/attr/ro/hide/status` 属性，`ExpressionEngine` 带 `status="67108864"`，`ObjectDeps` 同时扫描表达式 `Obj.Prop` 依赖。
+  - 绑定范围：`box/cylinder/cone/sphere` 尺寸、`extrude` 的 `LengthFwd/LengthRev`、`revolve` 的 `Angle`（仅当脚本裸值与度制一致时绑定，弧度启发式值不绑定）。实体属性同时写具体数值，表达式经 FreeCAD 重算一致。
+  - 建模语句中嵌套 `expr-ref` 统一按参数环境求值。
+- 校验：`to-fcstd.test.ts` 12 项全过（新增 VarSet 派生参数、extrude 表达式绑定、createSketch shapes、builder build()、builder 终端隐式草图），全部经本机 `freecadcmd` touch+recompute 比对；lint/typecheck/build/编码检查通过。
+- 下一步（F3 余项）：`fillet/chamfer` 选择器→几何签名→`EdgeN` 拓扑对齐；`hole/pocket/drill`；`translate/rotate_euler/scale/mirror` 与 `linearPattern/circularPattern`；`sweep/loft/helix`；`import_brep`；之后 F4 PartDesign Body 提升 pass + 批量语料回归。

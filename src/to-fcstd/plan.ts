@@ -5,6 +5,7 @@
  * 的形态 → 显式 gap（默认拒绝发货），--allow-frozen 时降级为 Part::Feature + BREP 缓存。
  */
 import {
+  expandShapes,
   toFreeCadConstraints,
   toFreeCadGeoms,
   type FcstdSketchCon,
@@ -14,7 +15,7 @@ import {
   type SketchGeom,
 } from '@faicad/faijs/sketch';
 import { contourAnglesToRadians } from '@faicad/faijs/api/profile';
-import { angleSlotToDegrees } from '@faicad/faijs/units';
+import { angleSlotToDegrees, angleSlotToRadians } from '@faicad/faijs/units';
 import {
   FcGapError,
   IDENTITY_PLACEMENT,
@@ -28,7 +29,7 @@ import {
   type Vec3,
 } from './ir.js';
 import type { FrontendLine, FrontendResult } from './frontend.js';
-import { isHostRef } from './frontend.js';
+import { evalScalarExpr, isHostRef } from './frontend.js';
 import type { RehearsalFacts } from './rehearse.js';
 import { fprops, isFreeCadConstraintType } from './xml.js';
 
@@ -193,24 +194,50 @@ const NAMED_PLANES: Record<string, { xAxis: Vec3; normal: Vec3 }> = {
   bottom: { xAxis: [1, 0, 0], normal: [0, -1, 0] },
 };
 
-function frameToPlacement(origin: Vec3, normalRaw: Vec3, xAxisRaw: Vec3): FcPlacement {
+interface PlaneFrame {
+  origin: Vec3;
+  xAxis: Vec3;
+  normal: Vec3;
+}
+
+/** 正交化平面框架（xAxis 投影到与 normal 垂直，y = normal × x）。 */
+function orthonormalFrame(origin: Vec3, normalRaw: Vec3, xAxisRaw: Vec3): PlaneFrame {
   const n = norm(normalRaw);
   const x0 = norm(xAxisRaw);
   const dot = n[0] * x0[0] + n[1] * x0[1] + n[2] * x0[2];
   if (Math.abs(dot) > 1e-6) fail('plane-normal-parallel-xAxis');
   const y = norm(cross(n, x0));
   const x = norm(cross(y, n));
-  const q = quatFromBasis(x, y, n);
-  return { px: origin[0], py: origin[1], pz: origin[2], ...q };
+  return { origin, xAxis: x, normal: n };
 }
 
-/** PlaneSpec（裸名字符串 / {name|plane, origin?, offset?} / {origin, normal, xAxis}）→ Placement。 */
-function placementFromFrames(plane: unknown): FcPlacement {
-  if (plane === undefined || plane === null || plane === 'XY') return IDENTITY_PLACEMENT;
+function frameToPlacement(f: PlaneFrame): FcPlacement {
+  const n = f.normal;
+  const x = f.xAxis;
+  const y = norm(cross(n, x));
+  const q = quatFromBasis(x, y, n);
+  return { px: f.origin[0], py: f.origin[1], pz: f.origin[2], ...q };
+}
+
+/** Placement 旋转后的局部 Z 轴（即草图平面法向）。 */
+function placementNormal(p: FcPlacement): Vec3 {
+  const x = p.q0, y = p.q1, z = p.q2, w = p.q3;
+  return [
+    2 * (x * z + y * w),
+    2 * (y * z - x * w),
+    1 - 2 * (x * x + y * y),
+  ];
+}
+
+/** PlaneSpec（裸名字符串 / {name|plane, origin?, offset?} / {origin, normal, xAxis}）→ 平面框架。 */
+function planeFrame(plane: unknown): PlaneFrame {
+  if (plane === undefined || plane === null || plane === 'XY') {
+    return orthonormalFrame([0, 0, 0], NAMED_PLANES.XY!.normal, NAMED_PLANES.XY!.xAxis);
+  }
   if (typeof plane === 'string') {
     const named = NAMED_PLANES[plane];
     if (!named) fail(`unsupported-plane-name:${plane}`);
-    return frameToPlacement([0, 0, 0], named.normal, named.xAxis);
+    return orthonormalFrame([0, 0, 0], named.normal, named.xAxis);
   }
   if (!isPlainObject(plane)) fail('invalid-plane');
   const nameRaw = plane.name ?? plane.plane;
@@ -223,7 +250,7 @@ function placementFromFrames(plane: unknown): FcPlacement {
     const offset = plane.offset === undefined ? 0 : num(plane.offset, 'plane.offset');
     const n = norm(named.normal);
     const origin: Vec3 = [base[0] + offset * n[0], base[1] + offset * n[1], base[2] + offset * n[2]];
-    return frameToPlacement(origin, named.normal, named.xAxis);
+    return orthonormalFrame(origin, named.normal, named.xAxis);
   }
   const origin = plane.origin === undefined ? ([0, 0, 0] as Vec3) : vec3(plane.origin, 'plane.origin');
   if (plane.normal === undefined) fail('plane-missing-normal');
@@ -231,7 +258,11 @@ function placementFromFrames(plane: unknown): FcPlacement {
   const xAxisRaw = plane.xAxis;
   if (xAxisRaw === undefined) fail('plane-missing-xAxis');
   const xAxis = vec3(xAxisRaw, 'plane.xAxis');
-  return frameToPlacement(origin, normal, xAxis);
+  return orthonormalFrame(origin, normal, xAxis);
+}
+
+function placementFromFrames(plane: unknown): FcPlacement {
+  return frameToPlacement(planeFrame(plane));
 }
 
 /** 2D 轮廓段（faijs ProfileLoop segments）→ canonical sketch geoms（弧度）。 */
@@ -331,9 +362,289 @@ function placementFromPnt(pnt: unknown): FcPlacement {
   return { ...IDENTITY_PLACEMENT, px: p[0], py: p[1], pz: p[2] };
 }
 
-/** 脚本面角度（度）→ canonical 弧度（与 faijs createSketch 入口的 anglesToRadians 对齐）。 */
+/**
+ * 把 faijs 标量表达式源码翻译成 FreeCAD 表达式模板（仅 + - * /、括号、数字、已知标量参数、Math.PI / MM）。
+ * 参数引用写成 `__PARAMS__.<name>` 占位；不可翻译（函数调用、单位常量 RADIAN 等）返回 undefined → 保留具体值不绑定。
+ */
+function translateLiftableExpr(text: string, knownParams: Set<string>): string | undefined {
+  const tokenRe = /\s*(?:(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|([A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)?)|([+\-*/()]))/y;
+  const tokens: { kind: 'num' | 'id' | 'op'; value: string }[] = [];
+  let pos = 0;
+  while (pos < text.length) {
+    while (pos < text.length && /\s/.test(text[pos]!)) pos++;
+    if (pos >= text.length) break;
+    tokenRe.lastIndex = pos;
+    const m = tokenRe.exec(text);
+    if (!m) return undefined;
+    if (m[1] !== undefined) tokens.push({ kind: 'num', value: m[1] });
+    else if (m[2] !== undefined) tokens.push({ kind: 'id', value: m[2] });
+    else if (m[3] !== undefined) tokens.push({ kind: 'op', value: m[3] });
+    pos = tokenRe.lastIndex;
+  }
+  if (tokens.length === 0) return undefined;
+  let i = 0;
+  const peek = () => tokens[i];
+  const parsePrimary = (): string | undefined => {
+    const t = peek();
+    if (!t) return undefined;
+    if (t.kind === 'num') {
+      i++;
+      return t.value;
+    }
+    if (t.kind === 'id') {
+      i++;
+      if (t.value === 'Math.PI') return 'pi';
+      if (t.value === 'MM') return '1';
+      if (knownParams.has(t.value)) return `__PARAMS__.${t.value}`;
+      return undefined;
+    }
+    if (t.kind === 'op' && t.value === '(') {
+      i++;
+      const inner = parseExpr();
+      const close = peek();
+      if (inner === undefined || !close || close.kind !== 'op' || close.value !== ')') return undefined;
+      i++;
+      return `(${inner})`;
+    }
+    return undefined;
+  };
+  const parseUnary = (): string | undefined => {
+    const t = peek();
+    if (t && t.kind === 'op' && (t.value === '+' || t.value === '-')) {
+      i++;
+      const operand = parseUnary();
+      if (operand === undefined) return undefined;
+      return t.value === '-' ? `-(${operand})` : operand;
+    }
+    return parsePrimary();
+  };
+  const parseTerm = (): string | undefined => {
+    let left = parseUnary();
+    if (left === undefined) return undefined;
+    for (;;) {
+      const t = peek();
+      if (!t || t.kind !== 'op' || (t.value !== '*' && t.value !== '/')) break;
+      i++;
+      const right = parseUnary();
+      if (right === undefined) return undefined;
+      left = `(${left} ${t.value} ${right})`;
+    }
+    return left;
+  };
+  const parseExpr = (): string | undefined => {
+    let left = parseTerm();
+    if (left === undefined) return undefined;
+    for (;;) {
+      const t = peek();
+      if (!t || t.kind !== 'op' || (t.value !== '+' && t.value !== '-')) break;
+      i++;
+      const right = parseTerm();
+      if (right === undefined) return undefined;
+      left = `(${left} ${t.value} ${right})`;
+    }
+    return left;
+  };
+  const out = parseExpr();
+  if (out === undefined || i !== tokens.length) return undefined;
+  return out;
+}
+
+/** 脚本面角度槽 → canonical 弧度（与 faijs `angleSlotToRadians` 启发式一致）。 */
 function degToRad(when: boolean, v: unknown): unknown {
-  return when && typeof v === 'number' ? (v * Math.PI) / 180 : v;
+  return when && typeof v === 'number' ? angleSlotToRadians(v) : v;
+}
+
+/** builder 形状的角度字段（与 faijs sketch/op.ts 的 SHAPE_ANGLE_KEYS 同表）。 */
+const SHAPE_ANGLE_KEYS: Record<string, readonly string[]> = {
+  rect: ['angle'], roundedRect: ['angle'], ellipse: ['angle'], polygon: ['angle'],
+  slot: ['angle'], trapezoid: ['angle', 'a1', 'a2'], arc: ['a0', 'a1'],
+};
+
+/** builder 位置参数顺序（与 faijs sketch/shapes.ts SHAPE_POSITIONAL_FIELDS 同表）。 */
+const SHAPE_POSITIONAL_FIELDS: Record<string, readonly string[]> = {
+  rect: ['w', 'd'],
+  roundedRect: ['w', 'd', 'r'],
+  circle: ['r'],
+  ellipse: ['rx', 'ry'],
+  polygon: ['n', 'r'],
+  slot: ['w', 'd'],
+  trapezoid: ['w', 'h', 'a1'],
+  line: ['from', 'to'],
+  polyline: ['pts'],
+  arc: ['cx', 'cy', 'r', 'a0', 'a1'],
+  hyperbola: ['cx', 'cy', 'major', 'minor', 'u0', 'u1'],
+  parabola: ['vx', 'vy', 'focal', 'u0', 'u1'],
+  bspline: ['pts', 'knots', 'weights', 'periodic'],
+  bsplineInterp: ['pts', 'periodic'],
+  point: ['x', 'y'],
+  close: [],
+};
+
+const SHAPE_ALIASES: Record<string, Record<string, string>> = {
+  rect: { width: 'w', x: 'w', xLen: 'w', depth: 'd', height: 'd', y: 'd', yLen: 'd' },
+  roundedRect: { width: 'w', x: 'w', xLen: 'w', depth: 'd', height: 'd', y: 'd', yLen: 'd' },
+  slot: { width: 'w', x: 'w', xLen: 'w', depth: 'd', height: 'd', y: 'd', yLen: 'd' },
+  circle: { radius: 'r' },
+  ellipse: { radiusX: 'rx', a: 'rx', radiusY: 'ry', b: 'ry' },
+  polygon: { sides: 'n', radius: 'r' },
+  trapezoid: { width: 'w', height: 'h', baseAngle: 'a1' },
+  arc: { radius: 'r', startAngle: 'a0', endAngle: 'a1' },
+  hyperbola: { majorRadius: 'major', transverse: 'major', conjugate: 'minor' },
+  parabola: { focus: 'focal', focalDistance: 'focal' },
+};
+
+const CENTERED_SHAPE_KINDS = new Set([
+  'rect', 'roundedRect', 'circle', 'ellipse', 'polygon', 'slot', 'trapezoid',
+]);
+
+function sameShapeValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+  }
+  return Object.is(a, b);
+}
+
+/** builder 实参 → 语义形状对象（对齐 faijs shapeFromArgs：尾随对象并入选项 + 位置参数按表填充）。 */
+function shapeFromBuilderArgs(kind: string, args: unknown[]): Record<string, unknown> {
+  const out: Record<string, unknown> = { kind };
+  const rest = [...args];
+  const setField = (key: string, value: unknown) => {
+    if (out[key] !== undefined && !sameShapeValue(out[key], value)) fail(`shape-field-conflict:${kind}.${key}`);
+    out[key] = value;
+  };
+  while (rest.length > 0 && isPlainObject(rest[rest.length - 1])) {
+    const opts = rest.pop() as Record<string, unknown>;
+    for (const [key, value] of Object.entries(opts)) {
+      if (key === 'kind') {
+        if (value !== kind) fail(`shape-kind-mismatch:${kind}`);
+        continue;
+      }
+      setField(key, value);
+    }
+  }
+  const order = SHAPE_POSITIONAL_FIELDS[kind] ?? [];
+  if (rest.length > order.length) fail(`shape-too-many-positional:${kind}`);
+  rest.forEach((value, i) => setField(order[i]!, value));
+  return out;
+}
+
+/** 语义形状归一（对齐 faijs normalizeShape：别名、hole→mode:'s'、at→cx/cy(x/y)）。 */
+function normalizeSemanticShape(input: unknown): Record<string, unknown> {
+  if (!isPlainObject(input)) fail('sketch-shape-not-object');
+  const kind = input.kind;
+  if (typeof kind !== 'string' || !(kind in SHAPE_POSITIONAL_FIELDS)) return { ...input };
+  const out: Record<string, unknown> = { ...input };
+  const aliases = SHAPE_ALIASES[kind];
+  if (aliases) {
+    for (const [alias, canonical] of Object.entries(aliases)) {
+      if (out[alias] === undefined) continue;
+      const value = out[alias];
+      if (out[canonical] !== undefined && !sameShapeValue(out[canonical], value)) {
+        fail(`shape-alias-conflict:${kind}.${canonical}/${alias}`);
+      }
+      out[canonical] = value;
+      delete out[alias];
+    }
+  }
+  if (out.hole !== undefined) {
+    if (typeof out.hole !== 'boolean') fail(`shape-bad-hole:${kind}`);
+    if (out.hole === true) {
+      if (out.mode !== undefined && out.mode !== 's') fail(`shape-mode-hole-conflict:${kind}`);
+      out.mode = 's';
+    }
+    delete out.hole;
+  }
+  if (out.at !== undefined) {
+    const at = out.at;
+    // 句柄引用（rect.corner(0) 等）不在本转换器覆盖范围，显式 gap。
+    if (isPlainObject(at) && !Array.isArray(at)) fail('shape-at-handle-ref-unsupported');
+    if (!Array.isArray(at) || at.length !== 2 || !Number.isFinite(at[0]) || !Number.isFinite(at[1])) fail(`shape-bad-at:${kind}`);
+    if (kind === 'point') {
+      if (out.x !== undefined && !sameShapeValue(out.x, at[0])) fail('shape-alias-conflict:point.x/at');
+      if (out.y !== undefined && !sameShapeValue(out.y, at[1])) fail('shape-alias-conflict:point.y/at');
+      out.x = at[0];
+      out.y = at[1];
+    } else {
+      if (!CENTERED_SHAPE_KINDS.has(kind)) fail(`shape-at-unsupported:${kind}`);
+      if (out.cx !== undefined && !sameShapeValue(out.cx, at[0])) fail(`shape-alias-conflict:${kind}.cx/at`);
+      if (out.cy !== undefined && !sameShapeValue(out.cy, at[1])) fail(`shape-alias-conflict:${kind}.cy/at`);
+      out.cx = at[0];
+      out.cy = at[1];
+    }
+    delete out.at;
+  }
+  return out;
+}
+
+/** 约束引用归一（对齐 faijs resolveConstraintRefs；句柄引用 `{of:{shape,handle}}` 显式 gap）。 */
+function resolveSketchConstraintRefs(constraints: Record<string, unknown>[]): Record<string, unknown>[] {
+  return constraints.map((c) => {
+    if (!('of' in c) && !('a' in c) && !('b' in c)) return c;
+    const next: Record<string, unknown> = { ...c };
+    for (const key of ['of', 'a', 'b'] as const) {
+      if (!(key in c)) continue;
+      const ref = c[key];
+      if (isPlainObject(ref) && typeof ref.tag !== 'string' && typeof ref.of === 'object') {
+        fail('constraint-shape-handle-ref-unsupported');
+      }
+    }
+    return next;
+  });
+}
+
+/**
+ * 语义图元 shapes（`createSketch({shapes})` / beginSketch builder 累积）→ canonical geoms + constraints。
+ * 步骤对齐 faijs sketch/op.ts：clone → normalizeShape → 角度度→弧度 → expandShapes → resolveConstraintRefs。
+ */
+function shapesToCanonical(
+  shapesRaw: unknown,
+  constraintsRaw: unknown,
+): { geoms: SketchGeom[]; constraints: SketchConstraint[] } {
+  if (!Array.isArray(shapesRaw)) fail('sketch-shapes-missing-array');
+  let shapes: Record<string, unknown>[];
+  try {
+    const cloned = JSON.parse(JSON.stringify(shapesRaw));
+    shapes = (cloned as unknown[]).map((s) => normalizeSemanticShape(s));
+  } catch (e) {
+    if (e instanceof LineFail) throw e;
+    fail(`sketch-shapes-normalize-failed:${e instanceof Error ? e.message : String(e)}`);
+  }
+  for (const s of shapes) {
+    const keys = SHAPE_ANGLE_KEYS[String(s.kind)] ?? [];
+    for (const k of keys) {
+      if (typeof s[k] === 'number') s[k] = angleSlotToRadians(s[k] as number);
+    }
+    if (Array.isArray(s.overrides)) {
+      for (const ov of s.overrides as unknown[]) {
+        if (isPlainObject(ov) && typeof ov.angle === 'number') ov.angle = angleSlotToRadians(ov.angle);
+      }
+    }
+  }
+  if (constraintsRaw !== undefined && !Array.isArray(constraintsRaw)) fail('createSketch-invalid-constraints');
+  let cons: Record<string, unknown>[];
+  try {
+    cons = JSON.parse(JSON.stringify(constraintsRaw ?? [])) as Record<string, unknown>[];
+  } catch {
+    fail('sketch-constraints-not-serializable');
+  }
+  for (const c of cons) {
+    if ((c.kind === 'angle' || c.kind === 'arcAngle') && typeof c.value === 'number') {
+      c.value = angleSlotToRadians(c.value);
+    }
+  }
+  let expansion;
+  let userCons;
+  try {
+    expansion = expandShapes(shapes as never);
+    userCons = resolveSketchConstraintRefs(cons);
+  } catch (e) {
+    if (e instanceof LineFail) throw e;
+    fail(`sketch-shapes-expand-failed:${e instanceof Error ? e.message : String(e)}`);
+  }
+  return {
+    geoms: expansion.geoms as unknown as SketchGeom[],
+    constraints: [...(expansion.constraints as unknown as SketchConstraint[]), ...(userCons as unknown as SketchConstraint[])],
+  };
 }
 
 function scriptFaceSketchToCanonical(geomsRaw: unknown, constraintsRaw: unknown): { geoms: SketchGeom[]; constraints: SketchConstraint[] } {
@@ -368,12 +679,30 @@ export interface PlanContext {
   options: PlanOptions;
 }
 
+/** beginSketch builder 链在规划期的静态状态（逐条 receiver 语句演进）。 */
+interface SketchBuilderState {
+  frame: PlaneFrame;
+  placement: FcPlacement;
+  shapes: Record<string, unknown>[];
+  constraints: unknown[];
+  cursor?: [number, number];
+  built: boolean;
+}
+
+const BUILDER_SHAPE_KINDS = new Set([
+  'rect', 'roundedRect', 'circle', 'ellipse', 'polygon', 'slot', 'trapezoid',
+  'line', 'polyline', 'arc', 'hyperbola', 'parabola', 'bspline', 'bsplineInterp', 'point', 'close',
+]);
+
 /** 执行映射，返回 FcModel；存在未消解 gap 时抛出 FcGapError（带账本）。 */
 export function planFcstd(ctx: PlanContext): FcModel {
   const { frontend, facts, options } = ctx;
   const nodes: FcNode[] = [];
   const usedNames = new Set<string>();
   const varToNode = new Map<string, string>();
+  const builderStates = new Map<string, SketchBuilderState>();
+  /** 草图节点名 → 平面法向（作为默认拉伸方向）。 */
+  const sketchNormals = new Map<string, Vec3>();
   const entries: FcLedgerEntry[] = [];
   const gaps: FcGap[] = [];
   const keepSet = new Set(frontend.keep);
@@ -398,6 +727,13 @@ export function planFcstd(ctx: PlanContext): FcModel {
         const name = raw.name ?? '';
         if ((raw.kind === 'var-ref' || raw.kind === 'param-ref') && varToNode.has(name)) {
           return { ok: true, value: { $shape: varToNode.get(name)! } };
+        }
+        if (raw.kind === 'expr-ref') {
+          const text = (raw as { text?: unknown }).text;
+          if (typeof text !== 'string') return { ok: false, reason: 'expr-ref-missing-text' };
+          const v = evalScalarExpr(text, frontend.paramValues);
+          if (v === undefined) return { ok: false, reason: `unresolved-expr:${text}` };
+          return { ok: true, value: v };
         }
       }
       if (Array.isArray(raw)) {
@@ -466,10 +802,62 @@ export function planFcstd(ctx: PlanContext): FcModel {
     if (brep) props.set('Shape', fprops.partShape(`${nodeName}.Shape.brp`));
   };
 
-  const emitPrimitive = (line: FrontendLine, type: string, varName: string, dims: [string, number][], opts: Record<string, unknown>) => {
+  // ── F2：App::VarSet 表达式提升 ─────────────────────────────────────────────
+  // 仅提升「纯标量算术」顶层参数（数字、+ - * /、括号、其它已提升参数、Math.PI、MM）；
+  // 其余参数（依赖 RADIAN/sqrt/函数等）保持具体值，相关属性不绑定表达式。
+  const liftedParamNames: string[] = [];
+  const liftableParams = new Set<string>();
+  const RESERVED_VARSET_PROPS = new Set(['Label', 'Label2', 'Visibility', 'ExpressionEngine', 'Placement']);
+  for (const [name, rhs] of Object.entries(frontend.paramRhs)) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || RESERVED_VARSET_PROPS.has(name)) continue;
+    const val = frontend.paramValues[name];
+    if (typeof val !== 'number' || !Number.isFinite(val)) continue;
+    if (translateLiftableExpr(rhs, liftableParams) === undefined) continue;
+    liftableParams.add(name);
+    liftedParamNames.push(name);
+  }
+  const argSourcesByStmt = new Map<string, Map<string, (typeof frontend.argSources)[number][]>>();
+  for (const src of frontend.argSources) {
+    let byPath = argSourcesByStmt.get(src.stmtId);
+    if (!byPath) {
+      byPath = new Map();
+      argSourcesByStmt.set(src.stmtId, byPath);
+    }
+    const list = byPath.get(src.path) ?? [];
+    list.push(src);
+    byPath.set(src.path, list);
+  }
+  const pendingBindings = new Map<string, { path: string; template: string }[]>();
+  const bindProp = (nodeName: string, propName: string, line: FrontendLine, pathCandidates: string[]) => {
+    if (liftableParams.size === 0) return;
+    const byPath = argSourcesByStmt.get(line.id);
+    if (!byPath) return;
+    for (const path of pathCandidates) {
+      for (const src of byPath.get(path) ?? []) {
+        if (!src.isExpression) continue;
+        const tr = translateLiftableExpr(src.text, liftableParams);
+        if (tr === undefined) continue;
+        const list = pendingBindings.get(nodeName) ?? [];
+        list.push({ path: propName, template: tr });
+        pendingBindings.set(nodeName, list);
+        return;
+      }
+    }
+  };
+
+  const emitPrimitive = (
+    line: FrontendLine,
+    type: string,
+    varName: string,
+    dims: { prop: string; value: number; paths?: string[] }[],
+    opts: Record<string, unknown>,
+  ) => {
     const name = allocName(varName);
     const props = baseProps(name, placementFromPnt(opts.pnt));
-    for (const [k, v] of dims) props.set(k, fprops.length(v));
+    for (const d of dims) {
+      props.set(d.prop, fprops.length(d.value));
+      if (d.paths) bindProp(name, d.prop, line, d.paths);
+    }
     attachShapeCache(props, varName, name);
     pushNode({ name, type, statementId: line.id, fidelity: 'native', props, outputVar: varName, brep: cacheBrep(varName) });
   };
@@ -518,7 +906,274 @@ export function planFcstd(ctx: PlanContext): FcModel {
     props.set('Geometry', fprops.geometryList(fcGeoms));
     props.set('Constraints', fprops.constraintList([]));
     attachShapeCache(props, varName, name);
+    sketchNormals.set(name, placementNormal(placement));
     pushNode({ name, type: 'Sketcher::SketchObject', statementId: line.id, fidelity: 'native', props, outputVar: varName, brep: cacheBrep(varName) });
+  };
+
+  /** canonical 几何/约束 → FC 草图投影 + 丢弃约束记账。 */
+  const projectSketch = (canonGeoms: SketchGeom[], canonCons: SketchConstraint[]) => {
+    let fcGeoms: FcstdSketchGeom[];
+    let projected: ProjectedConstraints;
+    try {
+      fcGeoms = toFreeCadGeoms(canonGeoms);
+      projected = toFreeCadConstraints(canonCons, canonGeoms);
+    } catch (e) {
+      fail(`sketch-projection-failed:${e instanceof Error ? e.message : String(e)}`);
+    }
+    for (const g of fcGeoms) {
+      if (!['point', 'line', 'circle', 'arc', 'ellipse', 'bspline'].includes(g.kind)) fail(`unsupported-sketch-geom:${g.kind}`);
+    }
+    const kept: FcstdSketchCon[] = [];
+    const dropped: { type: number; reason: string }[] = [];
+    for (const c of projected.constraints) {
+      if (isFreeCadConstraintType(c.type)) kept.push({ ...c, index: kept.length });
+      else dropped.push({ type: c.type, reason: c.type === 100 ? 'faijs-internal-ArcAngle' : 'outside-FreeCAD-enum' });
+    }
+    for (const idx of projected.noops) {
+      dropped.push({ type: -1, reason: `noop:canonical-constraint#${idx}` });
+    }
+    return { fcGeoms, kept, dropped };
+  };
+
+  /** 发射 Sketcher::SketchObject 节点（createSketch / builder build / builder 终端共用）。 */
+  const emitSketchObject = (
+    line: FrontendLine,
+    name: string,
+    outputVar: string | undefined,
+    canonGeoms: SketchGeom[],
+    canonCons: SketchConstraint[],
+    placement: FcPlacement,
+  ): { name: string; fidelity: 'native' | 'rebuilt'; dropped: { type: number; reason: string }[] } => {
+    const { fcGeoms, kept, dropped } = projectSketch(canonGeoms, canonCons);
+    const props = baseProps(name, placement);
+    props.set('Geometry', fprops.geometryList(fcGeoms));
+    props.set('Constraints', fprops.constraintList(kept));
+    if (outputVar) attachShapeCache(props, outputVar, name);
+    sketchNormals.set(name, placementNormal(placement));
+    const fidelity = dropped.length > 0 ? 'rebuilt' : 'native';
+    pushNode({
+      name, type: 'Sketcher::SketchObject', statementId: line.id, fidelity, props, outputVar,
+      brep: outputVar ? cacheBrep(outputVar) : undefined,
+      notes: dropped.length > 0 ? [`dropped constraints: ${dropped.map((d) => d.reason).join(', ')}`] : undefined,
+    });
+    return { name, fidelity, dropped };
+  };
+
+  const emitExtrusionCore = (
+    line: FrontendLine,
+    v: string,
+    baseName: string,
+    specs: { length: number; dir: Vec3; reversed: boolean; lengthRev: number },
+  ) => {
+    const name = allocName(v);
+    const props = baseProps(name);
+    props.set('Base', fprops.link(baseName));
+    props.set('Dir', fprops.vector(specs.dir));
+    props.set('DirMode', fprops.enum(0));
+    props.set('LengthFwd', fprops.distance(specs.length));
+    props.set('LengthRev', fprops.distance(specs.lengthRev));
+    props.set('Reversed', fprops.bool(specs.reversed));
+    props.set('Solid', fprops.bool(true));
+    props.set('Symmetric', fprops.bool(false));
+    props.set('TaperAngle', fprops.angle(0));
+    props.set('TaperAngleRev', fprops.angle(0));
+    props.set('FaceMakerClass', fprops.string('Part::FaceMakerBullseye'));
+    attachShapeCache(props, v, name);
+    pushNode({ name, type: 'Part::Extrusion', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+    return name;
+  };
+
+  const emitRevolutionCore = (
+    line: FrontendLine,
+    v: string,
+    baseName: string,
+    specs: { axis: Vec3; at: Vec3; angleDeg: number },
+  ) => {
+    const name = allocName(v);
+    const props = baseProps(name);
+    props.set('Source', fprops.link(baseName));
+    props.set('Axis', fprops.vector(specs.axis));
+    props.set('Base', fprops.vector(specs.at));
+    props.set('Angle', fprops.float(specs.angleDeg, 'App::PropertyFloatConstraint'));
+    props.set('Solid', fprops.bool(true));
+    props.set('Symmetric', fprops.bool(false));
+    props.set('FaceMakerClass', fprops.string('Part::FaceMakerBullseye'));
+    attachShapeCache(props, v, name);
+    pushNode({ name, type: 'Part::Revolution', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+    return name;
+  };
+
+  const readBuilderPoint = (a: unknown, b?: unknown, what = 'point'): [number, number] => {
+    const pair = Array.isArray(a) && b === undefined ? a : [a, b];
+    if (pair.length !== 2 || typeof pair[0] !== 'number' || !Number.isFinite(pair[0]) || typeof pair[1] !== 'number' || !Number.isFinite(pair[1])) {
+      fail(`builder-bad-${what}`);
+    }
+    return [pair[0], pair[1]];
+  };
+
+  const allocBuilderTag = (state: SketchBuilderState, explicit: unknown): string => {
+    if (typeof explicit === 'string' && explicit.length > 0) return explicit;
+    const used = new Set<string>();
+    for (const s of state.shapes) {
+      if (typeof s.tag === 'string') used.add(s.tag);
+    }
+    let n = 0;
+    while (used.has(`g${n}`)) n++;
+    return `g${n}`;
+  };
+
+  const handleBuilderMethod = (
+    line: FrontendLine,
+    state: SketchBuilderState,
+    callee: string,
+    positional: unknown[],
+    named: Record<string, unknown>,
+  ): { entryObjects: string[]; disposition: 'datum' | 'native' | 'rebuilt' } => {
+    if (state.built) fail('sketch-builder-built');
+    if (BUILDER_SHAPE_KINDS.has(callee)) {
+      if (callee === 'close') {
+        const refRaw = positional[0] ?? named.ref;
+        const target = typeof refRaw === 'string'
+          ? refRaw
+          : isPlainObject(refRaw) && typeof refRaw.ref === 'string' ? refRaw.ref : undefined;
+        state.shapes.push({ kind: 'close', ...(target !== undefined ? { ref: target } : {}) } as Record<string, unknown>);
+        state.cursor = undefined;
+        return { entryObjects: [], disposition: 'datum' };
+      }
+      let params: Record<string, unknown>;
+      try {
+        params = shapeFromBuilderArgs(callee, positional);
+      } catch (e) {
+        if (e instanceof LineFail) throw e;
+        fail(`builder-shape-args:${e instanceof Error ? e.message : String(e)}`);
+      }
+      const tag = allocBuilderTag(state, params.tag);
+      state.shapes.push({ ...params, tag });
+      return { entryObjects: [], disposition: 'datum' };
+    }
+    switch (callee) {
+      case 'constraint': {
+        if (state.built) fail('sketch-builder-built');
+        const c = positional[0] ?? named;
+        if (!isPlainObject(c)) fail('builder-constraint-invalid');
+        state.constraints.push(c);
+        return { entryObjects: [], disposition: 'datum' };
+      }
+      case 'moveTo': {
+        state.cursor = readBuilderPoint(positional[0], positional[1], 'moveTo-args');
+        return { entryObjects: [], disposition: 'datum' };
+      }
+      case 'lineTo': {
+        if (!state.cursor) fail('builder-no-cursor');
+        const to = readBuilderPoint(positional[0], positional[1], 'lineTo-args');
+        const tag = allocBuilderTag(state, undefined);
+        state.shapes.push({ kind: 'line', from: [...state.cursor], to: [...to], tag });
+        state.cursor = to;
+        return { entryObjects: [], disposition: 'datum' };
+      }
+      case 'arcTo': {
+        if (!state.cursor) fail('builder-no-cursor');
+        const r = num(positional[0], 'arcTo.r');
+        if (!(r > 0)) fail('builder-arcTo-radius');
+        const isPair = Array.isArray(positional[1]) && (positional[2] === undefined || typeof positional[2] === 'boolean');
+        const to = isPair
+          ? readBuilderPoint(positional[1], undefined, 'arcTo-args')
+          : readBuilderPoint(positional[1], positional[2], 'arcTo-args');
+        const direction = isPair ? (positional[2] === undefined ? true : positional[2] !== false) : positional[3] !== false;
+        const from = state.cursor;
+        const dx = to[0] - from[0];
+        const dy = to[1] - from[1];
+        const chord = Math.hypot(dx, dy);
+        if (chord === 0) fail('builder-arcTo-zero-chord');
+        if (2 * r < chord - 1e-9) fail('builder-arcTo-radius-too-small');
+        const mx = (from[0] + to[0]) / 2;
+        const my = (from[1] + to[1]) / 2;
+        const h = Math.sqrt(Math.max(0, r * r - (chord / 2) * (chord / 2)));
+        const ux = dx / chord;
+        const uy = dy / chord;
+        const side = direction ? 1 : -1;
+        const cx = mx - side * uy * h;
+        const cy = my + side * ux * h;
+        const toDeg = (rad: number): number => (rad * 180) / Math.PI;
+        const a0 = toDeg(Math.atan2(from[1] - cy, from[0] - cx));
+        const a1 = toDeg(Math.atan2(to[1] - cy, to[0] - cx));
+        const tag = allocBuilderTag(state, undefined);
+        state.shapes.push({ kind: 'arc', cx, cy, r, a0, a1, ccw: direction, tag });
+        state.cursor = to;
+        return { entryObjects: [], disposition: 'datum' };
+      }
+      case 'build': {
+        if (state.shapes.length === 0) fail('sketch-builder-empty');
+        state.built = true;
+        const v = singleOut(line);
+        const name = allocName(v);
+        const { geoms, constraints } = shapesToCanonical(state.shapes, state.constraints);
+        const built = emitSketchObject(line, name, v, geoms, constraints, state.placement);
+        return { entryObjects: [built.name], disposition: built.fidelity };
+      }
+      case 'extrude': {
+        if (state.shapes.length === 0) fail('sketch-builder-empty');
+        state.built = true;
+        const v = singleOut(line);
+        const sketchName = allocName(`${v}_sketch`);
+        const { geoms, constraints } = shapesToCanonical(state.shapes, state.constraints);
+        const built = emitSketchObject(line, sketchName, undefined, geoms, constraints, state.placement);
+        nodes[nodes.length - 1]!.brepFromBuilder = line.receiver;
+        // builder 终端：`sk.extrude(10)` = `{ length: 10 }`；其余直接透传 options
+        const first = positional[0];
+        const opts = typeof first === 'number' ? { ...named, length: num(first, 'length') } : optionsFrom(positional, 0, named);
+        if (opts.upTo !== undefined || opts.backwardUpTo !== undefined) fail('extrude-upTo-unsupported');
+        if (opts.offset !== undefined && opts.offset !== 0) fail('extrude-offset-unsupported');
+        if (opts.combine !== undefined && opts.combine !== 'union') fail('extrude-combine-cut-unsupported');
+        if (opts.baseFeature !== undefined) fail('extrude-baseFeature-unsupported');
+        const dir = opts.normal !== undefined ? norm(vec3(opts.normal, 'normal')) : placementNormal(state.placement);
+        const reversed = opts.mode === 'backward';
+        if (opts.mode !== undefined && !['forward', 'backward'].includes(String(opts.mode))) fail(`extrude-mode:${String(opts.mode)}`);
+        const lengthRev = opts.backwardLength === undefined ? 0 : num(opts.backwardLength, 'backwardLength');
+        if (lengthRev < 0) fail('extrude-negative-backwardLength');
+        if (lengthRev > 0 && reversed) fail('extrude-backwardLength-with-mode-backward');
+        const length = opts.length === undefined ? 10 : num(opts.length, 'length');
+        const extName = emitExtrusionCore(line, v, built.name, { length, dir, reversed, lengthRev });
+        const lengthPaths = typeof first === 'number'
+          ? ['positional[0]', 'args.length']
+          : ['args.length', 'positional[0].length', 'positional[0]'];
+        bindProp(extName, 'LengthFwd', line, lengthPaths);
+        if (opts.backwardLength !== undefined) bindProp(extName, 'LengthRev', line, ['args.backwardLength']);
+        return { entryObjects: [built.name, extName], disposition: built.fidelity };
+      }
+      case 'revolve': {
+        if (state.shapes.length === 0) fail('sketch-builder-empty');
+        state.built = true;
+        const v = singleOut(line);
+        const sketchName = allocName(`${v}_sketch`);
+        const { geoms, constraints } = shapesToCanonical(state.shapes, state.constraints);
+        const built = emitSketchObject(line, sketchName, undefined, geoms, constraints, state.placement);
+        nodes[nodes.length - 1]!.brepFromBuilder = line.receiver;
+        const first = positional[0];
+        let angleRaw: unknown;
+        let opts: Record<string, unknown>;
+        if (typeof first === 'number') {
+          angleRaw = first;
+          opts = { ...named };
+          if (positional[1] !== undefined) opts.axis = positional[1];
+        } else {
+          opts = optionsFrom(positional, 0, named);
+          angleRaw = opts.angle;
+        }
+        if (typeof angleRaw !== 'number' || !Number.isFinite(angleRaw)) fail('revolve-angle-missing');
+        const axis = opts.axis !== undefined ? norm(vec3(opts.axis, 'axis')) : state.frame.xAxis;
+        const atRaw = opts.axisPoint ?? opts.at;
+        const at = atRaw === undefined ? state.frame.origin : vec3(atRaw, 'axisPoint');
+        const angleDeg = angleSlotToDegrees(angleRaw);
+        const revName = emitRevolutionCore(line, v, built.name, { axis, at, angleDeg });
+        if (Math.abs(angleDeg - angleRaw) < 1e-12) {
+          bindProp(revName, 'Angle', line, typeof first === 'number' ? ['positional[0]', 'args.angle'] : ['args.angle', 'positional[0].angle']);
+        }
+        return { entryObjects: [built.name, revName], disposition: built.fidelity };
+      }
+      default:
+        fail(`receiver-method-unmapped:${callee}`);
+    }
   };
 
   for (const line of frontend.lines) {
@@ -531,7 +1186,13 @@ export function planFcstd(ctx: PlanContext): FcModel {
           entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
           continue;
         }
-        fail(`receiver-method-unmapped:${callee}`);
+        const state = builderStates.get(line.receiver);
+        if (!state) fail(`receiver-method-unmapped:${callee}`);
+        const { positional, named } = resolveLine(line);
+        const result = handleBuilderMethod(line, state, callee, positional, named);
+        if (outVar) builderStates.set(outVar, state);
+        entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: result.disposition, objects: result.entryObjects });
+        continue;
       }
       if (NON_MODELING_CALLEES.has(callee)) {
         entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
@@ -541,13 +1202,63 @@ export function planFcstd(ctx: PlanContext): FcModel {
       const { positional, named } = resolveLine(line);
 
       switch (callee) {
+        case 'beginSketch': {
+          const first = positional[0];
+          const extra = positional[1];
+          let opts: Record<string, unknown>;
+          if (first === undefined) {
+            if (extra !== undefined) fail('beginSketch-bad-args');
+            opts = {};
+          } else if (typeof first === 'string') {
+            if (extra !== undefined && !isPlainObject(extra)) fail('beginSketch-bad-args');
+            const ex = (extra ?? {}) as Record<string, unknown>;
+            if (ex.plane !== undefined) fail('beginSketch-duplicate-plane');
+            opts = { ...ex, plane: first };
+          } else if (isPlainObject(first)) {
+            if (extra !== undefined) fail('beginSketch-bad-args');
+            const hasOptionKeys = first.plane !== undefined || first.as !== undefined || first.diagnose !== undefined;
+            const hasFrame = Array.isArray(first.origin) && Array.isArray(first.normal);
+            if (hasOptionKeys && hasFrame) fail('beginSketch-mixed-options-frame');
+            if (hasOptionKeys) opts = { ...first };
+            else if (hasFrame) opts = { plane: first };
+            else fail('beginSketch-bad-args');
+          } else {
+            fail('beginSketch-bad-args');
+          }
+          if (opts.as !== undefined && opts.as !== 'face') fail(`beginSketch-as-unsupported:${String(opts.as)}`);
+          let planeSpec: unknown = opts.plane;
+          if (opts.origin !== undefined || opts.offset !== undefined) {
+            const pos: Record<string, unknown> = {};
+            if (opts.origin !== undefined) pos.origin = opts.origin;
+            if (opts.offset !== undefined) pos.offset = opts.offset;
+            if (typeof planeSpec === 'string') planeSpec = { plane: planeSpec, ...pos };
+            else if (isPlainObject(planeSpec)) planeSpec = { ...planeSpec, ...pos };
+            else planeSpec = { plane: 'XY', ...pos };
+          }
+          const frame = planeFrame(planeSpec);
+          const state: SketchBuilderState = {
+            frame,
+            placement: frameToPlacement(frame),
+            shapes: [],
+            constraints: [],
+            built: false,
+          };
+          const v = singleOut(line);
+          builderStates.set(v, state);
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'datum', objects: [] });
+          continue;
+        }
         case 'box': {
           const w = num(positional[0], 'width');
           const d = num(positional[1], 'depth');
           const h = num(positional[2], 'height');
           const opts = optionsFrom(positional, 3, named);
           const v = singleOut(line);
-          emitPrimitive(line, 'Part::Box', v, [['Length', w], ['Width', d], ['Height', h]], opts);
+          emitPrimitive(line, 'Part::Box', v, [
+            { prop: 'Length', value: w, paths: ['positional[0]'] },
+            { prop: 'Width', value: d, paths: ['positional[1]'] },
+            { prop: 'Height', value: h, paths: ['positional[2]'] },
+          ], opts);
           break;
         }
         case 'cylinder': {
@@ -555,7 +1266,10 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const h = num(positional[1], 'height');
           const opts = optionsFrom(positional, 2, named);
           const v = singleOut(line);
-          emitPrimitive(line, 'Part::Cylinder', v, [['Radius', r], ['Height', h]], opts);
+          emitPrimitive(line, 'Part::Cylinder', v, [
+            { prop: 'Radius', value: r, paths: ['positional[0]'] },
+            { prop: 'Height', value: h, paths: ['positional[1]'] },
+          ], opts);
           break;
         }
         case 'cone': {
@@ -564,14 +1278,18 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const h = num(positional[2], 'height');
           const opts = optionsFrom(positional, 3, named);
           const v = singleOut(line);
-          emitPrimitive(line, 'Part::Cone', v, [['Radius1', r1], ['Radius2', r2], ['Height', h]], opts);
+          emitPrimitive(line, 'Part::Cone', v, [
+            { prop: 'Radius1', value: r1, paths: ['positional[0]'] },
+            { prop: 'Radius2', value: r2, paths: ['positional[1]'] },
+            { prop: 'Height', value: h, paths: ['positional[2]'] },
+          ], opts);
           break;
         }
         case 'sphere': {
           const r = num(positional[0], 'radius');
           const opts = optionsFrom(positional, 1, named);
           const v = singleOut(line);
-          emitPrimitive(line, 'Part::Sphere', v, [['Radius', r]], opts);
+          emitPrimitive(line, 'Part::Sphere', v, [{ prop: 'Radius', value: r, paths: ['positional[0]'] }], opts);
           break;
         }
         case 'union':
@@ -602,43 +1320,22 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const cfgRaw = positional[0] ?? named;
           if (!isPlainObject(cfgRaw)) fail('createSketch-missing-args');
           const cfg = cfgRaw as Record<string, unknown>;
-          if (cfg.shapes !== undefined) fail('createSketch-shapes-not-supported');
+          if (cfg.as !== undefined && cfg.as !== 'face') fail(`createSketch-as-unsupported:${String(cfg.as)}`);
           const placement = placementFromFrames(cfg.plane);
-          const { geoms: canonGeoms, constraints: canonCons } = scriptFaceSketchToCanonical(cfg.geoms, cfg.constraints);
-          let fcGeoms: FcstdSketchGeom[];
-          let projected: ProjectedConstraints;
-          try {
-            fcGeoms = toFreeCadGeoms(canonGeoms);
-            projected = toFreeCadConstraints(canonCons, canonGeoms);
-          } catch (e) {
-            fail(`sketch-projection-failed:${e instanceof Error ? e.message : String(e)}`);
-          }
-          for (const g of fcGeoms) {
-            if (!['point', 'line', 'circle', 'arc', 'ellipse', 'bspline'].includes(g.kind)) fail(`unsupported-sketch-geom:${g.kind}`);
-          }
-          const kept: FcstdSketchCon[] = [];
-          const dropped: { type: number; reason: string }[] = [];
-          for (const c of projected.constraints) {
-            if (isFreeCadConstraintType(c.type)) kept.push({ ...c, index: kept.length });
-            else dropped.push({ type: c.type, reason: c.type === 100 ? 'faijs-internal-ArcAngle' : 'outside-FreeCAD-enum' });
-          }
-          for (const idx of projected.noops) {
-            dropped.push({ type: canonCons[idx] ? -1 : -1, reason: `noop:canonical-constraint#${idx}` });
+          let canonGeoms: SketchGeom[];
+          let canonCons: SketchConstraint[];
+          if (cfg.shapes !== undefined) {
+            if (cfg.geoms !== undefined) fail('createSketch-shapes-and-geoms-conflict');
+            ({ geoms: canonGeoms, constraints: canonCons } = shapesToCanonical(cfg.shapes, cfg.constraints));
+          } else {
+            ({ geoms: canonGeoms, constraints: canonCons } = scriptFaceSketchToCanonical(cfg.geoms, cfg.constraints));
           }
           const v = singleOut(line);
           const name = allocName(v);
-          const props = baseProps(name, placement);
-          props.set('Geometry', fprops.geometryList(fcGeoms));
-          props.set('Constraints', fprops.constraintList(kept));
-          attachShapeCache(props, v, name);
-          pushNode({
-            name, type: 'Sketcher::SketchObject', statementId: line.id,
-            fidelity: dropped.length > 0 ? 'rebuilt' : 'native', props, outputVar: v, brep: cacheBrep(v),
-            notes: dropped.length > 0 ? [`dropped constraints: ${dropped.map((d) => d.reason).join(', ')}`] : undefined,
-          });
+          const built = emitSketchObject(line, name, v, canonGeoms, canonCons, placement);
           entries.push({
-            statementId: line.id, callee, outputs: line.outputs, disposition: dropped.length > 0 ? 'rebuilt' : 'native',
-            objects: [name], droppedConstraints: dropped.length > 0 ? dropped : undefined,
+            statementId: line.id, callee, outputs: line.outputs, disposition: built.fidelity,
+            objects: [built.name], droppedConstraints: built.dropped.length > 0 ? built.dropped : undefined,
           });
           continue;
         }
@@ -682,11 +1379,14 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const baseName = varToNode.get(baseVar)!;
           const second = positional[1];
           let length = 10;
-          let dir: Vec3 = [0, 0, 1];
+          let dir: Vec3 = sketchNormals.get(baseName) ?? [0, 0, 1];
           let reversed = false;
           let lengthRev = 0;
+          let lengthPaths: string[] | undefined;
+          let lengthRevPaths: string[] | undefined;
           if (typeof second === 'number') {
             length = num(second, 'length');
+            lengthPaths = ['positional[1]'];
           } else if (isVec3(second)) {
             const v = vec3(second, 'dir');
             const len = Math.hypot(v[0], v[1], v[2]);
@@ -706,31 +1406,31 @@ export function planFcstd(ctx: PlanContext): FcModel {
               lengthRev = num(opts.backwardLength, 'backwardLength');
               if (lengthRev < 0) fail('extrude-negative-backwardLength');
               if (lengthRev > 0 && reversed) fail('extrude-backwardLength-with-mode-backward');
+              lengthRevPaths = ['args.backwardLength'];
             }
-            if (opts.length !== undefined) length = num(opts.length, 'length');
+            if (opts.length !== undefined) {
+              length = num(opts.length, 'length');
+              lengthPaths = ['args.length', 'positional[1].length'];
+            }
           }
           const v = singleOut(line);
-          const name = allocName(v);
-          const props = baseProps(name);
-          props.set('Base', fprops.link(baseName));
-          props.set('Dir', fprops.vector(dir));
-          props.set('DirMode', fprops.enum(0));
-          props.set('LengthFwd', fprops.distance(length));
-          props.set('LengthRev', fprops.distance(lengthRev));
-          props.set('Reversed', fprops.bool(reversed));
-          props.set('Solid', fprops.bool(true));
-          props.set('Symmetric', fprops.bool(false));
-          props.set('TaperAngle', fprops.angle(0));
-          props.set('TaperAngleRev', fprops.angle(0));
-          props.set('FaceMakerClass', fprops.string('Part::FaceMakerBullseye'));
-          attachShapeCache(props, v, name);
-          pushNode({ name, type: 'Part::Extrusion', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          const extName = emitExtrusionCore(line, v, baseName, { length, dir, reversed, lengthRev });
+          if (lengthPaths) bindProp(extName, 'LengthFwd', line, lengthPaths);
+          if (lengthRevPaths) bindProp(extName, 'LengthRev', line, lengthRevPaths);
           break;
         }
         case 'revolve': {
           const baseVar = shapeRef(positional[0], 'revolve-base');
           const baseName = varToNode.get(baseVar)!;
-          const opts = optionsFrom(positional, 1, named);
+          let opts: Record<string, unknown>;
+          let anglePathCandidates: string[];
+          if (typeof positional[1] === 'number') {
+            opts = { ...optionsFrom(positional, 2, named), angle: positional[1] };
+            anglePathCandidates = ['positional[1]', 'args.angle'];
+          } else {
+            opts = optionsFrom(positional, 1, named);
+            anglePathCandidates = ['args.angle', 'positional[1].angle'];
+          }
           const axis = norm(vec3(opts.axis ?? ([0, 0, 1] as Vec3), 'axis'));
           // faijs 0.50 脚本面：`axisPoint` 优先（`at` 为旧名），`angle` 基单位是度（含裸弧度启发式折算）
           const atRaw = opts.axisPoint ?? opts.at;
@@ -738,17 +1438,9 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const angleRaw = opts.angle === undefined ? 360 : num(opts.angle, 'angle');
           const angleDeg = angleSlotToDegrees(angleRaw);
           const v = singleOut(line);
-          const name = allocName(v);
-          const props = baseProps(name);
-          props.set('Source', fprops.link(baseName));
-          props.set('Axis', fprops.vector(axis));
-          props.set('Base', fprops.vector(at));
-          props.set('Angle', fprops.float(angleDeg, 'App::PropertyFloatConstraint'));
-          props.set('Solid', fprops.bool(true));
-          props.set('Symmetric', fprops.bool(false));
-          props.set('FaceMakerClass', fprops.string('Part::FaceMakerBullseye'));
-          attachShapeCache(props, v, name);
-          pushNode({ name, type: 'Part::Revolution', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          const revName = emitRevolutionCore(line, v, baseName, { axis, at, angleDeg });
+          // FreeCAD PropertyAngle 表达式求值为「度」；仅当脚本裸数值与度制一致时绑定（弧度启发式值不绑定）
+          if (Math.abs(angleDeg - angleRaw) < 1e-12) bindProp(revName, 'Angle', line, anglePathCandidates);
           break;
         }
         case 'boolean': {
@@ -777,6 +1469,30 @@ export function planFcstd(ctx: PlanContext): FcModel {
         entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'gap', objects: [], reason: e.reason });
       }
     }
+  }
+
+  // F2：存在表达式绑定时创建 App::VarSet（Params），前置为第一个对象。
+  if (pendingBindings.size > 0) {
+    const paramsName = allocName('Params');
+    const varProps = new Map<string, FcProp>();
+    varProps.set('Label', fprops.string(paramsName));
+    varProps.set('Visibility', fprops.bool(true));
+    for (const name of liftedParamNames) varProps.set(name, fprops.varFloat(frontend.paramValues[name] as number));
+    for (const [nodeName, binds] of pendingBindings) {
+      const node = nodes.find((n) => n.name === nodeName);
+      if (!node) continue;
+      const bindings = binds.map((b) => ({
+        path: b.path,
+        expression: b.template.replaceAll('__PARAMS__', paramsName),
+      }));
+      node.props.set('ExpressionEngine', fprops.expressionEngine(bindings));
+    }
+    nodes.unshift({
+      name: paramsName, type: 'App::VarSet', statementId: 'varname', fidelity: 'datum', props: varProps,
+    });
+    entries.unshift({
+      statementId: 'varname', callee: 'VarSet', outputs: [], disposition: 'datum', objects: [paramsName],
+    });
   }
 
   // 可见性：未被下游消费的节点（或显式 keep 的输出）可见。

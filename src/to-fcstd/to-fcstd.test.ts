@@ -36,21 +36,28 @@ describe('faijs → FCStd', () => {
   it('图元 + 布尔：box - cylinder → Part::Box/Cylinder/Cut，自读回与 FreeCAD 重算一致', async () => {
     const res = await convertFaijsToFcstd(BOX_CUT, { label: 'boxcut' });
     expect(res.ledger.gaps).toEqual([]);
-    expect(res.ledger.entries.map((e) => e.disposition)).toEqual(['native', 'native', 'native']);
-    expect(res.ledger.entries[0]!.callee).toBe('box');
+    expect(res.ledger.entries.map((e) => e.disposition)).toEqual(['datum', 'native', 'native', 'native']);
+    expect(res.ledger.entries[0]!.callee).toBe('VarSet');
+    expect(res.ledger.entries[1]!.callee).toBe('box');
 
     const parsed = await parseDocumentXml(res.documentXml);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(parsed.value.objects.map((o) => [o.name, o.type])).toEqual([
+      ['Params', 'App::VarSet'],
       ['box', 'Part::Box'],
       ['hole', 'Part::Cylinder'],
       ['cut', 'Part::Cut'],
     ]);
-    const cutProps = parsed.value.objects[2]!.properties;
+    // 标量参数 w 提升为 App::VarSet 属性并绑定 box.Length = Params.w
+    const boxProps = parsed.value.objects[1]!.properties;
+    expect(boxProps.get('ExpressionEngine')?.valueXml).toContain('path="Length"');
+    expect(boxProps.get('ExpressionEngine')?.valueXml).toContain('expression="Params.w"');
+    expect(res.documentXml).toContain('<Property name="w" type="App::PropertyFloat"');
+    const cutProps = parsed.value.objects[3]!.properties;
     expect(cutProps.get('Base')?.valueXml).toContain('Link value="box"');
     expect(cutProps.get('Tool')?.valueXml).toContain('Link value="hole"');
-    // shape cache 成员存在
+    // shape cache 成员存在（VarSet 无 Shape 缓存）
     expect(Object.keys(res.entries).sort()).toEqual([
       'Document.xml', 'box.Shape.brp', 'cut.Shape.brp', 'hole.Shape.brp',
     ]);
@@ -86,6 +93,69 @@ describe('faijs → FCStd', () => {
     expect(v.problems).toEqual([]);
     const ext = v.report?.['e'];
     expect(ext?.volume).toBeCloseTo(1000, 1);
+  }, 180000);
+
+  it('VarSet 表达式提升：派生标量参数（w/d/h/k）写入 App::VarSet，属性表达式经 FreeCAD 重算得到正确体积', async () => {
+    const code = `const w = 20
+const k = 0.5
+const d = w * k + 5
+const h = 15
+const b = cad.box(w * 2, d, h)
+const hole = cad.cylinder(w / 4, h * 2, { pnt: [w / 2, d / 2, -h] })
+const cut = cad.subtract(b, hole)
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'varset' });
+    expect(res.ledger.gaps).toEqual([]);
+    const parsed = await parseDocumentXml(res.documentXml);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.objects.map((o) => [o.name, o.type])).toEqual([
+      ['Params', 'App::VarSet'],
+      ['b', 'Part::Box'],
+      ['hole', 'Part::Cylinder'],
+      ['cut', 'Part::Cut'],
+    ]);
+    const vars = parsed.value.objects[0]!.properties;
+    for (const name of ['w', 'k', 'd', 'h']) expect(vars.has(name)).toBe(true);
+    const boxXml = parsed.value.objects[1]!.properties.get('ExpressionEngine')?.valueXml ?? '';
+    expect(boxXml).toContain('path="Length"');
+    expect(boxXml).toContain(`expression="(Params.w * 2)"`);
+    expect(boxXml).toContain('path="Width"');
+    expect(boxXml).toContain('expression="Params.d"');
+    const cylXml = parsed.value.objects[2]!.properties.get('ExpressionEngine')?.valueXml ?? '';
+    expect(cylXml).toContain('expression="(Params.w / 4)"');
+    expect(cylXml).toContain('expression="(Params.h * 2)"');
+
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['cut']?.volume).toBeCloseTo(40 * 15 * 15 - Math.PI * 25 * 15, 0);
+  }, 180000);
+
+  it('extrude LengthFwd 表达式绑定：参数 len 经 VarSet 驱动 Part::Extrusion', async () => {
+    const code = `const len = 5
+const s = cad.createSketch({
+  geoms: [
+    { tag: 'l1', kind: 'line', x1: 0, y1: 0, x2: 20, y2: 0 },
+    { tag: 'l2', kind: 'line', x1: 20, y1: 0, x2: 20, y2: 10 },
+    { tag: 'l3', kind: 'line', x1: 20, y1: 10, x2: 0, y2: 10 },
+    { tag: 'l4', kind: 'line', x1: 0, y1: 10, x2: 0, y2: 0 },
+  ],
+})
+const e = cad.extrude(s, len)
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'extbind' });
+    expect(res.ledger.gaps).toEqual([]);
+    const parsed = await parseDocumentXml(res.documentXml);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const ext = parsed.value.objects.find((o) => o.name === 'e')!;
+    expect(ext.properties.get('ExpressionEngine')?.valueXml).toContain('path="LengthFwd"');
+    expect(ext.properties.get('ExpressionEngine')?.valueXml).toContain('expression="Params.len"');
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['e']?.volume).toBeCloseTo(1000, 1);
   }, 180000);
 
   it('草图圆弧角度按脚本面（度）处理，faijs 内部 ArcAngle(100) 被过滤并记账', async () => {
@@ -191,5 +261,61 @@ const r = cad.subtract(p, hole)
     expect(v.ran).toBe(true);
     expect(v.problems).toEqual([]);
     expect(v.report?.['r']?.volume).toBeCloseTo(1000 - Math.PI * 4 * 10, 1);
+  }, 180000);
+
+  it('createSketch({shapes}) 语义图元（rect + hole circle）→ SketchObject + Extrusion，FreeCAD 重算带孔体积', async () => {
+    const code = `const s = cad.createSketch({
+  shapes: [
+    { kind: 'rect', w: 20, d: 10 },
+    { kind: 'circle', r: 2, at: [5, 2], hole: true },
+  ],
+})
+const e = cad.extrude(s, 5)
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'shapes' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Extrusion']);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['e']?.volume).toBeCloseTo(20 * 10 * 5 - Math.PI * 4 * 5, 0);
+  }, 180000);
+
+  it('beginSketch(...).rect().circle().build() + extrude → builder 链展开为草图 + 拉伸', async () => {
+    const code = `const s = cad.beginSketch('XY').rect(20, 10).circle(2, { at: [5, 2], hole: true }).build()
+const e = cad.extrude(s, 5)
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'builder' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
+      ['beginSketch', 'datum'],
+      ['rect', 'datum'],
+      ['circle', 'datum'],
+      ['build', 'native'],
+      ['extrude', 'native'],
+    ]);
+    expect(res.model.nodes.map((n) => [n.name, n.type])).toEqual([
+      ['s', 'Sketcher::SketchObject'],
+      ['e', 'Part::Extrusion'],
+    ]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['e']?.volume).toBeCloseTo(20 * 10 * 5 - Math.PI * 4 * 5, 0);
+  }, 180000);
+
+  it('beginSketch 终端 .extrude()：隐式草图 + Part::Extrusion，无约束丢失且 FreeCAD 重算体积正确', async () => {
+    const code = `const f = cad.beginSketch('YZ', { offset: 3 }).rect(20, 10).extrude(5)
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'terminal' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => [n.name, n.type])).toEqual([
+      ['f_sketch', 'Sketcher::SketchObject'],
+      ['f', 'Part::Extrusion'],
+    ]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['f']?.volume).toBeCloseTo(20 * 10 * 5, 0);
   }, 180000);
 });

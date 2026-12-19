@@ -97,6 +97,15 @@ function constraintXml(c: import('@faicad/faijs/sketch').FcstdSketchCon): string
 
 /** 序列化单个属性（带属性名）。 */
 export function serializeProperty(name: string, p: FcProp): string {
+  if (p.tag === 'varFloat') {
+    return `<Property name="${geomEsc(name)}" type="App::PropertyFloat" group="" doc="" attr="0" ro="0" hide="0" status="2097152"><Float value="${num(p.value)}"/></Property>`;
+  }
+  if (p.tag === 'expressionEngine') {
+    const inner = `<ExpressionEngine count="${p.bindings.length}">${p.bindings
+      .map((b) => `<Expression path="${geomEsc(b.path)}" expression="${geomEsc(b.expression)}"/>`)
+      .join('')}</ExpressionEngine>`;
+    return `<Property name="${geomEsc(name)}" type="App::PropertyExpressionEngine" status="67108864">${inner}</Property>`;
+  }
   let inner = '';
   let type = '';
   switch (p.tag) {
@@ -144,13 +153,7 @@ export function serializeProperty(name: string, p: FcProp): string {
       type = 'Sketcher::PropertyConstraintList';
       inner = `<ConstraintList count="${p.constraints.length}">${p.constraints.map(constraintXml).join('')}</ConstraintList>`;
       break;
-    case 'expressionEngine':
-      type = 'App::PropertyExpressionEngine';
-      inner = `<ExpressionEngine count="${p.bindings.length}">${p.bindings
-        .map((b) => `<Expression path="${geomEsc(b.path)}" expression="${geomEsc(b.expression)}"/>`)
-        .join('')}</ExpressionEngine>`;
-      break;
-  }
+    }
   return `<Property name="${geomEsc(name)}" type="${type}">${inner}</Property>`;
 }
 
@@ -165,12 +168,19 @@ function propsOf(o: FcObjectXml): [string, FcProp][] {
   return o.props instanceof Map ? [...o.props.entries()] : o.props;
 }
 
-/** 从 link 属性收集对象依赖（写 `<ObjectDeps>` 用）。 */
+/** 从 link / 表达式属性收集对象依赖（写 `<ObjectDeps>` 用）。 */
 function objectDeps(o: FcObjectXml): string[] {
   const deps = new Set<string>();
   for (const [, p] of propsOf(o)) {
     if (p.tag === 'link' && p.value) deps.add(p.value);
     if (p.tag === 'linkList') for (const v of p.value) if (v) deps.add(v);
+    if (p.tag === 'expressionEngine') {
+      for (const b of p.bindings) {
+        for (const m of b.expression.matchAll(/([A-Za-z_][A-Za-z0-9_]*)\.[A-Za-z_]/g)) {
+          if (m[1]) deps.add(m[1]);
+        }
+      }
+    }
   }
   return [...deps];
 }
@@ -243,6 +253,7 @@ export const fprops = {
   distance: (value: number): FcProp => ({ tag: 'float', type: 'App::PropertyDistance', value }),
   angle: (value: number): FcProp => ({ tag: 'float', type: 'App::PropertyAngle', value }),
   float: (value: number, type = 'App::PropertyFloat'): FcProp => ({ tag: 'float', type, value }),
+  varFloat: (value: number): FcProp => ({ tag: 'varFloat', value }),
   enum: (value: number): FcProp => ({ tag: 'int', type: 'App::PropertyEnumeration', value }),
   placement: (value: FcPlacement): FcProp => ({ tag: 'placement', value }),
   vector: (value: Vec3): FcProp => ({ tag: 'vector', value }),

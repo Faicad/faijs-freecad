@@ -3,10 +3,10 @@
  */
 import { writeZipEntries } from '@faicad/faijs/io/zip';
 import { analyzeFaijs } from './frontend.js';
-import { rehearse, exportLocalizedBreps, applyBrepLocation } from './rehearse.js';
+import { rehearse, exportLocalizedBreps, exportBuilderSketchBreps, applyBrepLocation } from './rehearse.js';
 import { IDENTITY_PLACEMENT } from './ir.js';
 import { planFcstd } from './plan.js';
-import { buildDocumentXml, type FcObjectXml } from './xml.js';
+import { buildDocumentXml, fprops, type FcObjectXml } from './xml.js';
 import { verifyFcstdDocument, verifyFcstdEntries } from './verify.js';
 import type { FcLedger, FcModel, FcNode } from './ir.js';
 import { FcGapError } from './ir.js';
@@ -59,6 +59,24 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
 
   const model = planFcstd({ frontend, facts, options: { allowFrozen: opts.allowFrozen === true } });
 
+  // 隐式草图（beginSketch 终端，无 JS 变量）没有现成 Shape 事实：转换期追加 `.build()` 导出局部 BREP 缓存。
+  // SketchObject 无 Shape 缓存时 FreeCAD 读盘会丢弃 Placement（实测），所以缓存必须补齐。
+  const hiddenSketches = model.nodes.filter((n) => n.brepFromBuilder && !n.brep);
+  if (hiddenSketches.length > 0) {
+    const specs = hiddenSketches.map((n) => {
+      const pl = n.props.get('Placement');
+      if (!pl || pl.tag !== 'placement') throw new Error(`implicit sketch ${n.name} has no Placement`);
+      return { builderVar: n.brepFromBuilder!, placement: pl.value };
+    });
+    const breps = await exportBuilderSketchBreps(frontend.expandedCode, opts.params, specs);
+    hiddenSketches.forEach((n, i) => {
+      const local = breps[i];
+      if (!local) throw new Error(`faijs implicit-sketch pass produced no BREP for ${n.name}`);
+      n.brep = applyBrepLocation(local, specs[i]!.placement);
+      n.props.set('Shape', fprops.partShape(`${n.name}.Shape.brp`));
+    });
+  }
+
   // 带非单位 Placement 且带 Shape 缓存的节点：缓存必须写成「局部分 + BREP 顶层 Location=Placement」
   // （FreeCAD 读盘会用 Shape 缓存的 Location 覆盖 Placement；世界系烘焙会让 Placement 丢）。
   const toLocalize: { node: FcNode; varName: string; placement: { px: number; py: number; pz: number; q0: number; q1: number; q2: number; q3: number } }[] = [];
@@ -107,7 +125,11 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
   for (const n of model.nodes) {
     if (!n.outputVar || n.fidelity === 'datum') continue;
     const f = facts.shapes.get(n.outputVar);
-    if (f) expected[n.name] = { volume: f.volume, bbox: f.bbox };
+    if (f) {
+      // SketchObject.Shape 是平面线框/面，FreeCAD 报 Volume=0；只比 bbox（及后续几何）。
+      const volume = n.type === 'Sketcher::SketchObject' ? 0 : f.volume;
+      expected[n.name] = { volume, bbox: f.bbox };
+    }
   }
   return { bytes, ledger: model.ledger, documentXml, entries, model, expected };
 }
