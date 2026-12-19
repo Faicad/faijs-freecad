@@ -96,7 +96,7 @@ export function isJsExpr(v: unknown): v is JsExpr {
  * its root compound). Recurses through list wrappers (`LinkList` etc.) so
  * `Shapes`-style multi-inputs yield every member.
  */
-function collectLinkValues(node: FcstdProperty, out: string[]): void {
+export function collectLinkValues(node: FcstdProperty, out: string[]): void {
   if (node.tagName === 'Link') {
     const v = node.attributes['value'];
     if (v !== undefined && v !== '') out.push(v);

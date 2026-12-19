@@ -19,11 +19,12 @@ import type { EdgeOrdinalRemap } from './edge-remap.js';
 import {
   translateObject, isJsExpr, jsExpr, BODY_CHAIN_BASE,
   LINK_INPUT_PROPS, LINK_LIST_INPUT_PROPS, prepareContoursForEmission,
+  collectLinkValues,
 } from './feature-translate.js';
 import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { LeafParam } from './params.js';
 import type { Contour, SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
-import { hasConstraintClosedLoop } from './sketch-loop-topology.js';
+import { hasConstraintClosedLoop, openChainIsContinuous } from './sketch-loop-topology.js';
 import { type Placement, isIdentityPlacement, invertApplyPlacement, placementOf, planeBasis } from './placement.js';
 import { isNonModelingType } from './structural-types.js';
 import type { DraftDrawing } from './draft-draw.js';
@@ -213,6 +214,10 @@ export function generateModel(
   partFeatureRebuilds?: ReadonlyMap<string, PartFeatureRebuild>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
+  // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
+  // `Source`) must not be emitted as an open wire — see
+  // collectClosedProfileSketchRefs.
+  const closedProfileRefs = collectClosedProfileSketchRefs(doc);
   // GOTCHA (test_geomop corpus, 2026-09-20): a dependency on a Body
   // CONTAINER (Part::Cut with Tool→Body) really waits for the Body's
   // features to have built the chain — expand the dep to the member
@@ -406,16 +411,26 @@ export function generateModel(
       // `cad.createSketch` unconditionally. There is NO "predict the crash" gate
       // here anymore: a static-pass sketch failing at run time is a severe
       // bug by definition, not something to bake around.
-      // `hasConstraintClosedLoop` is still used — but ONLY as the static
-      // decide-for-bake discriminator below: a PROVABLY OPEN profile (zero
-      // convert-time loops AND no coincident/numeric cycle — Maxim Air
-      // Sketch188's open V) is baked from FreeCAD's solved on-disk geometry
-      // (a convert-time static decision), while closed-topology sketches
-      // (Kitchen_cabinet Sketch037 et al.) emit parametrically.
+      // `hasConstraintClosedLoop` is still used — as the static product-form
+      // discriminator below: a PROVABLY OPEN profile (zero convert-time loops
+      // AND no coincident/numeric cycle — Maxim Air Sketch188's open V) is a
+      // PATH, not a broken face. See G1-open below.
       const provablyOpen = !!inputs &&
         verdict?.loopCount === 0 &&
         !hasConstraintClosedLoop(inputs.geoms, inputs.constraints);
-      if (inputs && inputs.geoms.length > 0 && !provablyOpen) {
+      // G1-open (plan §6.1, 2026-12-19): a PROVABLY OPEN profile is not a
+      // defect — it is a PATH (sweep spine / loft rail / PathArray path). The
+      // previous static decision baked every such sketch from FreeCAD's solved
+      // geometry, which silently deleted the spine and cascaded into
+      // `sweep-spine-baked-upstream` / `loft-section-baked-upstream` /
+      // `part-revolution-source-baked-upstream` gaps. Emit it instead as an
+      // open wire: the run-time op re-solves the same constraints and chains
+      // the authored segments (`as:'wire'` + chainOpenSegments), so the
+      // consumer gets real parametric geometry. Gated on the consumer role:
+      // a sketch referenced as `Profile`/`Source` still needs a FACE.
+      const openWire = !!provablyOpen && inputs !== undefined &&
+        !closedProfileRefs.has(name) && openChainIsContinuous(inputs.geoms);
+      if (inputs && inputs.geoms.length > 0 && (!provablyOpen || openWire)) {
         const v = emitVar(name);
         variables.set(name, v);
         // A3 (D3 (b), 2026-09-28): the sketch's (attachment-resolved) Placement
@@ -457,6 +472,9 @@ export function generateModel(
             // this point when external (if any) is present.
             external: inputs.external,
             plane,
+            // G1-open: 'wire' ⇒ run-time chainOpenSegments (authoring order,
+            // no auto-close) instead of the closed-contour face build.
+            ...(openWire ? { as: 'wire' as const } : {}),
           },
         };
         calls.push(sketchCall);
@@ -517,6 +535,10 @@ export function generateModel(
         // threw E_SKETCHC_NO_GEOMS. Name the cause explicitly instead.
         const reason = inputs && inputs.geoms.length === 0
           ? 'sketch-empty-geoms'
+          : provablyOpen && closedProfileRefs.has(name)
+            ? 'sketch-open-but-closed-profile-consumer'
+          : provablyOpen && inputs !== undefined && !openChainIsContinuous(inputs.geoms)
+            ? 'sketch-open-chain-broken'
           : verdict?.reason
           ?? (verdict?.level === 'L0' && (verdict.loopCount === 0 || (contours && contours.length === 0))
             ? 'sketch-solved-no-closed-loop'
@@ -1620,6 +1642,34 @@ function collectShapeObjectLinkRefs(doc: FcstdDocument): Set<string> {
   for (const o of doc.objects) {
     if (shapeFileMemberOf(o) === undefined) continue;
     for (const p of o.properties.values()) walk(p);
+  }
+  return refs;
+}
+
+/**
+ * Sketches referenced through a CLOSED-PROFILE role: `Profile` (Pad / Pocket /
+ * Extrusion / AdditivePipe) and `Source` (Part::Revolution). These consumers
+ * need a face, so such a sketch must never be emitted as an open wire —
+ * `cad.revolve` on a 1D curve throws `E_REVOLVE_ZERO_THICKNESS`, and a Pad on
+ * an open profile fails at run time (plan §6.1, G1-open).
+ *
+ * Only direct Link/LinkSub values are consulted: an expression or a plain
+ * dynamic-property reference does not drive a geometry op, so it imposes no
+ * product-form requirement.
+ */
+function collectClosedProfileSketchRefs(doc: FcstdDocument): ReadonlySet<string> {
+  const sketchNames = new Set(
+    doc.objects.filter((o) => o.type === 'Sketcher::SketchObject').map((o) => o.name),
+  );
+  const refs = new Set<string>();
+  for (const o of doc.objects) {
+    for (const propName of ['Profile', 'Source'] as const) {
+      const p = o.properties.get(propName);
+      if (!p) continue;
+      const vals: string[] = [];
+      collectLinkValues(p, vals);
+      for (const v of vals) if (sketchNames.has(v)) refs.add(v);
+    }
   }
   return refs;
 }

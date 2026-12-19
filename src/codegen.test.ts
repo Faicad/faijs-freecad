@@ -875,7 +875,13 @@ describe('M5 codegen', () => {
   // zero-loop yet run fine). The sound gate bakes only a PROVABLY OPEN profile
   // (zero convert-time loops AND no coincident/numeric cycle — the constraint
   // topology check `hasConstraintClosedLoop`): Maxim Air Sketch188's open V.
-  it('bakes a PROVABLY OPEN sketch (zero-loop verdict + no constraint cycle) as sketch-solved-no-closed-loop', () => {
+  //
+  // G1-open (plan §6.1, 2026-12-19): a provably-open sketch is a PATH, not a
+  // broken face — but this one is referenced as `Profile` by a Pad, so it still
+  // needs a FACE and must be baked; the reason now names that product-form gate
+  // (`sketch-open-but-closed-profile-consumer`) instead of the generic
+  // `sketch-solved-no-closed-loop`.
+  it('bakes a PROVABLY OPEN sketch consumed as Profile as sketch-open-but-closed-profile-consumer', () => {
     const doc: FcstdDocument = {
       objects: [
         simpleObj('Sketcher::SketchObject', 'Sketch', {}),
@@ -885,7 +891,7 @@ describe('M5 codegen', () => {
       meta: new Map(),
     };
     // 开口 V 形（Maxim Air Sketch188 的形态）：geoms 非空、无闭合约束 →
-    // 拓扑可证开口，运行期必抛 E_SKETCHC_NO_CONTOUR，必须 bake
+    // 拓扑可证开口；但 Pad.Profile 需要面，仍必须 bake（G1-open 消费角色门）。
     const inputs = new Map([['Sketch', {
       geoms: [
         { kind: 'line' as const, x1: 0, y1: 0, x2: 10, y2: 20 },
@@ -900,7 +906,7 @@ describe('M5 codegen', () => {
       't', undefined, undefined, undefined, undefined, undefined, inputs,
     );
     const sketch = r.objects.find((o) => o.name === 'Sketch');
-    expect(sketch).toMatchObject({ disposition: 'baked', reason: 'sketch-solved-no-closed-loop' });
+    expect(sketch).toMatchObject({ disposition: 'baked', reason: 'sketch-open-but-closed-profile-consumer' });
     expect(r.code).not.toContain('cad.createSketch(');
   });
 

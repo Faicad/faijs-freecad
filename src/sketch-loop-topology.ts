@@ -61,6 +61,51 @@ function endOrdinal(at: At | undefined): 0 | 1 | undefined {
 }
 
 /**
+ * G1-open (plan §6.1): static mirror of the run-time OPEN-CHAIN builder
+ * (`contour.js::chainOpenSegments`, `OPEN_CHAIN_TOL = 1e-6`).
+ *
+ * A provably-open sketch can be emitted as `as:'wire'`, which makes the
+ * run-time op chain the authored segments in order and throw
+ * `E_SKETCHC_DISJOINT` on the first join that misses. This predicate runs the
+ * SAME decision at convert time on the projected inputs, so a broken chain is
+ * baked with an explicit gap instead of shipping a guaranteed run failure.
+ *
+ * Same three rules as the kernel: authored order (no reordering), each segment
+ * may be flipped, never skip a break. Construction geometry and points do not
+ * participate; any other non-chainable profile kind (an ellipse arc) returns
+ * false — its endpoints cannot be verified statically, so the caller must not
+ * gamble on it.
+ *
+ * @param geoms canonical sketch geometry (the would-be `cad.createSketch` inputs)
+ * @param tol join tolerance (default mirrors `OPEN_CHAIN_TOL`)
+ * @returns true when the profile segments form ONE continuous authored chain.
+ */
+export function openChainIsContinuous(geoms: SketchGeom[], tol = 1e-6): boolean {
+  let tail: P | undefined;
+  for (const g of geoms) {
+    if (g.construction || g.kind === 'point') continue;
+    const ends = endpointPair(g);
+    if (!ends) return false; // ellipse arc / unknown kind — cannot verify statically
+    const [a, b] = ends;
+    if (tail === undefined) {
+      tail = b;
+      continue;
+    }
+    const near = (p: P, q: P): boolean => Math.hypot(p.x - q.x, p.y - q.y) <= tol;
+    if (near(tail, a)) {
+      tail = b;
+      continue;
+    }
+    if (near(tail, b)) {
+      tail = a;
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+/**
  * Decide whether canonical sketch geometry + constraints guarantee a closed
  * profile loop (gate for baking a parametric `cad.createSketch`).
  *
