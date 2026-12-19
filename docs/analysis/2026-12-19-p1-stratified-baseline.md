@@ -251,12 +251,12 @@ freecadcmd 调用契约（实测坑，已固化在脚本注释里）：直接执
 - **候选**：converted 254/300；其中 ran 243/300（46 件转换失败，11 件转换成功但运行失败，含 Man04 这类 2D-only 件）。
 - **配对判定 243 对**：**MATCH 212（87.2%）、MISMATCH 31（12.8%）、NEAR 0**。MATCH 的 worst 中位数 4.5e-14、最大 3.3e-8，远严于 1e-5 门限，说明通过者不是「侥幸过线」。
 
-### 8.4 MISMATCH 分类（31 件）
+### 8.4 MISMATCH 分类（31 件，逐类实证归因见 §8.5–§8.7）
 
-1. **轮廓差异型（9 件，ISO606 链轮）**：体积/面积几乎一致（dv≈4e-9）但 bbox 尺寸差约 13%——齿形外轮廓不同，属真实几何分歧。
-2. **几何缺失型（约 12 件）**：候选 solid 数少于真值——Simple door 4→1、Faucet 3→2、Raspberry Pi 4B 89→1、pololu-A500 46→13、pin-header 系列 23→11 / 55→19 等，转换静默丢失零件。**实证归因见 §8.6**（主根因是 `.brp` 冻结载体被 `import_brep` 单零件收敛截断，其次多 loose 根未聚合导致运行时只导最后一个终端）。
-3. **重复/翻倍型（约 7 件）**：E_clip 1→2（体积 2×）、Tapa 1→2（2.5×）、DN15 1→5（6.8×）、TV_50inches（2×）——初判疑似对称/阵列特征被重复发射，**实证归因见 §8.5**（并非阵列：是累计链中间特征混入候选 terminal 集合）。
-4. **其它**：T-slot 螺母长度差 48%、Generic siphoned box 体积 +6.5%（bbox 相同，内部壁厚差异）等。
+1. **几何缺失型（13 件）**：候选 solid 数少于真值——Simple door 4→1、Faucet 3→2、Double doors 7→4、Simple window fixed 2→1、1x4-pin-header 23→11、pololu-A500 46→13、DFN-8 22→7、SFR25_1K 10→6、3x4-pin-header 55→19、parametric_axial_bearing 17→1、Mabuchi 13→12、pcb-terminal-block 41→28、Raspberry Pi 4B 89→1。**归因见 §8.6**（主根因是 `.brp` 冻结载体被 `import_brep` 单零件收敛截断，其次多 loose 根未聚合导致运行时只导最后一个终端）。
+2. **轮廓差异型（12 件）**：solids 数相等且体积/面积几乎一致（链轮 dv≤4.3e-9），但 bbox 尺寸项 worst 0.0399~0.2565——10 件 ISO606 链轮（z08/10/11/18/20/21/28/30/31/38），加 xtal-2016（dv=0，仅 x 向差 0.3）与 T-slot 圆螺母（dv=1.7e-7，y 向差 48%）。**归因见 §8.7**：链轮是环面保守框假象（非几何分歧），xtal/T-slot 是 `Part::Box` Length/Width 互换的真实缺陷。
+3. **重复/翻倍型（4 件）**：E_clip 1→2（体积 2×）、Tapa 1→2（2.5×）、DN15 1→5（6.8×）、TV_50inches 1→1（dv=1.0）——**归因见 §8.5**（并非阵列：是累计链中间特征混入候选 terminal 集合 / baked 修饰特征被当累计叠加）。
+4. **其它真实体积差（2 件）**：Generic siphoned box（dv=6.5%，bbox 相同）实为**真值陈旧 Shape**；Block_and_3_pile（dv=3.1e-3）是**草图附着偏移丢失 50mm**。两件均在 §8.7 归因。
 
 **关键结论：31 件 MISMATCH 的 gaps 与 checkErrors 全部为 0**——转换器自认为完全成功，但几何不符。这实证了方案 §8 的论点：RUN-OK 不能作为交付判据，几何 parity 必须是硬门。
 
@@ -314,7 +314,34 @@ axial-bearing 的 `Body__chain = cad.union(Pocket, PolarPattern)` 得 417.832（
 - E. 转换器对「Body + 多个 loose 根」以及「多个互不引用的 loose 根」必须生成顶层 terminal `cad.compound`，对齐真值 `pick_roots` 的多根集合；仅当文档天然单根时才允许单 terminal。
 - F. Body 链折叠把 pattern/fillet/chamfer 一类终态修饰特征改为「替换链头」（与 §8.5-C 同一修复），并复核 `dropSubsumed` 的成员折叠判据是否应与真值共用「引用包含」而非体积包含。
 
-### 8.7 复跑方式
+### 8.7 轮廓差异型归因（实证，2026-12-19）
+
+方法：逐件把真值 STEP 与候选 STEP 用**同一个** FreeCAD 导入器（`Import.insert` + 与 `parity-judge-fc.py` 相同的容器/基准过滤）量 shape/solid/逐面不变量，交叉核对生成代码落盘（临时工具 `out/dump-model.ts`）、FCStd 属性探针（`Part::Box` 尺寸、对象 InList/OutList、Placement）与 `.brp` 头 `Locations`。12 件轮廓差异型只有两种根因（A 链轮保守框假象 10 件、B `Part::Box` 参数互换 2 件）；另把 3 件在归因中一并定案的相关缺陷（C 真值陈旧 Shape、D 草图附着偏移丢失、E DFN-8 双缺陷）记在同节。
+
+**A. ISO606 链轮 10 件：环面（Toroid）保守 BoundBox 假象——几何其实一致。**
+
+z08/z10/z11/z18/z20/z21/z28/z30/z31/z38 全部 worst 0.0399~0.2565，且全部来自 bbox 尺寸项；dv≤4.3e-9、dA≤4.3e-9，solids 1→1。逐件检查超界面（face.BoundBox 超出该面顶点范围）：**所有超界面都是 Toroid 面，且每个 torus 面都超界**（z08：18/18；z10：22/22；z11：20/24；其余同型）。这些环面来自 Groove 车槽的齿根圆弧（Tr=5 弧绕轴线旋转生成）。真值侧 bbox 是紧的（z11 ±9.9499 = De/2），候选侧放大到 ±11.2912，但候选导入后的**顶点范围与真值一致**（±9.9237 vs ±9.9499；齿顶 9.95 在 Pad-only 测量中同样到达）。结论：同一几何、同一 OCCT 内核，差别只在 STEP 写法——真值 STEP 由 FreeCAD 导出（环面在导入侧得紧框），候选 STEP 由 faijs/OCCT-wasm 导出（环面的未裁剪参数域被导入器算成保守框）。**这是判定口径/导出器问题，不是齿形几何分歧**：该类占 MISMATCH 的 10/31，是最大的单一「假 MISMATCH」来源。建议 judge 增加「顶点范围」或最优 bbox 通道复核，或要求导出端写裁剪参数域；修复前不应把它计入转换缺陷。
+
+**B. xtal-2016 与 T-slot 圆螺母：`Part::Box` Length/Width 互换（真实缺陷）。**
+
+- xtal-2016：FCStd `Box` 为 Length(X)=1.6、Width(Y)=2、Height(Z)=0.9，生成代码却发 `cad.box({ width: 2, depth: 1.6, height: 0.9 })`——width/depth 恰好互换。box 体积与表面积对 L↔W 互换不变，于是 dv=0、dA=2.1e-16，只有外廓换向：候选 bbox xMax=0.8 vs 真值 0.5（x 向差 0.3），质心 x 偏移 0.065（相对 scale）。
+- T-slot_2020_round_roll-in_nut_M5：FCStd `Box` Length=13.5、Width=6，生成 `cad.box({ width: 6, depth: 13.5, ... })`，y 向外廓 13.5 vs 真值 7 → dSize y=0.4815；dv=1.7e-7，另有 dA=9.6%（该 Box 参与的融合体表面构成随之改变）。
+- 位置：`feature-translate.ts` 的 `Part::Box` 分支把 Length 写进 depth、Width 写进 width（约 1861-1877 行）。修复：`width ← Length`、`depth ← Width`。
+
+**C. Generic siphoned box：真值侧陈旧 Shape（转换器无错）。**
+
+保存态 FCStd 里 `Pad002.Shape` 竟是「Pad001 − spoke2」（差值恰 166,190.251 = π·23²·100）；freecadcmd recompute 后 Pad002=2,768,940.38、PolarPattern=3,070,163.0、Pocket=838,061.39。v3 真值取的是保存态（786,604.43），候选 838,029.105 与 **recompute 后**真值相对差 3.85e-5（NEAR 带内），与保存态差 6.5%。复算口径还证明 FCStd PolarPattern = 基态 ∪ 7 个旋转 tool，候选口径 C（Pad001 ∪ 8 份）与 recompute 后一致。结论：转换器语义正确，属**真值采集需防陈旧 Shape**（建议 truth worker 先 recompute 再取 Shape，或至少在 AddSubShape 为负/异常时告警）。残余 3.85e-5 仍高于 MATCH 门限，来源待查（疑 STEP 写出/布尔噪声），但方向明确。
+
+**D. Block_and_3_pile_assembly：草图附着偏移丢失 50mm（真实缺陷）。**
+
+真值 `Extrude_Sketch`（Part::Extrusion）bbox z=[-5950,+50]——草画面在 z=+50、沿 −z 拉伸 6000。生成代码 `Sketch304` 的 `plane.origin=[0,0,0]`，`cad.extrude(Sketch304,{length:6000,normal:[0,0,-1]})` 从 z=0 起拉 → 候选 z∈[-6000,0]，zMin 比真值低 50，dv=3.13e-3。体积差精确吻合三根 r500 桩各差 50 高：ΔV=117,809,724.5 = 3·π·500²·50（实测 ΔV=37,780,263,564.5−37,662,453,840.0）。根因：转换器合成 A3 平面帧时丢了 Sketch304 的附着偏移（应为 [0,0,50]）。
+
+**E. DFN-8-6x5mm：两处独立缺陷叠加（22→7 solids，dv=4.65%）。**
+
+1. **`cad.import_brep` 单零件收敛**（同 §8.6-A）：`Array=import_brep("PartShape9")`（8 solids/0.702）与 `Clone001=import_brep("PartShape14")`（9 solids/3.57151）被 `loadBrep` 截为各 1 solid，丢 15 个实例；候选因此仅 7 solids / 84.12mm³ vs 真值 22 solids / 88.218mm³。
+2. **`cad.place(Clone__place,…)` 二次施加**：`Clone` 是 Draft `_Clone`（`Objects`→`Pocket`），Document Placement=(0.00454014,0.0117579,0.0465888)，而资产 `PartShape15.brp` 头 `Locations` 已内嵌同一平移；真值直接读 `o.Shape`（Placement 已烘焙，bbox z=[0.0466,0.9466]），转换器又发一次 place → 候选 Clone z=[0.0932,0.9932]。**Converter 侧根因**：`codegen.ts` 的 `isPrePlaced = (prePlacedAssets?.has(name) ?? false) && childShapeAssets.has(name)`（约 752-753 行）——`prePlacedAssets` 的 embedded==placement 判定本会命中 Clone，但 `childShapeAssets`（约 250-260 行）只收「被其它 shape carrier 依赖」的对象，而 probe 实测 `Clone.InList=[]`（无任何引用者），于是跳过条件不成立、place 照发。该 `childShapeAssets` 限制是旧真值口径（truth 在原始 `.brp` 上再叠 Document Placement，HBS_assembly Cut002）的遗留；现行 `fcstd-truth-worker.py` 已改为直接读 `o.Shape`（Placement 已烘焙，见该文件 11-13 行注释），因此 **embedded==placement 的跳过应放宽到 root**。HBS_assembly 两件当年按旧口径调的，需在 parity 复跑中翻案验证。
+
+### 8.8 复跑方式
 
 ```
 node scripts/p1-truth-pipeline.ts --only out/p1-stratified-sample.txt --out out/truth --jobs 6
