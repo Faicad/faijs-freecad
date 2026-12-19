@@ -1,0 +1,166 @@
+/**
+ * P1 parity 真值管线驱动（方案 §8：truth 生成）。
+ *
+ * 用本机 FreeCAD 1.1 的 `freecadcmd.exe` 逐件打开语料 .FCStd，产出：
+ *   - `truth.jsonl`：每件一条记录（根对象判定、体积/面积/bbox/质心/solid 数、
+ *     STEP 导出状态），resume 友好；
+ *   - `steps/<seq>-<hash>.step`：根形状复合体 STEP（parity 复核的裁判几何）；
+ *   - `summary.json`：ok / 失败 / 超时计数。
+ *
+ * 为什么不是直接读内嵌 `.brp`：FreeCAD 打开后 `Shape` 即显示口径最终几何
+ * （见长期记忆里的帧口径结论）；且不需要第二套 OCP 解释器。
+ *
+ * 子进程纪律（与 purity-census.mjs 一致）：每件一个独立进程 + 硬超时
+ * SIGKILL；超时/崩溃落成 `ok:false` 记录，绝不重试、绝不静默丢行。
+ *
+ * 用法：
+ *   node node_modules/tsx/dist/cli.mjs scripts/p1-truth-pipeline.ts \
+ *     [--only <relList.txt>] [--corpus <dir>] [--out <dir>] [--limit N] \
+ *     [--timeout <sec>] [--freecad <path>]
+ */
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repoRoot = join(here, '..');
+
+function arg(name: string): string | undefined {
+  // 容忍 `--x` / `x` 两种写法（早期调用误传 `--only`，拼成 `----only` 静默失效）。
+  const key = name.startsWith('--') ? name : `--${name}`;
+  const i = process.argv.indexOf(key);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+}
+
+const ONLY = resolve(arg('--only') ?? join(repoRoot, 'out', 'p1-stratified-sample.txt'));
+const CORPUS = resolve(
+  arg('--corpus')
+  ?? process.env.FAIJS_FCSTD_CORPUS
+  ?? (existsSync('C:/git/F-CAD/FreeCAD-library') ? 'C:/git/F-CAD/FreeCAD-library' : join(repoRoot, '..', 'FreeCAD-library')),
+);
+const OUT = resolve(arg('--out') ?? join(repoRoot, 'out', 'truth'));
+const FREECAD = arg('--freecad') ?? 'C:/Program Files/FreeCAD 1.1/bin/freecadcmd.exe';
+const WORKER = join(here, 'fcstd-truth-worker.py');
+const TIMEOUT_MS = Number(arg('--timeout') ?? '120') * 1000;
+const LIMIT = arg('--limit') ? Number(arg('--limit')) : Infinity;
+
+if (!existsSync(FREECAD)) {
+  console.error(`freecadcmd not found: ${FREECAD}（--freecad 指定路径）`);
+  process.exit(2);
+}
+if (!existsSync(ONLY)) {
+  console.error(`sample list not found: ${ONLY}`);
+  process.exit(2);
+}
+
+const rels = readFileSync(ONLY, 'utf8')
+  .split(/\r?\n/)
+  .map((l) => l.trim())
+  .filter((l) => l && !l.startsWith('#'))
+  .slice(0, LIMIT === Infinity ? undefined : LIMIT);
+
+mkdirSync(OUT, { recursive: true });
+mkdirSync(join(OUT, 'steps'), { recursive: true });
+
+console.log(`truth pipeline: corpus=${CORPUS} only=${ONLY} (${rels.length} files) out=${OUT} timeout=${TIMEOUT_MS / 1000}s`);
+
+const JSONL = join(OUT, 'truth.jsonl');
+const done = new Set<string>();
+if (existsSync(JSONL)) {
+  for (const line of readFileSync(JSONL, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    try { done.add((JSON.parse(line) as { file?: string }).file ?? ''); } catch { /* 半行丢弃 */ }
+  }
+}
+
+interface Rec {
+  ok: boolean;
+  members?: number;
+  volume?: number;
+  area?: number;
+  bbox?: number[];
+  com?: number[];
+  solids?: number;
+  roots?: { name: string; type: string }[];
+  step?: { path: string; ok: boolean; error: string };
+  error?: string;
+}
+
+/** 跑一个 worker 子进程；返回解析出的记录（超时/崩溃 → ok:false）。 */
+function runOne(srcAbs: string, stepAbs: string): Promise<Rec> {
+  return new Promise((res) => {
+    const child = spawn(FREECAD, [WORKER], {
+      env: { ...process.env, FAIJS_TRUTH_SRC: srcAbs, FAIJS_TRUTH_OUT: stepAbs },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let out = '';
+    let err = '';
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      res({ ok: false, error: `timeout after ${TIMEOUT_MS / 1000}s (freecadcmd killed)` });
+    }, TIMEOUT_MS);
+    child.stdout.on('data', (d: Buffer) => { out += d.toString('utf8'); });
+    child.stderr.on('data', (d: Buffer) => { err += d.toString('utf8'); });
+    child.on('close', () => {
+      clearTimeout(timer);
+      const marker = '__TRUTH__';
+      for (let i = out.length - 1; i >= 0;) {
+        const nl = out.lastIndexOf('\n', i);
+        const lineStart = nl + 1;
+        const line = out.slice(lineStart, i + 1);
+        if (line.startsWith(marker)) {
+          try { res(JSON.parse(line.slice(marker.length)) as Rec); return; } catch { /* 落到下面 */ }
+        }
+        i = nl - 1;
+        if (nl < 0) break;
+      }
+      res({ ok: false, error: `worker produced no __TRUTH__ record (stderr tail: ${err.slice(-200)})` });
+    });
+  });
+}
+
+const JOBS = Math.max(1, Number(arg('--jobs') ?? '1'));
+let nOk = 0, nFail = 0, nSkip = 0, idx = 0;
+let cursor = 0;
+
+async function workerLoop(): Promise<void> {
+  while (cursor < rels.length) {
+    const my = cursor++;
+    const rel = rels[my];
+    if (done.has(rel)) { nSkip++; continue; }
+    const srcAbs = join(CORPUS, rel);
+    if (!existsSync(srcAbs)) {
+      appendFileSync(JSONL, `${JSON.stringify({ file: rel, ok: false, error: 'missing source' })}\n`);
+      nFail++;
+      continue;
+    }
+    const hash = createHash('sha1').update(rel).digest('hex').slice(0, 8);
+    const stepAbs = join(OUT, 'steps', `${String(my).padStart(4, '0')}-${hash}.step`);
+    const rec = await runOne(srcAbs, stepAbs);
+    // 注意顺序：`...rec` 在前，`step` 覆盖在后——rec.step 是 {path,ok,error}
+    // 对象，若放在后面会把 basename 字符串盖掉（judge 配对会拿到对象）。
+    const row = { file: rel, ...rec, step: rec.step?.ok ? basename(stepAbs) : null };
+    appendFileSync(JSONL, `${JSON.stringify(row)}\n`);
+    idx++;
+    if (rec.ok && rec.step?.ok) nOk++;
+    else nFail++;
+    if (idx % 25 === 0) console.log(`[${idx}/${rels.length - nSkip}] ok=${nOk} fail=${nFail}`);
+  }
+}
+
+await Promise.all(Array.from({ length: JOBS }, () => workerLoop()));
+
+writeFileSync(join(OUT, 'summary.json'), `${JSON.stringify({
+  corpus: CORPUS,
+  only: ONLY,
+  total: rels.length,
+  resumedSkip: nSkip,
+  ok: nOk,
+  fail: nFail,
+  jobs: JOBS,
+  freecad: FREECAD,
+}, null, 2)}\n`);
+console.log(`truth pipeline: ok=${nOk} fail=${nFail} skip(resume)=${nSkip} / ${rels.length}`);
+console.log(`jsonl=${JSONL}`);

@@ -211,7 +211,7 @@ L3′ 的认定完全由 `src/l3-prime.ts` 的四元组判定驱动：样本内 
 
 ### 7.2 P1 剩余工作
 
-1. **parity truth 管线打通**（§8）：freecadcmd 批量真值提取驱动 + 帧口径对齐 + 与 faijs 导出的比对脚本；先覆盖本基线的 300 件样本，再扩到全库。
+1. ~~**parity truth 管线打通**（§8）~~ **已完成，见 §8**：freecadcmd 批量真值提取驱动 + 帧口径对齐 + 与 faijs 导出的比对脚本；300 件样本已跑完 convert→check→run→parity 全链。
 2. **§6.1 草图闭环**：桶 49 条（sketch-solved / projected-no-closed-loop），手段是闭环修复而非重解；验收桶命中降 ≥50%。
 3. **§6.7 脚本卫生**：既有 71 处硬编码语料路径、10 处 `mode:'brep'` 待清理；本轮新增的 `p1-stratified-sample.ts` 已遵循 `FAIJS_FCSTD_CORPUS`/`corpus-root` 约定，可作为替换范式。
 4. **遗留收尾**：L3′ 四样本 bbox/volume parity 补跑；`summary.counts` 增 L3′ 列。
@@ -220,3 +220,52 @@ L3′ 的认定完全由 `src/l3-prime.ts` 的四元组判定驱动：样本内 
 ### 7.3 建议的下一步顺序
 
 先做 7.2-1（parity 管线）——它是唯一能给「L1/L2/L3′ 数字」补齐**几何正确性**维度的动作，也是 P2 能力对照实验（§6.2 要求「先在 fcstd-port 做 20–50 件对照」）的前提；随后 §6.1（桶最小、验收明确）与 §6.7（低风险）并行。
+
+---
+
+## 8. parity 管线实测（2026-12-19）
+
+### 8.1 管线构成
+
+方案 §8 的四段链 convert → check → run → parity 已打通，全部脚本入库：
+
+- `scripts/fcstd-truth-worker.py` + `scripts/p1-truth-pipeline.ts`：freecadcmd 批量真值——每文档导出真值 STEP，并记录逐 solid 体积、面积、bbox、质心、solid 数。
+- `scripts/p1-parity-run.ts`：候选侧驱动，复用 `rebased-convert-one.ts`（每产品独立子进程 = 新鲜 OCCT wasm 堆 + 硬超时杀点），产物命名 `p1-<sha8>`。
+- `scripts/parity-judge-fc.py` + `scripts/p1-parity-judge.ts`：判定在 FreeCAD 内核算两侧 STEP 的不变量，1e-5 相对容差；solids 数必须精确相等，另设 NEAR（≤1e-3）观察档。
+
+freecadcmd 调用契约（实测坑，已固化在脚本注释里）：直接执行脚本时 `__name__` 是文件名主干而非 `__main__`，`if __name__ == "__main__"` 永不触发；命令行多余位置参数会被当作「待打开文件」（报 `Cannot read STEP file`），因此参数一律走环境变量注入；stdout 尾部有固定标记行（`__TRUTH__` / `__PARITY__` / `__WORKER_ROW__`），驱动必须**按行**解析——标记行后面还有 FreeCAD 横幅，直接 slice 到末尾会 JSON 解析失败（实测踩中，4 对全假 NO-RECORD）。
+
+### 8.2 真值口径的三次修正（v1→v3，诚实记录）
+
+| 版本 | 修正内容 | 触发案例 |
+|---|---|---|
+| v1 | 排除基准元素（App::Line/Plane/Point 的「无限」Shape，bbox/面积 1e79~1e84 污染） | Profile HEA |
+| v2 | ①默认**不再 recompute**——重载后草图解算失败会把 Pocket 从保存的 13,302.8 mm³ 缩成 455.1 mm³；②草图不参与根选择——`Sketch001.Support=Revolve` 会让草图把实体根「消费」掉 | Screw ISO4762 |
+| v3 | `PartDesign::Body` 作为根并消费其 Group 内的全部特征；纯容器（App::Part/PartGroup/LinkGroup）的 Shape 是子形状复合体，不作为根也不消费子对象 | Sprocket 链轮（v2 把累计链 4 道中间特征全部加总，体积 4.2x 虚增） |
+
+口径修正的案例均以「候选侧 volume ≈ 真值链尖 volume」交叉验证（如链轮 338,224 vs 候选 338,224；螺丝 27,060.7 vs 候选 27,061）。修正效果：真值成功数 294→298；判定 MISMATCH 61→31（翻案主要集中在 ISO4762 螺丝与 ISO606 链轮，属真值口径错误，不是转换器缺陷）。
+
+### 8.3 全量结果（300 件分层样本）
+
+- **真值**：298/300 成功；2 件失败——`20ft-container.FCStd`（recompute/导出超 120s 被杀）、`quad_robot_body_top.FCStd`（无根形状）。
+- **候选**：converted 254/300；其中 ran 243/300（46 件转换失败，11 件转换成功但运行失败，含 Man04 这类 2D-only 件）。
+- **配对判定 243 对**：**MATCH 212（87.2%）、MISMATCH 31（12.8%）、NEAR 0**。MATCH 的 worst 中位数 4.5e-14、最大 3.3e-8，远严于 1e-5 门限，说明通过者不是「侥幸过线」。
+
+### 8.4 MISMATCH 分类（31 件）
+
+1. **轮廓差异型（9 件，ISO606 链轮）**：体积/面积几乎一致（dv≈4e-9）但 bbox 尺寸差约 13%——齿形外轮廓不同，属真实几何分歧。
+2. **几何缺失型（约 12 件）**：候选 solid 数少于真值——Simple door 4→1、Faucet 3→2、Raspberry Pi 4B 89→1、pololu-A500 46→13、pin-header 系列 23→11 / 55→19 等，转换静默丢失零件。
+3. **重复/翻倍型（约 7 件）**：E_clip 1→2（体积 2×）、Tapa 1→2（2.5×）、DN15 1→5（6.8×）、TV_50inches（2×）——疑似对称/阵列特征被重复发射。
+4. **其它**：T-slot 螺母长度差 48%、Generic siphoned box 体积 +6.5%（bbox 相同，内部壁厚差异）等。
+
+**关键结论：31 件 MISMATCH 的 gaps 与 checkErrors 全部为 0**——转换器自认为完全成功，但几何不符。这实证了方案 §8 的论点：RUN-OK 不能作为交付判据，几何 parity 必须是硬门。
+
+### 8.5 复跑方式
+
+```
+node scripts/p1-truth-pipeline.ts --only out/p1-stratified-sample.txt --out out/truth --jobs 6
+node scripts/p1-parity-run.ts --jobs 4
+node scripts/p1-parity-judge.ts --truth out/truth --run out/parity-steps --out out/parity-results.jsonl --jobs 4
+```
+
+（本次实测因口径修正迭代了 truth-v2/v3；最终数字取自 v3，`out/` 下旧版目录保留作对照。）
