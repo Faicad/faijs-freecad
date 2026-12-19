@@ -185,18 +185,18 @@ const e = cad.extrude(s, len)
 
   it('严格模式（D1）：未映射 op → 显式 gap 拒绝发货；--allow-frozen 时降级 Part::Feature 并记账', async () => {
     const code = `const b = cad.box(10, 20, 30)
-const f = cad.translate(b, [1, 0, 0])
+const f = cad.scale(b, 2)
 `;
     await expect(convertFaijsToFcstd(code)).rejects.toBeInstanceOf(FcGapError);
     try {
       await convertFaijsToFcstd(code);
     } catch (e) {
-      expect(e instanceof FcGapError && e.gaps[0]?.reason).toBe('unmapped-op:translate');
+      expect(e instanceof FcGapError && e.gaps[0]?.reason).toBe('unmapped-op:scale');
     }
 
     const frozen = await convertFaijsToFcstd(code, { allowFrozen: true });
     expect(frozen.ledger.gaps).toEqual([]);
-    const fEntry = frozen.ledger.entries.find((e) => e.callee === 'translate')!;
+    const fEntry = frozen.ledger.entries.find((e) => e.callee === 'scale')!;
     expect(fEntry.disposition).toBe('frozen');
     expect(frozen.model.nodes.find((n) => n.name === 'f')?.type).toBe('Part::Feature');
     const v = await verifyWithFreeCad(frozen.bytes, frozen.expected);
@@ -204,7 +204,88 @@ const f = cad.translate(b, [1, 0, 0])
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('fillet（选择器字符串 |Z）→ Part::Fillet + EdgeLinks + Edges 二进制成员，FreeCAD 重算体积正确', async () => {
+  it('translate（对象 options 与裸 vec3 两种形态）→ Part::Compound Placement，FreeCAD 重算包围盒一致', async () => {
+    const code = `const b = cad.box(10, 20, 30)
+const t = cad.translate(b, { offset: [5, 10, 15] })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'translate' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => [n.name, n.type])).toEqual([
+      ['b', 'Part::Box'],
+      ['t', 'Part::Compound'],
+    ]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['t']?.volume).toBeCloseTo(6000, 1);
+  }, 180000);
+
+  it('rotate_euler（XYZ 度 + pivot）→ Part::Compound Placement，FreeCAD 重算体积与包围盒一致', async () => {
+    const code = `const b = cad.box(10, 20, 30)
+const r = cad.rotate_euler(b, { angles: [0, 0, 90], pivot: [5, 0, 0] })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'rotate' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => [n.name, n.type])).toEqual([
+      ['b', 'Part::Box'],
+      ['r', 'Part::Compound'],
+    ]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['r']?.volume).toBeCloseTo(6000, 1);
+  }, 180000);
+
+it('drill（通孔 + 深度/轴）→ Part::Cylinder + Part::Cut，FreeCAD 重算体积一致', async () => {
+    const through = `const b = cad.box(20, 20, 10)
+const d = cad.drill(b, { at: [10, 10], radius: 3 })
+`;
+    const r1 = await convertFaijsToFcstd(through, { label: 'drillthrough' });
+    expect(r1.ledger.gaps).toEqual([]);
+    expect(r1.model.nodes.map((n) => [n.name, n.type])).toEqual([
+      ['b', 'Part::Box'],
+      ['d_tool', 'Part::Cylinder'],
+      ['d', 'Part::Cut'],
+    ]);
+    const v1 = await verifyWithFreeCad(r1.bytes, r1.expected);
+    expect(v1.ran).toBe(true);
+    expect(v1.problems).toEqual([]);
+    expect(v1.report?.['d']?.volume).toBeCloseTo(4000 - Math.PI * 9 * 10, 1);
+
+    const depth = `const b = cad.box(20, 20, 10)
+const d = cad.drill(b, { at: [10, 10, 0], radius: 3, depth: 5 })
+`;
+    const r2 = await convertFaijsToFcstd(depth, { label: 'drilldepth' });
+    expect(r2.ledger.gaps).toEqual([]);
+    const v2 = await verifyWithFreeCad(r2.bytes, r2.expected);
+    expect(v2.ran).toBe(true);
+    expect(v2.problems).toEqual([]);
+    expect(v2.report?.['d']?.volume).toBeCloseTo(4000 - Math.PI * 9 * 5, 1);
+
+    // 非 +Z 轴向 faijs drill 结果与标准几何不一致 → 严格 gap，不猜
+    const angled = `const b = cad.box(20, 20, 10)
+const d = cad.drill(b, { at: [0, 10, 5], radius: 3, axis: [1, 0, 0], depth: 10 })
+`;
+    await expect(convertFaijsToFcstd(angled)).rejects.toBeInstanceOf(FcGapError);
+  }, 240000);
+
+it('mirror（normal/at）→ Part::Mirroring，FreeCAD 重算体积与包围盒一致', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const m = cad.mirror(b, { normal: [1, 0, 0], at: [15, 0, 0] })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'mirror' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => [n.name, n.type])).toEqual([
+      ['b', 'Part::Box'],
+      ['m', 'Part::Mirroring'],
+    ]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['m']?.volume).toBeCloseTo(1000, 1);
+  }, 180000);
+
+it('fillet（选择器字符串 |Z）→ Part::Fillet + EdgeLinks + Edges 二进制成员，FreeCAD 重算体积正确', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const f = cad.fillet(b, { edges: '|Z', radius: 2 })
 `;

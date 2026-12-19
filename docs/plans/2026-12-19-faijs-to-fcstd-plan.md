@@ -552,3 +552,14 @@ type FcNode =
 - **映射**：`fillet(shape,{edges,radius})` → `Part::Fillet`（`EdgeLinks` + `Edges` 二进制，r1=r2=radius）；`chamfer(shape,{edges,type:'equal',width})` → `Part::Chamfer`（r1=r2=width）；输出对象带本地 `.brp` Shape 缓存（由转换期 rehearse 形状局部化导出），体积/bbox 期望取自 faijs 事实。
 - **IR/序列化/自检**：`FcProp` 新增 `linkSub`/`filletEdges`；`convert.ts` 按节点 `filletEdges` 生成 `Edges`/`Edges1` 等 zip 成员并分配唯一文件名；`verifyFcstdDocument` 校验 `linkSub.base` 引用存在，`verifyFcstdEntries` 校验 `FilletEdges` 成员存在且字节数 = `4 + count*24`。
 - 校验：`to-fcstd.test.ts` 15 项全过（新增 fillet 选择器字符串 `|Z`、fillet `cad.edgeRef(b,1)`、chamfer equal `|Z`，三者均经本机 `freecadcmd` 重算体积校验：圆角四边 `(100-4*(4-π))*10`、单边 `1000-(4-π)*10`、倒角 `920`）；lint/typecheck/build/编码检查通过。
+
+### 11.4 增量（F3：translate / rotate_euler / drill / mirror）
+
+- **`translate` / `rotate_euler`** → `Part::Compound`（`Links=[base]` + Placement，带 Shape 缓存）：
+  - 支持 `translate(shape, {offset})`、`translate(shape, vec3)` 与三数字位置实参；
+  - `rotate_euler(shape, {angles, pivot?})` 及裸 vec3/三数字位置实参；欧拉角按 faijs 的 XYZ 度制（R = Rx·Ry·Rz）转四元数，pivot 通过 Placement 平移 `pivot − R·pivot` 表达。
+- **`mirror`** → `Part::Mirroring`：`Source` link + `Base`(at) / `Normal` 向量属性（normal 归一化、缺省 `[1,0,0]`，at 缺省原点），带 Shape 缓存。
+- **`drill`** → `Part::Cylinder`（工具）+ `Part::Cut`（Refine=true）：
+  - `depth` 直接取圆柱高度；通孔（无 depth）与 faijs 一致，用转换期基体 bbox 八个角点在轴向投影求 `tMin/tMax`，各外扩 1mm 后得到高度与起点；
+  - 仅映射轴向 `+Z`（含缺省轴）：实测 faijs `drill` 在非 +Z 轴（如 `axis:[1,0,0]`）下得到的结果与标准「位于 at 沿轴延伸 depth 的圆柱布尔差」不一致（例如 box 内 depth 切割体积异常甚至不切除），因此非 +Z 轴、`upTo`、`baseFeature`、非零 `offset` 一律显式 gap，不猜几何。
+- 校验：`to-fcstd.test.ts` 19 项全过（新增 translate、rotate_euler(pivot)、drill 通孔 + depth、mirror，均经本机 `freecadcmd` 重算体积/包围盒校验；drill 非 +Z 轴走严格 gap 断言）。

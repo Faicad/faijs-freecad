@@ -136,6 +136,52 @@ function vec3(v: unknown, what: string): Vec3 {
   return [v[0], v[1], v[2]];
 }
 
+type Quat = [w: number, x: number, y: number, z: number];
+function quatMul(a: Quat, b: Quat): Quat {
+  const [aw, ax, ay, az] = a;
+  const [bw, bx, by, bz] = b;
+  return [
+    aw * bw - ax * bx - ay * by - az * bz,
+    aw * bx + ax * bw + ay * bz - az * by,
+    aw * by - ax * bz + ay * bw + az * bx,
+    aw * bz + ax * by - ay * bx + az * bw,
+  ];
+}
+
+/** faijs rotate_euler：欧拉角（度，XYZ 顺序）→ 四元数（对应 three.js Euler XYZ: R = Rx·Ry·Rz）。 */
+function eulerXyzDegToQuat(angles: Vec3): Quat {
+  const hx = (angles[0] * Math.PI) / 360;
+  const hy = (angles[1] * Math.PI) / 360;
+  const hz = (angles[2] * Math.PI) / 360;
+  const qx: Quat = [Math.cos(hx), Math.sin(hx), 0, 0];
+  const qy: Quat = [Math.cos(hy), 0, Math.sin(hy), 0];
+  const qz: Quat = [Math.cos(hz), 0, 0, Math.sin(hz)];
+  return quatMul(quatMul(qx, qy), qz);
+}
+
+/** 把本地 +Z 轴旋转到给定单位方向的四元数。 */
+function quatFromZTo(d: Vec3): Quat {
+  const cos = d[2];
+  if (cos > 1 - 1e-12) return [1, 0, 0, 0];
+  if (cos < -1 + 1e-12) return [0, 1, 0, 0];
+  const w = Math.sqrt((1 + cos) / 2);
+  return [w, -d[1] / (2 * w), d[0] / (2 * w), 0];
+}
+
+function rotateVecByQuat(q: Quat, v: Vec3): Vec3 {
+  const [w, x, y, z] = q;
+  const [vx, vy, vz] = v;
+  // v' = v + 2 * cross(q.xyz, cross(q.xyz, v) + w*v)
+  const cx = y * vz - z * vy;
+  const cy = z * vx - x * vz;
+  const cz = x * vy - y * vx;
+  return [
+    vx + 2 * (y * cz - z * cy + w * cx),
+    vy + 2 * (z * cx - x * cz + w * cy),
+    vz + 2 * (x * cy - y * cx + w * cz),
+  ];
+}
+
 function shapeRef(v: unknown, what: string): string {
   if (!isShapeRef(v)) fail(`expected-shape-ref:${what}`);
   return v.$shape;
@@ -1493,6 +1539,141 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const revName = emitRevolutionCore(line, v, baseName, { axis, at, angleDeg });
           // FreeCAD PropertyAngle 表达式求值为「度」；仅当脚本裸数值与度制一致时绑定（弧度启发式值不绑定）
           if (Math.abs(angleDeg - angleRaw) < 1e-12) bindProp(revName, 'Angle', line, anglePathCandidates);
+          break;
+        }
+        case 'translate': {
+          const ref = shapeRef(positional[0], 'translate-input');
+          let offsetRaw: unknown;
+          if (isVec3(positional[1])) offsetRaw = positional[1];
+          else if (typeof positional[1] === 'number' && typeof positional[2] === 'number' && typeof positional[3] === 'number') {
+            offsetRaw = [positional[1], positional[2], positional[3]];
+          } else offsetRaw = optionsFrom(positional, 1, named).offset;
+          const off = vec3(offsetRaw, 'translate.offset');
+          const v = singleOut(line);
+          const name = allocName(v);
+          const props = baseProps(name, { px: off[0], py: off[1], pz: off[2], q0: 0, q1: 0, q2: 0, q3: 1 });
+          props.set('Links', fprops.linkList([ref]));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          break;
+        }
+        case 'rotate_euler': {
+          const ref = shapeRef(positional[0], 'rotate_euler-input');
+          let anglesRaw: unknown;
+          let pivotRaw: unknown;
+          if (isVec3(positional[1])) {
+            anglesRaw = positional[1];
+            pivotRaw = isPlainObject(positional[2]) ? optionsFrom(positional, 2, named).pivot : undefined;
+          } else if (typeof positional[1] === 'number' && typeof positional[2] === 'number' && typeof positional[3] === 'number') {
+            anglesRaw = [positional[1], positional[2], positional[3]];
+            pivotRaw = isPlainObject(positional[4]) ? optionsFrom(positional, 4, named).pivot : undefined;
+          } else {
+            const opts = optionsFrom(positional, 1, named);
+            anglesRaw = opts.angles;
+            pivotRaw = opts.pivot;
+          }
+          const angles = vec3(anglesRaw, 'rotate_euler.angles');
+          const pivot = pivotRaw === undefined ? ([0, 0, 0] as Vec3) : vec3(pivotRaw, 'rotate_euler.pivot');
+          const q = eulerXyzDegToQuat(angles);
+          const rp = rotateVecByQuat(q, pivot);
+          const placement: FcPlacement = {
+            px: pivot[0] - rp[0], py: pivot[1] - rp[1], pz: pivot[2] - rp[2],
+            q0: q[1], q1: q[2], q2: q[3], q3: q[0],
+          };
+          const v = singleOut(line);
+          const name = allocName(v);
+          const props = baseProps(name, placement);
+          props.set('Links', fprops.linkList([ref]));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          break;
+        }
+        case 'drill': {
+          const baseVar = shapeRef(positional[0], 'drill-base');
+          const baseName = varToNode.get(baseVar)!;
+          const opts = optionsFrom(positional, 1, named);
+          if (opts.upTo !== undefined) fail('drill-upTo-unsupported');
+          if (opts.baseFeature !== undefined) fail('drill-baseFeature-unsupported');
+          if (opts.offset !== undefined && opts.offset !== 0) fail('drill-offset-unsupported');
+          const radius = num(opts.radius, 'drill.radius');
+          if (!(radius > 0)) fail('drill-radius-nonpositive');
+          const atRaw = opts.at;
+          if (!Array.isArray(atRaw) || (atRaw.length !== 2 && atRaw.length !== 3)) fail('drill-at-invalid');
+          const atVals = atRaw.map((x, i) => num(x, `drill.at[${i}]`));
+          const pos: Vec3 = atVals.length === 2 ? [atVals[0]!, atVals[1]!, 0] : [atVals[0]!, atVals[1]!, atVals[2]!];
+          const axisRaw = opts.axis === undefined ? ([0, 0, 1] as Vec3) : vec3(opts.axis, 'drill.axis');
+          const axisLen = Math.hypot(axisRaw[0], axisRaw[1], axisRaw[2]);
+          if (axisLen < 1e-15) fail('drill-zero-axis');
+          const dir: Vec3 = [axisRaw[0] / axisLen, axisRaw[1] / axisLen, axisRaw[2] / axisLen];
+          if (Math.abs(dir[0]) > 1e-12 || Math.abs(dir[1]) > 1e-12 || dir[2] < 1 - 1e-12) {
+            fail('drill-axis-unsupported');
+          }
+          let height: number;
+          let start: Vec3;
+          if (opts.depth !== undefined) {
+            height = num(opts.depth, 'drill.depth');
+            if (!(height > 0)) fail('drill-depth-nonpositive');
+            start = pos;
+          } else {
+            const bbox = facts.shapes.get(baseVar)?.bbox;
+            if (!bbox) fail('drill-throughall-missing-bbox');
+            const [xmin, ymin, zmin, xmax, ymax, zmax] = bbox;
+            const corners: Vec3[] = [
+              [xmin, ymin, zmin], [xmax, ymin, zmin], [xmin, ymax, zmin], [xmax, ymax, zmin],
+              [xmin, ymin, zmax], [xmax, ymin, zmax], [xmin, ymax, zmax], [xmax, ymax, zmax],
+            ];
+            let tMin = Infinity;
+            let tMax = -Infinity;
+            for (const c of corners) {
+              const t = (c[0] - pos[0]) * dir[0] + (c[1] - pos[1]) * dir[1] + (c[2] - pos[2]) * dir[2];
+              if (t < tMin) tMin = t;
+              if (t > tMax) tMax = t;
+            }
+            const overshoot = 1;
+            tMin -= overshoot;
+            tMax += overshoot;
+            height = tMax - tMin;
+            start = [pos[0] + dir[0] * tMin, pos[1] + dir[1] * tMin, pos[2] + dir[2] * tMin];
+          }
+          const q = quatFromZTo(dir);
+          const toolPlacement: FcPlacement = {
+            px: start[0], py: start[1], pz: start[2],
+            q0: q[1], q1: q[2], q2: q[3], q3: q[0],
+          };
+          const v = singleOut(line);
+          const toolName = allocName(`${v}_tool`);
+          const toolProps = baseProps(toolName, toolPlacement);
+          toolProps.set('Radius', fprops.length(radius));
+          toolProps.set('Height', fprops.length(height));
+          pushNode({ name: toolName, type: 'Part::Cylinder', statementId: line.id, fidelity: 'native', props: toolProps });
+          const cutName = allocName(v);
+          const cutProps = baseProps(cutName);
+          cutProps.set('Base', fprops.link(baseName));
+          cutProps.set('Tool', fprops.link(toolName));
+          cutProps.set('Refine', fprops.bool(true));
+          attachShapeCache(cutProps, v, cutName);
+          pushNode({ name: cutName, type: 'Part::Cut', statementId: line.id, fidelity: 'native', props: cutProps, outputVar: v, brep: cacheBrep(v) });
+          entries.push({
+            statementId: line.id, callee, outputs: line.outputs, disposition: 'native', objects: [toolName, cutName],
+          });
+          continue;
+        }
+        case 'mirror': {
+          const ref = shapeRef(positional[0], 'mirror-input');
+          const opts = optionsFrom(positional, 1, named);
+          const normalRaw = opts.normal === undefined ? ([1, 0, 0] as Vec3) : vec3(opts.normal, 'mirror.normal');
+          const len = Math.hypot(normalRaw[0], normalRaw[1], normalRaw[2]);
+          if (len < 1e-15) fail('mirror-zero-normal');
+          const normal: Vec3 = [normalRaw[0] / len, normalRaw[1] / len, normalRaw[2] / len];
+          const at = opts.at === undefined ? ([0, 0, 0] as Vec3) : vec3(opts.at, 'mirror.at');
+          const v = singleOut(line);
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Source', fprops.link(ref));
+          props.set('Base', fprops.vector(at));
+          props.set('Normal', fprops.vector(normal));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Mirroring', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
           break;
         }
         case 'fillet': {
