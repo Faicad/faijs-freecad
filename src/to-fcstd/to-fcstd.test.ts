@@ -133,4 +133,63 @@ const f = cad.fillet(b, { edges: '|Z', radius: 2 })
     expect(v.ran).toBe(true);
     expect(v.problems).toEqual([]);
   }, 180000);
+
+  it('sketchOnPlane(contours) → SketchObject + Part::Extrusion，FreeCAD 重算体积 1000', async () => {
+    const code = `const prof = cad.sketchOnPlane({
+  contours: [{ closed: true, segments: [
+    { kind: 'line', x1: 0, y1: 0, x2: 20, y2: 0 },
+    { kind: 'line', x1: 20, y1: 0, x2: 20, y2: 10 },
+    { kind: 'line', x1: 20, y1: 10, x2: 0, y2: 10 },
+    { kind: 'line', x1: 0, y1: 10, x2: 0, y2: 0 },
+  ] }],
+  plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+})
+const solid = cad.extrude(prof, [0, 0, 5])
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'skplane' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => [n.name, n.type])).toEqual([
+      ['prof', 'Sketcher::SketchObject'],
+      ['solid', 'Part::Extrusion'],
+    ]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['solid']?.volume).toBeCloseTo(1000, 1);
+  }, 180000);
+
+  it('profile(contours) + revolve(axisPoint, angle=360 度) → Part::Revolution，FreeCAD 重算体积 1500π', async () => {
+    const code = `const prof = cad.profile({
+  contours: [{ closed: true, segments: [
+    { kind: 'line', x1: 10, y1: 0, x2: 20, y2: 0 },
+    { kind: 'line', x1: 20, y1: 0, x2: 20, y2: 5 },
+    { kind: 'line', x1: 20, y1: 5, x2: 10, y2: 5 },
+    { kind: 'line', x1: 10, y1: 5, x2: 10, y2: 0 },
+  ] }],
+})
+const ring = cad.revolve(prof, { axis: [0, 1, 0], axisPoint: [0, 0, 0], angle: 360 })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'rev' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Revolution']);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['ring']?.volume).toBeCloseTo(1500 * Math.PI, 0);
+  }, 180000);
+
+  it('place(rotation/position) → Part::Compound(Placement)，带 pnt 图元缓存保留 Location', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const p = cad.place(b, { rotation: [0, 0, 0, 1], position: [5, 0, 0] })
+const hole = cad.cylinder(2, 20, { pnt: [10, 5, -5] })
+const r = cad.subtract(p, hole)
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'placed' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => n.type)).toEqual(['Part::Box', 'Part::Compound', 'Part::Cylinder', 'Part::Cut']);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['r']?.volume).toBeCloseTo(1000 - Math.PI * 4 * 10, 1);
+  }, 180000);
 });

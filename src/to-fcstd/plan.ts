@@ -13,6 +13,8 @@ import {
   type SketchConstraint,
   type SketchGeom,
 } from '@faicad/faijs/sketch';
+import { contourAnglesToRadians } from '@faicad/faijs/api/profile';
+import { angleSlotToDegrees } from '@faicad/faijs/units';
 import {
   FcGapError,
   IDENTITY_PLACEMENT,
@@ -175,19 +177,152 @@ function quatFromBasis(x: Vec3, y: Vec3, z: Vec3): { q0: number; q1: number; q2:
   return { q0, q1, q2, q3 };
 }
 
-function placementFromFrames(plane: unknown): FcPlacement {
-  if (plane === undefined || plane === null || plane === 'XY') return IDENTITY_PLACEMENT;
-  if (typeof plane === 'string') fail(`unsupported-plane-name:${plane}`);
-  if (!isPlainObject(plane)) fail('invalid-plane');
-  const origin = plane.origin === undefined ? ([0, 0, 0] as Vec3) : vec3(plane.origin, 'plane.origin');
-  const n = norm(vec3(plane.normal, 'plane.normal'));
-  const x0 = norm(vec3(plane.xAxis, 'plane.xAxis'));
+/** 与 faijs `geometry2d/bridge/plane.ts` 的 NAMED_PLANES 同口径（xDir=xAxis, zDir=normal）。 */
+const NAMED_PLANES: Record<string, { xAxis: Vec3; normal: Vec3 }> = {
+  XY: { xAxis: [1, 0, 0], normal: [0, 0, 1] },
+  YZ: { xAxis: [0, 1, 0], normal: [1, 0, 0] },
+  ZX: { xAxis: [0, 0, 1], normal: [0, 1, 0] },
+  XZ: { xAxis: [1, 0, 0], normal: [0, -1, 0] },
+  YX: { xAxis: [0, 1, 0], normal: [0, 0, -1] },
+  ZY: { xAxis: [0, 0, 1], normal: [-1, 0, 0] },
+  front: { xAxis: [1, 0, 0], normal: [0, 0, 1] },
+  back: { xAxis: [-1, 0, 0], normal: [0, 0, -1] },
+  left: { xAxis: [0, 0, 1], normal: [-1, 0, 0] },
+  right: { xAxis: [0, 0, -1], normal: [1, 0, 0] },
+  top: { xAxis: [1, 0, 0], normal: [0, 1, 0] },
+  bottom: { xAxis: [1, 0, 0], normal: [0, -1, 0] },
+};
+
+function frameToPlacement(origin: Vec3, normalRaw: Vec3, xAxisRaw: Vec3): FcPlacement {
+  const n = norm(normalRaw);
+  const x0 = norm(xAxisRaw);
   const dot = n[0] * x0[0] + n[1] * x0[1] + n[2] * x0[2];
   if (Math.abs(dot) > 1e-6) fail('plane-normal-parallel-xAxis');
   const y = norm(cross(n, x0));
   const x = norm(cross(y, n));
   const q = quatFromBasis(x, y, n);
   return { px: origin[0], py: origin[1], pz: origin[2], ...q };
+}
+
+/** PlaneSpec（裸名字符串 / {name|plane, origin?, offset?} / {origin, normal, xAxis}）→ Placement。 */
+function placementFromFrames(plane: unknown): FcPlacement {
+  if (plane === undefined || plane === null || plane === 'XY') return IDENTITY_PLACEMENT;
+  if (typeof plane === 'string') {
+    const named = NAMED_PLANES[plane];
+    if (!named) fail(`unsupported-plane-name:${plane}`);
+    return frameToPlacement([0, 0, 0], named.normal, named.xAxis);
+  }
+  if (!isPlainObject(plane)) fail('invalid-plane');
+  const nameRaw = plane.name ?? plane.plane;
+  if (nameRaw !== undefined) {
+    if (typeof nameRaw !== 'string') fail('invalid-plane-name');
+    const named = NAMED_PLANES[nameRaw];
+    if (!named) fail(`unsupported-plane-name:${nameRaw}`);
+    if (plane.normal !== undefined) fail('plane-spec-conflict-name-and-normal');
+    const base = plane.origin === undefined ? ([0, 0, 0] as Vec3) : vec3(plane.origin, 'plane.origin');
+    const offset = plane.offset === undefined ? 0 : num(plane.offset, 'plane.offset');
+    const n = norm(named.normal);
+    const origin: Vec3 = [base[0] + offset * n[0], base[1] + offset * n[1], base[2] + offset * n[2]];
+    return frameToPlacement(origin, named.normal, named.xAxis);
+  }
+  const origin = plane.origin === undefined ? ([0, 0, 0] as Vec3) : vec3(plane.origin, 'plane.origin');
+  if (plane.normal === undefined) fail('plane-missing-normal');
+  const normal = vec3(plane.normal, 'plane.normal');
+  const xAxisRaw = plane.xAxis;
+  if (xAxisRaw === undefined) fail('plane-missing-xAxis');
+  const xAxis = vec3(xAxisRaw, 'plane.xAxis');
+  return frameToPlacement(origin, normal, xAxis);
+}
+
+/** 2D 轮廓段（faijs ProfileLoop segments）→ canonical sketch geoms（弧度）。 */
+function contoursToCanonicalGeoms(contoursRaw: unknown): SketchGeom[] {
+  if (!Array.isArray(contoursRaw)) fail('contours-missing-array');
+  // 一层嵌套数组压平（与 faijs flattenContours 一致）
+  const loops: unknown[] = [];
+  for (const c of contoursRaw) {
+    if (Array.isArray(c)) loops.push(...c);
+    else loops.push(c);
+  }
+  let cloned: unknown;
+  try {
+    cloned = JSON.parse(JSON.stringify(loops));
+  } catch {
+    fail('contours-not-serializable');
+  }
+  try {
+    contourAnglesToRadians(cloned);
+  } catch (e) {
+    fail(`contours-angle-normalize-failed:${e instanceof Error ? e.message : String(e)}`);
+  }
+  const geoms: SketchGeom[] = [];
+  const TAU = 2 * Math.PI;
+  const pushArcOrCircle = (cx: number, cy: number, radius: number, aStart: number, aEnd: number, ccw: boolean) => {
+    if (!(radius > 0)) fail('contour-arc-nonpositive-radius');
+    // FreeCAD arc 从 a0 逆时针到 a1；CW 弧交换端点。
+    const a0raw = ccw ? aStart : aEnd;
+    const a1raw = ccw ? aEnd : aStart;
+    const a0 = a0raw;
+    let a1 = a1raw;
+    while (a1 <= a0 + 1e-12) a1 += TAU;
+    const sweep = a1 - a0;
+    if (sweep >= TAU - 1e-9) {
+      geoms.push({ kind: 'circle', cx, cy, r: radius });
+    } else {
+      geoms.push({ kind: 'arc', cx, cy, r: radius, a0, a1 });
+    }
+  };
+  for (let li = 0; li < loops.length; li++) {
+    const loop = loops[li];
+    if (!isPlainObject(loop) || !Array.isArray(loop.segments)) fail(`contours-loop-${li}-missing-segments`);
+    for (const segRaw of loop.segments as unknown[]) {
+      if (!isPlainObject(segRaw)) fail(`contours-loop-${li}-invalid-segment`);
+      const seg = segRaw as Record<string, unknown>;
+      const kind = seg.kind;
+      if (kind === 'line') {
+        geoms.push({
+          kind: 'line',
+          x1: num(seg.x1, 'line.x1'), y1: num(seg.y1, 'line.y1'),
+          x2: num(seg.x2, 'line.x2'), y2: num(seg.y2, 'line.y2'),
+        });
+      } else if (kind === 'centerAngleArc') {
+        const cx = num(seg.cx, 'arc.cx'), cy = num(seg.cy, 'arc.cy');
+        const radius = num(seg.radius, 'arc.radius');
+        const a0 = num(seg.startAngle, 'arc.startAngle'), a1 = num(seg.endAngle, 'arc.endAngle');
+        pushArcOrCircle(cx, cy, radius, a0, a1, seg.ccw !== false);
+      } else if (kind === 'centerStartEndArc') {
+        const cx = num(seg.cx, 'arc.cx'), cy = num(seg.cy, 'arc.cy');
+        const x1 = num(seg.x1, 'arc.x1'), y1 = num(seg.y1, 'arc.y1');
+        const x2 = num(seg.x2, 'arc.x2'), y2 = num(seg.y2, 'arc.y2');
+        const radius = Math.hypot(x1 - cx, y1 - cy);
+        if (!(radius > 0)) fail('contour-arc-zero-radius');
+        const aStart = Math.atan2(y1 - cy, x1 - cx);
+        const aEnd = Math.atan2(y2 - cy, x2 - cx);
+        const samePoint = Math.hypot(x2 - x1, y2 - y1) <= 1e-9 * Math.max(1, radius);
+        if (samePoint) {
+          geoms.push({ kind: 'circle', cx, cy, r: radius });
+        } else {
+          pushArcOrCircle(cx, cy, radius, aStart, aEnd, seg.ccw !== false);
+        }
+      } else if (kind === 'centerSweepArc') {
+        const cx = num(seg.cx, 'arc.cx'), cy = num(seg.cy, 'arc.cy');
+        const radius = num(seg.radius, 'arc.radius');
+        const a0 = num(seg.startAngle, 'arc.startAngle');
+        const sweep = num(seg.sweepAngle, 'arc.sweepAngle');
+        const ccw = seg.ccw !== false;
+        pushArcOrCircle(cx, cy, radius, a0, ccw ? a0 + sweep : a0 - sweep, ccw);
+      } else if (kind === 'circle') {
+        geoms.push({
+          kind: 'circle',
+          cx: num(seg.cx, 'circle.cx'), cy: num(seg.cy, 'circle.cy'),
+          r: num(seg.radius ?? seg.r, 'circle.radius'),
+        });
+      } else {
+        fail(`contour-seg-unsupported:${String(kind)}`);
+      }
+    }
+  }
+  if (geoms.length === 0) fail('contours-empty');
+  return geoms;
 }
 
 function placementFromPnt(pnt: unknown): FcPlacement {
@@ -364,6 +499,28 @@ export function planFcstd(ctx: PlanContext): FcModel {
     pushNode({ name, type: fcType, statementId: line.id, fidelity: 'native', props, outputVar: varName, brep: cacheBrep(varName) });
   };
 
+  /** 轮廓草图（sketchOnPlane / profile）→ Sketcher::SketchObject（无约束，几何端点闭合）。 */
+  const emitContourSketch = (line: FrontendLine, varName: string, cfg: Record<string, unknown>, placement: FcPlacement) => {
+    const contours = cfg.contours ?? cfg.contour;
+    if (contours === undefined) fail('contours-missing');
+    const canonGeoms = contoursToCanonicalGeoms(contours);
+    let fcGeoms: FcstdSketchGeom[];
+    try {
+      fcGeoms = toFreeCadGeoms(canonGeoms);
+    } catch (e) {
+      fail(`sketch-projection-failed:${e instanceof Error ? e.message : String(e)}`);
+    }
+    for (const g of fcGeoms) {
+      if (!['point', 'line', 'circle', 'arc', 'ellipse', 'bspline'].includes(g.kind)) fail(`unsupported-sketch-geom:${g.kind}`);
+    }
+    const name = allocName(varName);
+    const props = baseProps(name, placement);
+    props.set('Geometry', fprops.geometryList(fcGeoms));
+    props.set('Constraints', fprops.constraintList([]));
+    attachShapeCache(props, varName, name);
+    pushNode({ name, type: 'Sketcher::SketchObject', statementId: line.id, fidelity: 'native', props, outputVar: varName, brep: cacheBrep(varName) });
+  };
+
   for (const line of frontend.lines) {
     const outVar = line.outputs.length === 1 ? line.outputs[0]! : undefined;
     const callee = line.callee;
@@ -485,6 +642,41 @@ export function planFcstd(ctx: PlanContext): FcModel {
           });
           continue;
         }
+        case 'sketchOnPlane': {
+          const cfg = optionsFrom(positional, 0, named);
+          if (cfg.as !== undefined && cfg.as !== 'face') fail(`sketchOnPlane-as-unsupported:${String(cfg.as)}`);
+          const placement = placementFromFrames(cfg.plane);
+          emitContourSketch(line, singleOut(line), cfg, placement);
+          break;
+        }
+        case 'profile': {
+          const cfg = optionsFrom(positional, 0, named);
+          emitContourSketch(line, singleOut(line), cfg, IDENTITY_PLACEMENT);
+          break;
+        }
+        case 'place': {
+          const ref = shapeRef(positional[0], 'place-input');
+          const opts = optionsFrom(positional, 1, named);
+          const rotRaw = opts.rotation ?? ([0, 0, 0, 1] as const);
+          const posRaw = opts.position ?? ([0, 0, 0] as const);
+          if (!Array.isArray(rotRaw) || rotRaw.length !== 4) fail('place-invalid-rotation');
+          if (!Array.isArray(posRaw) || posRaw.length !== 3) fail('place-invalid-position');
+          const q = rotRaw.map((x, i) => num(x, `place.rotation[${i}]`));
+          const pos = posRaw.map((x, i) => num(x, `place.position[${i}]`));
+          const qlen = Math.hypot(q[0]!, q[1]!, q[2]!, q[3]!);
+          if (qlen < 1e-12) fail('place-zero-quaternion');
+          const placement: FcPlacement = {
+            px: pos[0]!, py: pos[1]!, pz: pos[2]!,
+            q0: q[0]! / qlen, q1: q[1]! / qlen, q2: q[2]! / qlen, q3: q[3]! / qlen,
+          };
+          const v = singleOut(line);
+          const name = allocName(v);
+          const props = baseProps(name, placement);
+          props.set('Links', fprops.linkList([ref]));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          break;
+        }
         case 'extrude': {
           const baseVar = shapeRef(positional[0], 'extrude-base');
           const baseName = varToNode.get(baseVar)!;
@@ -540,15 +732,18 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const baseName = varToNode.get(baseVar)!;
           const opts = optionsFrom(positional, 1, named);
           const axis = norm(vec3(opts.axis ?? ([0, 0, 1] as Vec3), 'axis'));
-          const at = opts.at === undefined ? ([0, 0, 0] as Vec3) : vec3(opts.at, 'at');
-          const angleRad = opts.angle === undefined ? 2 * Math.PI : num(opts.angle, 'angle');
+          // faijs 0.50 脚本面：`axisPoint` 优先（`at` 为旧名），`angle` 基单位是度（含裸弧度启发式折算）
+          const atRaw = opts.axisPoint ?? opts.at;
+          const at = atRaw === undefined ? ([0, 0, 0] as Vec3) : vec3(atRaw, 'axisPoint');
+          const angleRaw = opts.angle === undefined ? 360 : num(opts.angle, 'angle');
+          const angleDeg = angleSlotToDegrees(angleRaw);
           const v = singleOut(line);
           const name = allocName(v);
           const props = baseProps(name);
           props.set('Source', fprops.link(baseName));
           props.set('Axis', fprops.vector(axis));
           props.set('Base', fprops.vector(at));
-          props.set('Angle', fprops.float((angleRad * 180) / Math.PI, 'App::PropertyFloatConstraint'));
+          props.set('Angle', fprops.float(angleDeg, 'App::PropertyFloatConstraint'));
           props.set('Solid', fprops.bool(true));
           props.set('Symmetric', fprops.bool(false));
           props.set('FaceMakerClass', fprops.string('Part::FaceMakerBullseye'));

@@ -507,3 +507,13 @@ type FcNode =
   `compound`、`createSketch`（canonical `geoms`+`constraints`，脚本面角度 deg→rad，过滤 ArcAngle=100 并记账）、`extrude`（长度/向量/normal/mode/backwardLength；upTo 等 gap）、`revolve`。
 - 校验：`src/to-fcstd/to-fcstd.test.ts` 4 项全过；每个用例经本机 `freecadcmd` 强制 touch + recompute 比对 volume/bbox。
 - 待办（按方案阶段）：F2 余项 `App::VarSet` 表达式提升；F3 变换/挖孔/圆角/倒角与拓扑对齐、`beginSketch` builder 链；F4 PartDesign Body 提升 pass + 批量回归；F5 GuiDocument 外观、装配。
+
+### 11.1 增量（faijs 0.50.2 对齐 + F2/F3 首批）
+
+- **faijs 0.50.2 适配**：`createRuntime(ports)`（不再传 `'brep'` 引擎名）；`Shape` 类型来自 `@faicad/faijs/shape/types`；`revolve` 脚本面 `angle` 单位为度、轴点优先 `axisPoint`（旧名 `at`），用 `@faicad/faijs/units` 的 `angleSlotToDegrees` 对齐运行时启发式，写入 `Part::Revolution.Angle`（度）。
+- **Shape 缓存 Location 规则（实测）**：FreeCAD 1.1.4 读盘时用 `.brp` 顶层 `TopLoc_Location` 覆盖对象 `Placement`。带非单位 Placement 的节点必须写「局部几何 + BREP 顶层 Location=Placement」：`exportLocalizedBreps` 在 faijs 运行时用逆 Placement 导出局部 BREP，`applyBrepLocation` 注入 OCCT V3 `Locations 1` 刚体矩阵并改末尾顶层引用 `+1 0 → +1 1`。这样打开即有有效缓存、touch+recompute 后 Placement 仍与 faijs 一致。
+- **新增原生映射**：
+  - `sketchOnPlane({contours, plane})` / `profile({contours})` → `Sketcher::SketchObject`（无约束，rebuilt 语义）：支持 `line` / `centerStartEndArc` / `centerAngleArc` / `centerSweepArc` / `circle` 轮廓段；轴线角度归一化直接用 faijs `contourAnglesToRadians`；平面支持裸字符串命名平面（XY/YZ/ZX/XZ/…/front/top…）、`{name|plane, origin?, offset?}` 与显式 `{origin, normal, xAxis}` 帧；`as:'wire'` 等未支持形态显式 gap。
+  - `place(shape, {rotation:[x,y,z,w], position:[x,y,z]})` → `Part::Compound`（Links=[base] + Placement）。
+  - `revolve` 支持真实发射形态 `axisPoint` + 度制 `angle`。
+- 校验：`to-fcstd.test.ts` 7 项全过（新增 sketchOnPlane+extrude、profile+revolve、place+placed-primitive 三例），全部经本机 `freecadcmd` touch+recompute 比对。

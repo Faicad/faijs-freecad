@@ -3,7 +3,8 @@
  */
 import { writeZipEntries } from '@faicad/faijs/io/zip';
 import { analyzeFaijs } from './frontend.js';
-import { rehearse } from './rehearse.js';
+import { rehearse, exportLocalizedBreps, applyBrepLocation } from './rehearse.js';
+import { IDENTITY_PLACEMENT } from './ir.js';
 import { planFcstd } from './plan.js';
 import { buildDocumentXml, type FcObjectXml } from './xml.js';
 import { verifyFcstdDocument, verifyFcstdEntries } from './verify.js';
@@ -57,6 +58,33 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
   }
 
   const model = planFcstd({ frontend, facts, options: { allowFrozen: opts.allowFrozen === true } });
+
+  // 带非单位 Placement 且带 Shape 缓存的节点：缓存必须写成「局部分 + BREP 顶层 Location=Placement」
+  // （FreeCAD 读盘会用 Shape 缓存的 Location 覆盖 Placement；世界系烘焙会让 Placement 丢）。
+  const toLocalize: { node: FcNode; varName: string; placement: { px: number; py: number; pz: number; q0: number; q1: number; q2: number; q3: number } }[] = [];
+  for (const n of model.nodes) {
+    if (!n.outputVar || !n.brep) continue;
+    const pl = n.props.get('Placement');
+    if (!pl || pl.tag !== 'placement') continue;
+    const p = pl.value;
+    const nonIdentity =
+      p.px !== IDENTITY_PLACEMENT.px || p.py !== IDENTITY_PLACEMENT.py || p.pz !== IDENTITY_PLACEMENT.pz ||
+      p.q0 !== IDENTITY_PLACEMENT.q0 || p.q1 !== IDENTITY_PLACEMENT.q1 || p.q2 !== IDENTITY_PLACEMENT.q2 || p.q3 !== IDENTITY_PLACEMENT.q3;
+    if (nonIdentity) toLocalize.push({ node: n, varName: n.outputVar, placement: p });
+  }
+  if (toLocalize.length > 0) {
+    const localBreps = await exportLocalizedBreps(
+      frontend.expandedCode,
+      opts.params,
+      toLocalize.map((t) => ({ varName: t.varName, placement: t.placement })),
+    );
+    for (const t of toLocalize) {
+      const local = localBreps.get(t.varName);
+      if (!local) throw new Error(`faijs localization pass produced no BREP for ${t.varName}`);
+      t.node.brep = applyBrepLocation(local, t.placement);
+    }
+  }
+
   const documentXml = buildDocumentXml({
     label: opts.label ?? 'faijs',
     objects: model.nodes.map(toObjectXml),

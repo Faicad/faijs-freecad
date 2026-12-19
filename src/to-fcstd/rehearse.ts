@@ -9,7 +9,7 @@ import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
 import { asPartName } from '@faicad/faijs/identity';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
-import type { Shape } from '@faicad/faijs/mesh/types';
+import type { Shape } from '@faicad/faijs/shape/types';
 
 export interface ShapeFacts {
   /** 网格三角化后的体积（mm³，绝对值）。 */
@@ -89,7 +89,7 @@ export async function rehearse(code: string, params?: Record<string, unknown>): 
   const out: RehearsalFacts = { shapes: new Map(), outputs: [], scalars: new Map() };
 
   // 第 1 趟：原样执行，得知哪些输出变量是 Shape（outputs）。
-  const rt1 = createRuntime(ports(), 'brep');
+  const rt1 = createRuntime(ports());
   const res1 = await rt1.execute(code, params ? { params } : undefined);
   if (res1.failedAt) {
     out.failedAt = res1.failedAt;
@@ -115,7 +115,7 @@ export async function rehearse(code: string, params?: Record<string, unknown>): 
     const exports = shapeNames
       .map((n, i) => `const __fc_brep_${i} = cad.exportBrep(${n})`)
       .join('\n');
-    const rt2 = createRuntime(ports(), 'brep');
+    const rt2 = createRuntime(ports());
     const res2 = await rt2.execute(`${code}\n${exports}\n`, params ? { params } : undefined);
     if (res2.failedAt) {
       out.failedAt = res2.failedAt;
@@ -132,5 +132,90 @@ export async function rehearse(code: string, params?: Record<string, unknown>): 
       });
     }
   }
+  return out;
+}
+
+/**
+ * 覆盖 Placement 节点的局部 BREP 导出：把世界系 Shape 用逆 Placement 还原到局部系后 exportBrep。
+ *
+ * 为什么需要（2 实测）：FreeCAD `Part::Feature` 系对象读盘时用 Shape 缓存里的
+ * TopLoc_Location 覆盖 `Placement` 属性；缓存若是世界系烘焙（Location 0），
+ * 带 pnt 的图元重算后 Placement 会丢。所以缓存必须写成「局部分 + Location=Placement」，
+ * 这里先拿局部几何（Location 0），再由 {@link applyBrepLocation} 注入 Location。
+ */
+export async function exportLocalizedBreps(
+  code: string,
+  params: Record<string, unknown> | undefined,
+  specs: { varName: string; placement: { px: number; py: number; pz: number; q0: number; q1: number; q2: number; q3: number } }[],
+): Promise<Map<string, string>> {
+  await ensureOcct();
+  const out = new Map<string, string>();
+  if (specs.length === 0) return out;
+  const lines: string[] = [];
+  specs.forEach((s, i) => {
+    const inv = inversePlacement(s.placement);
+    lines.push(
+      `const __fc_loc_${i} = cad.place(${s.varName}, { rotation: [${inv.rotation.join(', ')}], position: [${inv.position.join(', ')}] })`,
+    );
+    lines.push(`const __fc_lbrep_${i} = cad.exportBrep(__fc_loc_${i})`);
+  });
+  const rt = createRuntime(ports());
+  const res = await rt.execute(`${code}\n${lines.join('\n')}\n`, params ? { params } : undefined);
+  if (res.failedAt) {
+    throw new Error(`faijs localization pass failed at ${res.failedAt.callee}: ${res.failedAt.message}`);
+  }
+  const active = res.activeValues as Map<string, unknown> | undefined;
+  specs.forEach((s, i) => {
+    const brep = active?.get(`__fc_lbrep_${i}` as never);
+    if (typeof brep === 'string' && brep.length > 0) out.set(s.varName, brep);
+  });
+  return out;
+}
+
+/** 四元数 (x,y,z,w) → 旋转矩阵行主序 3x3。 */
+function rotMatrix(q0: number, q1: number, q2: number, q3: number): number[] {
+  const x = q0, y = q1, z = q2, w = q3;
+  return [
+    1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
+    2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
+    2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y),
+  ];
+}
+
+/** Placement 逆变换（旋转取共轭，平移取 R⁻¹·(-p)）。 */
+function inversePlacement(p: { px: number; py: number; pz: number; q0: number; q1: number; q2: number; q3: number }): {
+  rotation: [number, number, number, number];
+  position: [number, number, number];
+} {
+  const rotation: [number, number, number, number] = [-p.q0, -p.q1, -p.q2, p.q3];
+  const r = rotMatrix(rotation[0], rotation[1], rotation[2], rotation[3]);
+  const x = -p.px, y = -p.py, z = -p.pz;
+  return {
+    rotation,
+    position: [r[0]! * x + r[1]! * y + r[2]! * z, r[3]! * x + r[4]! * y + r[5]! * z, r[6]! * x + r[7]! * y + r[8]! * z],
+  };
+}
+
+/**
+ * 给 OCCT V3 BREP 文本注入顶层 TopLoc_Location = Placement。
+ *
+ * V3 头部的 `Locations 0` 扩成 1 条刚体矩阵，并把末尾顶层引用 `+1 0` 的
+ * location 索引改成 1（实测 FreeCAD 读回后 Shape.Location 即该 Placement）。
+ */
+export function applyBrepLocation(
+  brep: string,
+  p: { px: number; py: number; pz: number; q0: number; q1: number; q2: number; q3: number },
+): string {
+  if (!brep.includes('Locations 0\n')) throw new Error('applyBrepLocation: expected V3 BREP with Locations 0');
+  const r = rotMatrix(p.q0, p.q1, p.q2, p.q3);
+  const f = (v: number) => v.toFixed(15);
+  const matrix =
+    `Locations 1\n1\n` +
+    `${f(r[0]!)} ${f(r[1]!)} ${f(r[2]!)} ${f(p.px)}\n` +
+    `${f(r[3]!)} ${f(r[4]!)} ${f(r[5]!)} ${f(p.py)}\n` +
+    `${f(r[6]!)} ${f(r[7]!)} ${f(r[8]!)} ${f(p.pz)}\n`;
+  let out = brep.replace('Locations 0\n', matrix);
+  if (!/(\+1\s+)0(\s*)$/.test(out)) throw new Error('applyBrepLocation: root shape reference not found at end of BREP');
+  out = out.replace(/(\+1\s+)0(\s*)$/, (_m, a: string, b: string) => `${a}1${b}`);
   return out;
 }
