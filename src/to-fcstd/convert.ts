@@ -190,7 +190,11 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
       // SketchObject.Shape 是平面线框/面，FreeCAD 报 Volume=0；只比 bbox（及后续几何）。
       const volume = n.type === 'Sketcher::SketchObject' ? 0 : f.volume;
       const bboxDegenerate = f.bbox.every((c) => Math.abs(c) < 1e-12);
-      expected[n.name] = bboxDegenerate && volume < 1e-9 ? { volume } : { volume, bbox: f.bbox };
+      // 无厚度平面/曲线不是实体：faijs 三角网格体积会把平面三角形误算成非零（实测 face translate → 333.33），FreeCAD Volume=0。
+      const flat = f.bbox[3] - f.bbox[0] < 1e-9 || f.bbox[4] - f.bbox[1] < 1e-9 || f.bbox[5] - f.bbox[2] < 1e-9;
+      expected[n.name] = bboxDegenerate && volume < 1e-9
+        ? { volume: 0 }
+        : { volume: flat ? 0 : volume, bbox: f.bbox };
     }
   }
   return { bytes, ledger: model.ledger, documentXml, entries, model, expected };

@@ -597,3 +597,18 @@ type FcNode =
   - 遍历 `<CORPUS_ROOT>` 前 N 个 `.FCStd`（`--limit` 默认 30、`--allow-frozen`、`--report`、`--out-dir`）：旧管线 `convertFcstdFile` → 解出 `model/main.fai.js` → `convertFaijsToFcstd` → `verifyWithFreeCad`，统计 `fcstdConverted/toFcstdOk/freecadVerified/consistent/consistencyRate/gapReasons` 并逐条写结果。
   - 本机抽样 `--limit 12`（Architectural Parts）：旧管线产出 8 份容器，to-fcstd 成功 5 份且 FreeCAD 重算全部一致（consistencyRate=0.625；3 份因 `import_brep` 需 assets 后端失败，4 份旧管线自身 `sketch-solved-no-closed-loop` 未产出）。
   - 校验：`to-fcstd.test.ts` 25 项（含 liftBody）全过；tsc/lint/编码检查通过；CLI 批量手工实测 1 成功 + 1 gap → exit 1、仅成功文件落盘、report 记录 1/2。
+
+### 11.8 增量（P0：F3 未覆盖几何特征补齐）
+
+- **`loft`** → `Part::Loft`：校验 sections 均为已映射形状节点，写 `Sections`(LinkList)、`Solid=true`、`Closed`、`Ruled`（faijs 默认 `ruled=true`，显式写入覆盖 FreeCAD 默认 false）、`Linearize=false`、`MaxDegree=5`；`endPoint` 等未覆盖形态显式 gap。
+- **`sweep`** → `Part::Sweep`：校验 section/spine 节点；支持 `strategy` auto/single/closed、缺省 `autoPlace=true`。autoPlace 时从原生 `Part::Helix` 侧写（`helixMeta`）计算脊柱起点与原切向，生成 `Part::Compound`（Placement 把截面中心搬到起点、+Z 对齐切向）作为 `Sections`；`Spine` 用 LinkSub(spine, []) 整条脊线；写 `Solid=true/Frenet=false/Linearize=false/Transition=1`。非 helix 脊柱的 autoPlace 保持显式 gap。
+- **`pocket` / `punchHole`** → `Sketcher::SketchObject` + `Part::Extrusion` + `Part::Cut`：
+  - 严格限定当前可静态判定的形态：基体为原生 `Part::Box`、目标面缺省或 `>Z`；`pocket` 复用 wire 轮廓（新增 `wire`→SketchObject 直线闭合映射）并把轮廓放到 box 顶面中心沿 -Z 切除；`punchHole` 要求 `scaleMode:'original'`、世界原点平面（bbox xmin/ymin=0），通孔深度按 faijs `bbox 对角线 + 10`，盲孔按 `height`。`draftAngle`/`upTo`/`offset`/`baseFeature` 等保持显式 gap。
+  - 关键实现：工具草图为 identity Placement 局部系，位移写进 `Part::Extrusion.Placement`（避免中间草图无 Shape 缓存时读盘丢 Placement）。
+- **`extrude` 高级参数** 统一由 `resolveExtrudeSpec` 静态判定并支持：`upTo`（`last`/`first` 仅 axis-aligned `Part::Box` 基体；`{plane:{point,normal}}` 任意基体；`offset` 沿目标法向计入）、`backwardUpTo`、`both`（length/2 双向）、`combine:'cut'`、`baseFeature`、`through`（faijs 的 bbox 投影 + margin 语义，forward/backward/both）、`offset`（仅 upTo 路径）。长度绑定仅在单侧普通拉伸时写 `LengthFwd/LengthRev`；`combine:'cut'` 生成 `${v}__cutter` 工具 + `Part::Cut`。`next`/FaceTopoRef/选择器字符串目标仍显式 gap。
+- **`chamfer distanceAngle`** → `Part::Chamfer`：按 faijs 实测（box 单边 width=2, angle=60° 去料 34.641）换算 `r1=width`、`r2=width·tan(angle)`；`equal` / `twoDistances` 保持原样。
+- **`scale` / `scale3d`** → FreeCAD 1.1 原生 `Part::Scale`：`Uniform`/`UniformScale`/`XScale/YScale/ZScale`；通过 `nodePlacements` 记录基体 Placement 并补偿 `Part::Scale` “缩放局部形状后保留 Base Placement”的行为，使 center 与已 translate 基体均与 faijs 世界坐标缩放一致；旋转基体显式 gap。
+- **`wire`** → `Sketcher::SketchObject`：平面 XY 折线（`closed` 决定是否闭合），非零 Z 显式 gap。
+- **`drill` 非 +Z 轴 / `screw` / `text` / `svgExtrude`**：保持显式 gap（`drill-axis-unsupported`、`screw-native-unsupported`、`text-native-unsupported`、`svgExtrude-native-unsupported`）。其中 drill 非 +Z 是 faijs 内核 `rotationZTo` 仅切约 1/4 体积的上游行为异常，映射成正确 FreeCAD 圆柱会与 faijs facts 不一致，待 faijs 修复后再映射。
+- 修复：faijs 对无厚度平面形状三角网格体积误算（如 translate 后的 profile bbox 0..10 体积 333.33）——`convert.ts` 对任意轴厚度 <1e-9 的 expected volume 置 0（bbox 仍比对）。
+- 校验：`to-fcstd.test.ts` 增至 31 项（新增 loft、sweep、chamfer distanceAngle、extrude 高级参数含 backwardUpTo、punchHole 通/盲孔、pocket、scale/scale3d），全部经本机 `freecadcmd` 重算体积/bbox 比对；严格 gap 测试改用 drill 非 +Z 验证 `--allow-frozen` 降级链路。

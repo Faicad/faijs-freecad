@@ -763,6 +763,16 @@ export function planFcstd(ctx: PlanContext): FcModel {
   const builderStates = new Map<string, SketchBuilderState>();
   /** 草图节点名 → 平面法向（作为默认拉伸方向）。 */
   const sketchNormals = new Map<string, Vec3>();
+  /** 草图节点名 → 平面原点（up-to 距离计算基准）。 */
+  const sketchOrigins = new Map<string, Vec3>();
+  /** 基础体节点名 → 原语类型（up-to last/first 的严格静态判定）。 */
+  const primitiveKinds = new Map<string, string>();
+  /** 草图节点名 → 已投影几何（供 pocket 复用 profile 几何）。 */
+  const sketchGeoms = new Map<string, FcstdSketchGeom[]>();
+  /** 节点名 → 写入 XML 的 Placement（Part::Scale 缩放中心补偿）。 */
+  const nodePlacements = new Map<string, FcPlacement>();
+  /** 原生 Part::Helix 节点名 → 侧写参数（供 sweep autoPlace 计算脊线起点/切向）。 */
+  const helixMeta = new Map<string, { radius: number; pitch: number; turns: number; handed: string; axis: Vec3; origin: Vec3; q: Quat }>();
   const entries: FcLedgerEntry[] = [];
   const gaps: FcGap[] = [];
   const keepSet = new Set(frontend.keep);
@@ -975,6 +985,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
   };
 
   const baseProps = (name: string, placement: FcPlacement = IDENTITY_PLACEMENT): Map<string, FcProp> => {
+    nodePlacements.set(name, placement);
     const p = new Map<string, FcProp>();
     p.set('Label', fprops.string(name));
     p.set('Placement', fprops.placement(placement));
@@ -1043,6 +1054,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
       if (d.paths) bindProp(name, d.prop, line, d.paths);
     }
     attachShapeCache(props, varName, name);
+    primitiveKinds.set(name, type);
     pushNode({ name, type, statementId: line.id, fidelity: 'native', props, outputVar: varName, brep: cacheBrep(varName) });
   };
 
@@ -1091,6 +1103,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
     props.set('Constraints', fprops.constraintList([]));
     attachShapeCache(props, varName, name);
     sketchNormals.set(name, placementNormal(placement));
+    sketchOrigins.set(name, [placement.px, placement.py, placement.pz]);
+    sketchGeoms.set(name, fcGeoms);
     pushNode({ name, type: 'Sketcher::SketchObject', statementId: line.id, fidelity: 'native', props, outputVar: varName, brep: cacheBrep(varName) });
   };
 
@@ -1134,6 +1148,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
     props.set('Constraints', fprops.constraintList(kept));
     if (outputVar) attachShapeCache(props, outputVar, name);
     sketchNormals.set(name, placementNormal(placement));
+    sketchOrigins.set(name, [placement.px, placement.py, placement.pz]);
+    sketchGeoms.set(name, fcGeoms);
     const fidelity = dropped.length > 0 ? 'rebuilt' : 'native';
     pushNode({
       name, type: 'Sketcher::SketchObject', statementId: line.id, fidelity, props, outputVar,
@@ -1147,10 +1163,10 @@ export function planFcstd(ctx: PlanContext): FcModel {
     line: FrontendLine,
     v: string,
     baseName: string,
-    specs: { length: number; dir: Vec3; reversed: boolean; lengthRev: number },
+    specs: { length: number; dir: Vec3; reversed: boolean; lengthRev: number; placement?: FcPlacement },
   ) => {
     const name = allocName(v);
-    const props = baseProps(name);
+    const props = baseProps(name, specs.placement);
     props.set('Base', fprops.link(baseName));
     props.set('Dir', fprops.vector(specs.dir));
     props.set('DirMode', fprops.enum(0));
@@ -1165,6 +1181,220 @@ export function planFcstd(ctx: PlanContext): FcModel {
     attachShapeCache(props, v, name);
     pushNode({ name, type: 'Part::Extrusion', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
     return name;
+  };
+
+  const resolveExtrudeBase = (opts: Record<string, unknown>): { baseVar: string; baseNode: string } | undefined => {
+    if (opts.baseFeature === undefined) return undefined;
+    const baseVar = shapeRef(opts.baseFeature, 'extrude.baseFeature');
+    const baseNode = varToNode.get(baseVar);
+    if (!baseNode) fail(`extrude-baseFeature-unmapped:${baseVar}`);
+    return { baseVar, baseNode };
+  };
+
+  const upToLengthAlong = (
+    target: unknown,
+    base: { baseVar: string; baseNode: string },
+    dir: Vec3,
+    origin: Vec3,
+    offset: number,
+  ): number => {
+    const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    if (target === 'last' || target === 'first') {
+      if (primitiveKinds.get(base.baseNode) !== 'Part::Box') {
+        fail(`extrude-upTo-${String(target)}-requires-axis-aligned-box-base`);
+      }
+      const bbox = facts.shapes.get(base.baseVar)?.bbox;
+      if (!bbox) fail(`extrude-upTo-base-bbox-missing:${base.baseVar}`);
+      let tMin = Infinity;
+      let tMax = -Infinity;
+      for (let i = 0; i < 8; i++) {
+        const c: Vec3 = [
+          i & 1 ? bbox[3]! : bbox[0]!,
+          i & 2 ? bbox[4]! : bbox[1]!,
+          i & 4 ? bbox[5]! : bbox[2]!,
+        ];
+        const rel: Vec3 = [c[0] - origin[0], c[1] - origin[1], c[2] - origin[2]];
+        const t = dot(rel, dir);
+        if (t < tMin) tMin = t;
+        if (t > tMax) tMax = t;
+      }
+      return target === 'last' ? tMax + offset : tMin - offset;
+    }
+    if (isPlainObject(target) && isPlainObject(target.plane)) {
+      const plane = target.plane as Record<string, unknown>;
+      const point = vec3(plane.point, 'upTo.plane.point');
+      const n = norm(vec3(plane.normal, 'upTo.plane.normal'));
+      const denom = dot(dir, n);
+      if (Math.abs(denom) < 1e-12) fail('extrude-upTo-plane-parallel');
+      const rel: Vec3 = [point[0] - origin[0], point[1] - origin[1], point[2] - origin[2]];
+      return dot(rel, n) / denom + offset / denom;
+    }
+    const kind = typeof target === 'string' ? target : (target as { type?: unknown })?.type ?? typeof target;
+    fail(`extrude-upTo-target-unsupported:${String(kind)}`);
+  };
+
+  type ExtrudeSpec = {
+    length: number;
+    dir: Vec3;
+    reversed: boolean;
+    lengthRev: number;
+    cutBaseName?: string;
+  };
+
+  const resolveExtrudeSpec = (
+    opts: Record<string, unknown>,
+    defaultDir: Vec3,
+    origin: Vec3,
+  ): ExtrudeSpec => {
+    const dir = opts.normal !== undefined ? norm(vec3(opts.normal, 'normal')) : defaultDir;
+    const mode = opts.mode === undefined ? 'forward' : String(opts.mode);
+    if (mode !== 'forward' && mode !== 'backward') fail(`extrude-mode:${mode}`);
+    const reversed = mode === 'backward';
+    let lengthRev = opts.backwardLength === undefined ? 0 : num(opts.backwardLength, 'backwardLength');
+    if (lengthRev < 0) fail('extrude-negative-backwardLength');
+    if (lengthRev > 0 && reversed) fail('extrude-backwardLength-with-mode-backward');
+    const offset = opts.offset === undefined ? 0 : num(opts.offset, 'offset');
+    const combine = opts.combine === undefined ? 'union' : String(opts.combine);
+    if (combine !== 'union' && combine !== 'cut') fail(`extrude-combine:${combine}`);
+    const hasThrough = opts.through !== undefined && opts.through !== false;
+    const hasUpTo = opts.upTo !== undefined;
+    const hasBackwardUpTo = opts.backwardUpTo !== undefined;
+    const base = resolveExtrudeBase(opts);
+    let cutBaseName: string | undefined;
+    if (combine === 'cut') {
+      if (!base) fail('extrude-combine-cut-requires-baseFeature');
+      cutBaseName = base.baseNode;
+    }
+
+    if (hasThrough) {
+      if (combine !== 'cut' || !base) fail('extrude-through-requires-cut-and-baseFeature');
+      if (hasUpTo || hasBackwardUpTo || opts.both === true || opts.length !== undefined || lengthRev > 0) {
+        fail('extrude-through-conflict');
+      }
+      let direction = 'both';
+      let margin = 1;
+      const t = opts.through;
+      if (typeof t === 'string') direction = t;
+      else if (isPlainObject(t)) {
+        if (t.direction !== undefined) direction = String(t.direction);
+        if (t.margin !== undefined) margin = num(t.margin, 'through.margin');
+      }
+      if (!['forward', 'backward', 'both'].includes(direction)) fail(`extrude-through-direction:${direction}`);
+      if (margin < 0) fail('extrude-through-negative-margin');
+      const bbox = facts.shapes.get(base.baseVar)?.bbox;
+      if (!bbox) fail(`extrude-through-base-bbox-missing:${base.baseVar}`);
+      let tMin = Infinity;
+      let tMax = -Infinity;
+      for (let i = 0; i < 8; i++) {
+        const c: Vec3 = [i & 1 ? bbox[3]! : bbox[0]!, i & 2 ? bbox[4]! : bbox[1]!, i & 4 ? bbox[5]! : bbox[2]!];
+        const p = c[0] * dir[0] + c[1] * dir[1] + c[2] * dir[2];
+        if (p < tMin) tMin = p;
+        if (p > tMax) tMax = p;
+      }
+      const t0 = origin[0] * dir[0] + origin[1] * dir[1] + origin[2] * dir[2];
+      const fwd = direction === 'backward' ? 0 : Math.max(0, tMax - t0) + margin;
+      const back = direction === 'forward' ? 0 : Math.max(0, t0 - tMin) + margin;
+      if (direction === 'backward') {
+        if (!(back > 0)) fail('extrude-through-zero-length');
+        return { length: back, dir, reversed: true, lengthRev: 0, cutBaseName };
+      }
+      if (direction === 'forward') {
+        if (!(fwd > 0)) fail('extrude-through-zero-length');
+        return { length: fwd, dir, reversed: false, lengthRev: 0, cutBaseName };
+      }
+      return { length: fwd, dir, reversed: false, lengthRev: back, cutBaseName };
+    }
+
+    if (opts.both === true) {
+      if (hasUpTo || hasBackwardUpTo || lengthRev > 0 || opts.mode === 'backward') fail('extrude-both-conflict');
+      if (typeof opts.length !== 'number' || !Number.isFinite(opts.length) || opts.length === 0) fail('extrude-both-length-missing');
+      const half = Math.abs(opts.length) / 2;
+      return { length: half, dir, reversed: false, lengthRev: half, cutBaseName };
+    }
+
+    let length: number;
+    if (hasUpTo) {
+      if (!base) fail('extrude-upTo-requires-baseFeature');
+      if (lengthRev > 0 || opts.backwardLength !== undefined) fail('extrude-upTo-conflicts-backwardLength');
+      if (reversed) fail('extrude-upTo-conflicts-mode-backward');
+      if (opts.length !== undefined) fail('extrude-upTo-conflicts-length');
+      const t = upToLengthAlong(opts.upTo, base, dir, origin, offset);
+      if (!(t > 0)) fail('extrude-upTo-no-forward-intersection');
+      length = t;
+    } else {
+      if (offset !== 0) fail('extrude-offset-requires-upTo');
+      if (opts.length === undefined) {
+        if (hasBackwardUpTo) fail('extrude-backwardUpTo-requires-length');
+        length = 10;
+      } else {
+        length = num(opts.length, 'length');
+      }
+    }
+
+    if (hasBackwardUpTo) {
+      if (!base) fail('extrude-backwardUpTo-requires-baseFeature');
+      const negDir: Vec3 = [-dir[0], -dir[1], -dir[2]];
+      const t = upToLengthAlong(opts.backwardUpTo, base, negDir, origin, offset);
+      if (!(t > 0)) fail('extrude-backwardUpTo-no-backward-intersection');
+      lengthRev = t;
+    }
+    return { length, dir, reversed, lengthRev, cutBaseName };
+  };
+
+  const emitExtrudeResult = (
+    line: FrontendLine,
+    v: string,
+    baseName: string,
+    spec: ExtrudeSpec,
+  ): { extName: string; finalName: string } => {
+    const toolVar = spec.cutBaseName ? `${v}__cutter` : v;
+    const extName = emitExtrusionCore(line, toolVar, baseName, {
+      length: spec.length, dir: spec.dir, reversed: spec.reversed, lengthRev: spec.lengthRev,
+    });
+    if (!spec.cutBaseName) return { extName, finalName: extName };
+    const name = allocName(v);
+    const props = baseProps(name);
+    props.set('Base', fprops.link(spec.cutBaseName));
+    props.set('Tool', fprops.link(extName));
+    attachShapeCache(props, v, name);
+    pushNode({ name, type: 'Part::Cut', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+    return { extName, finalName: name };
+  };
+
+  const boxTopFace = (baseVar: string, faceSpec: unknown, requireWorldPlane: boolean) => {
+    const baseNode = varToNode.get(baseVar)!;
+    if (primitiveKinds.get(baseNode) !== 'Part::Box') fail('box-face-requires-part-box-primitive');
+    if (faceSpec !== undefined && faceSpec !== '>Z') fail(`box-face-unsupported:${String(faceSpec)}`);
+    const bbox = facts.shapes.get(baseVar)?.bbox;
+    if (!bbox) fail(`box-face-bbox-missing:${baseVar}`);
+    if (requireWorldPlane && (Math.abs(bbox[0]) > 1e-9 || Math.abs(bbox[1]) > 1e-9)) {
+      fail('punchHole-original-scale-requires-world-origin-face');
+    }
+    const cx = (bbox[0] + bbox[3]) / 2;
+    const cy = (bbox[1] + bbox[4]) / 2;
+    const zmax = bbox[5];
+    const diag = Math.hypot(bbox[3] - bbox[0], bbox[4] - bbox[1], bbox[5] - bbox[2]);
+    return { cx, cy, zmax, diag };
+  };
+
+  const emitCutWithToolSketch = (
+    line: FrontendLine,
+    v: string,
+    baseVar: string,
+    sketchName: string,
+    depth: number,
+    placement: FcPlacement,
+  ): void => {
+    const toolVar = `${v}__cutter`;
+    const extName = emitExtrusionCore(line, toolVar, sketchName, {
+      length: depth, dir: [0, 0, -1], reversed: false, lengthRev: 0, placement,
+    });
+    const name = allocName(v);
+    const props = baseProps(name);
+    props.set('Base', fprops.link(baseVar));
+    props.set('Tool', fprops.link(extName));
+    attachShapeCache(props, v, name);
+    pushNode({ name, type: 'Part::Cut', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
   };
 
   const emitRevolutionCore = (
@@ -1305,24 +1535,21 @@ export function planFcstd(ctx: PlanContext): FcModel {
         nodes[nodes.length - 1]!.brepFromBuilder = line.receiver;
         // builder 终端：`sk.extrude(10)` = `{ length: 10 }`；其余直接透传 options
         const first = positional[0];
-        const opts = typeof first === 'number' ? { ...named, length: num(first, 'length') } : optionsFrom(positional, 0, named);
-        if (opts.upTo !== undefined || opts.backwardUpTo !== undefined) fail('extrude-upTo-unsupported');
-        if (opts.offset !== undefined && opts.offset !== 0) fail('extrude-offset-unsupported');
-        if (opts.combine !== undefined && opts.combine !== 'union') fail('extrude-combine-cut-unsupported');
-        if (opts.baseFeature !== undefined) fail('extrude-baseFeature-unsupported');
-        const dir = opts.normal !== undefined ? norm(vec3(opts.normal, 'normal')) : placementNormal(state.placement);
-        const reversed = opts.mode === 'backward';
-        if (opts.mode !== undefined && !['forward', 'backward'].includes(String(opts.mode))) fail(`extrude-mode:${String(opts.mode)}`);
-        const lengthRev = opts.backwardLength === undefined ? 0 : num(opts.backwardLength, 'backwardLength');
-        if (lengthRev < 0) fail('extrude-negative-backwardLength');
-        if (lengthRev > 0 && reversed) fail('extrude-backwardLength-with-mode-backward');
-        const length = opts.length === undefined ? 10 : num(opts.length, 'length');
-        const extName = emitExtrusionCore(line, v, built.name, { length, dir, reversed, lengthRev });
+        const opts: Record<string, unknown> = typeof first === 'number'
+          ? { ...named, length: num(first, 'length') }
+          : optionsFrom(positional, 0, named);
+        const dir = placementNormal(state.placement);
+        const spec = resolveExtrudeSpec(opts, dir, state.frame.origin);
+        const { extName } = emitExtrudeResult(line, v, built.name, spec);
         const lengthPaths = typeof first === 'number'
           ? ['positional[0]', 'args.length']
           : ['args.length', 'positional[0].length', 'positional[0]'];
-        bindProp(extName, 'LengthFwd', line, lengthPaths);
-        if (opts.backwardLength !== undefined) bindProp(extName, 'LengthRev', line, ['args.backwardLength']);
+        if (typeof opts.length === 'number' && spec.length === opts.length && opts.both !== true && opts.upTo === undefined) {
+          bindProp(extName, 'LengthFwd', line, lengthPaths);
+        }
+        if (typeof opts.backwardLength === 'number' && spec.lengthRev === opts.backwardLength && opts.backwardUpTo === undefined) {
+          bindProp(extName, 'LengthRev', line, ['args.backwardLength']);
+        }
         return { entryObjects: [built.name, extName], disposition: built.fidelity };
       }
       case 'revolve': {
@@ -1599,6 +1826,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           props.set('Height', fprops.length(Math.abs(pitch) * turns));
           props.set('LocalCoord', fprops.enum(handed === 'left' ? 1 : 0));
           attachShapeCache(props, v, name);
+          helixMeta.set(name, { radius, pitch, turns, handed, axis, origin, q });
           pushNode({ name, type: 'Part::Helix', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
           break;
         }
@@ -1761,45 +1989,33 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const baseVar = shapeRef(positional[0], 'extrude-base');
           const baseName = varToNode.get(baseVar)!;
           const second = positional[1];
-          let length = 10;
-          let dir: Vec3 = sketchNormals.get(baseName) ?? [0, 0, 1];
-          let reversed = false;
-          let lengthRev = 0;
+          let opts: Record<string, unknown>;
           let lengthPaths: string[] | undefined;
           let lengthRevPaths: string[] | undefined;
           if (typeof second === 'number') {
-            length = num(second, 'length');
+            opts = { length: num(second, 'length') };
             lengthPaths = ['positional[1]'];
           } else if (isVec3(second)) {
-            const v = vec3(second, 'dir');
-            const len = Math.hypot(v[0], v[1], v[2]);
+            const vv = vec3(second, 'dir');
+            const len = Math.hypot(vv[0], vv[1], vv[2]);
             if (len < 1e-15) fail('extrude-zero-vector');
-            length = len;
-            dir = [v[0] / len, v[1] / len, v[2] / len];
+            opts = { length: len, normal: [vv[0] / len, vv[1] / len, vv[2] / len] };
           } else {
-            const opts = optionsFrom(positional, 1, named);
-            if (opts.upTo !== undefined || opts.backwardUpTo !== undefined) fail('extrude-upTo-unsupported');
-            if (opts.offset !== undefined && opts.offset !== 0) fail('extrude-offset-unsupported');
-            if (opts.combine !== undefined && opts.combine !== 'union') fail('extrude-combine-cut-unsupported');
-            if (opts.baseFeature !== undefined) fail('extrude-baseFeature-unsupported');
-            if (opts.normal !== undefined) dir = norm(vec3(opts.normal, 'normal'));
-            if (opts.mode === 'backward') reversed = true;
-            else if (opts.mode !== undefined && opts.mode !== 'forward') fail(`extrude-mode:${String(opts.mode)}`);
-            if (opts.backwardLength !== undefined) {
-              lengthRev = num(opts.backwardLength, 'backwardLength');
-              if (lengthRev < 0) fail('extrude-negative-backwardLength');
-              if (lengthRev > 0 && reversed) fail('extrude-backwardLength-with-mode-backward');
-              lengthRevPaths = ['args.backwardLength'];
-            }
-            if (opts.length !== undefined) {
-              length = num(opts.length, 'length');
-              lengthPaths = ['args.length', 'positional[1].length'];
-            }
+            opts = optionsFrom(positional, 1, named);
+            if (opts.length !== undefined) lengthPaths = ['args.length', 'positional[1].length'];
+            if (opts.backwardLength !== undefined) lengthRevPaths = ['args.backwardLength'];
           }
+          const dir = sketchNormals.get(baseName) ?? ([0, 0, 1] as Vec3);
+          const origin = sketchOrigins.get(baseName) ?? ([0, 0, 0] as Vec3);
+          const spec = resolveExtrudeSpec(opts, dir, origin);
           const v = singleOut(line);
-          const extName = emitExtrusionCore(line, v, baseName, { length, dir, reversed, lengthRev });
-          if (lengthPaths) bindProp(extName, 'LengthFwd', line, lengthPaths);
-          if (lengthRevPaths) bindProp(extName, 'LengthRev', line, lengthRevPaths);
+          const { extName } = emitExtrudeResult(line, v, baseName, spec);
+          if (lengthPaths && typeof opts.length === 'number' && spec.length === opts.length && opts.both !== true && opts.upTo === undefined) {
+            bindProp(extName, 'LengthFwd', line, lengthPaths);
+          }
+          if (lengthRevPaths && typeof opts.backwardLength === 'number' && spec.lengthRev === opts.backwardLength && opts.backwardUpTo === undefined) {
+            bindProp(extName, 'LengthRev', line, lengthRevPaths);
+          }
           break;
         }
         case 'revolve': {
@@ -1824,6 +2040,157 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const revName = emitRevolutionCore(line, v, baseName, { axis, at, angleDeg });
           // FreeCAD PropertyAngle 表达式求值为「度」；仅当脚本裸数值与度制一致时绑定（弧度启发式值不绑定）
           if (Math.abs(angleDeg - angleRaw) < 1e-12) bindProp(revName, 'Angle', line, anglePathCandidates);
+          break;
+        }
+        case 'wire': {
+          const ptsRaw = positional[0];
+          if (!Array.isArray(ptsRaw) || ptsRaw.length < 2) fail('wire-points-invalid');
+          const opts = optionsFrom(positional, 1, named);
+          const pts = ptsRaw.map((p, i) => {
+            if (!Array.isArray(p) || p.length < 2) fail(`wire-point-invalid:${i}`);
+            return [num(p[0], `wire.point[${i}].x`), num(p[1], `wire.point[${i}].y`), p.length > 2 ? num(p[2], `wire.point[${i}].z`) : 0];
+          });
+          for (let i = 0; i < pts.length; i++) {
+            if (Math.abs(pts[i]![2]) > 1e-9) fail('wire-nonzero-z-unsupported');
+          }
+          const closed = opts.closed === true;
+          const geoms: SketchGeom[] = [];
+          const edges = closed ? pts.length : pts.length - 1;
+          for (let i = 0; i < edges; i++) {
+            const a = pts[i]!;
+            const b = pts[(i + 1) % pts.length]!;
+            geoms.push({ kind: 'line', x1: a[0], y1: a[1], x2: b[0], y2: b[1] } as unknown as SketchGeom);
+          }
+          const v = singleOut(line);
+          const name = allocName(v);
+          const built = emitSketchObject(line, name, v, geoms, [], IDENTITY_PLACEMENT);
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: built.fidelity, objects: [built.name] });
+          continue;
+        }
+        case 'pocket': {
+          const baseVar = shapeRef(positional[0], 'pocket-base');
+          const opts = optionsFrom(positional, 1, named);
+          if (opts.upTo !== undefined) fail('pocket-upTo-unsupported');
+          if (opts.offset !== undefined && opts.offset !== 0) fail('pocket-offset-unsupported');
+          if (opts.baseFeature !== undefined) fail('pocket-baseFeature-unsupported');
+          const face = boxTopFace(baseVar, opts.face, false);
+          const depth = num(opts.depth, 'pocket.depth');
+          if (!(depth > 0)) fail('pocket-depth-nonpositive');
+          const profVar = shapeRef(opts.profile, 'pocket.profile');
+          const profNode = varToNode.get(profVar);
+          if (!profNode) fail(`pocket-profile-unmapped:${profVar}`);
+          const geoms = sketchGeoms.get(profNode);
+          if (!geoms) fail('pocket-profile-geometry-unsupported');
+          const v = singleOut(line);
+          const sketchName = allocName(`${v}__profile`);
+          const placement: FcPlacement = IDENTITY_PLACEMENT;
+          const sprops = baseProps(sketchName, placement);
+          sprops.set('Geometry', fprops.geometryList(geoms));
+          sprops.set('Constraints', fprops.constraintList([]));
+          pushNode({ name: sketchName, type: 'Sketcher::SketchObject', statementId: line.id, fidelity: 'native', props: sprops });
+          emitCutWithToolSketch(line, v, baseVar, sketchName, depth, {
+            px: face.cx, py: face.cy, pz: face.zmax, q0: 0, q1: 0, q2: 0, q3: 1,
+          });
+          break;
+        }
+        case 'punchHole': {
+          const opts = optionsFrom(positional, 0, named);
+          if (opts.upTo !== undefined) fail('punchHole-upTo-unsupported');
+          if (opts.baseFeature !== undefined) fail('punchHole-baseFeature-unsupported');
+          if (opts.offset !== undefined && opts.offset !== 0) fail('punchHole-offset-unsupported');
+          const draft = opts.draftAngle === undefined ? 0 : num(opts.draftAngle, 'punchHole.draftAngle');
+          if (draft !== 0) fail('punchHole-draftAngle-unsupported');
+          const scaleMode = opts.scaleMode === undefined ? 'original' : String(opts.scaleMode);
+          if (scaleMode !== 'original') fail(`punchHole-scaleMode-unsupported:${scaleMode}`);
+          const onVar = shapeRef(opts.on, 'punchHole.on');
+          const face = boxTopFace(onVar, opts.face, true);
+          let depth: number;
+          if (opts.height === undefined || opts.height === null) depth = face.diag + 10;
+          else {
+            depth = num(opts.height, 'punchHole.height');
+            if (!(depth > 0)) fail('punchHole-height-nonpositive');
+          }
+          if (opts.contours === undefined) fail('punchHole-contours-missing');
+          const v = singleOut(line);
+          const sketchName = allocName(`${v}__mouth`);
+          const placement: FcPlacement = IDENTITY_PLACEMENT;
+          const canonGeoms = contoursToCanonicalGeoms(opts.contours);
+          let fcGeoms: FcstdSketchGeom[];
+          try {
+            fcGeoms = toFreeCadGeoms(canonGeoms);
+          } catch (e) {
+            fail(`sketch-projection-failed:${e instanceof Error ? e.message : String(e)}`);
+          }
+          const sprops = baseProps(sketchName, placement);
+          sprops.set('Geometry', fprops.geometryList(fcGeoms));
+          sprops.set('Constraints', fprops.constraintList([]));
+          pushNode({ name: sketchName, type: 'Sketcher::SketchObject', statementId: line.id, fidelity: 'native', props: sprops });
+          emitCutWithToolSketch(line, v, onVar, sketchName, depth, {
+            px: 0, py: 0, pz: face.zmax, q0: 0, q1: 0, q2: 0, q3: 1,
+          });
+          break;
+        }
+        case 'scale':
+        case 'scale3d': {
+          const ref = shapeRef(positional[0], `${callee}-input`);
+          const baseNode = varToNode.get(ref);
+          if (!baseNode) fail(`${callee}-base-unmapped:${ref}`);
+          let factor: Vec3;
+          let centerRaw: unknown;
+          if (callee === 'scale') {
+            if (typeof positional[1] === 'number') {
+              const f = num(positional[1], 'scale.factor');
+              const opts = optionsFrom(positional, 2, named);
+              centerRaw = opts.center;
+              factor = [f, f, f];
+            } else {
+              const opts = { ...(isPlainObject(positional[1]) ? positional[1] : {}), ...named } as Record<string, unknown>;
+              const f = num(opts.factor, 'scale.factor');
+              centerRaw = opts.center;
+              factor = [f, f, f];
+            }
+            if (factor[0]! < 0) fail('scale-negative-factor');
+          } else {
+            let rawFactor: unknown;
+            let opts: Record<string, unknown>;
+            if (Array.isArray(positional[1])) {
+              rawFactor = positional[1];
+              opts = optionsFrom(positional, 2, named);
+            } else {
+              const o = { ...(isPlainObject(positional[1]) ? positional[1] : {}), ...named } as Record<string, unknown>;
+              rawFactor = o.factor;
+              opts = o;
+            }
+            centerRaw = opts.center;
+            if (!Array.isArray(rawFactor) || rawFactor.length !== 3) fail('scale3d-factor-invalid');
+            factor = [num(rawFactor[0], 'scale3d.fx'), num(rawFactor[1], 'scale3d.fy'), num(rawFactor[2], 'scale3d.fz')];
+            if (factor.some((f) => f < 0)) fail('scale3d-negative-factor');
+          }
+          if (factor.some((f) => !(f > 0))) fail(`${callee}-nonpositive-factor`);
+          const center: Vec3 = centerRaw === undefined ? [0, 0, 0] : vec3(centerRaw, 'scale.center');
+          const bp = nodePlacements.get(baseNode) ?? IDENTITY_PLACEMENT;
+          if (Math.abs(bp.q0) > 1e-9 || Math.abs(bp.q1) > 1e-9 || Math.abs(bp.q2) > 1e-9 || Math.abs(Math.abs(bp.q3) - 1) > 1e-9) {
+            fail('scale-base-rotated-unsupported');
+          }
+          const t: Vec3 = [bp.px, bp.py, bp.pz];
+          const d: Vec3 = [
+            (factor[0] - 1) * t[0] + center[0] - factor[0] * center[0],
+            (factor[1] - 1) * t[1] + center[1] - factor[1] * center[1],
+            (factor[2] - 1) * t[2] + center[2] - factor[2] * center[2],
+          ];
+          const v = singleOut(line);
+          const name = allocName(v);
+          const placement: FcPlacement = { px: d[0], py: d[1], pz: d[2], q0: 0, q1: 0, q2: 0, q3: 1 };
+          const props = baseProps(name, placement);
+          props.set('Base', fprops.link(baseNode));
+          const uniform = callee === 'scale' && Math.abs(factor[0] - factor[1]) < 1e-12 && Math.abs(factor[1] - factor[2]) < 1e-12;
+          props.set('Uniform', fprops.bool(uniform));
+          props.set('UniformScale', fprops.float(factor[0]));
+          props.set('XScale', fprops.float(factor[0]));
+          props.set('YScale', fprops.float(factor[1]));
+          props.set('ZScale', fprops.float(factor[2]));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Scale', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
           break;
         }
         case 'translate': {
@@ -1943,6 +2310,84 @@ export function planFcstd(ctx: PlanContext): FcModel {
           });
           continue;
         }
+        case 'loft': {
+          const secRaw = positional[0] ?? named.sections;
+          if (!Array.isArray(secRaw)) fail('loft-sections-invalid');
+          const sections = secRaw.map((x, i) => shapeRef(x, `loft.sections[${i}]`));
+          for (const s of sections) if (!varToNode.has(s)) fail(`loft-section-not-node:${s}`);
+          const opts = optionsFrom(positional, 1, named);
+          if (opts.endPoint !== undefined) fail('loft-endPoint-unsupported');
+          if (opts.ruled !== undefined && typeof opts.ruled !== 'boolean') fail('loft-ruled-invalid');
+          if (opts.closed !== undefined && typeof opts.closed !== 'boolean') fail('loft-closed-invalid');
+          const v = singleOut(line);
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Sections', fprops.linkList(sections));
+          props.set('Solid', fprops.bool(true));
+          // faijs 默认 ruled=true；FreeCAD Part::Loft 默认 false，必须显式按 faijs 语义写。
+          props.set('Ruled', fprops.bool(opts.ruled === undefined ? true : opts.ruled === true));
+          props.set('Closed', fprops.bool(opts.closed === true));
+          props.set('Linearize', fprops.bool(false));
+          props.set('MaxDegree', fprops.int(5));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Loft', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          break;
+        }
+        case 'sweep': {
+          const section = shapeRef(positional[0], 'sweep-section');
+          const spine = shapeRef(positional[1], 'sweep-spine');
+          if (!varToNode.has(section)) fail(`sweep-section-not-node:${section}`);
+          if (!varToNode.has(spine)) fail(`sweep-spine-not-node:${spine}`);
+          const opts = optionsFrom(positional, 2, named);
+          if (opts.strategy !== undefined && opts.strategy !== 'auto' && opts.strategy !== 'single' && opts.strategy !== 'closed') {
+            fail(`sweep-strategy-unsupported:${String(opts.strategy)}`);
+          }
+          if (opts.autoPlace !== undefined && typeof opts.autoPlace !== 'boolean') fail('sweep-autoPlace-invalid');
+          const autoPlace = opts.autoPlace !== false;
+          const v = singleOut(line);
+          let sectionNode = section;
+          if (autoPlace) {
+            // faijs 默认 autoPlace：把截面中心搬到脊柱起点、法向对齐起点切向。
+            const meta = helixMeta.get(varToNode.get(spine)!);
+            const secBBox = facts.shapes.get(section)?.bbox;
+            if (!meta || !secBBox) fail(`sweep-autoPlace-unsupported-spine:${spine}`);
+            const center: Vec3 = [
+              (secBBox[0] + secBBox[3]) / 2,
+              (secBBox[1] + secBBox[4]) / 2,
+              (secBBox[2] + secBBox[5]) / 2,
+            ];
+            const [qx, qy, qz, qw] = meta.q;
+            const rLocal: Vec3 = [meta.radius, 0, 0];
+            const rWorld = rotateVecByQuat(meta.q, rLocal);
+            const start: Vec3 = [meta.origin[0] + rWorld[0], meta.origin[1] + rWorld[1], meta.origin[2] + rWorld[2]];
+            const h = Math.abs(meta.pitch) * meta.turns;
+            const sign = meta.handed === 'left' ? -1 : 1;
+            const tanLocal = norm([0, sign * 2 * Math.PI * meta.turns * meta.radius, h] as Vec3);
+            const tangent = norm(rotateVecByQuat(meta.q, tanLocal));
+            const qAlign = quatFromZTo(tangent);
+            const rc = rotateVecByQuat(qAlign, center);
+            const placedName = allocName(`${v}_section_placed`);
+            const placedProps = baseProps(placedName, {
+              px: start[0] - rc[0], py: start[1] - rc[1], pz: start[2] - rc[2],
+              q0: qAlign[1], q1: qAlign[2], q2: qAlign[3], q3: qAlign[0],
+            });
+            placedProps.set('Links', fprops.linkList([section]));
+            pushNode({ name: placedName, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props: placedProps });
+            sectionNode = placedName;
+            void qx; void qy; void qz; void qw;
+          }
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Sections', fprops.linkList([sectionNode]));
+          props.set('Spine', fprops.linkSub(spine, []));
+          props.set('Solid', fprops.bool(true));
+          props.set('Frenet', fprops.bool(false));
+          props.set('Linearize', fprops.bool(false));
+          props.set('Transition', fprops.enum(1));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Sweep', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          break;
+        }
         case 'mirror': {
           const ref = shapeRef(positional[0], 'mirror-input');
           const opts = optionsFrom(positional, 1, named);
@@ -1986,16 +2431,24 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const baseName = varToNode.get(baseVar)!;
           const opts = optionsFrom(positional, 1, named);
           const ctype = opts.type === undefined ? 'equal' : String(opts.type);
-          if (ctype !== 'equal' && ctype !== 'twoDistances') fail(`chamfer-type-unsupported:${ctype}`);
+          if (ctype !== 'equal' && ctype !== 'twoDistances' && ctype !== 'distanceAngle') {
+            fail(`chamfer-type-unsupported:${ctype}`);
+          }
           const edges = resolveEdgeNumbers(line, baseVar, opts.edges);
           let d1: number;
           let d2: number;
           if (ctype === 'equal') {
             d1 = num(opts.width, 'chamfer.width');
             d2 = d1;
-          } else {
+          } else if (ctype === 'twoDistances') {
             d1 = num(opts.width1, 'chamfer.width1');
             d2 = num(opts.width2, 'chamfer.width2');
+          } else {
+            const width = num(opts.width, 'chamfer.width');
+            const angleDeg = num(opts.angle, 'chamfer.angle');
+            if (!(angleDeg > 0 && angleDeg < 90)) fail('chamfer-angle-out-of-range');
+            d1 = width;
+            d2 = width * Math.tan((angleDeg * Math.PI) / 180);
           }
           if (!(d1 > 0) || !(d2 > 0)) fail('chamfer-width-nonpositive');
           const v = singleOut(line);
@@ -2237,6 +2690,15 @@ export function planFcstd(ctx: PlanContext): FcModel {
           emitReplicasFuse(line, v, ref, placements);
           break;
         }
+        case 'screw':
+          fail('screw-native-unsupported');
+          break;
+        case 'text':
+          fail('text-native-unsupported');
+          break;
+        case 'svgExtrude':
+          fail('svgExtrude-native-unsupported');
+          break;
         default:
           fail(MODELING_CALLEES.has(callee) ? `unmapped-op:${callee}` : `unknown-op:${callee}`);
           break;

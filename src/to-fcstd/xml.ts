@@ -266,6 +266,7 @@ export const fprops = {
   distance: (value: number): FcProp => ({ tag: 'float', type: 'App::PropertyDistance', value }),
   angle: (value: number): FcProp => ({ tag: 'float', type: 'App::PropertyAngle', value }),
   float: (value: number, type = 'App::PropertyFloat'): FcProp => ({ tag: 'float', type, value }),
+  int: (value: number, type: 'App::PropertyEnumeration' | 'App::PropertyInteger' = 'App::PropertyInteger'): FcProp => ({ tag: 'int', type, value }),
   varFloat: (value: number): FcProp => ({ tag: 'varFloat', value }),
   linkSub: (base: string, subs: string[]): FcProp => ({ tag: 'linkSub', base, subs }),
   filletEdges: (file: string, entries: { edge: number; r1: number; r2: number }[]): FcProp => ({ tag: 'filletEdges', file, entries }),

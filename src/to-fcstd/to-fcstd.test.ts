@@ -183,20 +183,20 @@ const e = cad.extrude(s, len)
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('严格模式（D1）：未映射 op → 显式 gap 拒绝发货；--allow-frozen 时降级 Part::Feature 并记账', async () => {
-    const code = `const b = cad.box(10, 20, 30)
-const f = cad.scale(b, 2)
+  it('严格模式（D1）：不可映射 op → 显式 gap 拒绝发货；--allow-frozen 时降级 Part::Feature 并记账', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const f = cad.drill(b, { at: [0, 5, 5], radius: 2, depth: 10, axis: [1, 0, 0] })
 `;
     await expect(convertFaijsToFcstd(code)).rejects.toBeInstanceOf(FcGapError);
     try {
       await convertFaijsToFcstd(code);
     } catch (e) {
-      expect(e instanceof FcGapError && e.gaps[0]?.reason).toBe('unmapped-op:scale');
+      expect(e instanceof FcGapError && e.gaps[0]?.reason).toBe('drill-axis-unsupported');
     }
 
     const frozen = await convertFaijsToFcstd(code, { allowFrozen: true });
     expect(frozen.ledger.gaps).toEqual([]);
-    const fEntry = frozen.ledger.entries.find((e) => e.callee === 'scale')!;
+    const fEntry = frozen.ledger.entries.find((e) => e.callee === 'drill')!;
     expect(fEntry.disposition).toBe('frozen');
     expect(frozen.model.nodes.find((n) => n.name === 'f')?.type).toBe('Part::Feature');
     const v = await verifyWithFreeCad(frozen.bytes, frozen.expected);
@@ -459,7 +459,7 @@ const f = cad.fillet(b, { edges: [cad.edgeRef(b, 1)], radius: 2 })
     expect(v.report?.['f']?.volume).toBeCloseTo(1000 - (4 - Math.PI) * 10, 1);
   }, 180000);
 
-  it('chamfer equal / twoDistances（选择器与 edgeRef）→ Part::Chamfer，FreeCAD 重算体积正确', async () => {
+  it('chamfer equal / twoDistances / distanceAngle（选择器与 edgeRef）→ Part::Chamfer，FreeCAD 重算体积正确', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const c = cad.chamfer(b, { edges: '|Z', type: 'equal', width: 2 })
 `;
@@ -483,6 +483,98 @@ const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'twoDistances', wid
     expect(v2.ran).toBe(true);
     expect(v2.problems).toEqual([]);
     expect(v2.report?.['c']?.volume).toBeCloseTo(985, 1);
+
+    const da = `const b = cad.box(10, 10, 10)
+const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'distanceAngle', width: 2, angle: 60 })
+`;
+    const r3 = await convertFaijsToFcstd(da, { label: 'chamfer3' });
+    expect(r3.ledger.gaps).toEqual([]);
+    const v3 = await verifyWithFreeCad(r3.bytes, r3.expected);
+    expect(v3.ran).toBe(true);
+    expect(v3.problems).toEqual([]);
+    expect(v3.report?.['c']?.volume).toBeCloseTo(965.359, 1);
+  }, 180000);
+
+  it('extrude 高级参数（upTo last/plane/offset/both/combine cut/through）→ 原生节点，FreeCAD 重算正确', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const s = cad.profile({ contours: [{ closed: true, segments: [
+  { kind: 'line', x1: 0, y1: 0, x2: 4, y2: 0 },
+  { kind: 'line', x1: 4, y1: 0, x2: 4, y2: 4 },
+  { kind: 'line', x1: 4, y1: 4, x2: 0, y2: 4 },
+  { kind: 'line', x1: 0, y1: 4, x2: 0, y2: 0 },
+] }] })
+const eUp = cad.extrude(s, { upTo: 'last', baseFeature: b })
+const eOff = cad.extrude(s, { upTo: 'last', baseFeature: b, offset: 2 })
+const eCut = cad.extrude(s, { length: 10, combine: 'cut', baseFeature: b })
+const eBoth = cad.extrude(s, { length: 10, both: true })
+const eThrough = cad.extrude(s, { through: true, combine: 'cut', baseFeature: b })
+const ePlane = cad.extrude(s, { upTo: { plane: { point: [0, 0, 6], normal: [0, 0, 1] } }, baseFeature: b })
+const eBack = cad.extrude(s, { length: 4, backwardUpTo: { plane: { point: [0, 0, -6], normal: [0, 0, -1] } }, baseFeature: b })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'extrude-advanced' });
+    expect(res.ledger.gaps).toEqual([]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['eUp']?.volume).toBeCloseTo(160, 1);
+    expect(v.report?.['eOff']?.volume).toBeCloseTo(192, 1);
+    expect(v.report?.['eCut']?.volume).toBeCloseTo(840, 1);
+    expect(v.report?.['eBoth']?.volume).toBeCloseTo(160, 1);
+    expect(v.report?.['eThrough']?.volume).toBeCloseTo(840, 1);
+    expect(v.report?.['ePlane']?.volume).toBeCloseTo(96, 1);
+    expect(v.report?.['eBack']?.volume).toBeCloseTo(160, 1);
+  }, 180000);
+
+  it('punchHole 通孔 / 盲孔（box >Z 面）→ 原生 Sketch/Extrusion/Cut，FreeCAD 重算正确', async () => {
+    const sq = JSON.stringify([{ segments: [
+      { kind: 'line', x1: 8, y1: 8, x2: 12, y2: 8 },
+      { kind: 'line', x1: 12, y1: 8, x2: 12, y2: 12 },
+      { kind: 'line', x1: 12, y1: 12, x2: 8, y2: 12 },
+      { kind: 'line', x1: 8, y1: 12, x2: 8, y2: 8 },
+    ] }]);
+    const code = `const b = cad.box(20, 20, 10)
+const through = cad.punchHole({ contours: ${sq}, on: b, face: '>Z' })
+const blind = cad.punchHole({ contours: ${sq}, on: b, face: '>Z', height: 4 })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'punch' });
+    expect(res.ledger.gaps).toEqual([]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['through']?.volume).toBeCloseTo(3840, 1);
+    expect(v.report?.['blind']?.volume).toBeCloseTo(3936, 1);
+  }, 180000);
+
+  it('pocket（wire profile + box 顶面）→ 原生 Sketch/Extrusion/Cut，FreeCAD 重算正确', async () => {
+    const code = `const b = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })
+const w = cad.wire([[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]], { closed: true })
+const q = cad.pocket(b, { profile: w, depth: 3 })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'pocket' });
+    expect(res.ledger.gaps).toEqual([]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['q']?.volume).toBeCloseTo(3952, 1);
+  }, 180000);
+
+  it('scale / scale3d（center 与已平移基体）→ Part::Scale，FreeCAD 重算体积与包围盒正确', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const s1 = cad.scale(b, 2)
+const s3 = cad.scale3d(b, [2, 3, 4])
+const t = cad.translate(b, [5, 0, 0])
+const st = cad.scale(t, 2)
+const sc = cad.scale3d(b, [2, 1, 1], { center: [10, 0, 0] })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'scale' });
+    expect(res.ledger.gaps).toEqual([]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['s1']?.volume).toBeCloseTo(8000, 1);
+    expect(v.report?.['s3']?.volume).toBeCloseTo(24000, 1);
+    expect(v.report?.['st']?.volume).toBeCloseTo(8000, 1);
+    expect(v.report?.['sc']?.volume).toBeCloseTo(2000, 1);
   }, 180000);
 
   it('sketchOnPlane(contours) → SketchObject + Part::Extrusion，FreeCAD 重算体积 1000', async () => {
@@ -617,5 +709,42 @@ const r = cad.subtract(b, c)
     expect(v.problems).toEqual([]);
     const bodyName = res.model.nodes.find((n) => n.type === 'PartDesign::Body')!.name;
     expect(v.report?.[bodyName]?.volume).toBeCloseTo(1000 - Math.PI * 9 * 10, 0);
+  }, 180000);
+
+  it('loft（profile + translate 两截面）→ Part::Loft，FreeCAD 重算体积 1000', async () => {
+    const code = `const s0 = cad.profile({ contours: [{ closed: true, segments: [
+  { kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 },
+  { kind: 'line', x1: 10, y1: 0, x2: 10, y2: 10 },
+  { kind: 'line', x1: 10, y1: 10, x2: 0, y2: 10 },
+  { kind: 'line', x1: 0, y1: 10, x2: 0, y2: 0 },
+] }] })
+const s1 = cad.translate(s0, [0, 0, 10])
+const l = cad.loft([s0, s1], { ruled: true })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'loft' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Compound', 'Part::Loft']);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['l']?.volume).toBeCloseTo(1000, 0);
+  }, 180000);
+
+  it('sweep（profile 截面 + helix 脊柱）→ Part::Sweep，FreeCAD 重算通过', async () => {
+    const code = `const sec = cad.profile({ contours: [{ closed: true, segments: [
+  { kind: 'line', x1: -1, y1: -1, x2: 1, y2: -1 },
+  { kind: 'line', x1: 1, y1: -1, x2: 1, y2: 1 },
+  { kind: 'line', x1: 1, y1: 1, x2: -1, y2: 1 },
+  { kind: 'line', x1: -1, y1: 1, x2: -1, y2: -1 },
+] }] })
+const sp = cad.helix({ radius: 5, pitch: 2, turns: 1 })
+const sw = cad.sweep(sec, sp)
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'sweep' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Helix', 'Part::Compound', 'Part::Sweep']);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
   }, 180000);
 });
