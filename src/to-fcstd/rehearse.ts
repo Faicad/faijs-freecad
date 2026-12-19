@@ -55,8 +55,37 @@ function ensureOcct(): Promise<unknown> {
   return occtReady;
 }
 
-function ports(): HostPorts {
-  return { events: { emit: () => {} }, hostEnv: 'node' } as HostPorts;
+/** 转换期资产表：key（Faijs AssetResolver 的 asset 名，如 `PartShape1`）→ BREP 字节。 */
+export type AssetBytesMap = Record<string, Uint8Array>;
+
+function normalizeAssetKey(key: string): string {
+  return key.replace(/\\/g, '/').replace(/^assets\//, '').replace(/\.(?:brp|brep)$/i, '');
+}
+
+function buildAssetResolver(assets: AssetBytesMap) {
+  const normalized = new Map<string, Uint8Array>();
+  for (const [k, v] of Object.entries(assets)) normalized.set(normalizeAssetKey(k), v);
+  return {
+    async resolveByKey(key: string): Promise<{ bytes: ArrayBuffer; format?: string }> {
+      const u8 = normalized.get(normalizeAssetKey(key));
+      if (!u8) throw new Error(`asset not found: ${key}`);
+      const copy = new Uint8Array(u8.byteLength);
+      copy.set(u8);
+      return { bytes: copy.buffer, format: 'brep' };
+    },
+    async resolveFile(path: string): Promise<ArrayBuffer> {
+      throw new Error(`asset file resolution unsupported in converter: ${path}`);
+    },
+    async resolveUrl(url: string): Promise<ArrayBuffer> {
+      throw new Error(`asset url resolution unsupported in converter: ${url}`);
+    },
+  };
+}
+
+function ports(assets?: AssetBytesMap): HostPorts {
+  const base = { events: { emit: () => {} }, hostEnv: 'node' } as HostPorts & { assets?: unknown };
+  if (assets) base.assets = buildAssetResolver(assets);
+  return base;
 }
 
 /** 三角网格体积（绝对值）与包围盒。 */
@@ -106,12 +135,13 @@ export async function rehearse(
   code: string,
   params?: Record<string, unknown>,
   selectorJobs?: EdgeSelectorJob[],
+  assets?: AssetBytesMap,
 ): Promise<RehearsalFacts> {
   await ensureOcct();
   const out: RehearsalFacts = { shapes: new Map(), outputs: [], scalars: new Map(), edgeSelections: new Map(), faceSelections: new Map() };
 
   // 第 1 趟：原样执行，得知哪些输出变量是 Shape（outputs）。
-  const rt1 = createRuntime(ports());
+  const rt1 = createRuntime(ports(assets));
   const res1 = await rt1.execute(code, params ? { params } : undefined);
   if (res1.failedAt) {
     out.failedAt = res1.failedAt;
@@ -167,7 +197,7 @@ export async function rehearse(
     const exports = shapeNames
       .map((n, i) => `const __fc_brep_${i} = cad.exportBrep(${n})`)
       .join('\n');
-    const rt2 = createRuntime(ports());
+    const rt2 = createRuntime(ports(assets));
     const res2 = await rt2.execute(`${code}\n${exports}\n`, params ? { params } : undefined);
     if (res2.failedAt) {
       out.failedAt = res2.failedAt;
@@ -199,6 +229,7 @@ export async function exportLocalizedBreps(
   code: string,
   params: Record<string, unknown> | undefined,
   specs: { varName: string; placement: { px: number; py: number; pz: number; q0: number; q1: number; q2: number; q3: number } }[],
+  assets?: AssetBytesMap,
 ): Promise<Map<string, string>> {
   await ensureOcct();
   const out = new Map<string, string>();
@@ -211,7 +242,7 @@ export async function exportLocalizedBreps(
     );
     lines.push(`const __fc_lbrep_${i} = cad.exportBrep(__fc_loc_${i})`);
   });
-  const rt = createRuntime(ports());
+  const rt = createRuntime(ports(assets));
   const res = await rt.execute(`${code}\n${lines.join('\n')}\n`, params ? { params } : undefined);
   if (res.failedAt) {
     throw new Error(`faijs localization pass failed at ${res.failedAt.callee}: ${res.failedAt.message}`);
@@ -233,6 +264,7 @@ export async function exportBuilderSketchBreps(
   code: string,
   params: Record<string, unknown> | undefined,
   specs: { builderVar: string; placement: { px: number; py: number; pz: number; q0: number; q1: number; q2: number; q3: number } }[],
+  assets?: AssetBytesMap,
 ): Promise<(string | undefined)[]> {
   await ensureOcct();
   if (specs.length === 0) return [];
@@ -245,7 +277,7 @@ export async function exportBuilderSketchBreps(
     );
     lines.push(`const __fc_bbrep_${i} = cad.exportBrep(__fc_bloc_${i})`);
   });
-  const rt = createRuntime(ports());
+  const rt = createRuntime(ports(assets));
   const res = await rt.execute(`${code}\n${lines.join('\n')}\n`, params ? { params } : undefined);
   if (res.failedAt) {
     throw new Error(`faijs implicit-sketch pass failed at ${res.failedAt.callee}: ${res.failedAt.message}`);

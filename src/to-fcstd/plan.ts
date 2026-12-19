@@ -47,7 +47,7 @@ const MODELING_CALLEES = new Set([
   'fillet', 'chamfer', 'shell', 'hole', 'pocket', 'drill', 'punchHole',
   'translate', 'rotate', 'rotate_euler', 'place', 'scale', 'scale3d', 'mirror', 'alignTo', 'applyMatrix', 'pattern',
   'beginSketch', 'rect', 'circle', 'build', 'line', 'polyline', 'arc', 'close', 'moveTo', 'lineTo', 'roundedRect', 'polygon', 'slot', 'trapezoid', 'ellipse', 'bspline', 'point',
-  'group', 'assembly', 'do_assemble', 'text', 'svgExtrude', 'screw',
+  'group', 'assembly', 'do_assemble', 'text', 'svgExtrude', 'screw', 'import_brep',
 ]);
 
 /** 查询/非建模 op：不产生 FC 对象，也不进 gap（结果只能被转换期求值使用）。 */
@@ -401,6 +401,75 @@ function contoursToCanonicalGeoms(contoursRaw: unknown): SketchGeom[] {
         const sweep = num(seg.sweepAngle, 'arc.sweepAngle');
         const ccw = seg.ccw !== false;
         pushArcOrCircle(cx, cy, radius, a0, ccw ? a0 + sweep : a0 - sweep, ccw);
+      } else if (kind === 'spline') {
+        const polesFlat = Array.isArray(seg.poles) ? seg.poles : [];
+        if (polesFlat.length < 4 || polesFlat.length % 2 !== 0) fail('contour-spline-bad-poles');
+        const poles: { x: number; y: number }[] = [];
+        for (let i = 0; i < polesFlat.length; i += 2) {
+          poles.push({ x: num(polesFlat[i], 'spline.poles'), y: num(polesFlat[i + 1], 'spline.poles') });
+        }
+        const degree = num(seg.degree ?? 1, 'spline.degree');
+        if (!(degree >= 1) || !Number.isInteger(degree)) fail('contour-spline-bad-degree');
+        const rawKnots = Array.isArray(seg.knots) ? seg.knots : [];
+        const rawMult = Array.isArray(seg.multiplicities) ? seg.multiplicities : undefined;
+        if (rawKnots.length === 0) fail('contour-spline-bad-knots');
+        const knots: number[] = [];
+        if (rawMult) {
+          if (rawMult.length !== rawKnots.length) fail('contour-spline-bad-multiplicities');
+          for (let i = 0; i < rawKnots.length; i++) {
+            const k = num(rawKnots[i], 'spline.knots');
+            const m = num(rawMult[i], 'spline.multiplicities');
+            if (!Number.isInteger(m) || m < 1) fail('contour-spline-bad-multiplicities');
+            for (let j = 0; j < m; j++) knots.push(k);
+          }
+        } else {
+          for (const k of rawKnots) knots.push(num(k, 'spline.knots'));
+        }
+        if (knots.length !== poles.length + degree + 1) fail('contour-spline-knot-count-mismatch');
+        if (Array.isArray(seg.weights)) {
+          const ws = seg.weights.map((w) => num(w, 'spline.weights'));
+          if (ws.some((w) => Math.abs(w - (ws[0] ?? 1)) > 1e-12 || Math.abs(w - 1) > 1e-12)) fail('contour-spline-rational-unsupported');
+        }
+        const first = seg.first !== undefined ? num(seg.first, 'spline.first') : knots[degree]!;
+        const last = seg.last !== undefined ? num(seg.last, 'spline.last') : knots[knots.length - degree - 1]!;
+        const lo = knots[degree]!;
+        const hi = knots[knots.length - degree - 1]!;
+        if (degree === 1) {
+          // 一次样条是折线：按控制点参数线性求值，裁剪到 [first,last] 后逐段发 line。
+          const paramOfPole = (j: number) => knots[j + 1]!;
+          const evalAt = (t: number): { x: number; y: number } => {
+            if (t <= paramOfPole(0)) return { ...poles[0]! };
+            if (t >= paramOfPole(poles.length - 1)) return { ...poles[poles.length - 1]! };
+            for (let j = 0; j < poles.length - 1; j++) {
+              const t0 = paramOfPole(j);
+              const t1 = paramOfPole(j + 1);
+              if (t >= t0 - 1e-12 && t <= t1 + 1e-12) {
+                const span = t1 - t0;
+                const u = span > 1e-15 ? (t - t0) / span : 0;
+                return { x: poles[j]!.x + (poles[j + 1]!.x - poles[j]!.x) * u, y: poles[j]!.y + (poles[j + 1]!.y - poles[j]!.y) * u };
+              }
+            }
+            return { ...poles[poles.length - 1]! };
+          };
+          const samples: { x: number; y: number }[] = [evalAt(first)];
+          for (let j = 1; j < poles.length; j++) {
+            const t = paramOfPole(j);
+            if (t > first + 1e-12 && t < last - 1e-12) samples.push({ ...poles[j]! });
+          }
+          const end = evalAt(last);
+          const prev = samples[samples.length - 1]!;
+          if (Math.hypot(end.x - prev.x, end.y - prev.y) > 1e-12) samples.push(end);
+          for (let i = 0; i + 1 < samples.length; i++) {
+            const a = samples[i]!, b = samples[i + 1]!;
+            if (Math.hypot(b.x - a.x, b.y - a.y) > 1e-12) {
+              geoms.push({ kind: 'line', x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+            }
+          }
+        } else {
+          if (Math.abs(first - lo) > 1e-9 || Math.abs(last - hi) > 1e-9) fail('contour-spline-trim-unsupported');
+          const geom: SketchGeom = { kind: 'bspline', poles, knots, degree };
+          geoms.push(geom);
+        }
       } else if (kind === 'circle') {
         geoms.push({
           kind: 'circle',
@@ -1952,7 +2021,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
         }
         case 'sketchOnPlane': {
           const cfg = optionsFrom(positional, 0, named);
-          if (cfg.as !== undefined && cfg.as !== 'face') fail(`sketchOnPlane-as-unsupported:${String(cfg.as)}`);
+          if (cfg.as !== undefined && cfg.as !== 'face' && cfg.as !== 'wire') fail(`sketchOnPlane-as-unsupported:${String(cfg.as)}`);
           const placement = placementFromFrames(cfg.plane);
           emitContourSketch(line, singleOut(line), cfg, placement);
           break;
@@ -1981,8 +2050,9 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const name = allocName(v);
           const props = baseProps(name, placement);
           props.set('Links', fprops.linkList([ref]));
-          attachShapeCache(props, v, name);
-          pushNode({ name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          // 不写 Shape 缓存：Part::Compound 由 Links + Placement 重算；子形状自带 Location 时
+          // 局部几何并非 Location=0，缓存无法用单一顶层 Location 表达（如 import_brep + place）。
+          pushNode({ name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v });
           break;
         }
         case 'extrude': {
@@ -2696,6 +2766,20 @@ export function planFcstd(ctx: PlanContext): FcModel {
         case 'text':
           fail('text-native-unsupported');
           break;
+        case 'import_brep': {
+          const opts = optionsFrom(positional, 0, named);
+          const asset = typeof opts.asset === 'string' && opts.asset.trim().length > 0 ? opts.asset.trim() : undefined;
+          if (!asset) fail('import_brep-asset-missing');
+          const v = outVar;
+          if (!v) fail('import_brep-no-output');
+          const brep = cacheBrep(v);
+          if (!brep) fail(`import_brep-asset-missing:${asset}`);
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Shape', fprops.partShape(`${name}.Shape.brp`));
+          pushNode({ name, type: 'Part::Feature', statementId: line.id, fidelity: 'frozen', props, outputVar: v, brep });
+          break;
+        }
         case 'svgExtrude':
           fail('svgExtrude-native-unsupported');
           break;

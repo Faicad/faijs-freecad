@@ -9,10 +9,11 @@
  * 严格模式下任何未映射/不可表达语句 → 打印 gap 明细、退出码 1、（`--allow-frozen` 例外）
  * 不产生输出文件。批量模式逐一转换，单个失败不阻断其它文件，最终有任一失败则 exit 1。
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { convertFaijsToFcstd, type ConvertToFcstdResult } from './convert.js';
 import { FcGapError } from './ir.js';
+import type { AssetBytesMap } from './rehearse.js';
 import { verifyWithFreeCad } from './verify.js';
 
 interface CliArgs {
@@ -24,6 +25,7 @@ interface CliArgs {
   liftBody: boolean;
   verifyFreeCad: boolean;
   report?: string;
+  assetsDir?: string;
 }
 
 function parseArgs(argv: string[]): CliArgs {
@@ -52,8 +54,10 @@ function parseArgs(argv: string[]): CliArgs {
       args.verifyFreeCad = true;
     } else if (a === '--report') {
       args.report = argv[++i];
+    } else if (a === '--assets') {
+      args.assetsDir = argv[++i];
     } else if (a === '-h' || a === '--help') {
-      console.log('usage: faijs-freecad-to-fcstd <input.fai.js> [more...] [-o <out.FCStd> | --out-dir <dir>] [--params k=v,...] [--allow-frozen] [--lift-body] [--verify-freecad] [--report report.json]');
+      console.log('usage: faijs-freecad-to-fcstd <input.fai.js> [more...] [-o <out.FCStd> | --out-dir <dir>] [--params k=v,...] [--allow-frozen] [--lift-body] [--verify-freecad] [--report report.json] [--assets <dir>]');
       process.exit(0);
     } else if (!a.startsWith('-')) {
       args.inputs.push(a);
@@ -86,6 +90,15 @@ function ledgerCounts(res: ConvertToFcstdResult): NonNullable<BatchEntry['counts
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
+  const assets: AssetBytesMap = {};
+  if (args.assetsDir) {
+    const dir = resolve(args.assetsDir);
+    if (!existsSync(dir)) throw new Error(`assets directory not found: ${dir}`);
+    for (const name of readdirSync(dir)) {
+      if (!/\.(?:brp|brep)$/i.test(name)) continue;
+      assets[basename(name).replace(/\.(?:brp|brep)$/i, '')] = new Uint8Array(readFileSync(join(dir, name)));
+    }
+  }
   const batch = args.inputs.length > 1;
   const results: BatchEntry[] = [];
   let singleLedger: unknown;
@@ -99,6 +112,7 @@ async function main(): Promise<void> {
         allowFrozen: args.allowFrozen,
         liftBody: args.liftBody,
         label: base,
+        assets,
       });
       const counts = ledgerCounts(res);
       if (args.verifyFreeCad) {

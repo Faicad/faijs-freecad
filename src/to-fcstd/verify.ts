@@ -219,7 +219,9 @@ export async function verifyWithFreeCad(
           problems.push(`volume mismatch for ${name}: FreeCAD ${vol.toFixed(4)} vs faijs ${exp.volume.toFixed(4)}`);
         }
       }
-      if (got.bbox && exp.bbox) {
+      // 草图跳过 bbox：FreeCAD 的 Sketch.Shape 包围盒包含构造几何，faijs 侧三角化只覆盖实线轮廓，
+      // 两侧对同一份忠实几何给出的包围盒口径不同（非几何错误）。
+      if (got.bbox && exp.bbox && got.type !== 'Sketcher::SketchObject') {
         for (let i = 0; i < 6; i++) {
           const d = Math.abs((got.bbox[i] ?? 0) - exp.bbox[i]!);
           if (d > Math.max(absTol, 0.02, 1e-3 * Math.max(1, Math.abs(exp.bbox[i]!)))) {

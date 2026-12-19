@@ -612,3 +612,16 @@ type FcNode =
 - **`drill` 非 +Z 轴 / `screw` / `text` / `svgExtrude`**：保持显式 gap（`drill-axis-unsupported`、`screw-native-unsupported`、`text-native-unsupported`、`svgExtrude-native-unsupported`）。其中 drill 非 +Z 是 faijs 内核 `rotationZTo` 仅切约 1/4 体积的上游行为异常，映射成正确 FreeCAD 圆柱会与 faijs facts 不一致，待 faijs 修复后再映射。
 - 修复：faijs 对无厚度平面形状三角网格体积误算（如 translate 后的 profile bbox 0..10 体积 333.33）——`convert.ts` 对任意轴厚度 <1e-9 的 expected volume 置 0（bbox 仍比对）。
 - 校验：`to-fcstd.test.ts` 增至 31 项（新增 loft、sweep、chamfer distanceAngle、extrude 高级参数含 backwardUpTo、punchHole 通/盲孔、pocket、scale/scale3d），全部经本机 `freecadcmd` 重算体积/bbox 比对；严格 gap 测试改用 drill 非 +Z 验证 `--allow-frozen` 降级链路。
+
+### 11.9 增量（import_brep 资产链、sketchOnPlane wire / 一次样条）
+
+- **`import_brep` 资产链**：
+  - `rehearse` / `exportLocalizedBreps` / `exportBuilderSketchBreps` 新增 `assets?: AssetBytesMap`（key 为 asset 名，兼容 `assets/<name>.brp` 路径形式），注入 faijs `HostPorts.assets.resolveByKey`；`ConvertToFcstdOptions.assets` 透传，CLI 新增 `--assets <dir>` 批量加载 `.brp/.brep`。
+  - `plan.ts` 将 `import_brep` 静态映射为 `Part::Feature` + Shape 缓存，fidelity=`frozen`（显式 frozen 来源 op，无需 `--allow-frozen`）；输出缺失或缓存缺失显式 gap；rehearse 期 `import_brep` 失败转为显式 gap `import_brep-asset-missing`。
+  - `scripts/to-fcstd-roundtrip.mjs` 从旧管线 `.fai.zip` 收集 `assets/*.brp` 并按 asset 名传入转换器。
+  - 语料 `--limit 12`：to-fcstd 成功 8/8（原 3 份 import_brep 失败全部修通），Beds 也进入转换；FreeCAD 重算一致 7 份（consistencyRate=0.875）。
+- **`sketchOnPlane` `as:'wire'` + contour `spline`**：
+  - `sketchOnPlane` 接受 `as:'wire'`（与 face 共用轮廓→SketchObject 发射）；轮廓段新增 `spline`：一次样条按控制点参数线性求值并裁剪到 `[first,last]` 后逐段发 `line`；高次样条（未裁剪）发 `bspline`，裁剪/rational 显式 gap。
+- **`place` 的 Part::Compound 不再写 Shape 缓存**：由 `Links + Placement` 重算；子形状自带非零 Location（如 `import_brep` 冻结体再 `place`）时局部几何不是 Location=0，原缓存无法用单一顶层 Location 表达。`verify.ts` 对草图跳过 bbox 比对（FreeCAD Sketch.Shape bbox 含构造几何，faijs 三角化不含，口径不同）；`convert.ts` 对含草图的 Compound 省略 expected bbox，只校验体积。
+- **Beds.FCStd 已知残差**：已无 gap 产出，但 FreeCAD 重算校验未过——`Fillet` bbox zmin 差约 0.1（体积一致），`assembly` 体积差约 1.5%（compound 含 import 冻结体/草图/多段 Loft 组合，待进一步定位）。
+- 校验：`to-fcstd.test.ts` 增至 34 项（import_brep 成功/缺资产 gap、sketchOnPlane wire + 裁剪一次样条），全过；typecheck / lint / 编码检查 / dist build 通过。

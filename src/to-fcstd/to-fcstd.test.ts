@@ -7,6 +7,7 @@ import { parseDocumentXml } from '../document.js';
 import { convertFaijsToFcstd } from './convert.js';
 import { FcGapError } from './ir.js';
 import { verifyWithFreeCad } from './verify.js';
+import { rehearse } from './rehearse.js';
 
 const BOX_CUT = `const w = 40
 const box = cad.box(w, 20, 10)
@@ -743,6 +744,46 @@ const sw = cad.sweep(sec, sp)
     const res = await convertFaijsToFcstd(code, { label: 'sweep' });
     expect(res.ledger.gaps).toEqual([]);
     expect(res.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Helix', 'Part::Compound', 'Part::Sweep']);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+  }, 180000);
+
+  it('import_brep + assets → frozen Part::Feature，FreeCAD 重算体积一致', async () => {
+    const facts = await rehearse('const b = cad.box(10, 20, 30)');
+    const brep = facts.shapes.get('b')?.brep;
+    expect(brep).toBeTruthy();
+    const code = 'let S = cad.import_brep({ asset: "BoxSample" })';
+    const res = await convertFaijsToFcstd(code, { assets: { BoxSample: new TextEncoder().encode(brep!) } });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => n.type)).toEqual(['Part::Feature']);
+    expect(res.model.nodes[0]!.fidelity).toBe('frozen');
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['S']?.volume).toBeCloseTo(6000, 0);
+  }, 180000);
+
+  it('import_brep 缺 assets → 显式 gap（import_brep-asset-missing）', async () => {
+    const code = 'let S = cad.import_brep({ asset: "Missing" })';
+    let err: unknown;
+    try { await convertFaijsToFcstd(code); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(FcGapError);
+    expect((err as FcGapError).gaps[0]?.reason).toBe('import_brep-asset-missing');
+  }, 180000);
+
+  it('sketchOnPlane as:wire + 一次样条（裁剪）→ SketchObject，FreeCAD 重算通过', async () => {
+    const code = `const w = cad.sketchOnPlane({
+  contours: [{ closed: false, segments: [
+    { kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 },
+    { kind: 'spline', degree: 1, poles: [10, 0, 20, 10], knots: [0, 1], multiplicities: [2, 2], periodic: false, first: 0.5, last: 1, x1: 15, y1: 5, x2: 20, y2: 10 },
+  ] }],
+  plane: { name: 'XY' },
+  as: 'wire',
+})`;
+    const res = await convertFaijsToFcstd(code, { label: 'wire-spline' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject']);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
     expect(v.ran).toBe(true);
     expect(v.problems).toEqual([]);

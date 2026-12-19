@@ -3,7 +3,7 @@
  */
 import { writeZipEntries } from '@faicad/faijs/io/zip';
 import { analyzeFaijs } from './frontend.js';
-import { rehearse, exportLocalizedBreps, exportBuilderSketchBreps, applyBrepLocation, type EdgeSelectorJob } from './rehearse.js';
+import { rehearse, exportLocalizedBreps, exportBuilderSketchBreps, applyBrepLocation, type AssetBytesMap, type EdgeSelectorJob } from './rehearse.js';
 import { IDENTITY_PLACEMENT } from './ir.js';
 import { planFcstd } from './plan.js';
 import { liftToBodies } from './lift.js';
@@ -23,6 +23,8 @@ export interface ConvertToFcstdOptions {
   created?: string;
   /** F4：把顶层可见实体 Part 结果提升进 PartDesign::Body（默认关，CLI --lift-body 开启）。 */
   liftBody?: boolean;
+  /** 外部资产表（`import_brep` 的 asset 名 → BREP 字节）；缺失时显式 gap。 */
+  assets?: AssetBytesMap;
 }
 
 export interface ConvertToFcstdResult {
@@ -99,9 +101,12 @@ function toObjectXml(n: FcNode): FcObjectXml {
  */
 export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOptions = {}): Promise<ConvertToFcstdResult> {
   const frontend = analyzeFaijs(code, { params: opts.params });
-  const facts = await rehearse(frontend.expandedCode, opts.params, collectEdgeSelectorJobs(frontend));
+  const facts = await rehearse(frontend.expandedCode, opts.params, collectEdgeSelectorJobs(frontend), opts.assets);
   if (facts.failedAt) {
     const f = facts.failedAt;
+    if (f.callee === 'import_brep') {
+      throw new FcGapError([{ statementId: `line:${f.lineNo ?? f.index}`, callee: 'import_brep', reason: 'import_brep-asset-missing' }]);
+    }
     throw new Error(`faijs execution failed at ${f.callee} (line ${f.lineNo ?? '?'}): ${f.message}`);
   }
 
@@ -116,7 +121,7 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
       if (!pl || pl.tag !== 'placement') throw new Error(`implicit sketch ${n.name} has no Placement`);
       return { builderVar: n.brepFromBuilder!, placement: pl.value };
     });
-    const breps = await exportBuilderSketchBreps(frontend.expandedCode, opts.params, specs);
+    const breps = await exportBuilderSketchBreps(frontend.expandedCode, opts.params, specs, opts.assets);
     hiddenSketches.forEach((n, i) => {
       const local = breps[i];
       if (!local) throw new Error(`faijs implicit-sketch pass produced no BREP for ${n.name}`);
@@ -143,6 +148,7 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
       frontend.expandedCode,
       opts.params,
       toLocalize.map((t) => ({ varName: t.varName, placement: t.placement })),
+      opts.assets,
     );
     for (const t of toLocalize) {
       const local = localBreps.get(t.varName);
@@ -183,6 +189,22 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
 
   const bytes = writeZipEntries(entries);
   const expected: ConvertToFcstdResult['expected'] = {};
+  // 含草图的 Compound：FreeCAD 的 Sketch.Shape bbox 含构造几何，与 faijs 侧口径不同；只校验体积。
+  const containsSketch = new Set(model.nodes.filter((n) => n.type === 'Sketcher::SketchObject').map((n) => n.name));
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const n of model.nodes) {
+      if (containsSketch.has(n.name)) continue;
+      for (const p of n.props.values()) {
+        const refs = p.tag === 'link' && p.value ? [p.value] : p.tag === 'linkList' ? p.value : [];
+        if (refs.some((r) => r && containsSketch.has(r))) {
+          containsSketch.add(n.name);
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
   for (const n of model.nodes) {
     if (!n.outputVar || n.fidelity === 'datum') continue;
     const f = facts.shapes.get(n.outputVar);
@@ -192,9 +214,10 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
       const bboxDegenerate = f.bbox.every((c) => Math.abs(c) < 1e-12);
       // 无厚度平面/曲线不是实体：faijs 三角网格体积会把平面三角形误算成非零（实测 face translate → 333.33），FreeCAD Volume=0。
       const flat = f.bbox[3] - f.bbox[0] < 1e-9 || f.bbox[4] - f.bbox[1] < 1e-9 || f.bbox[5] - f.bbox[2] < 1e-9;
+      const omitBbox = n.type === 'Sketcher::SketchObject' || (n.type === 'Part::Compound' && containsSketch.has(n.name));
       expected[n.name] = bboxDegenerate && volume < 1e-9
         ? { volume: 0 }
-        : { volume: flat ? 0 : volume, bbox: f.bbox };
+        : { volume: flat ? 0 : volume, ...(omitBbox ? {} : { bbox: f.bbox }) };
     }
   }
   return { bytes, ledger: model.ledger, documentXml, entries, model, expected };
