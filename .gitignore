@@ -7,3 +7,4 @@ ci.log
 .workbuddy
 .atomcode
 .arts
+**/__pycache__

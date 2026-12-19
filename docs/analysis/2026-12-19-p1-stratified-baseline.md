@@ -254,13 +254,67 @@ freecadcmd 调用契约（实测坑，已固化在脚本注释里）：直接执
 ### 8.4 MISMATCH 分类（31 件）
 
 1. **轮廓差异型（9 件，ISO606 链轮）**：体积/面积几乎一致（dv≈4e-9）但 bbox 尺寸差约 13%——齿形外轮廓不同，属真实几何分歧。
-2. **几何缺失型（约 12 件）**：候选 solid 数少于真值——Simple door 4→1、Faucet 3→2、Raspberry Pi 4B 89→1、pololu-A500 46→13、pin-header 系列 23→11 / 55→19 等，转换静默丢失零件。
-3. **重复/翻倍型（约 7 件）**：E_clip 1→2（体积 2×）、Tapa 1→2（2.5×）、DN15 1→5（6.8×）、TV_50inches（2×）——疑似对称/阵列特征被重复发射。
+2. **几何缺失型（约 12 件）**：候选 solid 数少于真值——Simple door 4→1、Faucet 3→2、Raspberry Pi 4B 89→1、pololu-A500 46→13、pin-header 系列 23→11 / 55→19 等，转换静默丢失零件。**实证归因见 §8.6**（主根因是 `.brp` 冻结载体被 `import_brep` 单零件收敛截断，其次多 loose 根未聚合导致运行时只导最后一个终端）。
+3. **重复/翻倍型（约 7 件）**：E_clip 1→2（体积 2×）、Tapa 1→2（2.5×）、DN15 1→5（6.8×）、TV_50inches（2×）——初判疑似对称/阵列特征被重复发射，**实证归因见 §8.5**（并非阵列：是累计链中间特征混入候选 terminal 集合）。
 4. **其它**：T-slot 螺母长度差 48%、Generic siphoned box 体积 +6.5%（bbox 相同，内部壁厚差异）等。
 
 **关键结论：31 件 MISMATCH 的 gaps 与 checkErrors 全部为 0**——转换器自认为完全成功，但几何不符。这实证了方案 §8 的论点：RUN-OK 不能作为交付判据，几何 parity 必须是硬门。
 
-### 8.5 复跑方式
+### 8.5 重复/翻倍型归因（实证，2026-12-19）
+
+方法：Document.xml 属性序列化提取（[IO.Compression] 直读 zip 条目）+ freecadcmd 对象树探针 + 生成代码落盘（临时工具 `out/dump-model.ts`，诊断后删除）。逐件核对候选 STEP 体积构成与生成代码的 terminal compound。
+
+**E_clip_10mm / Tapa / DN15 共同根因：候选 terminal compound 混入累计链的中间特征，真值只取链尖。**
+
+- E_clip 生成代码（节选）：`let Pad = cad.extrude(Sketch,[0,0,1]); let Fillet = cad.fillet(Pad,{...}); let assembly = cad.compound({ members: [Pad, Fillet], dropSubsumed: [0,1] });`。Fillet 翻译本身正确（参数化 `cad.fillet(Pad,…)`），但 `Pad` 被重新并入 terminal——因为 `Fillet.Base` 的序列化是 `App::PropertyLinkSub`（`<LinkSub value="Pad" count="12">`），而 revival 的引用提取 `collectShapeObjectLinkRefs`（`src/codegen.ts:1607`）只收 `<Link value=…>` 与 `<Object … link|element name=…>`，**漏收 LinkSub**；真值 `pick_roots` 用运行时 `InList`（Pad ∈ Fillet.InList）将其消费。候选 2 solids 181.47 = Pad 91.05 + Fillet 90.42；真值 1 solid 90.42。
+- Tapa 同构：`Thickness.Faces` = `<LinkSub value="Pad">` → Pad 被 revival 复活。候选 = Common001(19,916.7，链尖，正确) + Pad(29,529.1，误加)。
+- DN15 更彻底：`Part::Cylinder / Thickness / Cylinder001 / Thickness001 / Connect` 五个形状对象之间只有 LinkSub/隐式引用，没有任何运行时 op 消费关系，于是**全部成为 live terminal**，`assembly = cad.compound({members:[Cylinder, Thickness, Cylinder001__place, Thickness001, Connect]})`。候选 5 solids 69,319.06 = 30,918 + 8,482.3 + 15,459 + 4,241.15 + 10,218.6（精确加总）；真值按 InList 只留 Connect（10,218.1）。
+- `dropSubsumed` 兜底为何没救：其判据是「后序成员体积 ≥ 前序且 bbox 包含前序」，E_clip 的 Fillet(90.42) < Pad(91.05)，不满足体积条件，Pad 保住。
+
+**TV_50inches 是另一机制（有 Body，revival 不触发），两处缺陷叠加：**
+
+1. 帧：Fillet 被 baked 成 `cad.import_brep("PartShape7")` 后又被施加 Document Placement Rx(90°)（`s6 cad.place(Fillet,{rotation:[0.7071,0,0,0.7071],…})`）——违反长期记忆已存档的口径「这类文档 `.brp` 读入即 FreeCAD 显示口径，Document Placement 不是叠加变换」（P0-4 同类）。
+2. 折叠语义：Body 链折叠把 baked 的终态修饰特征当累计叠加处理——`s7 cad.union(Pocket, Fillet__place)`。Fillet 的 Shape 本身就是链尖整体，应替换链头而非与 Pocket 求并。旋转移位后两者脱开，体积 47,083,088 = Pocket 2.356e7 + Fillet 2.3523e7，bbox y/z 互换；即使帧正确，union 也会得 2.356e7 ≠ 真值链尖 2.3523e7。
+
+**修复方向（候选，需 parity 复跑验收）：**
+
+- A. revival 的 root 提取对齐真值 `pick_roots` 语义：引用判定要覆盖 `<LinkSub>`/`<LinkSubList>`/隐式 BaseFeature（无 Link 的空 Base 累计链），可按「被任何其它 shape carrier 以任意属性引用」实现；
+- B. 无 Body 文档的 terminal 集合不能只看 live vars——DN15 说明「无 op 消费关系的独立形状」也会全量入 compound，需要同一套引用过滤；
+- C. TV 类：import_brep 终端不得再叠加 Document Placement；baked 修饰特征（Fillet/Chamfer 等）在 Body 链折叠中改「替换链头」语义。
+- 注意 E6b 当年刻意排除 LinkSub 是为了对齐**旧** truth 对 Support 链的口径；本次真值已升级为运行时 InList 口径，Support 链中间件同样应被消费，因此 A 与真值同向，但仍需全量 parity 复跑确认没有翻案。
+
+### 8.6 几何缺失型归因（实证，2026-12-19）
+
+方法：freecadcmd 对象树探针（逐对象 solids 数与体积）+ `.brp` 按内核枚举序打印逐 solid 体积 + 生成代码落盘 + 候选运行 `measure:true` terminals 名册 + 库内附带 STEP 抽验（`Import.insert` 后聚合叶子）。逐件核对候选 STEP 体积构成。
+
+**A 类（主根因）：冻结 `.brp` 载体经 `cad.import_brep` 时被「单零件收敛」静默截断为第一个 solid。**
+
+`loadBrep`（`faijs/packages/core/src/brep/brep-ops.ts:989-1006`）对含 ≥2 个 solid 的 STEP/BREP 执行方案 §5.4「只支持单零件」降级：只返回 `solids[0]`，其余句柄 release；`multiSolidCount` 回传但**调用方 `import_brep`（`api/import-brep.ts:57`）直接丢弃**，无任何警告或 pending。于是凡走 `.brp` 冻结资产的 multi-solid 对象都只剩第一个 solid。实证：
+
+- Simple door：`Window` 单对象 4 solids；从 FCStd 解出的 `PartShape1.brp` 逐 solid 体积 = [25137, 52663.5, 5687, 5687]，候选 STEP 恰为 1 solid 25137 = `solids[0]`；真值/库内 STEP/.brp 三者一致（4 solids 89174.5）。
+- Simple window fixed：`Window071` 2 solids，`solids[0]`=7,680,000 = 候选体积。
+- Faucet：候选 = Compound(3 solids) + Component(3 solids) 两个 import_brep 终端，体积 10,906.17 = `Compound.solids[0]` 5,453.09 + `Component.solids[0]` 5,453.09（精确）；丢失的是两个载体各自的另两个 solid（其中 151,824.16 的大件）。此件同时叠加 §8.5-A 的 LinkSub 漏收（Base 被复活成额外终端）。
+- Raspberry Pi 4B：`Feature` 单对象 89 solids，无容器无 Body；候选 1 solid；库内附带 STEP 实测 89 solids 17288.406，佐证 `.brp` 资产本身完整，截断发生在导入端。
+- SFR25_1K：`Scale004001`(5 solids)+5 个单 solid → 预测 6 = 实测 cs。
+- pin-header 系：1x4 预测 = Array(4→1)+Array002(4→1)+Array003 原生逐 solid 4+Array002001(4→1)+Fusion/Pocket001003/Pad002/Pocket001002 各 1 = 11 = 实测；3x4 同构 = 19 = 实测。**不对称性**：转换器对可参数化重放的 `Part::Feature`（Array003/Array004）会逐 solid 原生重建（sketchOnPlane+extrude 展开），但对 `Part::FeaturePython` / 无特征历史的对象只能整块冻结 `.brp`，于是同样 12 solids 的 Array003 保住、Array002 丢掉 11 个。
+
+**B 类：多 loose 根的文档没有聚合成单一 terminal，运行时按 P6 默认「只写最后一个终端」，其余零件静默丢弃。**
+
+`cliRun` 的 `exportExecutionResult`（`faijs/packages/core/src/node-host/cli.ts:1232-1236`，多终端默认分支）只导出 `solidExportable` 的最后一项，其余仅在 `exportLines` 里点名。axial-bearing 铁证：模型含子模块 `Body.fai.js`（`assembly = cad.union(Pocket, PolarPattern)`）与 main 里 4 个 loose 变量；`measure` 名册列出 terminals = assembly、Cylinder、Array、Clone__place、Clone001__place；而产出的 `out.step` 只有 1 solid、体积 417.8318 = 最后一个 terminal `Clone001__place`。转换器既没把 Body 与 loose 根聚合成一个根，也没让 loose 件进入同一 terminal。
+
+**C 类（交互放大）：Body 链折叠把终态修饰特征当累计叠加；assembly 的 `dropSubsumed` 判据与真值不齐。**
+
+axial-bearing 的 `Body__chain = cad.union(Pocket, PolarPattern)` 得 417.832（= Pad 体积），真值 Body 链尖 252.832——与 §8.5 TV_50inches 的「baked 修饰特征应替换链头而非 union」同型（polar pattern 亦为修饰特征）。pololu（46→13）、DFN-8（22→7）、Mabuchi（13→12）、terminal-block（41→28）在 A 类之上还差 ±1~2 solids，来自 assembly 成员折叠/`dropSubsumed` 体积-包含判据与真值 InList 口径的分歧（如 pololu 粗算 14 vs 实测 13），不改变主归因。
+
+**库内附带 STEP 不是普遍裁决参照**：pololu-A500 的库内 step 实测只有 37 solids（= 顶层 Compound004 的完整体积 952.225），它本身就是「只导局部对象」的产物，与真值 46 不等；Raspberry Pi 4B / Simple door 的库内 step 则与真值同口径（89 / 4 solids），可用于佐证资产完整。
+
+**修复方向（候选，需 parity 复跑验收）：**
+
+- D. 平台 `import_brep` 保留多 solid：或在 op 层增加多-solid 语义（返回 compound / 支持索引参数），或至少把 `multiSolidCount` 上报为运行警告，消除「静默」。转换器对 multi-solid 载体可按内核枚举序拆成每 solid 一条资产 + 一条 terminal（`cad.compound({members:[...]})`），与既有 `Array003` 的 per-solid 路径统一。
+- E. 转换器对「Body + 多个 loose 根」以及「多个互不引用的 loose 根」必须生成顶层 terminal `cad.compound`，对齐真值 `pick_roots` 的多根集合；仅当文档天然单根时才允许单 terminal。
+- F. Body 链折叠把 pattern/fillet/chamfer 一类终态修饰特征改为「替换链头」（与 §8.5-C 同一修复），并复核 `dropSubsumed` 的成员折叠判据是否应与真值共用「引用包含」而非体积包含。
+
+### 8.7 复跑方式
 
 ```
 node scripts/p1-truth-pipeline.ts --only out/p1-stratified-sample.txt --out out/truth --jobs 6
