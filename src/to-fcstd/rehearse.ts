@@ -12,7 +12,7 @@ import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import type { Shape } from '@faicad/faijs/shape/types';
 import { brepOf } from '@faicad/faijs/shape';
 import { getBrepApi } from '@faicad/faijs/brep/handle-bridge';
-import { resolveEdgeSelection, subShapeHandles } from '@faicad/faijs/api/cadquery-selectors';
+import { resolveEdgeSelection, subShapeHandles, resolveStepHandles } from '@faicad/faijs/api/cadquery-selectors';
 
 export interface ShapeFacts {
   /** 网格三角化后的体积（mm³，绝对值）。 */
@@ -32,13 +32,15 @@ export interface RehearsalFacts {
   failedAt?: { index: number; callee: string; message: string; lineNo?: number };
   /** 非 Shape 的活跃值（如查询结果）。 */
   scalars: Map<string, unknown>;
-  /** fillet/chamfer 选择器字符串 → 基体 `getSubShapes(edge)` 1 起序号（按 job.selectors 顺序）。 */
+  /** 选择器字符串 → 基体子形状枚举 1 起序号（按 job.selectors 顺序）。 */
   edgeSelections: Map<string, EdgeSelectionFact>;
+  faceSelections: Map<string, EdgeSelectionFact>;
 }
 
 export interface EdgeSelectorJob {
   stmtId: string;
   baseVar: string;
+  kind?: 'edge' | 'face';
   selectors: string[];
 }
 
@@ -106,7 +108,7 @@ export async function rehearse(
   selectorJobs?: EdgeSelectorJob[],
 ): Promise<RehearsalFacts> {
   await ensureOcct();
-  const out: RehearsalFacts = { shapes: new Map(), outputs: [], scalars: new Map(), edgeSelections: new Map() };
+  const out: RehearsalFacts = { shapes: new Map(), outputs: [], scalars: new Map(), edgeSelections: new Map(), faceSelections: new Map() };
 
   // 第 1 趟：原样执行，得知哪些输出变量是 Shape（outputs）。
   const rt1 = createRuntime(ports());
@@ -138,14 +140,17 @@ export async function rehearse(
       const shape = res1.outputs.get(asPartName(job.baseVar)) as Shape | undefined;
       if (!shape) continue;
       const fact: EdgeSelectionFact = { selections: [] };
+      const kind = job.kind ?? 'edge';
       try {
         const owner = brepOf(shape) as never;
-        const allEdges = subShapeHandles(owner, 'edge');
+        const allSub = subShapeHandles(owner, kind);
         for (const sel of job.selectors) {
-          const chosen = resolveEdgeSelection(shape, sel) as unknown[];
+          const chosen = (kind === 'face'
+            ? resolveStepHandles(owner, 'face', sel)
+            : resolveEdgeSelection(shape, sel)) as unknown[];
           const indices: number[] = [];
           for (const h of chosen) {
-            const idx = allEdges.findIndex((e) => kernel.isSame(e, h as never));
+            const idx = allSub.findIndex((e) => kernel.isSame(e, h as never));
             if (idx >= 0 && !indices.includes(idx + 1)) indices.push(idx + 1);
           }
           fact.selections.push(indices);
@@ -153,7 +158,7 @@ export async function rehearse(
       } catch (e) {
         fact.error = e instanceof Error ? e.message : String(e);
       }
-      out.edgeSelections.set(job.stmtId, fact);
+      (kind === 'face' ? out.faceSelections : out.edgeSelections).set(job.stmtId, fact);
     }
   }
 

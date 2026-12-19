@@ -258,6 +258,7 @@ export const fprops = {
   string: (value: string): FcProp => ({ tag: 'string', type: 'App::PropertyString', value }),
   bool: (value: boolean): FcProp => ({ tag: 'bool', type: 'App::PropertyBool', value }),
   length: (value: number): FcProp => ({ tag: 'float', type: 'App::PropertyLength', value }),
+  quantity: (value: number): FcProp => ({ tag: 'float', type: 'App::PropertyQuantity', value }),
   distance: (value: number): FcProp => ({ tag: 'float', type: 'App::PropertyDistance', value }),
   angle: (value: number): FcProp => ({ tag: 'float', type: 'App::PropertyAngle', value }),
   float: (value: number, type = 'App::PropertyFloat'): FcProp => ({ tag: 'float', type, value }),

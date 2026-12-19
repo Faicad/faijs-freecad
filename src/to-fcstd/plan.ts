@@ -76,6 +76,13 @@ function isEdgeRefMarker(v: unknown): v is EdgeRefMarker {
   return !!e && typeof e.base === 'string' && typeof e.edge === 'number';
 }
 
+interface FaceRefMarker { $faceRef: { base: string; face: number } }
+function isFaceRefMarker(v: unknown): v is FaceRefMarker {
+  if (!v || typeof v !== 'object' || !('$faceRef' in (v as object))) return false;
+  const e = (v as FaceRefMarker).$faceRef;
+  return !!e && typeof e.base === 'string' && typeof e.face === 'number';
+}
+
 type ResolveResult = { ok: true; value: unknown } | { ok: false; reason: string };
 
 class LineFail extends Error {
@@ -799,6 +806,15 @@ export function planFcstd(ctx: PlanContext): FcModel {
             }
             return { ok: false, reason: 'edgeRef-bad-args' };
           }
+          if (call.callee === 'faceRef' && Array.isArray(call.args)) {
+            const a0 = call.args[0] as { kind?: unknown; name?: unknown } | undefined;
+            const n = call.args[1];
+            if (a0 && a0.kind === 'var-ref' && typeof a0.name === 'string'
+              && typeof n === 'number' && Number.isInteger(n) && n >= 1) {
+              return { ok: true, value: { $faceRef: { base: a0.name, face: n } } };
+            }
+            return { ok: false, reason: 'faceRef-bad-args' };
+          }
           return { ok: false, reason: `unsupported-arg-ref:${raw.kind}` };
         }
       }
@@ -876,6 +892,76 @@ export function planFcstd(ctx: PlanContext): FcModel {
     const unique = [...new Set(collected)].sort((a, b) => a - b);
     if (unique.length === 0) fail(`${line.callee}-no-edges`);
     return unique;
+  };
+
+  /** shell openFaces 解析：字符串选择器用转换期解析事实，faceRef 直接用 1 起枚举序。 */
+  const resolveFaceNumbers = (line: FrontendLine, baseVar: string, facesRaw: unknown, allowEmpty: boolean): number[] => {
+    const specs = Array.isArray(facesRaw) ? facesRaw : facesRaw === undefined ? [] : [facesRaw];
+    if (specs.length === 0) {
+      if (allowEmpty) return [];
+      fail(`${line.callee}-no-faces`);
+    }
+    const fact = facts.faceSelections.get(line.id);
+    let strIdx = 0;
+    const collected: number[] = [];
+    for (const spec of specs) {
+      if (typeof spec === 'string') {
+        if (!fact || fact.error) fail(`face-selector-unresolved:${spec}${fact?.error ? `(${fact.error})` : ''}`);
+        const picked = fact.selections[strIdx++];
+        if (!picked || picked.length === 0) fail(`face-selector-empty:${spec}`);
+        collected.push(...picked);
+      } else if (isFaceRefMarker(spec)) {
+        if (spec.$faceRef.base !== baseVar) fail(`faceRef-base-mismatch:${spec.$faceRef.base}`);
+        collected.push(spec.$faceRef.face);
+      } else {
+        fail('face-selection-unsupported');
+      }
+    }
+    const unique = [...new Set(collected)].sort((a, b) => a - b);
+    if (unique.length === 0) fail(`${line.callee}-no-faces`);
+    return unique;
+  };
+
+  const emitMotionCompound = (line: FrontendLine, v: string, ref: string, placement: FcPlacement) => {
+    const name = allocName(v);
+    const props = baseProps(name, placement);
+    props.set('Links', fprops.linkList([ref]));
+    attachShapeCache(props, v, name);
+    pushNode({ name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+    return name;
+  };
+
+  /** 生成 N 份带 Placement 的副本并 MultiFuse；单份退化为 Compound。 */
+  const emitReplicasFuse = (line: FrontendLine, v: string, ref: string, placements: FcPlacement[]) => {
+    if (placements.length === 0) fail('pattern-no-instances');
+    if (placements.length === 1) return emitMotionCompound(line, v, ref, placements[0]!);
+    const replicaNames = placements.map((placement, k) => {
+      const rn = allocName(`${v}_r${k}`);
+      const props = baseProps(rn, placement);
+      props.set('Links', fprops.linkList([ref]));
+      pushNode({ name: rn, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props });
+      return rn;
+    });
+    const name = allocName(v);
+    const props = baseProps(name);
+    props.set('Shapes', fprops.linkList(replicaNames));
+    props.set('Refine', fprops.bool(true));
+    attachShapeCache(props, v, name);
+    pushNode({ name, type: 'Part::MultiFuse', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+    return name;
+  };
+
+  const rotateQuatAroundAxis = (axisUnit: Vec3, deg: number): Quat => {
+    const half = (deg * Math.PI) / 360;
+    const s = Math.sin(half);
+    return [Math.cos(half), axisUnit[0] * s, axisUnit[1] * s, axisUnit[2] * s];
+  };
+  const placementFromQuatAtPoint = (q: Quat, center: Vec3): FcPlacement => {
+    const rc = rotateVecByQuat(q, center);
+    return {
+      px: center[0] - rc[0], py: center[1] - rc[1], pz: center[2] - rc[2],
+      q0: q[1], q1: q[2], q2: q[3], q3: q[0],
+    };
   };
 
   const pushNode = (node: FcNode) => {
@@ -1390,6 +1476,205 @@ export function planFcstd(ctx: PlanContext): FcModel {
           emitPrimitive(line, 'Part::Sphere', v, [{ prop: 'Radius', value: r, paths: ['positional[0]'] }], opts);
           break;
         }
+        case 'torus': {
+          let majorRaw: unknown;
+          let minorRaw: unknown;
+          let opts: Record<string, unknown> = {};
+          if (isPlainObject(positional[0])) {
+            const o = { ...positional[0], ...named } as Record<string, unknown>;
+            majorRaw = o.majorRadius;
+            minorRaw = o.minorRadius;
+            opts = o;
+          } else {
+            majorRaw = positional[0] ?? named.majorRadius;
+            minorRaw = positional[1] ?? named.minorRadius;
+            if (isPlainObject(positional[2])) opts = { ...(positional[2] as Record<string, unknown>), ...named };
+            else opts = named;
+          }
+          const major = num(majorRaw, 'torus.majorRadius');
+          const minor = num(minorRaw, 'torus.minorRadius');
+          if (!(major > 0) || !(minor > 0)) fail('torus-radii-nonpositive');
+          const at = opts.at === undefined ? ([0, 0, 0] as Vec3) : vec3(opts.at, 'torus.at');
+          const axis = opts.axis === undefined ? ([0, 0, 1] as Vec3) : norm(vec3(opts.axis, 'torus.axis'));
+          const q = quatFromZTo(axis);
+          const placement: FcPlacement = {
+            px: at[0], py: at[1], pz: at[2], q0: q[1], q1: q[2], q2: q[3], q3: q[0],
+          };
+          const v = singleOut(line);
+          const name = allocName(v);
+          const props = baseProps(name, placement);
+          props.set('Radius1', fprops.length(major));
+          props.set('Radius2', fprops.length(minor));
+          props.set('Angle1', fprops.angle(-180));
+          props.set('Angle2', fprops.angle(180));
+          props.set('Angle3', fprops.angle(360));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Torus', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          break;
+        }
+        case 'wedge': {
+          let opts: Record<string, unknown>;
+          if (isPlainObject(positional[0])) opts = { ...positional[0], ...named } as Record<string, unknown>;
+          else {
+            const tail = isPlainObject(positional[4]) ? (positional[4] as Record<string, unknown>) : {};
+            opts = {
+              width: positional[0], height: positional[1], angle: positional[2], length: positional[3],
+              ...tail, ...named,
+            };
+          }
+          const width = num(opts.width, 'wedge.width');
+          const height = num(opts.height, 'wedge.height');
+          const angle = num(opts.angle, 'wedge.angle');
+          const length = num(opts.length, 'wedge.length');
+          if (!(width > 0) || !(height > 0) || !(angle > 0) || !(length > 0)) fail('wedge-params-nonpositive');
+          const center = opts.center === undefined ? ([0, 0, 0] as Vec3) : vec3(opts.center, 'wedge.center');
+          const hw = width / 2;
+          const ht = Math.max(0, hw - height / Math.tan((angle * Math.PI) / 180));
+          const v = singleOut(line);
+          // 中间草图不带 Shape 缓存时 FreeCAD 读盘会丢 Placement，因此草图放 XY 局部系，
+          // 拉伸后用 Part::Compound Placement 做轴向映射（局部 X→世界 Y，Y→世界 Z，Z→世界 X）。
+          const sketchPlacement = IDENTITY_PLACEMENT;
+          const canon: SketchGeom[] = [];
+          const addLine = (x1: number, y1: number, x2: number, y2: number) => {
+            canon.push({ kind: 'line', x1, y1, x2, y2, z1: 0, z2: 0 } as unknown as SketchGeom);
+          };
+          if (ht > 1e-12) {
+            addLine(-hw, 0, hw, 0);
+            addLine(hw, 0, ht, height);
+            addLine(ht, height, -ht, height);
+            addLine(-ht, height, -hw, 0);
+          } else {
+            addLine(-hw, 0, hw, 0);
+            addLine(hw, 0, 0, height);
+            addLine(0, height, -hw, 0);
+          }
+          const sketchName = allocName(`${v}_sketch`);
+          const sketchProps = baseProps(sketchName, sketchPlacement);
+          sketchProps.set('Geometry', fprops.geometryList(toFreeCadGeoms(canon)));
+          sketchProps.set('Constraints', fprops.constraintList([]));
+          sketchNormals.set(sketchName, placementNormal(sketchPlacement));
+          pushNode({ name: sketchName, type: 'Sketcher::SketchObject', statementId: line.id, fidelity: 'native', props: sketchProps });
+          const tmpVar = `${v}__ext`;
+          const extName = emitExtrusionCore(line, tmpVar, sketchName, {
+            length, dir: [0, 0, 1], reversed: false, lengthRev: 0,
+          });
+          const qb = quatFromBasis([0, 1, 0], [0, 0, 1], [1, 0, 0]);
+          const orient: FcPlacement = {
+            px: center[0] - length / 2, py: center[1], pz: center[2],
+            q0: qb.q0, q1: qb.q1, q2: qb.q2, q3: qb.q3,
+          };
+          const name = allocName(v);
+          const props = baseProps(name, orient);
+          props.set('Links', fprops.linkList([extName]));
+          pushNode({ name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v });
+          entries.push({
+            statementId: line.id, callee, outputs: line.outputs, disposition: 'native',
+            objects: [sketchName, extName, name],
+          });
+          continue;
+        }
+        case 'helix': {
+          const opts = isPlainObject(positional[0])
+            ? { ...positional[0], ...named } as Record<string, unknown>
+            : optionsFrom(positional, 0, named);
+          const radius = num(opts.radius, 'helix.radius');
+          const pitch = num(opts.pitch, 'helix.pitch');
+          const turns = num(opts.turns, 'helix.turns');
+          if (!(radius > 0)) fail('helix-radius-nonpositive');
+          if (pitch === 0) fail('helix-zero-pitch');
+          if (!(turns > 0)) fail('helix-turns-nonpositive');
+          const handed = opts.handed === undefined ? 'right' : String(opts.handed);
+          if (handed !== 'right' && handed !== 'left') fail(`helix-handed-invalid:${handed}`);
+          const axis = opts.axis === undefined ? ([0, 0, 1] as Vec3) : norm(vec3(opts.axis, 'helix.axis'));
+          const origin = opts.origin === undefined ? ([0, 0, 0] as Vec3) : vec3(opts.origin, 'helix.origin');
+          const q = quatFromZTo(axis);
+          const placement: FcPlacement = {
+            px: origin[0], py: origin[1], pz: origin[2], q0: q[1], q1: q[2], q2: q[3], q3: q[0],
+          };
+          const v = singleOut(line);
+          const name = allocName(v);
+          const props = baseProps(name, placement);
+          props.set('Radius', fprops.length(radius));
+          props.set('Pitch', fprops.length(Math.abs(pitch)));
+          props.set('Height', fprops.length(Math.abs(pitch) * turns));
+          props.set('LocalCoord', fprops.enum(handed === 'left' ? 1 : 0));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Helix', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          break;
+        }
+        case 'alignTo': {
+          const baseVar = shapeRef(positional[0], 'alignTo-input');
+          const planRaw = positional[1] ?? named;
+          if (!isPlainObject(planRaw)) fail('alignTo-bad-plan');
+          const plan = { ...(planRaw as Record<string, unknown>), ...named };
+          const bbox = facts.shapes.get(baseVar)?.bbox;
+          if (!bbox) fail('alignTo-missing-bbox');
+          let dx = 0, dy = 0, dz = 0;
+          let any = false;
+          for (const [axis, idx] of [['x', 0], ['y', 1], ['z', 2]] as const) {
+            const spec = plan[axis];
+            if (spec === undefined) continue;
+            if (!Array.isArray(spec) || spec.length !== 2) fail(`alignTo-bad-spec:${axis}`);
+            const anchor = spec[0];
+            if (anchor !== 'min' && anchor !== 'center' && anchor !== 'max') fail(`alignTo-bad-anchor:${axis}`);
+            const target = num(spec[1], `alignTo.${axis}.target`);
+            const lo = bbox[idx]!;
+            const hi = bbox[idx + 3]!;
+            const cur = anchor === 'min' ? lo : anchor === 'max' ? hi : (lo + hi) / 2;
+            const delta = target - cur;
+            if (axis === 'x') dx = delta;
+            else if (axis === 'y') dy = delta;
+            else dz = delta;
+            any = true;
+          }
+          if (!any) fail('alignTo-empty-plan');
+          const v = singleOut(line);
+          emitMotionCompound(line, v, baseVar, { px: dx, py: dy, pz: dz, q0: 0, q1: 0, q2: 0, q3: 1 });
+          break;
+        }
+        case 'applyMatrix': {
+          const baseVar = shapeRef(positional[0], 'applyMatrix-input');
+          const m = positional[1] ?? named.matrix;
+          let rows: number[][];
+          if (isPlainObject(m) && Array.isArray((m as { linear?: unknown }).linear) && Array.isArray((m as { translation?: unknown }).translation)) {
+            const lin = ((m as { linear: unknown[] }).linear).map((x, i) => num(x, `matrix.linear[${i}]`));
+            const tr = ((m as { translation: unknown[] }).translation).map((x, i) => num(x, `matrix.translation[${i}]`));
+            if (lin.length !== 9 || tr.length !== 3) fail('applyMatrix-invalid-object');
+            rows = [
+              [lin[0]!, lin[1]!, lin[2]!, tr[0]!],
+              [lin[3]!, lin[4]!, lin[5]!, tr[1]!],
+              [lin[6]!, lin[7]!, lin[8]!, tr[2]!],
+              [0, 0, 0, 1],
+            ];
+          } else if (Array.isArray(m) && m.length === 4 && m.every((r) => Array.isArray(r) && r.length === 4)) {
+            rows = m.map((r, i) => (r as unknown[]).map((x, j) => num(x, `matrix[${i}][${j}]`)));
+          } else if (Array.isArray(m) && m.length === 16) {
+            const flat = m.map((x, i) => num(x, `matrix[${i}]`));
+            rows = [flat.slice(0, 4), flat.slice(4, 8), flat.slice(8, 12), flat.slice(12, 16)];
+          } else fail('applyMatrix-invalid-matrix');
+          if (Math.abs(rows[3]![0]!) > 1e-9 || Math.abs(rows[3]![1]!) > 1e-9 || Math.abs(rows[3]![2]!) > 1e-9 || Math.abs(rows[3]![3]! - 1) > 1e-9) {
+            fail('applyMatrix-non-affine');
+          }
+          const c0: Vec3 = [rows[0]![0]!, rows[1]![0]!, rows[2]![0]!];
+          const c1: Vec3 = [rows[0]![1]!, rows[1]![1]!, rows[2]![1]!];
+          const c2: Vec3 = [rows[0]![2]!, rows[1]![2]!, rows[2]![2]!];
+          const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+          const near = (a: number, b: number) => Math.abs(a - b) < 1e-7;
+          if (!near(dot(c0, c0), 1) || !near(dot(c1, c1), 1) || !near(dot(c2, c2), 1)
+            || !near(dot(c0, c1), 0) || !near(dot(c0, c2), 0) || !near(dot(c1, c2), 0)) {
+            fail('applyMatrix-non-rigid-unsupported');
+          }
+          const det = dot(c0, cross(c1, c2));
+          if (!near(det, 1)) fail(det < 0 ? 'applyMatrix-mirror-unsupported' : 'applyMatrix-non-rigid-unsupported');
+          const qb = quatFromBasis(c0, c1, c2);
+          const placement: FcPlacement = {
+            px: rows[0]![3]!, py: rows[1]![3]!, pz: rows[2]![3]!,
+            q0: qb.q0, q1: qb.q1, q2: qb.q2, q3: qb.q3,
+          };
+          const v = singleOut(line);
+          emitMotionCompound(line, v, baseVar, placement);
+          break;
+        }
         case 'union':
         case 'subtract':
         case 'intersect': {
@@ -1718,9 +2003,158 @@ export function planFcstd(ctx: PlanContext): FcModel {
           pushNode({ name, type: 'Part::Chamfer', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
           break;
         }
+        case 'shell': {
+          const baseVar = shapeRef(positional[0], 'shell-base');
+          const baseName = varToNode.get(baseVar)!;
+          const opts = optionsFrom(positional, 1, named);
+          if (opts.openFaces === undefined) fail('shell-missing-openFaces');
+          if (Array.isArray(opts.openFaces) && opts.openFaces.length === 0) fail('shell-openFaces-empty-unsupported');
+          const thickness = num(opts.thickness, 'shell.thickness');
+          if (!(thickness > 0)) fail('shell-thickness-nonpositive');
+          const faces = resolveFaceNumbers(line, baseVar, opts.openFaces, false);
+          const v = singleOut(line);
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Faces', fprops.linkSub(baseName, faces.map((n) => `Face${n}`)));
+          // FreeCAD Part::Thickness 正值向外偏置，faijs/OCCT 语义为向内，取负值
+          props.set('Value', fprops.quantity(-thickness));
+          props.set('Mode', fprops.enum(0));
+          props.set('Join', fprops.enum(0));
+          props.set('Intersection', fprops.bool(false));
+          props.set('SelfIntersection', fprops.bool(false));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Thickness', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          break;
+        }
         case 'boolean': {
-          // 通用 boolean(...) 形态多样：未登记具体实参形态前按显式 gap 处理
-          fail('boolean-op-unsupported-use-union-subtract-intersect');
+          if (!Array.isArray(positional[0]) || !Array.isArray(positional[1])) fail('boolean-bad-args');
+          const argRefs = (positional[0] as unknown[]).map((x) => shapeRef(x, 'boolean-arg'));
+          const toolRefs = (positional[1] as unknown[]).map((x) => shapeRef(x, 'boolean-tool'));
+          if (argRefs.length === 0) fail('boolean-no-args');
+          if (toolRefs.length === 0) fail('boolean-no-tools');
+          const kindRaw = String(positional[2] ?? named.kind ?? '').trim().toLowerCase();
+          const kind = kindRaw === 'unite' || kindRaw === 'union' || kindRaw === 'fuse'
+            ? 'fuse'
+            : kindRaw === 'subtract' || kindRaw === 'cut'
+              ? 'cut'
+              : kindRaw === 'intersect' || kindRaw === 'common'
+                ? 'common'
+                : '';
+          if (!kind) fail(`boolean-kind-unsupported:${kindRaw}`);
+          const v = singleOut(line);
+          // 先按需构造多工具聚合节点
+          const buildGroup = (refs: string[], label: string): string => {
+            if (refs.length === 1) return refs[0]!;
+            const groupName = allocName(`${v}_${label}`);
+            const gp = baseProps(groupName);
+            gp.set('Shapes', fprops.linkList(refs));
+            gp.set('Refine', fprops.bool(true));
+            pushNode({ name: groupName, type: 'Part::MultiFuse', statementId: line.id, fidelity: 'native', props: gp });
+            return groupName;
+          };
+          if (kind === 'fuse') {
+            const all = [...argRefs, ...toolRefs];
+            const name = allocName(v);
+            const props = baseProps(name);
+            props.set('Shapes', fprops.linkList(all));
+            props.set('Refine', fprops.bool(true));
+            attachShapeCache(props, v, name);
+            pushNode({ name, type: 'Part::MultiFuse', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          } else if (kind === 'cut') {
+            if (argRefs.length > 1) fail('boolean-multi-args-cut-unsupported');
+            const baseRef = argRefs[0]!;
+            const toolRef = buildGroup(toolRefs, 'tools');
+            const name = allocName(v);
+            const props = baseProps(name);
+            props.set('Base', fprops.link(baseRef));
+            props.set('Tool', fprops.link(toolRef));
+            props.set('Refine', fprops.bool(true));
+            attachShapeCache(props, v, name);
+            pushNode({ name, type: 'Part::Cut', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          } else {
+            if (argRefs.length > 1) fail('boolean-multi-args-common-unsupported');
+            const baseRef = argRefs[0]!;
+            const toolRef = buildGroup(toolRefs, 'tools');
+            const name = allocName(v);
+            const props = baseProps(name);
+            props.set('Base', fprops.link(baseRef));
+            props.set('Tool', fprops.link(toolRef));
+            attachShapeCache(props, v, name);
+            pushNode({ name, type: 'Part::Common', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          }
+          break;
+        }
+        case 'mirrorJoin': {
+          const ref = shapeRef(positional[0], 'mirrorJoin-input');
+          const opts = optionsFrom(positional, 1, named);
+          const normalRaw = opts.normal === undefined ? ([1, 0, 0] as Vec3) : vec3(opts.normal, 'mirrorJoin.normal');
+          const nLen = Math.hypot(normalRaw[0], normalRaw[1], normalRaw[2]);
+          if (nLen < 1e-15) fail('mirrorJoin-zero-normal');
+          const normal: Vec3 = [normalRaw[0] / nLen, normalRaw[1] / nLen, normalRaw[2] / nLen];
+          const at = opts.at === undefined ? ([0, 0, 0] as Vec3) : vec3(opts.at, 'mirrorJoin.at');
+          const v = singleOut(line);
+          const mirrorName = allocName(`${v}_mirror`);
+          const mp = baseProps(mirrorName);
+          mp.set('Source', fprops.link(ref));
+          mp.set('Base', fprops.vector(at));
+          mp.set('Normal', fprops.vector(normal));
+          pushNode({ name: mirrorName, type: 'Part::Mirroring', statementId: line.id, fidelity: 'native', props: mp });
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Shapes', fprops.linkList([ref, mirrorName]));
+          props.set('Refine', fprops.bool(true));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::MultiFuse', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'native', objects: [mirrorName, name] });
+          continue;
+        }
+        case 'linearPattern': {
+          const ref = shapeRef(positional[0], 'linearPattern-input');
+          let dirRaw: unknown = positional[1] ?? named.direction;
+          let countRaw: unknown = positional[2] ?? named.count;
+          let spacingRaw: unknown = positional[3] ?? named.spacing;
+          if (isPlainObject(positional[1])) {
+            const o = { ...positional[1], ...named } as Record<string, unknown>;
+            dirRaw = o.direction ?? o.dir; countRaw = o.count; spacingRaw = o.spacing;
+          }
+          const dir = norm(vec3(dirRaw, 'linearPattern.direction'));
+          const count = num(countRaw, 'linearPattern.count');
+          if (!Number.isInteger(count) || count < 1) fail('pattern-invalid-count');
+          const spacing = num(spacingRaw, 'linearPattern.spacing');
+          const v = singleOut(line);
+          const placements: FcPlacement[] = [];
+          for (let k = 0; k < count; k++) {
+            const off = k * spacing;
+            placements.push({
+              px: off * dir[0], py: off * dir[1], pz: off * dir[2], q0: 0, q1: 0, q2: 0, q3: 1,
+            });
+          }
+          emitReplicasFuse(line, v, ref, placements);
+          break;
+        }
+        case 'circularPattern': {
+          const ref = shapeRef(positional[0], 'circularPattern-input');
+          let axisRaw: unknown = positional[1] ?? named.axis;
+          let countRaw: unknown = positional[2] ?? named.count;
+          let stepRaw: unknown = positional[3] ?? named.angleStep;
+          let centerRaw: unknown = positional[4] ?? named.center;
+          if (isPlainObject(positional[1])) {
+            const o = { ...positional[1], ...named } as Record<string, unknown>;
+            axisRaw = o.axis; countRaw = o.count; stepRaw = o.angleStep ?? o.step; centerRaw = o.center;
+          }
+          const axis = norm(vec3(axisRaw, 'circularPattern.axis'));
+          const count = num(countRaw, 'circularPattern.count');
+          if (!Number.isInteger(count) || count < 1) fail('pattern-invalid-count');
+          const step = stepRaw === undefined ? 360 / count : num(stepRaw, 'circularPattern.angleStep');
+          if (count > 1 && (!Number.isFinite(step) || step === 0 || Math.abs(step) >= 360)) fail('pattern-invalid-step');
+          const center = centerRaw === undefined ? ([0, 0, 0] as Vec3) : vec3(centerRaw, 'circularPattern.center');
+          const v = singleOut(line);
+          const placements: FcPlacement[] = [];
+          for (let k = 0; k < count; k++) {
+            const q = rotateQuatAroundAxis(axis, k * step);
+            placements.push(placementFromQuatAtPoint(q, center));
+          }
+          emitReplicasFuse(line, v, ref, placements);
           break;
         }
         default:

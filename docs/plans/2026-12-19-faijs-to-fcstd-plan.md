@@ -563,3 +563,14 @@ type FcNode =
   - `depth` 直接取圆柱高度；通孔（无 depth）与 faijs 一致，用转换期基体 bbox 八个角点在轴向投影求 `tMin/tMax`，各外扩 1mm 后得到高度与起点；
   - 仅映射轴向 `+Z`（含缺省轴）：实测 faijs `drill` 在非 +Z 轴（如 `axis:[1,0,0]`）下得到的结果与标准「位于 at 沿轴延伸 depth 的圆柱布尔差」不一致（例如 box 内 depth 切割体积异常甚至不切除），因此非 +Z 轴、`upTo`、`baseFeature`、非零 `offset` 一律显式 gap，不猜几何。
 - 校验：`to-fcstd.test.ts` 19 项全过（新增 translate、rotate_euler(pivot)、drill 通孔 + depth、mirror，均经本机 `freecadcmd` 重算体积/包围盒校验；drill 非 +Z 轴走严格 gap 断言）。
+
+### 11.5 增量（F3：torus / wedge / helix / alignTo / applyMatrix / shell / boolean / 阵列与镜像合并）
+
+- **`torus(majorRadius, minorRadius, {at?, axis?})`** → `Part::Torus`：显式写 `Angle1=-180 / Angle2=180 / Angle3=360`（FreeCAD 默认角度不完整导致 bbox/体积异常）；Placement 由 axis 转四元数 + at 平移。
+- **`wedge({width,height,angle,length,center?})`** → XY 局部系 `Sketcher::SketchObject` + `Part::Extrusion` + `Part::Compound`（Placement 旋转局部 X→世界 Y、Y→Z、Z→X 并平移到 center）。不直接映射 `Part::Wedge`（其两端矩形沿 Y 拉伸，无法表达 faijs 的 YZ 梯形沿 X 拉伸）；中间草图无 Shape 缓存时 FreeCAD 读盘会丢 Placement，因此末尾 Compound 不带 Shape 缓存、由 FreeCAD 原生重算。
+- **`helix({radius,pitch,turns,axis?,origin?,handed?})`** → `Part::Helix`：`Radius/Pitch/Height=|pitch|*turns`，`LocalCoord` 0 右手 / 1 左手，Placement 同 axis+origin。faijs 侧 1D 曲线无三角网格包围盒（全零），校验对退化 bbox 的零体积对象只校验 FreeCAD 重算成功。
+- **`alignTo` / `applyMatrix`（刚体）** → `Part::Compound` Placement：alignTo 在转换期用 faijs bbox 计算 min/center/max 平移差；applyMatrix 支持 4×4 嵌套、16 扁平与 `{linear,translation}`，仅接受 det=+1 的正交刚体，非刚体/镜像显式 gap。
+- **`shell(shape,{openFaces,thickness})`** → `Part::Thickness`：`Value=-thickness`（faijs 正厚度向内，FreeCAD 正值向外），`Faces` 为 LinkSub(base, FaceN)，Mode=0(Skin)、Join=0(Arc)；openFaces 支持字符串/字符串数组/`cad.faceRef`（rehearse 侧用 face 选择器解析；faceRef 规划期解析为 `$faceRef`），空数组显式 gap。
+- **`boolean(args,tools,kind)`** → `Part::MultiFuse`（union/fuse）/ `Part::Cut`（subtract/cut，多工具先建 `${v}_tools` MultiFuse）/ `Part::Common`（intersect/common）；多 args 的 cut/common 显式 gap。
+- **`mirrorJoin` / `linearPattern` / `circularPattern`** → `Part::Mirroring` 或副本 `Part::Compound` Placement 后 `Part::MultiFuse` 合并；linear 按 `k*spacing*dir` 平移，circular 每副本绕轴四元数旋转并平移 `center−R·center`。
+- **校验策略**：`verify.ts` 改用 `optimalBoundingBox()`（torus 精确 bbox）、异常 Volume 置 0；bbox 容差绝对 0.02（圆角 optimalBoundingBox 的微小数值外扩）；`to-fcstd.test.ts` 23 项全过（新增 torus/wedge/helix、alignTo/applyMatrix、shell、boolean+mirrorJoin+linearPattern+circularPattern），均经本机 `freecadcmd` touch+recompute 校验。

@@ -204,7 +204,112 @@ const f = cad.scale(b, 2)
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('translate（对象 options 与裸 vec3 两种形态）→ Part::Compound Placement，FreeCAD 重算包围盒一致', async () => {
+  it('torus / wedge / helix 原生映射，FreeCAD 重算一致', async () => {
+    const torus = await convertFaijsToFcstd(`const t = cad.torus(10, 2)\n`, { label: 'torus' });
+    expect(torus.model.nodes[0]?.type).toBe('Part::Torus');
+    const tv = await verifyWithFreeCad(torus.bytes, torus.expected);
+    expect(tv.ran).toBe(true);
+    expect(tv.problems).toEqual([]);
+
+    const wedge = await convertFaijsToFcstd(
+      `const w = cad.wedge({ width: 30, height: 20, angle: 60, length: 10 })\n`, { label: 'wedge' });
+    expect(wedge.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Extrusion', 'Part::Compound']);
+    const wv = await verifyWithFreeCad(wedge.bytes, wedge.expected);
+    expect(wv.ran).toBe(true);
+    expect(wv.problems).toEqual([]);
+    expect(wv.report?.['w']?.volume).toBeCloseTo(3690.6, 0);
+
+    const helix = await convertFaijsToFcstd(
+      `const h = cad.helix({ radius: 5, pitch: 2, turns: 3 })\n`, { label: 'helix' });
+    expect(helix.model.nodes[0]?.type).toBe('Part::Helix');
+    const hv = await verifyWithFreeCad(helix.bytes, helix.expected);
+    expect(hv.ran).toBe(true);
+    expect(hv.problems).toEqual([]);
+  }, 240000);
+
+it('alignTo / applyMatrix（刚体）→ Part::Compound Placement，FreeCAD 重算一致', async () => {
+    const align = `const b = cad.box(10, 20, 30)
+const a = cad.alignTo(b, { x: ['center', 50], y: ['max', 0], z: ['min', 10] })
+`;
+    const r1 = await convertFaijsToFcstd(align, { label: 'align' });
+    expect(r1.ledger.gaps).toEqual([]);
+    const v1 = await verifyWithFreeCad(r1.bytes, r1.expected);
+    expect(v1.ran).toBe(true);
+    expect(v1.problems).toEqual([]);
+    expect(v1.report?.['a']?.volume).toBeCloseTo(6000, 1);
+
+    const matrix = `const b = cad.box(10, 20, 30)
+const m = cad.applyMatrix(b, [[0, -1, 0, 5], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
+`;
+    const r2 = await convertFaijsToFcstd(matrix, { label: 'matrix' });
+    expect(r2.ledger.gaps).toEqual([]);
+    const v2 = await verifyWithFreeCad(r2.bytes, r2.expected);
+    expect(v2.ran).toBe(true);
+    expect(v2.problems).toEqual([]);
+    expect(v2.report?.['m']?.volume).toBeCloseTo(6000, 1);
+  }, 240000);
+
+it('shell（">Z" 选择器）→ Part::Thickness，FreeCAD 重算体积一致', async () => {
+    const code = `const b = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
+const s = cad.shell(b, { openFaces: '>Z', thickness: 2 })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'shell' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => [n.name, n.type])).toEqual([
+      ['b', 'Part::Box'],
+      ['s', 'Part::Thickness'],
+    ]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['s']?.volume).toBeCloseTo(1952, 1);
+  }, 180000);
+
+it('通用 boolean(subtract) 与 mirrorJoin / linearPattern / circularPattern 原生映射', async () => {
+    const bool = `const b = cad.box(20, 20, 10)
+const t = cad.cylinder(3, 20, { pnt: [10, 10, -5] })
+const r = cad.boolean([b], [t], 'subtract')
+`;
+    const rb = await convertFaijsToFcstd(bool, { label: 'bool' });
+    expect(rb.ledger.gaps).toEqual([]);
+    expect(rb.model.nodes.at(-1)?.type).toBe('Part::Cut');
+    const vb = await verifyWithFreeCad(rb.bytes, rb.expected);
+    expect(vb.ran).toBe(true);
+    expect(vb.problems).toEqual([]);
+    expect(vb.report?.['r']?.volume).toBeCloseTo(4000 - Math.PI * 9 * 10, 1);
+
+    const mj = `const b = cad.box(10, 10, 10)
+const m = cad.mirrorJoin(b, { normal: [1, 0, 0], at: [0, 0, 0] })
+`;
+    const rm = await convertFaijsToFcstd(mj, { label: 'mirrorjoin' });
+    expect(rm.ledger.gaps).toEqual([]);
+    const vm = await verifyWithFreeCad(rm.bytes, rm.expected);
+    expect(vm.ran).toBe(true);
+    expect(vm.problems).toEqual([]);
+    expect(vm.report?.['m']?.volume).toBeCloseTo(2000, 1);
+
+    const lp = `const b = cad.box(10, 10, 10)
+const p = cad.linearPattern(b, [1, 0, 0], 3, 15)
+`;
+    const rl = await convertFaijsToFcstd(lp, { label: 'linearpattern' });
+    expect(rl.ledger.gaps).toEqual([]);
+    const vl = await verifyWithFreeCad(rl.bytes, rl.expected);
+    expect(vl.ran).toBe(true);
+    expect(vl.problems).toEqual([]);
+    expect(vl.report?.['p']?.volume).toBeCloseTo(3000, 1);
+
+    const cp = `const b = cad.box(5, 2, 10)
+const c = cad.circularPattern(b, [0, 0, 1], 4, 90)
+`;
+    const rc = await convertFaijsToFcstd(cp, { label: 'circularpattern' });
+    expect(rc.ledger.gaps).toEqual([]);
+    const vc = await verifyWithFreeCad(rc.bytes, rc.expected);
+    expect(vc.ran).toBe(true);
+    expect(vc.problems).toEqual([]);
+    expect(vc.report?.['c']?.volume).toBeCloseTo(400, 1);
+  }, 300000);
+
+it('translate（对象 options 与裸 vec3 两种形态）→ Part::Compound Placement，FreeCAD 重算包围盒一致', async () => {
     const code = `const b = cad.box(10, 20, 30)
 const t = cad.translate(b, { offset: [5, 10, 15] })
 `;

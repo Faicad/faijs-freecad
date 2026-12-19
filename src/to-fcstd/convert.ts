@@ -29,28 +29,35 @@ export interface ConvertToFcstdResult {
   entries: Record<string, Uint8Array>;
   model: FcModel;
   /** 每个有输出变量的节点的期望几何（来自转换期求值，供 FreeCAD 重算校验/报告）。 */
-  expected: Record<string, { volume: number; bbox: [number, number, number, number, number, number] }>;
+  expected: Record<string, { volume: number; bbox?: [number, number, number, number, number, number] }>;
 }
 
-/** 从语句表提取 fillet/chamfer 字符串选择器任务（基体变量直接引用 + 非空选择器字符串）。 */
+/** 从语句表提取 fillet/chamfer/shell 字符串选择器任务（基体变量直接引用 + 选择器字符串）。 */
 function collectEdgeSelectorJobs(frontend: ReturnType<typeof analyzeFaijs>): EdgeSelectorJob[] {
   const jobs: EdgeSelectorJob[] = [];
   for (const line of frontend.lines) {
-    if (line.callee !== 'fillet' && line.callee !== 'chamfer') continue;
+    if (line.callee !== 'fillet' && line.callee !== 'chamfer' && line.callee !== 'shell') continue;
     const baseRaw = line.positional[0] as { kind?: string; name?: string } | undefined;
     if (!baseRaw || baseRaw.kind !== 'var-ref' || typeof baseRaw.name !== 'string') continue;
     const optObj = line.positional[1];
-    let edgesRaw: unknown = line.args.edges;
-    if (edgesRaw === undefined && optObj && typeof optObj === 'object' && !Array.isArray(optObj)) {
-      edgesRaw = (optObj as Record<string, unknown>).edges;
+    const field = line.callee === 'shell' ? 'openFaces' : 'edges';
+    let selRaw: unknown = line.args[field];
+    if (selRaw === undefined && optObj && typeof optObj === 'object' && !Array.isArray(optObj)) {
+      selRaw = (optObj as Record<string, unknown>)[field];
     }
-    if (edgesRaw === undefined) continue;
+    if (selRaw === undefined && line.callee === 'shell') {
+      const p1 = line.positional[1];
+      if (typeof p1 === 'string' || Array.isArray(p1)) selRaw = p1;
+    }
+    if (selRaw === undefined) continue;
     const selectors: string[] = [];
-    if (typeof edgesRaw === 'string') selectors.push(edgesRaw);
-    else if (Array.isArray(edgesRaw)) {
-      for (const e of edgesRaw) if (typeof e === 'string') selectors.push(e);
+    if (typeof selRaw === 'string') selectors.push(selRaw);
+    else if (Array.isArray(selRaw)) {
+      for (const e of selRaw) if (typeof e === 'string') selectors.push(e);
     }
-    if (selectors.length > 0) jobs.push({ stmtId: line.id, baseVar: baseRaw.name, selectors });
+    if (selectors.length > 0) {
+      jobs.push({ stmtId: line.id, baseVar: baseRaw.name, kind: line.callee === 'shell' ? 'face' : 'edge', selectors });
+    }
   }
   return jobs;
 }
@@ -169,7 +176,8 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
     if (f) {
       // SketchObject.Shape 是平面线框/面，FreeCAD 报 Volume=0；只比 bbox（及后续几何）。
       const volume = n.type === 'Sketcher::SketchObject' ? 0 : f.volume;
-      expected[n.name] = { volume, bbox: f.bbox };
+      const bboxDegenerate = f.bbox.every((c) => Math.abs(c) < 1e-12);
+      expected[n.name] = bboxDegenerate && volume < 1e-9 ? { volume } : { volume, bbox: f.bbox };
     }
   }
   return { bytes, ledger: model.ledger, documentXml, entries, model, expected };
