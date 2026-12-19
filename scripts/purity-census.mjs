@@ -66,6 +66,7 @@ async function runWorkerOne(abs, rel) {
   const { readZipEntries } = await import('@faicad/faijs/io/zip');
   const { unpackFcstd, memberText } = await import('../src/unpack.ts');
   const { parseDocumentXml } = await import('../src/document.ts');
+  const { isL3PrimeCertified } = await import('../src/l3-prime.ts');
   const { isOk } = await import('@faicad/faijs/api/result');
 
   const t0 = Date.now();
@@ -102,7 +103,9 @@ async function runWorkerOne(abs, rel) {
             const op = m[1];
             opHistogram.set(op, (opHistogram.get(op) ?? 0) + 1);
             if (op === 'import_brep') importBrepCalls++;
-            else if (op === 'sketch') sketchCalls++;
+            // L1 草图族的真实发射名是 `cad.createSketch(`；旧口径只认 `sketch`，
+            // 会把纯参数化产品全量误判成 L0（2026-12-19 基线复跑时发现并修正）。
+            else if (op === 'sketch' || op === 'createSketch') sketchCalls++;
             else if (op === 'profile') profileCalls++;
             else if (op === 'sketchOnPlane') sketchOnPlaneCalls++;
           }
@@ -128,18 +131,36 @@ async function runWorkerOne(abs, rel) {
         const mapping = JSON.parse(new TextDecoder().decode(mappingBytes));
         const dispositions = new Map();
         const reasons = new Map();
+        const levels = new Map();
         const shapeAssetObjects = [];
+        const l3PrimeObjects = [];
         for (const o of mapping.objects ?? []) {
           dispositions.set(o.disposition, (dispositions.get(o.disposition) ?? 0) + 1);
           if (o.reason) reasons.set(o.reason, (reasons.get(o.reason) ?? 0) + 1);
+          if (o.parametricLevel) levels.set(o.parametricLevel, (levels.get(o.parametricLevel) ?? 0) + 1);
           if (o.reason === 'shape-asset') {
             shapeAssetObjects.push({ name: o.name, type: o.type, translated: o.disposition === 'translated' });
+          }
+          // L3′ 认证候选：登记齐全的对象按四元组放行（§5.2）。保留
+          // name/type/reason/asset，供基线报告出「认证冻结件清单」；未认证
+          // 的 import_brep 发射按构造不会存在（转换期已拒绝），但字段仍在，
+          // certified=false 即为回归信号。
+          if (o.parametricLevel === 'L3-prime') {
+            l3PrimeObjects.push({
+              name: o.name,
+              type: o.type,
+              reason: o.reason ?? '',
+              asset: o.provenance?.asset ?? '',
+              certified: isL3PrimeCertified(o),
+            });
           }
         }
         row.mapping = {
           dispositions: Object.fromEntries([...dispositions.entries()].sort()),
           reasons: Object.fromEntries([...reasons.entries()].sort((a, b) => b[1] - a[1])),
+          levels: Object.fromEntries([...levels.entries()].sort()),
         };
+        row.l3Prime = l3PrimeObjects;
         // E6 vs E7 attribution needs the SubShape evidence from Document.xml —
         // re-unpack is cheap (fflate, milliseconds) versus a second convert.
         if (shapeAssetObjects.length > 0) {
@@ -161,8 +182,12 @@ async function runWorkerOne(abs, rel) {
       }
 
       // Product-level parametric level (plan §1.2 ladder): L3 beats L2 beats L1.
+      // L3′（认证冻结）优先标注：只要存在认证登记对象即计 L3-prime；仍有
+      // import_brep 调用却无认证登记属回归信号，保留为 L3 让报告区分。
       if (row.purity) {
-        row.purity.level = importBrepCalls > 0 ? 'L3'
+        const l3p = row.l3Prime ?? [];
+        row.purity.level = l3p.length > 0 ? 'L3-prime'
+          : importBrepCalls > 0 ? 'L3'
           : (profileCalls > 0 || sketchOnPlaneCalls > 0 || contourAssets > 0) ? 'L2'
           : sketchCalls > 0 ? 'L1' : 'L0';
       }
@@ -294,6 +319,7 @@ async function main() {
       level: p.level,
       importBrep: p.importBrepCalls ?? 0,
       brpAssets: p.assetBrpCount ?? 0,
+      l3p: Array.isArray(row.l3Prime) ? row.l3Prime.length : 0,
       gaps: (row.gaps ?? []).length,
       ms: row.elapsedMs,
     }));
@@ -317,6 +343,11 @@ async function main() {
   const dispositionTotals = new Map();
   const reasonTotals = new Map();
   const sketchTotals = { total: 0, l0: 0, l1: 0, l2: 0 };
+  // L3′ 认证冻结件汇总（方案 §5.2）：对象数 / 产品数 / 类型直方图 / 未认证残留。
+  let productsWithL3Prime = 0;
+  let totalL3PrimeObjects = 0;
+  let uncertifiedL3Prime = 0;
+  const l3PrimeByType = new Map(); // type -> {objects, products:Set}
 
   for (const r of rows) {
     const p = r.purity;
@@ -354,6 +385,17 @@ async function main() {
         reasonTotals.set(reason, (reasonTotals.get(reason) ?? 0) + c);
       }
     }
+    if (Array.isArray(r.l3Prime) && r.l3Prime.length > 0) {
+      productsWithL3Prime++;
+      totalL3PrimeObjects += r.l3Prime.length;
+      for (const o of r.l3Prime) {
+        if (!o.certified) uncertifiedL3Prime++;
+        const bucket = l3PrimeByType.get(o.type) ?? { objects: 0, products: new Set() };
+        bucket.objects++;
+        bucket.products.add(r.rel);
+        l3PrimeByType.set(o.type, bucket);
+      }
+    }
     if (r.sketches) {
       sketchTotals.total += r.sketches.total;
       sketchTotals.l0 += r.sketches.l0;
@@ -378,6 +420,14 @@ async function main() {
     dispositionTotals: Object.fromEntries([...dispositionTotals.entries()].sort()),
     reasonTotals: Object.fromEntries([...reasonTotals.entries()].sort((a, b) => b[1] - a[1])),
     sketchTotals,
+    l3Prime: {
+      products: productsWithL3Prime,
+      objects: totalL3PrimeObjects,
+      uncertified: uncertifiedL3Prime,
+      byType: [...l3PrimeByType.entries()]
+        .map(([type, b]) => ({ type, objects: b.objects, products: b.products.size }))
+        .sort((a, b) => b.objects - a.objects),
+    },
   };
 
   const baseline = {
@@ -410,6 +460,15 @@ async function main() {
   md.push('| level | 产品数 |');
   md.push('|---|---:|');
   for (const [lvl, c] of Object.entries(summary.levelHistogram)) md.push(`| ${lvl} | ${c} |`);
+  md.push('');
+  md.push('## L3′ 认证冻结件（方案 §5.2）');
+  md.push('');
+  md.push(`- 含 L3′ 对象的产品：${summary.l3Prime.products}/${total}，对象共 ${summary.l3Prime.objects} 个，未认证残留 ${summary.l3Prime.uncertified}`);
+  md.push('- 口径：四元组齐全（asset + sha256 + l1Attempt + l2Attempt + apiChecked）才计入；几何对错由 parity/e2e 裁决，本表**不**为其背书。');
+  md.push('');
+  md.push('| 对象类型 | 对象数 | 产品数 |');
+  md.push('|---|---:|---:|');
+  for (const b of summary.l3Prime.byType) md.push(`| ${b.type} | ${b.objects} | ${b.products} |`);
   md.push('');
   md.push('## shape-asset 对象分桶（根对象类型 → 触发入口近似）');
   md.push('');
