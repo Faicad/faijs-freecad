@@ -25,8 +25,9 @@ import { unpackFcstd, memberText } from '../src/unpack.js';
 import { parseDocumentXml } from '../src/document.js';
 import { placementOf, isIdentityPlacement } from '../src/placement.js';
 import type { FcstdObject } from '../src/document.js';
+import { corpusRoot } from '../src/corpus-root.js';
 
-const LIB = 'D:/Faicad/FreeCAD-library';
+const LIB = corpusRoot();
 const MANIFEST = 'D:/Faicad/fcstd-port/state/manifest.jsonl';
 
 function profileLink(obj: FcstdObject): string | undefined {

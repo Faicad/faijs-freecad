@@ -84,7 +84,7 @@ for (const v of variants) {
   const out = join(dir, 'out.step');
   try {
     const r = await cliRun(join(dir, model.entry), out, {
-      mode: 'brep', assetsDir: vAssets, projectRoot: dir,
+      assetsDir: vAssets, projectRoot: dir,
     });
     const wrote = r.ok ? readdirSync(dir).filter((f) => f.startsWith('out.step')).length : 0;
     console.log(`\n[${v.label}] -> ${r.ok ? `OK (${wrote} step files)` : `FAIL ${String(r.error ?? '').slice(0, 160)}`}`);

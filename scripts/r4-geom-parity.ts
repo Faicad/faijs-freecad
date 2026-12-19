@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import { unpackFcstd, memberText } from '../src/unpack.js';
 import { parseDocumentXml } from '../src/document.js';
 import { shapeBrpFile } from '../src/external-geo.js';
+import { corpusRoot } from '../src/corpus-root.js';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 
 interface ParityKernel {
@@ -40,7 +41,7 @@ const get = (k: string) => {
 const LIST = get('list') ?? '';
 const STEPS = get('steps') ?? '';
 const LIMIT = Number(get('limit') ?? '0');
-const LIB = 'D:/Faicad/FreeCAD-library';
+const LIB = corpusRoot();
 const MANIFEST = 'D:/Faicad/fcstd-port/state/manifest.jsonl';
 
 if (!LIST || !STEPS) {

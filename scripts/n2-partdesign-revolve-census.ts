@@ -22,9 +22,10 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { convertFcstdFile } from '../src/convert.js';
+import { corpusRoot } from '../src/corpus-root.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 
-const LIB = 'D:/Faicad/FreeCAD-library';
+const LIB = corpusRoot();
 
 interface R3bRow { rel: string; feature: string; type: string; profile: string; placement: string }
 

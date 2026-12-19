@@ -8,12 +8,13 @@
 import { readFileSync } from 'node:fs';
 import { unpackFcstd, memberText } from '../src/unpack.js';
 import { parseDocumentXml } from '../src/document.js';
+import { corpusPath } from '../src/corpus-root.js';
 import { isOk } from '@faicad/faijs/api/result';
 
 const rel = process.argv[2] ?? 'Architectural Parts/Bedroom/Beds.FCStd';
 const want = new Set(process.argv.slice(3));
 
-const raw = new Uint8Array(readFileSync(`D:/Faicad/FreeCAD-library/${rel}`));
+const raw = new Uint8Array(readFileSync(corpusPath(rel)));
 const unpacked = unpackFcstd(raw);
 if (!isOk(unpacked)) throw new Error(JSON.stringify(unpacked.error));
 const xml = memberText(unpacked.value, 'Document.xml')!;

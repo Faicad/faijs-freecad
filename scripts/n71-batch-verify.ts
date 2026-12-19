@@ -11,6 +11,7 @@ import { cliRun } from '@faicad/faijs/node';
 import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
 import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
+import { corpusPath } from '../src/corpus-root.js';
 import { mkdtempSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, basename } from 'node:path';
@@ -28,7 +29,7 @@ function walk(dir: string, acc: string[] = []): string[] {
 
 const zFilter = process.argv.slice(2);
 const zSet = new Set(zFilter.length ? zFilter : ['z18', 'z21', 'z27', 'z30', 'z33', 'z37', 'z39']);
-const sprocketRoot = 'D:/Faicad/FreeCAD-library/Mechanical Parts/Chains/Sprocket';
+const sprocketRoot = corpusPath('Mechanical Parts/Chains/Sprocket');
 const all = walk(sprocketRoot).filter(
   (p) => p.endsWith('.FCStd') && [...zSet].some((z) => {
     // match " z33." or " z33.FCStd" but not " z330"
@@ -66,7 +67,6 @@ for (const f of all) {
   const model = activeModel ?? manifest.models[0];
   const entry = join(scratch, model.entry);
   const r: any = await cliRun(entry, join(scratch, 'out.step'), {
-    mode: 'brep',
     assetsDir,
     projectRoot: scratch,
   });

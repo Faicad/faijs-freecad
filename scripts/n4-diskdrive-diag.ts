@@ -16,6 +16,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { convertFcstdFile } from '../src/convert.js';
 import { unpackFcstd, memberText } from '../src/unpack.js';
 import { parseDocumentXml } from '../src/document.js';
+import { corpusPath } from '../src/corpus-root.js';
 import { isOk } from '@faicad/faijs/api/result';
 import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
@@ -36,7 +37,7 @@ const kernel = getBrepApi() as unknown as {
   isSame: (a: unknown, b: unknown) => boolean;
 };
 // ---- 1. frozen domain: Pad001.Shape.brp edges + fingerprints ----
-const raw = new Uint8Array(readFileSync(`D:/Faicad/FreeCAD-library/${REL}`));
+const raw = new Uint8Array(readFileSync(corpusPath(REL)));
 const unpacked = unpackFcstd(raw);
 if (!isOk(unpacked)) throw new Error('unpack failed');
 const doc = await parseDocumentXml(memberText(unpacked.value, 'Document.xml')!);
@@ -63,7 +64,7 @@ const skShape = kernel.fromBREP(memberText(unpacked.value, skBrp!)!);
 console.log(`FROZEN Sketch004 (${skBrp}): ${kernel.getSubShapes(skShape, 'edge').length} edges, ${kernel.getSubShapes(skShape, 'face').length} faces`);
 
 // ---- 2. runtime domain: execute the emitted prefix up to Pad001 ----
-const summary = await convertFcstdFile(`D:/Faicad/FreeCAD-library/${REL}`);
+const summary = await convertFcstdFile(corpusPath(REL));
 if (!summary.ok || !summary.zip) throw new Error(`convert failed: ${JSON.stringify(summary.gaps)}`);
 const members = unzipSync(summary.zip);
 const src = strFromU8(members[Object.keys(members).find((n) => n.endsWith('main.fai.js'))!]!);

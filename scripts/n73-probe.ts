@@ -1,8 +1,9 @@
 import { convertFcstdFile } from '../src/convert.ts';
+import { corpusPath } from '../src/corpus-root.js';
 
 const targets = [
-  'D:/Faicad/FreeCAD-library/Electronics Parts/Motors/DC motor/Motors/Motor-CC-6V.FCStd',
-  'D:/Faicad/FreeCAD-library/Electronics Parts/Motors/DC motor/Yellow_gearmotor/L_shape/Yellow_gearmotor_L.FCStd',
+  corpusPath('Electronics Parts/Motors/DC motor/Motors/Motor-CC-6V.FCStd'),
+  corpusPath('Electronics Parts/Motors/DC motor/Yellow_gearmotor/L_shape/Yellow_gearmotor_L.FCStd'),
 ];
 
 for (const f of targets) {

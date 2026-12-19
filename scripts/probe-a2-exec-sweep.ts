@@ -92,7 +92,7 @@ for (const [doc, paramEdges] of docs) {
       for (const m of manifest.models) {
         const out = join(scratch, `out-${m.id}.step`);
         const r = await cliRun(join(scratch, m.entry), out, {
-          mode: 'brep', assetsDir, projectRoot: scratch,
+          assetsDir, projectRoot: scratch,
         });
         if (!r.ok) {
           row.ran = false;

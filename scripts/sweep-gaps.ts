@@ -13,8 +13,9 @@
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { convertFcstdFile } from '../src/convert.js';
+import { corpusRoot } from '../src/corpus-root.js';
 
-const CORPUS = 'D:/Faicad/FreeCAD-library';
+const CORPUS = corpusRoot();
 const limit = Number(process.argv[2] ?? 120);
 const stride = Number(process.argv[3] ?? 1);
 

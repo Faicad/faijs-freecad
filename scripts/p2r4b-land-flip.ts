@@ -97,7 +97,6 @@ const modelEntry = join(scratch, manifest.models[0]!.entry);
 const productOut = join(scratch, 'product');
 mkdirSync(productOut, { recursive: true });
 const r = await cliRun(modelEntry, join(productOut, 'out.step'), {
-  mode: 'brep',
   assetsDir,
   projectRoot: scratch,
 });

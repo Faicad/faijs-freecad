@@ -148,7 +148,7 @@ for (const variant of ['A2', 'A1'] as const) {
   for (const m of manifest.models) {
     const outStep = join(scratch, `out-${m.id}.step`);
     const r = await cliRun(join(scratch, m.entry), outStep, {
-      mode: 'brep', assetsDir, projectRoot: scratch,
+      assetsDir, projectRoot: scratch,
     });
     if (!r.ok) {
       results.push(`${m.id}: FAIL ${String((r as { error?: unknown }).error ?? '')}`);

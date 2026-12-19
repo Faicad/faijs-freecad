@@ -7,7 +7,6 @@
  * src/edge-remap.ts turns each mismatch into a static honest-bake verdict.
  */
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { unpackFcstd, memberText } from '../src/unpack.js';
 import { parseDocumentXml, type FcstdObject } from '../src/document.js';
 import { isOk } from '@faicad/faijs/api/result';
@@ -20,6 +19,7 @@ import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
 import { parseSketchObject } from '../src/sketch-parse.js';
 import { shapeBrpFile } from '../src/external-geo.js';
+import { corpusPath } from '../src/corpus-root.js';
 
 setSketchSolverInitFn(createNodePlanegcsSolver);
 await initOcctWasm();
@@ -40,7 +40,7 @@ const rows: Row[] = [];
 for (const rel of rels) {
   let row: Row | undefined;
   try {
-    const raw = new Uint8Array(readFileSync(join('D:/Faicad/FreeCAD-library', rel)));
+    const raw = new Uint8Array(readFileSync(corpusPath(rel)));
     const unpacked = unpackFcstd(raw);
     if (!isOk(unpacked)) { rows.push({ rel, status: outcome.get(rel) ?? '?', feature: '-', sketch: '-', frozenFaces: -1, frozenEdges: -1, contourEdges: -1, note: 'unpack failed' }); continue; }
     const doc = await parseDocumentXml(memberText(unpacked.value, 'Document.xml')!);

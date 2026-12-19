@@ -14,6 +14,7 @@
  * serializes megabytes of numbers; here we consume it in-process instead.
  */
 import { convertFcstdFile } from '../src/convert.ts';
+import { corpusPath } from '../src/corpus-root.js';
 import { cliRun, cliCheck } from '@faicad/faijs/node';
 import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
 import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
@@ -28,7 +29,7 @@ setSketchSolverInitFn(createNodePlanegcsSolver);
 const arg = process.argv[2]!;
 const stem = process.argv[3]!;
 const OUT_DIR = process.argv[4]!;
-const abs = /^[A-Za-z]:[\\/]/.test(arg) ? arg : `D:/Faicad/FreeCAD-library/${arg}`;
+const abs = /^[A-Za-z]:[\\/]/.test(arg) ? arg : corpusPath(arg);
 
 const row: Record<string, unknown> = { converted: false, ran: false, steps: [] };
 try {
@@ -59,7 +60,6 @@ try {
     mkdirSync(productOut, { recursive: true });
     try {
       const r = await cliRun(entry, join(productOut, 'out.step'), {
-        mode: 'brep',
         assetsDir,
         projectRoot: scratch,
       });

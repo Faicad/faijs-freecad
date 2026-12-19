@@ -2,9 +2,15 @@
 // 用法：node scripts/r6-build-rels.mjs [--check-disk]
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const OUT = 'out';
-const LIB = 'D:/Faicad/FreeCAD-library';
+// 语料根与 src/corpus-root.ts 同约定：FAIJS_FCSTD_CORPUS（兼容 FAIJS_CORPUS）优先，
+// 未设置时回退到仓库同级 `../../FreeCAD-library`。本脚本是纯 node ESM，不能 import
+// src/*.ts，故在此内联同一解析（见 README「语料根解析」）。
+const LIB = process.env.FAIJS_FCSTD_CORPUS
+  || process.env.FAIJS_CORPUS
+  || fileURLToPath(new URL('../../FreeCAD-library', import.meta.url));
 const base = JSON.parse(fs.readFileSync(path.join(OUT, 'full-0309-baseline.json'), 'utf8'));
 const checkDisk = process.argv.includes('--check-disk');
 

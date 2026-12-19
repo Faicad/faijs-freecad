@@ -15,8 +15,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { unpackFcstd, memberText } from '../src/unpack.js';
 import { parseDocumentXml } from '../src/document.js';
+import { corpusRoot } from '../src/corpus-root.js';
 
-const LIB = 'D:/Faicad/FreeCAD-library';
+const LIB = corpusRoot();
 
 const rels = readFileSync('out/n3-sweep-rels.txt', 'utf8').split('\n').filter(Boolean);
 interface Row {

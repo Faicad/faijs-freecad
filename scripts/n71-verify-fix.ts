@@ -11,6 +11,7 @@ import { cliRun } from '@faicad/faijs/node';
 import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
 import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
+import { corpusPath } from '../src/corpus-root.js';
 import { mkdtempSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -26,7 +27,7 @@ function walk(dir: string, acc: string[] = []): string[] {
   return acc;
 }
 
-const sprocketRoot = 'D:/Faicad/FreeCAD-library/Mechanical Parts/Chains/Sprocket';
+const sprocketRoot = corpusPath('Mechanical Parts/Chains/Sprocket');
 const all = walk(sprocketRoot);
 const target = all.find(
   (p) =>
@@ -77,7 +78,6 @@ if (loader.listModules().includes('Body.fai.js')) {
 const model = activeModel ?? manifest.models[0];
 const entry = join(scratch, model.entry);
 const r: any = await cliRun(entry, join(scratch, 'out.step'), {
-  mode: 'brep',
   assetsDir,
   projectRoot: scratch,
 });

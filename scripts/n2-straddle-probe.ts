@@ -3,10 +3,11 @@
 // A straddling profile revolved 360 deg self-intersects -> OCCT
 // CONSTRUCTION_FAILED, while G6-2c only gaps normal-axis interior crossings.
 import { convertFcstdFile } from '../src/convert.js';
+import { corpusPath } from '../src/corpus-root.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 
 const rel = process.argv[2];
-const summary = await convertFcstdFile(`D:/Faicad/FreeCAD-library/${rel}`, { keepGappedContainer: true });
+const summary = await convertFcstdFile(corpusPath(rel), { keepGappedContainer: true });
 if (!summary.ok || !summary.zip) {
   console.log('convert failed');
   process.exit(1);

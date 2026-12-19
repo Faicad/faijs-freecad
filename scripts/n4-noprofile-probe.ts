@@ -14,11 +14,12 @@
 import { readFileSync } from 'node:fs';
 import { unpackFcstd, memberText } from '../src/unpack.js';
 import { parseDocumentXml } from '../src/document.js';
+import { corpusPath } from '../src/corpus-root.js';
 import { isOk } from '@faicad/faijs/api/result';
 
 const rel = process.argv[2] ?? 'Computing/Storage/SD/Generic_MICRO_SD_CARD.fcstd';
 const want = process.argv[3];
-const raw = new Uint8Array(readFileSync(`D:/Faicad/FreeCAD-library/${rel}`));
+const raw = new Uint8Array(readFileSync(corpusPath(rel)));
 const unpacked = unpackFcstd(raw);
 if (!isOk(unpacked)) throw new Error(`unpack failed: ${JSON.stringify(unpacked.error)}`);
 const xml = memberText(unpacked.value, 'Document.xml');

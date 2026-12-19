@@ -22,11 +22,12 @@ import { parseSketchObject } from '../src/sketch-parse.js';
 import { createPlanegcsSolver } from '../src/planegcs-backend.js';
 import { classifySketch } from '../src/sketch-verify.js';
 import { extractContours } from '../src/contour.js';
+import { corpusPath } from '../src/corpus-root.js';
 import { isOk } from '@faicad/faijs/api/result';
 
 const rel = process.argv[2] ?? 'Architectural Parts/Bathroom/Bathroom_cabinet_sink.FCStd';
 const wantName = process.argv[3];
-const input = `D:/Faicad/FreeCAD-library/${rel}`;
+const input = corpusPath(rel);
 
 const raw = new Uint8Array(readFileSync(input));
 const unpacked = unpackFcstd(raw);

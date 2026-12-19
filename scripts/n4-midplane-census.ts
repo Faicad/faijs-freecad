@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { unpackFcstd, memberText } from '../src/unpack.js';
 import { parseDocumentXml } from '../src/document.js';
+import { corpusPath } from '../src/corpus-root.js';
 import { isOk } from '@faicad/faijs/api/result';
 
 const rels = readFileSync('out/n4-midplane-rels.txt', 'utf8').split('\n').filter(Boolean);
@@ -14,7 +15,7 @@ let withBody = 0, noBody = 0, unpackFail = 0;
 const profileKinds = new Map<string, number>();
 for (const rel of rels) {
   try {
-    const raw = new Uint8Array(readFileSync(`D:/Faicad/FreeCAD-library/${rel}`));
+    const raw = new Uint8Array(readFileSync(corpusPath(rel)));
     const unpacked = unpackFcstd(raw);
     if (!isOk(unpacked)) { unpackFail++; continue; }
     const xml = memberText(unpacked.value, 'Document.xml');

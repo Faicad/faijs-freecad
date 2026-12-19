@@ -7,13 +7,14 @@
  * `keepGappedContainer` and reads `mapping.json` so the culprit chain
  * (e.g. Loft002 -> Sketch262 -> ...) is visible in one shot.
  *
- * Usage: npx tsx scripts/probe-b2-beds.ts [rel-under-D:/Faicad/FreeCAD-library]
+ * Usage: npx tsx scripts/probe-b2-beds.ts [rel-under-<FAIJS_FCSTD_CORPUS>], 见 src/corpus-root.ts
  */
 import { unzipSync, strFromU8 } from 'fflate';
 import { convertFcstdFile } from '../src/convert.js';
+import { corpusPath } from '../src/corpus-root.js';
 
 const rel = process.argv[2] ?? 'Architectural Parts/Bedroom/Beds.FCStd';
-const input = `D:/Faicad/FreeCAD-library/${rel}`;
+const input = corpusPath(rel);
 
 const summary = await convertFcstdFile(input, { keepGappedContainer: true });
 console.log('gaps:', JSON.stringify(summary.gaps));

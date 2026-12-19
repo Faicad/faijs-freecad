@@ -6,11 +6,12 @@
  * emitted" — as opposed to "the census regex misses sketch emissions".
  */
 import { convertFcstdFile } from '../src/convert.js';
+import { corpusPath } from '../src/corpus-root.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { writeFileSync } from 'node:fs';
 
 const rel = process.argv[2] ?? 'Electrical Parts/Electrical Switches/EmergencyButton_LAY37.fcstd';
-const summary = await convertFcstdFile(`D:/Faicad/FreeCAD-library/${rel}`, { keepGappedContainer: true });
+const summary = await convertFcstdFile(corpusPath(rel), { keepGappedContainer: true });
 if (!summary.ok || !summary.zip) {
   console.log('convert failed:', JSON.stringify(summary).slice(0, 400));
   process.exit(1);
