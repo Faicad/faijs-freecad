@@ -34,7 +34,7 @@ import type { FcstdDocument, FcstdObject } from './document.js';
 import { memberText, type FcstdArchive } from './unpack.js';
 import { shapeBrpFile } from './external-geo.js';
 import { placementOf, quatToMatrix, applyPlacement, type Placement } from './placement.js';
-import { featureTypeOf } from './feature-translate.js';
+import { featureTypeOf, resolveAxisRef } from './feature-translate.js';
 
 /** 一条边的指纹：两端顶点坐标（0.1 nm 量化、排序），构造史无关。 */
 export type EdgeFp = [number, number, number][];
@@ -126,6 +126,10 @@ export interface EdgeRemapKernel {
   getSubShapes(shape: unknown, type: 'edge' | 'vertex' | 'face' | 'solid'): unknown[];
   vertexPosition(v: unknown): { x: number; y: number; z: number };
   extrude(shape: unknown, dx: number, dy: number, dz: number): unknown;
+  /** §6.2: 旋转扫掠（BRepPrimAPI_MakeRevol）——把面绕 `{point,direction}`
+   *  轴旋转 `angleRad` 弧度。签名与 occt-wasm L1 `OcctKernel.revolve` 逐项
+   *  对齐（convert.ts 把 initOcctWasm() 的返回直接当本接口用，不再包一层）。 */
+  revolve(shape: unknown, axis: { point: [number, number, number]; direction: [number, number, number] }, angleRad: number): unknown;
   fuse(a: unknown, b: unknown, tools: unknown[], tol: number): unknown;
   cut(a: unknown, b: unknown, tools: unknown[], tol: number): unknown;
   /** occt-wasm L1: constant-radius fillet on edge handles (G3-2f replay). */
@@ -198,9 +202,9 @@ export function buildReplayOps(
       // N-5.3: UpToLast Pad — the clip against the accumulated chain is deferred
       // to replayChain (which holds the running base); emit a self-contained op.
       ops.push({ op: 'upToExtrude', faceShape: prism.shape, normal: prism.upTo.normal, upTo: prism.upTo.upTo, kind: 'fuse' });
-    } else if (ops.length === 0 && obj.type !== 'PartDesign::Pocket' && obj.type !== 'Part::Cut') {
+    } else if (ops.length === 0 && obj.type !== 'PartDesign::Pocket' && obj.type !== 'Part::Cut' && obj.type !== 'PartDesign::Groove') {
       ops.push({ op: 'base', shape: prism.shape });
-    } else if (obj.type === 'PartDesign::Pocket' || obj.type === 'Part::Cut') {
+    } else if (obj.type === 'PartDesign::Pocket' || obj.type === 'Part::Cut' || obj.type === 'PartDesign::Groove') {
       ops.push({ op: 'cut', shape: prism.shape });
     } else {
       ops.push({ op: 'add', shape: prism.shape, kind: 'fuse' });
@@ -416,47 +420,41 @@ function singleStepShape(
   // the runtime translator has had all along).
   const profileProp = obj.properties.get('Profile') ?? obj.properties.get('Sections') ?? obj.properties.get('Sketch');
   const profileLink = profileProp?.children[0]?.attributes['value'];
+  // §6.2: profile 面构建（Pad/Pocket/Revolution/Groove 共用）——与运行期
+  // `cad.createSketch`/`cad.profile` 同一条面路径：优先用解算轮廓构面（域 ==
+  // 运行期），失败回落冻结草图 Shape + N-4.4 轮廓域守卫。
+  const buildProfileFace = (
+    sketchName: string,
+  ): { ok: true; shape: unknown } | { ok: false; reason: string } => {
+    const sketch = doc.objects.find((o) => o.name === sketchName);
+    if (!sketch) return { ok: false, reason: `profile sketch ${sketchName} missing` };
+    const emittedContours = emittedSketchContours?.get(sketchName);
+    if (emittedContours && emittedContours.length > 0) {
+      const built = buildContourFace(kernel, emittedContours, placementOf(sketch));
+      if (built.ok) return built;
+    }
+    const fb = frozenFace(sketchName, doc, archive, kernel);
+    if (!fb.ok) return fb;
+    const guard = guardContourDomain(kernel, fb.shape, sketchName, domainCounts);
+    if (guard) return { ok: false, reason: guard };
+    return { ok: true, shape: fb.shape };
+  };
   switch (obj.type) {
     case 'PartDesign::Pad':
     case 'PartDesign::Pocket': {
-      if (!profileLink) return { ok: false, reason: 'no Profile link' };
       const isPad = obj.type === 'PartDesign::Pad';
       // M9.1: the stored Type label/index maps to a canonical FeatureType
       // (Pad and Pocket label tables DIFFER — see featureTypeOf).
       const ftype = featureTypeOf(obj, isPad ? 'pad' : 'pocket');
+      if (!profileLink) return { ok: false, reason: 'no Profile link' };
+      // N-5.1/N-7.3: build the face from the solved contours when available
+      // (replay domain == runtime domain by construction), else the frozen
+      // sketch Shape behind the N-4.4 contour-domain guard.
+      const faceBuilt = buildProfileFace(profileLink);
+      if (!faceBuilt.ok) return { ok: false, reason: faceBuilt.reason };
+      const faceShape = faceBuilt.shape;
       const sketch = doc.objects.find((o) => o.name === profileLink);
-      if (!sketch) return { ok: false, reason: `profile sketch ${profileLink} missing` };
-      // N-5.1 (2026-10-16): when the runtime emits this profile via the solved
-      // contours (`cad.createSketch` / L0 `cad.profile`), replay the SAME face from
-      // those contours instead of the frozen sketch Shape. The frozen Shape
-      // enumerates edges in FreeCAD's stored order (circle-first), while the
-      // runtime builds the face from contour segments (Tab-first for DIN93) —
-      // the two ordinal domains drift wholesale (15/15 for DIN93), poisoning
-      // every mapped edgeRef. Building from the identical contours makes the
-      // replay domain == runtime domain by construction (0 drift, verified on
-      // DIN93). On any contour-build failure we fall back to the frozen-Shape
-      // path + N-4.4 guard below (honest bake on count mismatch).
-      const emittedContours = emittedSketchContours?.get(profileLink);
-      let faceShape: unknown;
-      if (emittedContours && emittedContours.length > 0) {
-        const built = buildContourFace(kernel, emittedContours, placementOf(sketch));
-        if (built.ok) {
-          faceShape = built.shape;
-        } else {
-          const fb = frozenFace(profileLink, doc, archive, kernel);
-          if (!fb.ok) return { ok: false, reason: fb.reason };
-          faceShape = fb.shape;
-          const guard = guardContourDomain(kernel, faceShape, profileLink, domainCounts);
-          if (guard) return { ok: false, reason: guard };
-        }
-      } else {
-        const fb = frozenFace(profileLink, doc, archive, kernel);
-        if (!fb.ok) return { ok: false, reason: fb.reason };
-        faceShape = fb.shape;
-        const guard = guardContourDomain(kernel, faceShape, profileLink, domainCounts);
-        if (guard) return { ok: false, reason: guard };
-      }
-      const n = sketchNormal(sketch);
+      const n = sketchNormal(sketch!);
       const reversed = propBool(obj, 'Reversed');
 
       // N-5.3 (2026-10-17): Pad UpToLast / Pocket ThroughAll replay.
@@ -562,8 +560,29 @@ function singleStepShape(
     }
     case 'PartDesign::Revolution':
     case 'PartDesign::Groove': {
-      // v1 不重放旋转：角度/轴语义的转换期复刻风险高，先 bake（保守、显式）
-      return { ok: false, reason: 'Revolution/Groove replay not supported in v1' };
+      // §6.2 (2026-12-20): 旋转扫掠重放。基线 300 件里 `Revolution/Groove
+      // replay not supported in v1` 占边血统桶 45/88——本分支是最大的单一
+      // 可修缺口。与运行期发射逐项对齐（feature-translate.ts:2718-2790）：
+      //   • Profile → buildProfileFace（轮廓面优先，冻结 Shape + N-4.4 守卫）；
+      //   • ReferenceAxis → resolveAxisRef（sketch-local V/H/N + EdgeN 解析，
+      //     与运行期同一函数；不可解析 ⇒ bake，不猜轴）；
+      //   • Angle 缺省 360，直发度数（0.50 基单位）；
+      //   • Reversed / Midplane / UpToFace 运行期一律忽略，重放同样忽略——
+      //     重放的职责是复刻**运行期**的域，不是复刻 FreeCAD 语义。
+      if (!profileLink) return { ok: false, reason: `${obj.type} no Profile link` };
+      const faceBuilt = buildProfileFace(profileLink);
+      if (!faceBuilt.ok) return { ok: false, reason: faceBuilt.reason };
+      const axisInfo = resolveAxisRef(obj, 'ReferenceAxis');
+      if (!axisInfo) return { ok: false, reason: `${obj.type}-edge-axis-unsupported` };
+      const angleDeg = propNum(obj, 'Angle') ?? 360;
+      let shape: unknown;
+      try {
+        shape = kernel.revolve(faceBuilt.shape, { point: axisInfo.at, direction: axisInfo.axis }, (angleDeg * Math.PI) / 180);
+      } catch (e) {
+        return { ok: false, reason: `kernel revolve threw: ${String(e).slice(0, 80)}` };
+      }
+      if (!shape) return { ok: false, reason: 'kernel revolve returned nothing' };
+      return { ok: true, shape };
     }
     default: {
       // 非累积体（图元/资产/ShapeBinder）：自身冻结 Shape 即单步形状

@@ -139,6 +139,7 @@ function fakeKernel(over: Partial<EdgeRemapKernel> = {}): EdgeRemapKernel {
     getSubShapes: () => [],
     vertexPosition: () => ({ x: 0, y: 0, z: 0 }),
     extrude: () => ({ id: 'extruded' }),
+    revolve: () => ({ id: 'revolved' }),
     fuse: () => ({ id: 'fused' }),
     cut: () => ({ id: 'cut' }),
     fillet: () => ({ id: 'filleted' }),
@@ -247,6 +248,124 @@ describe('computeEdgeOrdinalRemap × G3-5 恒等回退证伪（R-1）', () => {
     // 变异守卫：旧代码对 Body 链（looseTreeRoot 未设）返回恒等空表
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.reason).toContain('chain replay failed')
+  })
+})
+
+// ---- §6.2（2026-12-20）：Revolution/Groove 旋转重放 ----
+//
+// 基线 300 件里 `Revolution/Groove replay not supported in v1` 是边血统桶
+// 最大单一缺口（45/88）。重放口径逐项镜像运行期发射
+// （feature-translate.ts:2718-2790）：Profile 面 + ReferenceAxis +
+// 角度（度 → L1 弧度）；Reversed/Midplane/UpToFace 运行期忽略，重放也忽略。
+describe('computeEdgeOrdinalRemap × Revolution/Groove 旋转重放（§6.2）', () => {
+  const archiveOf = (...files: string[]) => ({
+    members: new Map(files.map((f) => [f, new TextEncoder().encode('fake brp')])),
+    zipComment: '',
+  })
+  const twoVertexKernel = (): EdgeRemapKernel => fakeKernel({
+    getSubShapes: (shape: unknown, type: string) =>
+      type === 'edge' ? [{ id: 'e' }] : type === 'vertex' ? [{ id: 'v1' }, { id: 'v2' }] : [],
+    vertexPosition: (v: unknown) => (v as { id: string }).id === 'v1' ? { x: 0, y: 0, z: 0 } : { x: 1, y: 0, z: 0 },
+  })
+
+  it('Revolution：轴/角度镜像运行期（V_Axis、90° → π/2 弧度），map 通过', async () => {
+    const rev = simpleObj('PartDesign::Revolution', 'Revolution001', {
+      Angle: { value: '90' }, Shape: { file: 'Revolution001.Shape.brp' },
+    })
+    withLinkSub(rev, 'Profile', 'Sketch001', [])
+    withLinkSub(rev, 'ReferenceAxis', 'Sketch001', ['V_Axis'])
+    const doc = {
+      objects: [
+        simpleObj('Sketcher::SketchObject', 'Sketch001', { Shape: { file: 'Sketch001.Shape.brp' } }),
+        rev,
+      ],
+      typeIndex: new Map(), meta: new Map(),
+    } as never
+    let captured: { point: [number, number, number]; direction: [number, number, number] } | undefined
+    let capturedRad: number | undefined
+    const r = await computeEdgeOrdinalRemap({
+      kernel: fakeKernel({
+        ...twoVertexKernel(),
+        revolve: (_s: unknown, axis: { point: [number, number, number]; direction: [number, number, number] }, angleRad: number) => {
+          captured = axis
+          capturedRad = angleRad
+          return { id: 'revolved' }
+        },
+      }),
+      doc: doc as never,
+      archive: archiveOf('Sketch001.Shape.brp', 'Revolution001.Shape.brp') as never,
+      chainFeatureNames: ['Revolution001'],
+      baseFeatureName: 'Revolution001',
+      baseBrpFile: 'Revolution001.Shape.brp',
+      only: [1],
+    })
+    expect(r.ok).toBe(true)
+    // V_Axis = sketch-local +Y；测试无 docContext ⇒ 世界向量即局部向量（与运行期同函数）
+    expect(captured).toEqual({ point: [0, 0, 0], direction: [0, 1, 0] })
+    expect(capturedRad).toBeCloseTo(Math.PI / 2, 12)
+  })
+
+  it('Groove 作为减法 op 进入链（Pocket/Cut 同分类）', async () => {
+    const pad = simpleObj('PartDesign::Pad', 'Pad001', {
+      Profile: { value: 'Sketch001' }, Length: { value: '5' }, Shape: { file: 'Pad001.Shape.brp' },
+    })
+    const groove = simpleObj('PartDesign::Groove', 'Groove001', {
+      Angle: { value: '360' }, Shape: { file: 'Groove001.Shape.brp' },
+    })
+    withLinkSub(groove, 'Profile', 'Sketch001', [])
+    withLinkSub(groove, 'ReferenceAxis', 'Sketch001', ['V_Axis'])
+    const doc = {
+      objects: [
+        simpleObj('Sketcher::SketchObject', 'Sketch001', { Shape: { file: 'Sketch001.Shape.brp' } }),
+        pad,
+        groove,
+      ],
+      typeIndex: new Map(), meta: new Map(),
+    } as never
+    const calls: string[] = []
+    const r = await computeEdgeOrdinalRemap({
+      kernel: fakeKernel({
+        ...twoVertexKernel(),
+        extrude: () => { calls.push('extrude'); return { id: 'prism' } },
+        revolve: () => { calls.push('revolve'); return { id: 'groove-solid' } },
+        fuse: () => { calls.push('fuse'); return { id: 'fused' } },
+        cut: () => { calls.push('cut'); return { id: 'cut' } },
+      }),
+      doc: doc as never,
+      archive: archiveOf('Sketch001.Shape.brp', 'Pad001.Shape.brp', 'Groove001.Shape.brp') as never,
+      chainFeatureNames: ['Pad001', 'Groove001'],
+      baseFeatureName: 'Groove001',
+      baseBrpFile: 'Groove001.Shape.brp',
+      only: [1],
+    })
+    expect(r.ok).toBe(true)
+    expect(calls).toEqual(['extrude', 'revolve', 'cut'])
+  })
+
+  it('ReferenceAxis 不可解析 → 诚实 bake（不猜轴）', async () => {
+    const rev = simpleObj('PartDesign::Revolution', 'Revolution001', {
+      Angle: { value: '90' }, Shape: { file: 'Revolution001.Shape.brp' },
+    })
+    withLinkSub(rev, 'Profile', 'Sketch001', [])
+    withLinkSub(rev, 'ReferenceAxis', 'Sketch001', ['Edge7'])
+    const doc = {
+      objects: [
+        simpleObj('Sketcher::SketchObject', 'Sketch001', { Shape: { file: 'Sketch001.Shape.brp' } }),
+        rev,
+      ],
+      typeIndex: new Map(), meta: new Map(),
+    } as never
+    const r = await computeEdgeOrdinalRemap({
+      kernel: twoVertexKernel(),
+      doc: doc as never,
+      archive: archiveOf('Sketch001.Shape.brp', 'Revolution001.Shape.brp') as never,
+      chainFeatureNames: ['Revolution001'],
+      baseFeatureName: 'Revolution001',
+      baseBrpFile: 'Revolution001.Shape.brp',
+      only: [1],
+    })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('axis-unsupported')
   })
 })
 

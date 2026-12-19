@@ -63,6 +63,13 @@ export interface ObjectMappingEntry {
    * 时出现；四元组缺一即视为**未认证**，门禁按 `gap` 拒绝。
    */
   provenance?: L3PrimeProvenance;
+  /**
+   * D/§7（2026-12-20）per-solid 拆分资产的登记背书：转换器把一个多 solid 冻结
+   * 资产拆成 `assets/<key>@s<i>.brp` 逐份 import（见 `brep-solids.ts`）。母资产
+   * 仍是 `provenance.asset`，本列表给出每份拆分资产的容器路径与真实字节 sha256；
+   * 纯度门禁按「一对象多资产」核验（l3-prime.ts 判据 2/3）。
+   */
+  splitAssets?: { asset: string; sha256: string }[];
 }
 
 /**

@@ -51,7 +51,8 @@ import { quatToMatrix } from './placement.js';
 import { effectivePlacement } from './attachment.js';
 import { buildFaiZip } from './build-fai-zip.js';
 import { annotateParametricLevels, checkParametricPurity } from './parametric-purity.js';
-import { brepAssetLooksLoadable, makeProvenance, L3_PRIME_LEVEL } from './l3-prime.js';
+import { brepAssetLooksLoadable, makeProvenance, sha256Hex, L3_PRIME_LEVEL } from './l3-prime.js';
+import { brepAssetKey, collectMultiSolidSplits } from './brep-solids.js';
 import { isOk } from '@faicad/faijs/api/result';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { writeZipEntries } from '@faicad/faijs/io';
@@ -663,6 +664,8 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   }
 
   let gen;
+  /** D/§7: 本文件命中的多 solid 资产拆分结果（key → 逐 solid BREP 文本）。 */
+  let solidSplits: Map<string, string[]> | undefined;
   try {
     // Pre-placed assets: skip cad.place ONLY when the .brp's embedded location
     // EQUALS the Document Placement (Section: embedded z=1500 == doc (0,0,1500)
@@ -697,11 +700,29 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       }
       if (equal) prePlacedAssets.add(obj.name);
     }
-    gen = generateModel(
+    const emit = (splitBrepAssets?: ReadonlyMap<string, readonly string[]>) => generateModel(
       doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
       brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,
-      mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds,
+      mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, splitBrepAssets,
     );
+    gen = emit();
+    // D/§7 (2026-12-20): 先做一次「不拆分」的翻译，读出真正会发射的
+    // `cad.import_brep` asset key；只对这些资产做 per-solid 拆分（含 >1 solid
+    // 的），再带着拆分表重跑一次翻译。两遍翻译确定性等价——拆分只把一条
+    // import 换成 N 条 import + 1 条 compound，out 变量与下游引用不变。
+    const splitNeeded = new Set<string>();
+    for (const call of gen.calls) {
+      if (call.op !== 'cad.import_brep') continue;
+      const key = typeof call.params['asset'] === 'string' ? String(call.params['asset']) : '';
+      if (key.length > 0) splitNeeded.add(brepAssetKey(key));
+    }
+    if (splitNeeded.size > 0) {
+      const found = await collectMultiSolidSplits(
+        splitNeeded,
+        (key) => unpacked.value.members.get(`${key}.brp`),
+      );
+      if (found.size > 0) { solidSplits = found; gen = emit(found); }
+    }
   } catch (e) {
     return fail(`codegen failed: ${(e as Error).message}`);
   }
@@ -784,20 +805,44 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   //
   // 这不是运行期兜底：能不能登、登的是哪份字节，全在转换期由静态事实决定
   // （AGENTS.md 最高铁律不变）。几何对错不在登记范围内，由 parity / e2e 裁决。
+  // D/§7 (2026-12-20): per-solid 拆分的成员落盘。母资产 `<key>.brp` 是登记的
+  // provenance 锚点（字节与原 `.brp` 一致），`<key>@s<i>.brp` 是运行期真正被
+  // import 的单 solid 资产，逐份记入 `entry.splitAssets`；纯度门禁按「一对象
+  // 多资产」放行（l3-prime.ts）。latin1 往返保持字节不变。
+  if (solidSplits) {
+    for (const [base, solids] of solidSplits) {
+      const primary = unpacked.value.members.get(`${base}.brp`);
+      if (primary && members[`assets/${base}.brp`] === undefined) members[`assets/${base}.brp`] = primary;
+      for (let i = 0; i < solids.length; i++) {
+        members[`assets/${base}@s${i}.brp`] = Buffer.from(solids[i]!, 'latin1');
+      }
+    }
+  }
   for (const call of gen.calls) {
     if (call.op !== 'cad.import_brep') continue;
     const assetKey = typeof call.params['asset'] === 'string' ? String(call.params['asset']) : '';
     if (assetKey.length === 0) continue;
-    const base = assetKey.replace(/^.*[/\\]/, '').replace(/\.brp$/i, '');
+    const base = brepAssetKey(assetKey);
     const entry = mapping.objects.find((e) => e.name === call.source);
     if (!entry) continue;
-    const sourceBytes = unpacked.value.members.get(`${base}.brp`);
+    // 拆分资产的登记锚点仍是母资产（`shapeAssetCall` 的原始 key）。
+    const splitMatch = /^(.+)@s\d+$/.exec(base);
+    const primaryBase = splitMatch ? splitMatch[1]! : base;
+    const sourceBytes = unpacked.value.members.get(`${primaryBase}.brp`);
     if (!brepAssetLooksLoadable(sourceBytes)) continue; // 保持 gap（诚实的 KNOWN-GAP）
-    const member = `assets/${base}.brp`;
+    const member = `assets/${primaryBase}.brp`;
     members[member] = sourceBytes!;
     if (!entry.artifacts.includes(member)) entry.artifacts.push(member);
     entry.provenance = makeProvenance(member, sourceBytes!, entry.reason, entry.type);
     entry.parametricLevel = L3_PRIME_LEVEL;
+    if (splitMatch) {
+      const splitMember = `assets/${base}.brp`;
+      const bytes = members[splitMember];
+      if (bytes !== undefined && !(entry.splitAssets ?? []).some((s) => s.asset === splitMember)) {
+        entry.splitAssets = [...(entry.splitAssets ?? []), { asset: splitMember, sha256: sha256Hex(bytes) }];
+      }
+      if (!entry.artifacts.includes(splitMember)) entry.artifacts.push(splitMember);
+    }
   }
 
   const purityViolations = checkParametricPurity({

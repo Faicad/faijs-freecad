@@ -212,6 +212,13 @@ export function generateModel(
    *  prism verification). Threaded to translateObject; a `tier:'prism'` entry
    *  emits `cad.sketchOnPlane` + `cad.extrude` (L2 `rebuilt`). */
   partFeatureRebuilds?: ReadonlyMap<string, PartFeatureRebuild>,
+  /** D/§7 (2026-12-20): per-solid 拆分表，key = `shapeAssetCall` 的 asset key
+   *   （去目录、去 `.brp`），value = 该资产逐个 solid 的 BREP 文本，仅含 >1
+   *   solid 的资产。命中时该对象的 `cad.import_brep` 展开为 N 条 import +
+   *   一条 `cad.compound`（out 变量不变，下游引用与 Body 链不受影响）。
+   *   展开在 results 落账前完成：此前的 place / chain-fold / extrude 重定向
+   *   全部按 out 变量工作，展开后语义等价。 */
+  splitBrepAssets?: ReadonlyMap<string, readonly string[]>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -238,31 +245,24 @@ export function generateModel(
     nodes.set(obj.name, { name: obj.name, obj, deps });
   }
 
-  // C2 (2026-10-01, HBS_assembly): shape-bearing objects that are somebody
-  // else's geometry INPUT — i.e. children consumed by a parent's frozen shape.
-  // The truth reference (`export-fcstd-truth.py`) compounds only the ROOT
-  // shape objects and applies each root's Document Placement ON TOP of its
-  // `.brp`-read shape (`global = Placement ∘ Shape`), while a CHILD contributes
-  // only its `.brp`-read shape — the parent's frozen `.brp` (PartShape2.brp for
-  // HBS' Compound) already carries the child's placement baked in. faijs'
-  // `cad.import_brep` returns that same `.brp`-read shape (its root location
-  // applied by the BREP reader), so the M8.3 re-orient step MUST run for a ROOT
-  // even when the `.brp` header's embedded location equals the Document
-  // Placement (HBS Cut002: embedded z=3 == Placement z=3, yet truth expects the
-  // placement applied on top → com z 6.17; skipping it left faijs at 5.43).
-  // The embedded==placement skip survives for CHILDREN only (HBS Cut001:
-  // applying its +0.5 on top of the parent's baked frame double-places it).
-  const childShapeAssets = new Set<string>();
+  // P1-C (2026-12-19, parity §8.7-E/§8.9 Chair): `prePlacedAssets` skip now
+  // applies to ROOTS as well as children. The old root-only re-place rule was
+  // calibrated against the retired truth (`brep_local ∘ Placement`, which
+  // stacked Document Placement on the raw .brp); the current truth reads
+  // `o.Shape` directly (Placement already baked, long-term-memory fcstd frame
+  // contract), so when the .brp header's embedded Locations equal the Document
+  // Placement the read shape IS the truth shape and any further `cad.place`
+  // double-applies it (DFN-8 Clone z 0.0466→0.0932; Chair Sections +600/+1000;
+  // TV_50inches Rx90 rotation box). A child remains skip-worthy for the same
+  // reason — the parent's frozen .brp carries its frame — so the previous
+  // `childShapeAssets` distinction is obsolete.
+  //
   // C3 (2026-10-04): sketches that emitted an explicit plane frame at their
   // call site (`cad.createSketch` OR the A5 `cad.profile` fallback — both carry
   // `plane:` now). The downstream M8.3 re-orient guard must consult THIS set,
   // not sketchInputs: keying on sketchInputs alone let a fallback sketch's
   // profile get placed twice (frame at emission + M8.3 re-orientation).
   const frameCarriers = new Set<string>();
-  for (const obj of doc.objects) {
-    if (!shapeCarriers?.has(obj.name)) continue;
-    for (const d of nodes.get(obj.name)?.deps ?? []) childShapeAssets.add(d);
-  }
 
   // Kahn topological sort; objects with unbuilt deps fall back to insertion
   // order iteration until progress stalls (remaining are baked with reason).
@@ -758,21 +758,19 @@ export function generateModel(
         sketchLink !== undefined &&
         byName.get(sketchLink)?.type === 'Sketcher::SketchObject';
       const pl = (sketchIsSketchObj ? placements?.get(sketchLink) : undefined) ?? placements?.get(name);
-      // GOTCHA (H13 REVISED twice, 2026-09-26; C2 root/child split 2026-10-01):
-      // shape-asset .brp members SOMETIMES embed the Placement in their
-      // Locations header (TO92, Beds Section) and sometimes don't (Beds
-      // Section002-005). The old unconditional rules were both wrong:
-      // always-place double-applies pre-placed CHILDREN (Beds Section landed
-      // z=3000, truth 1500); never-place stranded local-frame assets at the
-      // origin (solids 10vs6, z 2850 vs 450). The caller passes
-      // `prePlacedAssets` derived from the .brp header itself
-      // (`brpEmbeddedLocation`) — but that header evidence only licenses the
-      // skip for a CHILD (`childShapeAssets`): a referenced shape-asset lives
-      // inside its parent's frozen `.brp` (placement already baked), whereas a
-      // ROOT's Document Placement is applied on top of the read shape by the
-      // truth reference — see `childShapeAssets` above (HBS_assembly Cut002).
-      const isPrePlaced =
-        (prePlacedAssets?.has(name) ?? false) && childShapeAssets.has(name);
+      // GOTCHA (H13 REVISED three times: 2026-09-26, C2 2026-10-01,
+      // P1-C 2026-12-19): shape-asset .brp members SOMETIMES embed the
+      // Placement in their Locations header (TO92, Beds Section) and sometimes
+      // don't (Beds Section002-005). Always-place double-applies pre-placed
+      // shapes (Beds Section landed z=3000, truth 1500); never-place stranded
+      // local-frame assets at the origin (solids 10vs6, z 2850 vs 450). The
+      // caller passes `prePlacedAssets` derived from the .brp header itself
+      // (`brpEmbeddedLocation`). Since the current truth reads `o.Shape`
+      // directly (Placement baked), an embedded==placement asset must be left
+      // as-is for ROOTS too — the retired root-only re-place came from the old
+      // `brep_local ∘ Placement` truth and now double-applies frames
+      // (DFN-8/Chair/TV_50inches). See the P1-C note at the top of this fn.
+      const isPrePlaced = prePlacedAssets?.has(name) ?? false;
       // Subtractive features (Pocket/Cut) pair a profile-extrude CUT with an
       // already-placed base inside `cad.subtract`. Re-orient the CUT (not the
       // subtracted result) so the boolean runs in one frame — the carved result
@@ -1057,6 +1055,36 @@ export function generateModel(
         results.push({ name, type: obj.type, calls: [], disposition: 'baked', reason: 'pocket-missing-dependency' });
         continue;
       }
+      // D/§7 (2026-12-20): per-solid 展开。放在全部 `verdict.calls`-relative
+      // 处理（M8.3 place、Body chain fold、BODY_CHAIN_BASE 重定向）之后、results
+      // 落账之前：此前所有逻辑都按 out 变量寻址，而展开保持原 out 变量不变
+      // （import → N import + compound），因此下游引用、放置与链头语义等价。
+      if (splitBrepAssets && verdict.calls.length > 0) {
+        const start = calls.length - verdict.calls.length;
+        for (let i = start; i < calls.length; ) {
+          const c = calls[i]!;
+          if (c.op !== 'cad.import_brep') { i++; continue; }
+          const key = typeof c.params['asset'] === 'string' ? String(c.params['asset']) : '';
+          const solids = key.length > 0 ? splitBrepAssets.get(key) : undefined;
+          if (!solids || solids.length <= 1) { i++; continue; }
+          const memberVars = solids.map((_, k) => emitVar(`${c.out}__solid${k}`));
+          const inject: CadCall[] = solids.map((_, k) => ({
+            out: memberVars[k]!, op: 'cad.import_brep', source: c.source, inputs: [],
+            params: { asset: `${key}@s${k}` },
+          }));
+          // 成员必须先声明（faijs 是语句语言，禁止前向引用）：插到聚合调用之前。
+          calls.splice(i, 0, ...inject);
+          const idxInVerdict = verdict.calls.indexOf(c);
+          if (idxInVerdict >= 0) verdict.calls.splice(idxInVerdict, 0, ...inject);
+          // 原调用变成聚合：out / inputs / source / docConsumes 全部保留，
+          // params.members 以词法变量名传递（renderArgs 特判，见 M7.1 注释）。
+          c.op = 'cad.compound';
+          c.inputs = memberVars;
+          c.noPositionalArgs = true;
+          c.params = { members: memberVars };
+          i += inject.length + 1;
+        }
+      }
       results.push({ name, type: obj.type, variable: verdict.calls.at(-1)?.out, calls: verdict.calls, disposition: 'translated', reason: verdict.reason });
       // P1.3: a translated loose PartDesign feature becomes the implicit chain
       // head for the next loose feature (document order = FreeCAD's implied
@@ -1169,10 +1197,15 @@ export function generateModel(
       const fp = placementOf(o);
       const fpRot: [number, number, number, number] = [fp.q[0]!, fp.q[1]!, fp.q[2]!, fp.q[3]!];
       const fpPos: [number, number, number] = [fp.p[0]!, fp.p[1]!, fp.p[2]!];
+      // P1-C (DFN-8 Clone): an import_brep asset whose .brp header embeds the
+      // Document Placement already carries the frame (truth reads `o.Shape`
+      // directly — baked); wrapping it again double-applies it. Same rule as
+      // the M8.3 `isPrePlaced` guard, applied at the revival boundary too.
       const place =
         !isIdentityPlacement(fp) &&
         !placedByFeaturePlacement.has(resolved) &&
-        !worldFramedVars.has(resolved)
+        !worldFramedVars.has(resolved) &&
+        !(prePlacedAssets?.has(o.name) ?? false)
           ? { rotation: fpRot, position: fpPos }
           : undefined;
       // truth's drop (`drop_cumulative_part_design`) is PD-gated: only
@@ -1332,6 +1365,13 @@ export function generateModel(
         consumedByOpAt.get(ref)!.add(at);
       }
     }
+    // P1-E: a var RE-EMITTED into a Body module is that Body's internal
+    // implementation detail, not a loose document root — main may still carry
+    // the original statement (the Body file clones it because main owns the
+    // sketch inputs), but counting both the Body terminal and its clone would
+    // double the same solid in the aggregate compound (M9.4 / M-B1: a single
+    // chain routed main yet re-emitted home).
+    const clonedIntoBodies = new Set<string>();
     for (const b of bodiesWithGeo) {
       const bodyCalls = perBody.get(b) ?? [];
       // terminal: alias the chain head so the aggregate entry has a stable,
@@ -1375,6 +1415,7 @@ export function generateModel(
         if (!def || localNames.has(ref)) continue;
         reemit.set(ref, def);
         localNames.add(ref);
+        clonedIntoBodies.add(ref);
         queue.push(...inputsOf(def)); // transitive: the clone's inputs may be foreign-consumed too
       }
       for (const c of withTerminal) {
@@ -1424,18 +1465,11 @@ export function generateModel(
     const lines: string[] = [];
     lines.push(`// Generated by faijs FCStd port — ${baseName} (aggregate entry)`);
     lines.push(`// Units: mm (faijs contract; FCStd internal units are mm)`);
-    const members = [...bodiesWithGeo].map((b) => (singleBody ? 'assembly' : `${b}_out`));
-    // Always import the per-Body terminals. For a single Body the terminal is
-    // `assembly` (imported directly, no alias) — the previous `let assembly =
-    // <Body>_out;` alias spawned a SECOND terminal (`Body_out`) that leaked into
-    // the STEP export and was double-counted by parity merge_parts. `mainCalls`
-    // may still be empty here.
-    if (members.length >= 1) {
-      for (const b of bodiesWithGeo) {
-        const tname = singleBody ? 'assembly' : `${b}_out`;
-        lines.push(`import { ${tname} } from './${b}.fai.js'; // module ${b}`);
-      }
-    }
+    // The per-Body terminal imports are emitted BELOW, after `finalMain` and the
+    // main root sweep are known: P1-E needs to know whether a loose main root
+    // joins the product before it can decide between a direct `assembly` import
+    // and an aliased one (`body_assembly`, so the aggregate compound can own
+    // the unqualified `assembly` name).
     // D4a (SEC_FREE_IDENT): a call routed to MAIN may consume an input that is
     // an INTERNAL variable of another Body module (e.g. `Chamfer` defined in
     // Body001, `Sketch007` in Body007) rather than that Body's terminal. The
@@ -1526,6 +1560,54 @@ export function generateModel(
     for (const [b, vars] of extraImports) {
       for (const v of vars) lines.push(`import { ${v} } from './${b}.fai.js'; // cross-module (D4a)`);
     }
+    // P1-E (2026-12-20, parametric_axial_bearing): the aggregate used to fold
+    // ONLY the Body terminals into `members`. Every unconsumed LOOSE main call
+    // stayed a bare trailing statement, so the executed program exposed several
+    // terminals and the STEP export kept just the last one (`Clone001`, 417.83
+    // of truth's 929.85 / 17 solids). Sweep main with lower()'s root rule — op
+    // inputs plus bookkeeping `docConsumes` (LinkSub edges now flow there too),
+    // mirror/clone source exception, profile carriers excluded — then compound
+    // the surviving roots together with the (unconsumed) Body terminals.
+    const mainConsumed = new Set<string>();
+    const mainOpConsumers = new Map<string, Set<string>>();
+    for (const c of finalMain) {
+      for (const ref of inputsOf(c)) {
+        mainConsumed.add(ref);
+        if (!mainOpConsumers.has(ref)) mainOpConsumers.set(ref, new Set());
+        mainOpConsumers.get(ref)!.add(c.op);
+      }
+      for (const d of c.docConsumes ?? []) mainConsumed.add(d);
+    }
+    const isMainRoot = (c: CadCall): boolean => {
+      if (PROFILE_OPS.has(c.op)) return false;
+      // Re-emitted into a Body module = that Body's internal chain, already
+      // represented by the terminal import; never a second aggregate member.
+      if (clonedIntoBodies.has(c.out)) return false;
+      if (!mainConsumed.has(c.out)) return true;
+      const ops = mainOpConsumers.get(c.out);
+      return !!ops && ops.size > 0 && [...ops].every((op) => MIRROR_SOURCE_OPS.has(op));
+    };
+    const mainRoots = finalMain.filter(isMainRoot).map((c) => c.out);
+    // A Body terminal referenced by a loose root (a Part::Cut whose Tool is the
+    // Body container) is CONSUMED, exactly like truth's InList rule — keep it
+    // out of the product members or the compound double-counts the Body solid.
+    // Mirror/clone sources stay visible per CAD-operator semantics (D-1).
+    const bodyTerms = [...bodiesWithGeo].map((b) => (singleBody ? 'assembly' : `${b}_out`));
+    const activeBodyTerms = bodyTerms.filter((term) => {
+      if (!mainConsumed.has(term)) return true;
+      const ops = mainOpConsumers.get(term);
+      return !!ops && ops.size > 0 && [...ops].every((op) => MIRROR_SOURCE_OPS.has(op));
+    });
+    const productMembers = [...activeBodyTerms, ...mainRoots];
+    // Per-Body terminal imports (always imported when referenced as an input,
+    // even if the terminal itself was consumed by a loose root). For a single
+    // Body keep the historical unqualified `assembly` binding; the mixed
+    // product compound below takes the neutral name `product` so the import and
+    // the aggregate cannot collide.
+    for (const b of bodiesWithGeo) {
+      const tname = singleBody ? 'assembly' : `${b}_out`;
+      lines.push(`import { ${tname} } from './${b}.fai.js'; // module ${b}`);
+    }
     // C1/C2/C4: `const p_*` must precede every use (a `const` is not hoisted? it
     // is, but TDZ still bites), so the block goes after the imports. The id
     // arithmetic subtracts it again so existing documents keep their `sN` ids.
@@ -1536,13 +1618,14 @@ export function generateModel(
       const id = `s${lines.length - 2 - mainParams.length}`;
       lines.push(`let ${c.out} = ${c.op}(${renderArgs(c)}); // ${id} ${c.source}`);
     }
-    if (members.length > 1) {
-      rootVar = 'assembly';
-      lines.push(`let assembly = cad.compound({ members: [${members.join(', ')}] });`);
-    } else if (members.length === 1) {
-      // single Body: `assembly` is imported directly from the Body module — no
-      // alias, so the executed program has exactly ONE terminal (`assembly`).
-      rootVar = 'assembly';
+    if (productMembers.length > 1) {
+      // Multi-Body keeps the historical `assembly` name; a single Body mixed
+      // with loose roots names the aggregate `product` to leave the imported
+      // `assembly` binding free.
+      rootVar = singleBody ? 'product' : 'assembly';
+      lines.push(`let ${rootVar} = cad.compound({ members: [${productMembers.join(', ')}] });`);
+    } else if (productMembers.length === 1) {
+      rootVar = productMembers[0]!;
     }
     code = lines.join('\n') + '\n';
   } else {
@@ -1600,6 +1683,14 @@ function lowerBody(
 const PROFILE_OPS = new Set(['cad.createSketch', 'cad.profile']);
 
 /**
+ * D-1: ops that keep their SOURCE visible per CAD-operator semantics
+ * (FreeCAD keeps the original object after Part::Mirroring / Clone), so a var
+ * consumed ONLY by these is still a root. Module-level because both lower()
+ * (single-file) and the body-full aggregate sweep share the rule.
+ */
+const MIRROR_SOURCE_OPS = new Set(['cad.mirror', 'cad.clone']);
+
+/**
  * E6b (support-chain root mirroring) — truth's container set
  * (`CONTAINER_TYPES` in freecad-parity.py / export-fcstd-truth.py). A document
  * containing any of these never gets truth-root revival (nor does truth apply
@@ -1619,17 +1710,40 @@ function shapeFileMemberOf(o: FcstdObject): string | undefined {
 }
 
 /**
- * E6b — mirror of truth's ref extraction (`parse_document_objects`):
- * `<Link value="…">` plus `<Object (link|element)\S* name="…">`, collected
- * ONLY from objects that carry a Shape file member (`if o["shape"]` — a
- * container's member list does not make its features referenced, and a
- * Support chain's `<LinkSub value=…>` never appears here at all). An object
- * name absent from the returned set is a truth root.
+ * E6b — mirror of truth's runtime-InList consumption
+ * (`pick_roots`: a shape object is consumed when ANY other non-sketch /
+ * non-datum / non-pure-container object with a readable Shape lists it in
+ * `InList`). The serialized XML forms that produce such InList edges are
+ * `<Link value>`, `<LinkSub value>` (Fillet.Base / Thickness.Faces /
+ * Profile links), `<LinkSubList>` (its entries serialize as nested
+ * `<LinkSub value>`), and `<Object ... link|element name>`.
+ *
+ * P1-A (2026-12-19, parity §8.5/§8.9): the old extractor read only
+ * `<Link value>` + `<Object link|element>` and therefore treated LinkSub-referenced
+ * intermediates as roots — E_clip/Tapa/DN15 compounded Pad/Thickness/etc.
+ * and Cloud_shelf re-added Pad+Bend (truth runtime InList had consumed them).
+ * Empty `value=""` entries (e.g. an unset LinkSub) must NOT consume anyone.
+ *
+ * Still collected ONLY from objects that carry a Shape file member: a pure
+ * container's `<Object>` member list is not an InList edge to a shape, and
+ * sketches/datum are excluded by truth anyway.
  */
 function collectShapeObjectLinkRefs(doc: FcstdDocument): Set<string> {
   const refs = new Set<string>();
+  // Truth (`pick_roots`) only lets NON-sketch / NON-datum / NON-pure-container
+  // consumers with a readable Shape mark a target consumed. A sketch's own
+  // `Support`/`Profile` LinkSub still points at a feature (E6b ISO4762:
+  // Sketch001.Support = Revolve), but that edge must NOT hide the feature from
+  // revival — the old LinkSub addition initially over-consumed exactly this
+  // case because `shapeFileMemberOf` alone admits a `.brp`-bearing sketch.
+  const NON_CONSUMER_TYPES = new Set([
+    'App::Part', 'App::PartGroup', 'App::LinkGroup',
+    'App::Line', 'App::Plane', 'App::Point',
+    'Sketcher::SketchObject',
+  ]);
   const walk = (p: FcstdProperty): void => {
     if (p.tagName === 'Link' && p.attributes.value) refs.add(p.attributes.value);
+    if (p.tagName === 'LinkSub' && p.attributes.value) refs.add(p.attributes.value);
     if (
       p.tagName === 'Object' &&
       p.attributes.name &&
@@ -1640,6 +1754,7 @@ function collectShapeObjectLinkRefs(doc: FcstdDocument): Set<string> {
     for (const c of p.children) walk(c);
   };
   for (const o of doc.objects) {
+    if (NON_CONSUMER_TYPES.has(o.type)) continue;
     if (shapeFileMemberOf(o) === undefined) continue;
     for (const p of o.properties.values()) walk(p);
   }
@@ -1746,7 +1861,6 @@ function lower(
   // replicate ops keep(input) the source, which otherwise revives it as an
   // extra exported STEP). Once a member, the compound's arg scan consumes it
   // and the standalone terminal disappears.
-  const MIRROR_SOURCE_OPS = new Set(['cad.mirror', 'cad.clone']);
   const consumers = new Map<string, Set<string>>();
   for (const c of calls) {
     if (!c.inputs) continue;

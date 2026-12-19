@@ -132,7 +132,10 @@ describe('M4.2 primitives', () => {
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
       expect(v.calls[0]!.op).toBe('cad.box');
-      expect(v.calls[0]!.params).toEqual({ width: 20, depth: 30, height: 10, at: [5, 0, 1] });
+      // P1-B (2026-12-20): FCStd `Length` is X and `Width` is Y, matching
+      // faijs `width`/`depth`; the old code swapped them (xtal xMax 0.8 vs
+      // 0.5, T-slot y 13.5 vs 7 in parity §8.7-E).
+      expect(v.calls[0]!.params).toEqual({ width: 30, depth: 20, height: 10, at: [5, 0, 1] });
       // P0-1 regression: `centered` is a REMOVED faijs parameter
       // (rejectAlignParams only admits `at`); emitting it throws
       // E_ARGS_REMOVED at run time. FCStd's corner-at-placement semantics is

@@ -91,13 +91,22 @@ export function isJsExpr(v: unknown): v is JsExpr {
 }
 
 /**
- * P2-R3: collect every `Link value` reachable under a property node (the
- * document-graph edges export-fcstd-truth uses to exclude intermediates from
- * its root compound). Recurses through list wrappers (`LinkList` etc.) so
+ * P2-R3: collect every `Link`/`LinkSub` target reachable under a property node
+ * (the document-graph edges export-fcstd-truth uses to exclude intermediates
+ * from its root compound). Recurses through list wrappers (`LinkList` etc.) so
  * `Shapes`-style multi-inputs yield every member.
+ *
+ * P1-A (2026-12-20, Tapa / DN15): the truth reference consumes a shape object
+ * whenever ANY other shape-carrying object references it at run time, and
+ * FreeCAD's property model carries many such edges as `LinkSub` (Fillet.Base,
+ * Thickness.Faces, Chamfer.Base, Profile, ...), never as `Link`. Reading only
+ * `Link` left every referenced intermediate a live terminal: Tapa compounded
+ * [Pad, Common001] instead of [Common001], DN15 all five loose solids. A
+ * `LinkSub`'s `value` is the linked OBJECT (sub-elements are names, not graph
+ * nodes), so collecting `value` matches InList consumption exactly.
  */
 export function collectLinkValues(node: FcstdProperty, out: string[]): void {
-  if (node.tagName === 'Link') {
+  if (node.tagName === 'Link' || node.tagName === 'LinkSub') {
     const v = node.attributes['value'];
     if (v !== undefined && v !== '') out.push(v);
   }
@@ -708,7 +717,7 @@ function propStr(obj: FcstdObject, name: string): string | undefined {
  * about an in-plane Z axis degenerates and OCCT fails with REVOLVE_FAILED.
  * Hence `subs[0]` first, `propStr` only as the last resort.
  */
-function resolveAxisRef(obj: FcstdObject, name: string): { axis: [number, number, number]; at: [number, number, number] } | undefined {
+export function resolveAxisRef(obj: FcstdObject, name: string): { axis: [number, number, number]; at: [number, number, number] } | undefined {
   const ls = propLinkSub(obj, name);
   if (ls) {
     const sub = ls.subs[0];
@@ -1220,10 +1229,21 @@ export function placementPos(obj: FcstdObject): [number, number, number] {
  */
 function shapeAssetCall(obj: FcstdObject, assetFile: string): CadCall {
   const asset = assetFile.replace(/^.*[/\\]/, '').replace(/\.brp$/i, '');
-  return {
+  // P1-A (2026-12-20): a frozen `.brp` import is a self-contained emission,
+  // but the DOCUMENT graph may still treat this object as a boolean/feature
+  // consumer of other loose shapes (Tapa `Pad -> Common`, DN15's Thickness /
+  // Connect chain). Those upstreams are code-unconsumed here, so the flat root
+  // sweep in codegen.ts compounded every intermediate too. Carry the same
+  // bookkeeping-only `docConsumes` the rebuild path does (P2-R3) so lower()'s
+  // root filter sees the truth's InList consumption.
+  const consumes: string[] = [];
+  for (const prop of obj.properties.values()) collectLinkValues(prop, consumes);
+  const call: CadCall = {
     out: obj.name, op: 'cad.import_brep', source: obj.name, inputs: [],
     params: { asset },
   };
+  if (consumes.length > 0) call.docConsumes = [...new Set(consumes)].filter((n) => n !== obj.name);
+  return call;
 }
 
 /**
@@ -1872,7 +1892,12 @@ export function translateObject(
           // faijs box 的「min corner 在 pnt」缺省语义；`centered` 是已删除
           // 参数（faijs `rejectAlignParams` 只放行 `at`），发射即抛
           // E_ARGS_REMOVED。要居中/贴面用 `cad.alignTo(...)` 表达式。
-          params: { width: w, depth: l, height: h, at: [x, y, z] },
+          // P1-B (2026-12-19, parity §8.7-B): FCStd Length=X / Width=Y, while
+          // faijs `cad.box` is width=X / depth=Y. The old code wrote
+          // width=w, depth=l (swapped); volume/area are invariant under L↔W,
+          // so only the outer frame showed it (xtal-2016 xMax 0.8 vs 0.5;
+          // T-slot nut y 13.5 vs 7). Map axes directly.
+          params: { width: l, depth: w, height: h, at: [x, y, z] },
         }],
       };
     }

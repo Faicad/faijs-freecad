@@ -1827,16 +1827,15 @@ describe('M5 codegen', () => {
     expect(places[0]!.params.position).toEqual([0, 0, 2.8]);
   });
 
-  // C2 (2026-10-01, HBS_assembly com z 6.17 vs 5.43): the truth reference
-  // (`export-fcstd-truth.py`) compounds only ROOT shape objects and applies each
-  // root's Document Placement ON TOP of its `.brp`-read shape; a CHILD
-  // shape-asset contributes only its `.brp`-read shape (the parent's frozen
-  // `.brp` already has the child's placement baked). `cad.import_brep` returns
-  // the `.brp`-read shape, so a ROOT must ALWAYS re-apply its Document Placement
-  // — even when the `.brp` header's embedded location equals that placement
-  // (the header evidence only licenses the skip for a CHILD). Before the fix
-  // both objects carried `prePlacedAssets` and the root's place was dropped.
-  it('root shape-asset re-applies Placement; referenced child shape-asset skips it (C2, HBS_assembly)', () => {
+  // P1-C (2026-12-19, parity §8.7-E / §8.9 Chair): the current truth reads
+  // `o.Shape` directly — FreeCAD has already baked Document Placement into the
+  // stored shape. When a `.brp` header's embedded Locations equal the Document
+  // Placement, the read shape IS the truth shape, so the M8.3 re-place must be
+  // skipped for ROOTS too (the old root-only rule double-applied frames:
+  // DFN-8 Clone z 0.0466→0.0932, Chair Sections +600/+1000). The retired C2
+  // truth stacked `Placement ∘ brep_local`; HBS_assembly must be re-judged
+  // under the current口径.
+  it('embedded==placement shape-assets skip cad.place at root and child (P1-C)', () => {
     const doc: FcstdDocument = {
       objects: [
         simpleObj('Part::Feature', 'Cut001', { Shape: { file: 'PartShape1.brp' } }),
@@ -1847,26 +1846,41 @@ describe('M5 codegen', () => {
       meta: new Map(),
     };
     const identQ: [number, number, number, number] = [0, 0, 0, 1];
+    const placements = new Map([
+      // child: Cut001 +0.5; root: Cut002 +3; container: identity
+      ['Cut001', { p: [0, 0, 0.5] as [number, number, number], q: identQ }],
+      ['Cut002', { p: [0, 0, 3] as [number, number, number], q: identQ }],
+      ['Compound', { p: [0, 0, 0] as [number, number, number], q: identQ }],
+    ]);
+    const shapeCarriers = new Set(['Cut001', 'Compound', 'Cut002']);
+    // Both .brp headers embed a location EQUAL to their Document Placement
+    // (brpEmbeddedLocation(PartShape1.brp)==(0,0,0.5), PartShape3.brp==(0,0,3)).
     const r = generateModel(
       doc,
       new Map(),
       NO_CONTOURS,
       't',
-      new Map([
-        // child: Cut001 +0.5; root: Cut002 +3; container: identity
-        ['Cut001', { p: [0, 0, 0.5] as [number, number, number], q: identQ }],
-        ['Cut002', { p: [0, 0, 3] as [number, number, number], q: identQ }],
-        ['Compound', { p: [0, 0, 0] as [number, number, number], q: identQ }],
-      ]),
-      new Set(['Cut001', 'Compound', 'Cut002']),
+      placements,
+      shapeCarriers,
       undefined,
       undefined,
-      // both .brp headers embed a location EQUAL to their Document Placement
-      // (brpEmbeddedLocation(PartShape1.brp)==(0,0,0.5), PartShape3.brp==(0,0,3))
       new Set(['Cut001', 'Cut002']),
     );
-    const places = r.calls.filter((c) => c.op === 'cad.place');
-    expect(places.length, 'only the ROOT shape-asset may be re-placed').toBe(1);
+    expect(r.calls.filter((c) => c.op === 'cad.place'), 'no double place').toHaveLength(0);
+    // Control: a NON-embedded root keeps its authoritative re-place.
+    const r2 = generateModel(
+      doc,
+      new Map(),
+      NO_CONTOURS,
+      't',
+      placements,
+      shapeCarriers,
+      undefined,
+      undefined,
+      new Set(['Cut001']), // Cut002 header does NOT match -> still placed
+    );
+    const places = r2.calls.filter((c) => c.op === 'cad.place');
+    expect(places).toHaveLength(1);
     expect(places[0]!.source).toBe('Cut002');
     expect(places[0]!.params.position).toEqual([0, 0, 3]);
   });
