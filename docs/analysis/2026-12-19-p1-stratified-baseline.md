@@ -1,0 +1,222 @@
+# P1 分层抽样基线报告
+
+- 日期：2026-12-19
+- 归属：`C:\my\Faicad\faijs-freecad`；对应方案 `docs/plans/2026-12-18-full-fcstd-conversion-plan.md` §9 P1 验收项「全库分层基线报告」
+- 引擎：`@faicad/faijs-freecad` 0.36.0 / `@faicad/faijs` 0.50.2 / git `dfa802b`（P0.5 提交后）
+- 语料：`C:\git\F-CAD\FreeCAD-library`，实测 **3,191** 个 `.FCStd`（另有 102 个 `.FCStd1` 备份，按 README 首任务口径排除）
+- 产物：`out/p1-baseline.json`（逐产品行 + 汇总）、`out/p1-baseline-buckets.md`、`out/p1-sampling-frame.json`、`out/p1-stratified-sample.txt`、`out/p1-baseline-run2.log`（`out/` 已在 .gitignore 中，属本机证据非交付物）
+
+---
+
+## 1. 抽样框与复现
+
+### 1.1 分层设计
+
+第一维是**顶层目录**（18 个），第二维是**结构密度档**。密度代理取 zip 中央目录里 `.brp` 条目总数（不解压，全库秒级）；语料混用旧版 `PartShape*.brp` 与新版 `<Name>.Shape.brp` 两种约定，故按扩展名合计。三分位阈值实测 **t1=2、t2=8**，即 T1 ≤2 份落盘形状、T2 3–8、T3 >8。代理的局限（含草图等所有持久化形状，不等于语义特征数）已在帧声明中写明，仅用于分层，不进入结论。
+
+层规模实测：T1 1,372 / T2 781 / T3 1,038，合计 3,191；共 33 个非空层。
+
+配额按层大小比例分配，每层保底 1，余数用最大小数余数法确定性补齐；层内排序后等步长取点。**同一命令重跑逐行一致**（已核：300/300 rel 完全相同），样本可复现。
+
+| 顶层目录 | 语料数 | 配额 | 实取 |
+|---|---:|---:|---:|
+| Mechanical Parts | 2,498 | 233 | 233 |
+| Electronics Parts | 241 | 22 | 22 |
+| Architectural Parts | 118 | 9 | 9 |
+| Generic objects | 72 | 5 | 5 |
+| Electrical Parts | 70 | 6 | 6 |
+| Logistics | 50 | 4 | 4 |
+| Industrial Design | 46 | 4 | 4 |
+| HVAC | 23 | 2 | 2 |
+| Medical Parts | 20 | 2 | 2 |
+| DummiesAndSculptures | 10 | 3 | 3 |
+| Electro-pneumatic | 13 | 1 | 1 |
+| Robots | 9 | 2 | 2 |
+| Pipes and tubes | 8 | 2 | 2 |
+| Computing | 7 | 1 | 1 |
+| Sports | 3 | 1 | 1 |
+| Hydraulics | 1 | 1 | 1 |
+| Symbols | 1 | 1 | 1 |
+| Topography | 1 | 1 | 1 |
+| **合计** | **3,191** | **300** | **300** |
+
+### 1.2 复现命令
+
+```bash
+node node_modules/tsx/dist/cli.mjs scripts/p1-stratified-sample.ts \
+  --corpus 'C:\git\F-CAD\FreeCAD-library' --n 300
+node node_modules/tsx/dist/cli.mjs scripts/purity-census.mjs \
+  --only out/p1-stratified-sample.txt --corpus 'C:\git\F-CAD\FreeCAD-library' \
+  --out out/p1-baseline.json --buckets out/p1-baseline-buckets.md
+```
+
+### 1.3 与方案所述语料量的差异（未消解，如实记录）
+
+方案 §0/§2/§3.4 多处写「实测 2,706 个 `.FCStd`」。本次在同一语料根实测为 **3,191**（`.FCStd1` 另计 102）。两者相差 485，原因未查明（可能是当时普查口径/语料快照不同）。本报告一切数字以 3,191 为准，不对 2,706 做追溯性修正。
+
+---
+
+## 2. 头部结论
+
+### 2.1 可转换率
+
+| 判定 | 样本数 | 样本率 | 全库外推（Horvitz–Thompson，N=3,191） |
+|---|---:|---:|---:|
+| CONVERTED（转换成功、无残留 gap） | 258 | 86.0% | ≈2,771（86.8%） |
+| GAPPED（显式 KNOWN-GAP，不发货） | 41 | 13.7% | ≈410（12.8%） |
+| TIMEOUT（120s SIGKILL） | 1 | 0.3% | ≈11（0.3%） |
+
+唯一 TIMEOUT 是 `Mechanical Parts/Enclosures/PF15/PF15_assembly.FCStd`。外推权重来自帧内 `stratumSize/quota`（小目录保底 1 会高估其权重，必须加权而不能直接报样本率）；估计量合计 3,191.0，与总体自洽。
+
+注意「CONVERTED」只表示**转换期静态判定通过并落盘**，不等于运行期 CLI Run / STEP 导出成功——本基线的普查器不做 cliRun（见 §6.3）。
+
+### 2.2 参数化阶梯（方案 §9 KPI：三列分账，不合并成一个成功率）
+
+样本内按「最差链路」定级：
+
+| 阶梯 | 样本产品数 | 样本率 | 全库外推 |
+|---|---:|---:|---:|
+| L1 结构参数化（含 `cad.createSketch` 发射） | 163 | 54.3% | ≈1,766（55.3%） |
+| L2 解析重建（profile / sketchOnPlane / contour 资产） | 38 | 12.7% | ≈409（12.8%） |
+| L3′ 认证冻结加载（provenance 四元组齐全） | 55 | 18.3% | ≈548（17.2%） |
+| L0（无草图族调用，纯图元/退化件） | 43 | 14.3% | ≈458（14.3%） |
+| 未能外推（TIMEOUT） | 1 | 0.3% | ≈11 |
+
+L3′ 的认定完全由 `src/l3-prime.ts` 的四元组判定驱动：样本内 **55 个产品、1,039 个对象**完成认证登记，`import_brep` 调用数与 `assets/*.brp` 成员数均为 1,039，**未认证残留 0**。这直接验证了 P0.5 的政策落地：登记制生效，没有「未登记先发货」。
+
+草图保真度（faijs `classifySketch` 口径）：样本共 1,144 张草图，L0（收敛且漂移 ≤ T1）1,133、L1（收敛但漂移超 T1 / 求解失败）6、L2（预阻断 / 投影不安全，落盘烘焙）5。草图面整体健康，问题不在「解不出来」，而在闭环与约束投影（见 §4）。
+
+### 2.3 发射面速览
+
+样本内 op 计数前列：`extrude` 1,125、`createSketch` 1,092、`import_brep` 1,039、`subtract` 504、`union` 395、`place` 360、`revolve` 230、`sketchOnPlane` 205、`compound` 161。对象 disposition 合计：translated 3,936、preserved-only 2,715、python-baked 716、baked 400、skipped-empty 2。
+
+---
+
+## 3. 构成效应：86% 由谁贡献
+
+这是本报告最重要的读法警告。
+
+**顶层目录层面**：Mechanical Parts 占样本 233/300，其转换率 97%（外推），把总率抬到 86.8%。而它内部又高度集中在三个「容易」子类——Fasteners 41.4%、Profiles EN 36.4%、Chains 18.5%（合计 96.3%）；样本构成与之成比例（100/79/46，即 43%/34%/20%）。也就是说，**全库总率本质上是在描述这批标准件/型材/链条 bulk，而不是在描述整个模型库的能力**。
+
+**小目录样本极弱**：多数非 Mechanical 目录只抽到 1–9 件，其百分比只能当线索，不能当结论。
+
+| 顶层目录 | 外推规模 | 外推 CONVERTED | 外推 GAPPED | 外推转换率 | 含 L3′ 产品（外推） |
+|---|---:|---:|---:|---:|---:|
+| Mechanical Parts | 2,498 | 2,434 | 54 | 97% | 54 |
+| Electronics Parts | 241 | 132 | 109 | 55% | 207 |
+| Architectural Parts | 118 | 80 | 38 | 68% | 90 |
+| Generic objects | 72 | 45 | 27 | 62% | 29 |
+| Electrical Parts | 70 | 32 | 38 | 45% | 45 |
+| Logistics | 50 | 18 | 33 | 35% | 18 |
+| Industrial Design | 46 | 21 | 25 | 45% | 33 |
+| HVAC | 23 | 0 | 23 | 0% | 23 |
+| Medical Parts | 20 | 0 | 20 | 0% | 16 |
+| Electro-pneumatic | 13 | 0 | 13 | 0% | 13 |
+| DummiesAndSculptures | 10 | 0 | 10 | 0% | 10 |
+| Robots | 9 | 0 | 9 | 0% | 1 |
+| Computing | 7 | 0 | 7 | 0% | 0 |
+| Pipes and tubes | 8 | 8 | 0 | 100% | 3 |
+| Sports | 3 | 3 | 0 | 100% | 3 |
+| Hydraulics / Symbols / Topography | 各 1 | 0 | 各 1 | 0% | 各 1 |
+
+**密度档层面**（P2 选点依据，信号强且单调）：
+
+| 密度档 | 规模 | 外推转换率 | 样本内 L3′ 产品 |
+|---|---:|---:|---:|
+| T1（≤2 brp） | 1,372 | 99.4% | 7 |
+| T2（3–8） | 781 | 94.2% | 8 |
+| T3（>8） | 1,038 | 64.7% | 40 |
+
+难度几乎全部集中在 T3：**每 3 件高密度件就有 1 件转换失败**，且 L3′ 冻结件 40/55 出自 T3。P2 的能力建设（§6.2 边血统、§6.3 依赖链）应优先在 T3 池里对照试验。
+
+---
+
+## 4. 缺口桶分布（41 个 GAPPED 产品，403 条 gap）
+
+样本 403 条 gap 按 reason family 归一后分组如下（全库外推 ≈3,819 条，权重法同上）：
+
+| 组 | family（样本次数） | 小计 |
+|---|---|---:|
+| 边血统与基面 | fillet-edge-lineage-unresolvable 74、fillet-missing-base 67、chamfer-edge-lineage-unresolvable 14、chamfer-missing-base 9、chamfer-on-subtractive-base 6 | **170** |
+| 特征依赖链 | extrusion-missing-base 71、groove-missing-base 39、cut-missing-dependency 15、multifuse-missing-dependency 13、pad-missing-profile 2 | **140** |
+| 草图闭环 | sketch-solved-no-closed-loop 44、sketch-projected-no-closed-loop 5 | **49** |
+| 上游烘焙 | sweep-spine-baked-upstream 18、part-revolution-source-baked-upstream 2、loft-section-baked-upstream 1 | **21** |
+| 其他 | shape-asset-broken 19、no-solid-geometry 2、delta-exceeds-t1 1、no-statements 1 | **23** |
+
+三点读法：
+
+1. **口径与方案 §3.2 不可直接比较**。§3.2 是「前 200 件头部切片、按文件互斥分类」（171 个失败文件）；本报告是**对象级 gap 计数 + 分层抽样**。前者答「多少文件失败」，后者答「卡在哪类语义」。
+2. 最大两组（边血统 170、依赖链 140）合计 310/403 = 77%，与方案 §6.2/§6.3 的判断一致，量级也一致（方案 head-slice 的 45+24+6 与 17 是同族的较小分母版本）。
+3. 单产品 gap 数极差大：最多 `Button_Proudly_made_by_a_Maker.fcstd` 85 条，其次两件 Mannequin_mp 假人各 40 条。**不存在「CONVERTED 但带残留 gap」的产品**（已核：CONVERTED 行的 gaps 均为 0）——转换器的二值定性很干净：要么全过，要么显式记 gap。
+
+另需记录一个工具观测：本基线所有 shape-asset 回退对象的 `viaSubShape` 均为 0，即既有 E6（SubShape 结果缓存）入口在当前转换器里实际未被走到，现有回退全部落在 E5/E7；这会作为 §6.5 的输入。
+
+---
+
+## 5. L3′ 认证候选清单
+
+样本内 55 个产品携带认证冻结件，共 1,039 个对象，全部四元组合规。按对象类型：
+
+| 对象类型 | 对象数 | 产品数 |
+|---|---:|---:|
+| Part::FeaturePython | 797 | 25 |
+| Part::Feature | 131 | 22 |
+| PartDesign::Pocket | 20 | 6 |
+| App::FeaturePython | 16 | 3 |
+| Part::Extrusion | 14 | 2 |
+| Part::Compound | 11 | 4 |
+| PartDesign::ShapeBinder | 7 | 3 |
+| Part::Thickness | 7 | 4 |
+| Part::SubShapeBinder | 6 | 1 |
+| Part::Mirroring | 5 | 1 |
+| PartDesign::AdditiveBox | 5 | 1 |
+| PartDesign::Fillet | 4 | 3 |
+| Part::Sphere | 4 | 1 |
+| Part::Part2DObjectPython | 3 | 2 |
+| PartDesign::AdditivePipe | 2 | 2 |
+| PartDesign::Hole | 2 | 1 |
+| PartDesign::Thickness / AdditiveCylinder / Part::Cylinder / MultiTransform / Part::MultiCommon | 各 1 | 各 1 |
+
+冷冻件最多的产品（≥8）：`Doors_windows.FCStd` 375、`Adirondack Chair.FCStd` 216、`20ft-container.FCStd` 139、`AmboVent Ventilator.FCStd` 76、`Bathroom_cabinet_sink.FCStd` 33、`Digital_caliper.FCStd` 29、`Kitchen_cabinet_base.FCStd` 28、`vertical Pump.FCStd` 13、`Circular_duct_reduction.FCStd` 12、`PLA.FCStd` 8。
+
+**这份名单只是「政策准入」清单，不是「几何正确」证明**（方案 §5.2 第 3 条、AGENTS.md「认证不是免检」）。Draft/Arch 系（Part::FeaturePython、App::FeaturePython、Part2DObjectPython 合计 816 件）是 L3′ 最大来源，与方案 §6.5 的判断吻合。
+
+---
+
+## 6. 口径、工具缺陷与局限（诚实声明）
+
+### 6.1 普查器缺陷：L1 曾被静默计零（已修）
+
+`scripts/purity-census.mjs` 旧代码只把 `cad.sketch(` 计入 L1 草图族，而实际发射名是 **`cad.createSketch(`**。后果：首轮基线（run1）把 163 个纯参数化产品误标成 L0，L1 显示为 0。本轮已修为同时识别 `sketch`/`createSketch` 并重跑（run2）。
+
+两次运行的差异经逐字段核对**仅有** `purity.sketchCalls` 与其派生的 `purity.level`（外加 `elapsedMs` 计时噪声）：run1→run2 状态、gap、L3′、opHistogram 等全部逐行一致。这说明转换结果本身确定性可复现，也说明该缺陷只影响分级标签、不影响转换判定。修正后阶梯为 L1 163 / L2 38 / L3′ 55 / L0 43。
+
+### 6.2 其他口径限制
+
+- **L0 语义粗糙**：指「无任何草图族调用」，混合了纯图元件（如 Box/Cylinder 直接构造）与退化件，不等于低质量；方案四级里没有 L0，本报告保留它是为了不把 43 件藏进 L1。
+- **密度代理**只用于分层，未参与任何结论；T 档与难度的相关性虽强，仍可能部分反映「装配件多 ⇒ 落盘形状多」而非纯复杂度。
+- **未做运行期验证**：本基线不含 cliRun / STEP 导出 / bbox-parity。方案 §11 遗留的「L3′ 四样本 bbox/volume parity 未跑」依然未跑。
+- **`summary.counts` 仍缺 L3′ 列**（方案 §11 已记录的诚实偏差），本报告的 L3′ 计数来自 mapping/provenance，不是 counts。
+- **小目录样本 1–9 件**，其率值仅供参考；本报告不做任何小目录的显著性断言。
+
+---
+
+## 7. 后续任务
+
+### 7.1 入口评估修正：freecadcmd 可用（重要）
+
+此前评估认为本机没有 freecadcmd、parity 真值只能走「抽 FCStd 内嵌 `.brp`」路线。本次复查发现 **FreeCAD 1.1 已安装**（`C:\Program Files\FreeCAD 1.1\bin\freecadcmd.exe`，1.1.4 / 20260928），并已实证可打开语料文件、读出每对象 bbox/volume、导出 STEP（试跑 `Flat Bar 20x8`：2 对象，实体 bbox (-10,-4,0)–(10,4,50)、体积 8000；STEP 导出成功）。
+
+因此 §8 parity truth 管线应改走 **freecadcmd 真值路线**：批量 open → 每文档导出真值（逐对象 bbox/体积/质心 + STEP 或 BREP 基准件），与 faijs 侧导出做比对。注意帧口径（长期记忆已存档）：这类文档里 `.brp` 读入即 FreeCAD 显示口径，**Document Placement 不是叠加变换**，裁决参照应取库内导出物而非对 Document.xml 二次施加 placement。
+
+### 7.2 P1 剩余工作
+
+1. **parity truth 管线打通**（§8）：freecadcmd 批量真值提取驱动 + 帧口径对齐 + 与 faijs 导出的比对脚本；先覆盖本基线的 300 件样本，再扩到全库。
+2. **§6.1 草图闭环**：桶 49 条（sketch-solved / projected-no-closed-loop），手段是闭环修复而非重解；验收桶命中降 ≥50%。
+3. **§6.7 脚本卫生**：既有 71 处硬编码语料路径、10 处 `mode:'brep'` 待清理；本轮新增的 `p1-stratified-sample.ts` 已遵循 `FAIJS_FCSTD_CORPUS`/`corpus-root` 约定，可作为替换范式。
+4. **遗留收尾**：L3′ 四样本 bbox/volume parity 补跑；`summary.counts` 增 L3′ 列。
+5. 本基线产物（`out/`，已 gitignore）不入库；报告与脚本入库。
+
+### 7.3 建议的下一步顺序
+
+先做 7.2-1（parity 管线）——它是唯一能给「L1/L2/L3′ 数字」补齐**几何正确性**维度的动作，也是 P2 能力对照实验（§6.2 要求「先在 fcstd-port 做 20–50 件对照」）的前提；随后 §6.1（桶最小、验收明确）与 §6.7（低风险）并行。
