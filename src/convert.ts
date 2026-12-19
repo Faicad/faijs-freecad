@@ -51,6 +51,7 @@ import { quatToMatrix } from './placement.js';
 import { effectivePlacement } from './attachment.js';
 import { buildFaiZip } from './build-fai-zip.js';
 import { annotateParametricLevels, checkParametricPurity } from './parametric-purity.js';
+import { brepAssetLooksLoadable, makeProvenance, L3_PRIME_LEVEL } from './l3-prime.js';
 import { isOk } from '@faicad/faijs/api/result';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { writeZipEntries } from '@faicad/faijs/io';
@@ -766,11 +767,39 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // 违规按 `brep-dependency:*` 记 gap（家族名固定，与 fcstd-port 归一口径兼容），
   // 走既有 gap 路径 ⇒ ok=false、不写 zip、CLI exit 2。
   annotateParametricLevels(mapping, gen.objects);
+
+  // P0.5（2026-12-18 方案 §5.2）：L3′ 认证登记 + 资产落盘。
+  //
+  // 冻结加载从 P1 的「一律非法」改为**认证制」：translator 走到 `cad.import_brep`
+  // 的对象，若其 `.brp` 成员存在且通过静态可读性校验（CASCADE Topology 文本、
+  // 非空、含拓扑记录 —— §5.2 第 4 条），就把**真实字节**写进容器 `assets/`、
+  // 对真实字节算 sha256、把四元组写进账本；纯度门禁据此放行并单独统计为
+  // `L3-prime`。资产缺失 / 空 / 非 CASCADE 文本 ⇒ **不登记**，维持 `gap`。
+  //
+  // 这不是运行期兜底：能不能登、登的是哪份字节，全在转换期由静态事实决定
+  // （AGENTS.md 最高铁律不变）。几何对错不在登记范围内，由 parity / e2e 裁决。
+  for (const call of gen.calls) {
+    if (call.op !== 'cad.import_brep') continue;
+    const assetKey = typeof call.params['asset'] === 'string' ? String(call.params['asset']) : '';
+    if (assetKey.length === 0) continue;
+    const base = assetKey.replace(/^.*[/\\]/, '').replace(/\.brp$/i, '');
+    const entry = mapping.objects.find((e) => e.name === call.source);
+    if (!entry) continue;
+    const sourceBytes = unpacked.value.members.get(`${base}.brp`);
+    if (!brepAssetLooksLoadable(sourceBytes)) continue; // 保持 gap（诚实的 KNOWN-GAP）
+    const member = `assets/${base}.brp`;
+    members[member] = sourceBytes!;
+    if (!entry.artifacts.includes(member)) entry.artifacts.push(member);
+    entry.provenance = makeProvenance(member, sourceBytes!, entry.reason, entry.type);
+    entry.parametricLevel = L3_PRIME_LEVEL;
+  }
+
   const purityViolations = checkParametricPurity({
     calls: gen.calls,
     memberNames: Object.keys(members),
     modelTexts: [gen.code, ...gen.files.map((f) => f.code)],
     mapping,
+    memberBytes: (m) => members[m],
   });
   for (const v of purityViolations) {
     gaps.push({ name: v.name, type: v.type, reason: v.reason });

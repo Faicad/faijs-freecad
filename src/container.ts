@@ -28,14 +28,16 @@ export type ObjectDisposition =
 
 /**
  * P1 对象级参数化阶梯（方案 §1.2 / §5.2）：
- * - `native`  — L1 结构参数化（唯一计入 L1 覆盖率的形态）；
- * - `rebuilt` — L2 解析重建 / 几何固化（cad.profile、cad.sketchOnPlane、
+ * - `native`    — L1 结构参数化（唯一计入 L1 覆盖率的形态）；
+ * - `rebuilt`   — L2 解析重建 / 几何固化（cad.profile、cad.sketchOnPlane、
  *   `assets/*.contour.json`）——合法过渡，必须显式标记；
- * - `datum`   — 结构 / 基准 / 数据载体；
- * - `gap`     — L3 冻结加载路径（shape-asset / import_brep），被纯度门禁拒绝。
+ * - `datum`     — 结构 / 基准 / 数据载体；
+ * - `gap`       — L3 冻结加载路径（shape-asset / import_brep）**未认证**，被纯度门禁拒绝；
+ * - `L3-prime`  — 同一条冻结加载路径，但已按方案 §5.2 完成认证登记
+ *   （provenance 四元组 + 资产 sha256 绑定），门禁放行、单独统计、不计入 L1。
  * `undefined` = P1 阶段不标注的口径（python-baked、skipped-empty 等）。
  */
-export type ParametricLevel = 'native' | 'rebuilt' | 'datum' | 'gap';
+export type ParametricLevel = 'native' | 'rebuilt' | 'datum' | 'gap' | 'L3-prime';
 
 /** One mapping.json entry: a single object's fidelity disposition, reason and produced artifacts. */
 export interface ObjectMappingEntry {
@@ -56,6 +58,29 @@ export interface ObjectMappingEntry {
   };
   /** P1 参数化阶梯标注（见 {@link ParametricLevel}）；缺省 = 未标注口径 */
   parametricLevel?: ParametricLevel;
+  /**
+   * L3′ 认证登记（方案 §5.2 第 3 条）。仅当 `parametricLevel === 'L3-prime'`
+   * 时出现；四元组缺一即视为**未认证**，门禁按 `gap` 拒绝。
+   */
+  provenance?: L3PrimeProvenance;
+}
+
+/**
+ * L3′ 冻结加载的认证四元组（方案 §5.2）：`{asset, sha256, l1Attempt,
+ * l2Attempt, apiChecked}`。写入产品 manifest / mapping.json，运行时纯度门禁
+ * 只放行**已登记**且资产字节与 sha256 相符的 `cad.import_brep`。
+ *
+ * - `asset`：容器成员路径（`assets/<Name>.brp`），不是 op 用的去扩展名 key；
+ * - `sha256`：发货资产字节的 hex 摘要（转换期对真实字节计算）；
+ * - `l1Attempt` / `l2Attempt`：两条静态尝试的明确 reason code（§5.2 第 1 条）；
+ * - `apiChecked`：核对过的 faijs 版本与结论（§5.2 第 2 条）。
+ */
+export interface L3PrimeProvenance {
+  asset: string;
+  sha256: string;
+  l1Attempt: string;
+  l2Attempt: string;
+  apiChecked: string;
 }
 
 /** One lifted leaf parameter, recorded so a UI can list what it may re-drive (C4). */

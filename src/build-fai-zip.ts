@@ -9,8 +9,12 @@
  * P1 (forced-parametric plan, 2026-11-12): the M2.3 `assets/*.brp` copy is
  * REMOVED — frozen geometry no longer ships as first-class parametric assets.
  * The freecad/ shadow keeps the .brp bytes byte-exact (source of record,
- * G2 re-extraction), but `assets/` must stay free of `.brp` members; any
- * survivor is a purity-gate violation (`parametric-purity.ts`, E2).
+ * G2 re-extraction).
+ *
+ * P0.5 (2026-12-18, plan §5.2): `assets/` may carry a `.brp` **only** when the
+ * caller registers it as L3′ (provenance four-tuple + sha256 over the real
+ * bytes) in `convert.ts`; anything else is a purity-gate violation
+ * (`parametric-purity.ts`). This builder still never writes one itself.
  *
  * The container format itself is owned by core (`@faicad/faijs/io/fai-zip`):
  * `createManifest` is the single manifest constructor and `writeZipEntries` the
@@ -48,7 +52,8 @@ const FREECAD_SHADOW_PREFIX = 'freecad/';
 
 /**
  * Build the .fai.zip container: byte-exact freecad/ shadow of every source
- * member, mapping ledger and manifest. No `assets/*.brp` is written (P1).
+ * member, mapping ledger and manifest. No `assets/*.brp` is written here (P1);
+ * certified L3′ assets are added by the caller (`convert.ts`).
  * Returns `{ error }` when Document.xml is missing or unparseable.
  * @param source unpacked FCStd archive (ZIP members + metadata)
  * @param sourceFileName original FCStd file name recorded in the manifest
