@@ -20,7 +20,8 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "faijs-freecad-convert": "./dist/cli.js"
+    "faijs-freecad-convert": "./dist/cli.js",
+    "faijs-freecad-to-fcstd": "./dist/to-fcstd/cli.js"
   },
   "exports": {
     ".": {

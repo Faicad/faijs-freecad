@@ -1,0 +1,509 @@
+# faijs → FCStd 自动转换方案（反向转换）
+
+日期：2026-12-19 ｜ 方向：`.fai.js`（faijs 模型脚本）→ `.FCStd`（FreeCAD 文档）
+
+状态：调研 + 方案（未实施）｜ 依赖：`@faicad/faijs` 0.50.2、本仓现有 FCStd 读层
+
+## 1. 背景与目标
+
+本仓此前只做单向转换：**FCStd → faijs**（解包 → 草图求解 → 特征翻译 → 发射 `.fai.js` → 打包 `.fai.zip`）。
+
+现在需要反向：**faijs → FCStd**。即读入一份 `.fai.js` 模型，产出一个能在 FreeCAD 中打开、
+
+**尽量保持参数化可编辑**的 `.FCStd` 文档。
+
+目标：
+
+
+
+1. **可打开**：产出通过本仓现有 FCStd 读层（`unpackFcstd` / `parseDocumentXml` / `parseSketchObject`）自检，
+
+   并能在 FreeCAD 0.21+/1.0/1.1 中加载、重算得到一致几何。
+
+2. **可编辑**：尽量发射 FreeCAD 原生特征对象（`Sketcher::SketchObject`、`Part::Box`、`Part::Extrusion`、
+
+   `Part::Cut`、`Part::Fuse` …），而不是一整块冻结形状。
+
+3. **诚实账本**：每条 faijs 语句 / 每个 FCStd 对象有明确处置（native /rebuilt/frozen/datum/gap），
+
+   零静默丢失；判不了的显式 gap，不伪装成参数化。
+
+4. **静态判定优先**：与 FCStd→faijs 同一铁律 ——**每个发射对象的类型与属性在转换期由静态映射表决定**，
+
+   不靠「先写出来再看 FreeCAD 认不认」。转换期执行 faijs 只用于收集**已判定发射所需的事实**
+
+   （参数具体值、几何结果、拓扑签名），不作为判定分支的试错手段。
+
+非目标（本方案范围外）：`cad_mesh` 网格命名空间（FreeCAD `Mesh::Feature` 另开课题）、
+
+STEP/IGES/BREP 的完整往返保真、FreeCAD FEM/TechDraw 对象生成。
+
+## 2. 调研：faijs 侧（0.50.2）
+
+### 2.1 语言模型（L0/L3 面）
+
+
+
+| 特性       | 事实（来源）                                                                                                                                                                          | 对转换的含义                                                      |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| 脚本形态     | `.fai.js` 是 JS 子集，先解析后编译；语句 id `sN`（`lang/`）                                                                                                                                    | 可直接复用 faijs L0 解析器，不在本仓重写语法                                 |
+| 语句摘要     | `StatementSummary { id, callee, namespace?, receiver?, positional: HostArg[], args, outputs, outputKeys?, refs?, hasAssignment, hasComputedArgs }`（`lang/statement-summary.ts`） | 前端天然得到「语句 → 调用名 → 实参槽 → 产出变量」的 DAG                          |
+| 链式语句     | `cad.box(...).fillet(...)`、`cad.beginSketch('XY').rect(...).extrude()` 默认建模惯用法；宿主需 `expandChains(code)` 展开成逐步语句（`sketch-contract` §6）                                           | 转换前先 `expandChains`，一条链 → 多个特征节点（Sketch + Extrude + Fillet） |
+| 控制流      | 2026-12-11 收窄：仅有 `if/else`，**已无循环**；`for` 写法消失                                                                                                                                  | 控制流只能在转换期**特化**（给定参数值定分支），不能映射成 FC 拓扑                       |
+| 本机函数     | 函数调用是单一执行单元（`local.<callee>#<bodyHash>`），函数体中间变量不进顶层                                                                                                                            | 特征图按调用点内联展开；函数内几何不单独成为顶层输出                                  |
+| 参数 / 表达式 | 顶层 `const` 参数、`10 * MM` 单位写法、计算表达式（`hasComputedArgs`）；`ExecuteOptions.params` 可覆盖参数                                                                                             | 可提升为 FreeCAD `App::VarSet` + `ExpressionEngine`；见 §5.2      |
+| 命名空间 / 库 | `cad` 内置唯一保留绑定；`gears` / `sheetmetal` / `fasteners` 等为宿主注册库；自定义 `defineOp`                                                                                                      | 映射表按 `namespace.callee` 建键；未知库默认 gap                        |
+| 几何查询     | `bboxMin/Max/Center`、`faceNormal`、`volume`、`sections`、`compareSections` 等返回数值 / 报告，非 Shape                                                                                      | 不产生 FC 对象；值是转换期事实（可冻结进属性）                                   |
+| 消费 / 终端  | `keep()` 非语句、不改几何；产物有消费语义（R6/R7 隐式隐藏）；`ExecutionResult.terminals` 是 DAG 叶                                                                                                       | 决定 FC 对象的 `Visibility`（顶层可见 / 中间件隐藏）                        |
+| 外观       | `attachAppearanceMethods` 挂实例（color/material/opacity 等）                                                                                                                         | 写 `GuiDocument.xml` 的 ViewProvider 颜色 / 透明度                 |
+| 装配       | `cad.assembly` / `do_assemble` / `solve` 行为语句                                                                                                                                   | `App::Part` + `App::Link` 放置树；关节约束无 FC 对应 → gap             |
+| 执行结果     | `ExecutionResult { outputs: Map<PartName, Shape>, terminals, brepSolids?: Map<PartName,{solid,kernel}>, topology?, compounds?, activeValues?, failedAt? }`（api-contract §7.3）   | 转换期执行一次拿每个变量形状与 `cad.exportBrep` 文本                         |
+
+### 2.2 可复用的现成能力（关键省力点）
+
+
+
+* **草图反向投影已存在**：`@faicad/faijs/sketch/project` 导出 `toFreeCadGeoms(geoms)` 与
+
+  `toFreeCadConstraints(constraints, geoms)`（`packages/core/src/sketch/project.ts`），
+
+  后者返回 `{ constraints, noops }`。但注意：
+
+
+  * 其中 `ConstraintType.ArcAngle = 100` 是 faijs 内部类型，**不在 FreeCAD 1..21 枚举内，绝不能写入 FCStd**；
+
+  * `noops`（只读 / 参考约束、未映射项）要进账本，不得静默当驱动约束写出。
+
+* **BREP 导出已存在**：`cad.exportBrep(shape)`（`api/export-brep.ts`）产 OCCT `BRepTools` 文本，
+
+  与 FCStd 里 `<Part file="X.Shape.brp"/>` 存储体同族，可直接做 Shape 缓存与 frozen 载体。
+
+* **FCStd 读层可当往返校验器**：`src/unpack.ts` / `document.ts` / `sketch-parse.ts` / `feature-translate.ts`
+
+  已是完整「读 Document.xml + 判对象」实现；写完的 `.FCStd` 先用它读回来对照。
+
+### 2.3 版本对齐（实施前置）
+
+本仓 `package.json` 的 devDependency 仍钉 `faicad-faijs-0.48.4.tgz`，而 `C:\my\faijs` 已是 0.50.2。
+
+动手前先升到同一核心版本线（`toFreeCadGeoms` / `expandChains` / `StatementSummary` 形态以 0.50.x 为准）。
+
+## 3. 调研：FCStd 写侧格式事实
+
+对照真实样本（`C:\my\drawing\cad-bench-v3\all\origin\*.fcstd`，FreeCAD 1.1，SchemaVersion=4）：
+
+### 3.1 归档成员
+
+
+
+| 成员                                     | 必需    | 说明                                                                        |
+| -------------------------------------- | ----- | ------------------------------------------------------------------------- |
+| `Document.xml`                         | 是     | 文档对象图 + 全部属性                                                              |
+| `GuiDocument.xml`                      | 否     | 样本中可缺省；颜色 / 透明度 / 可见性等视图属性在此                                              |
+| `<Obj>.Shape.brp`                      | 否（缓存） | `Part::PropertyPartShape` 用 `<Part file="X.Shape.brp"/>` 引用；FreeCAD 打开可重算 |
+| `*.Map.txt` / `StringHasher.Table.txt` | 否     | 1.1 拓扑命名 / 字符串哈希优化；**不自产**，省略后由 FreeCAD 重建（P0 需实测确认）                      |
+
+### 3.2 Document.xml 骨架（样本实测）
+
+
+
+```
+<Document SchemaVersion="4" ProgramVersion="1.1R20260325 (Git shallow)" FileVersion="1">
+  <Properties Count="..."> ... 文档级属性：Label/Uid/UnitSystem/CreationDate/... </Properties>
+  <Objects Count="N" Dependencies="1">
+    <ObjectDeps Name="Pad" Count="3"><Dep Name="Sketch"/><Dep Name="Prev"/></ObjectDeps>
+    <Object type="PartDesign::Pad" name="Pad" id="1234" />
+  </Objects>
+  <ObjectData Count="N">
+    <Object name="Pad">
+      <Properties Count="...">
+        <Property name="Profile" type="App::PropertyLinkSub">
+          <LinkSub value="Sketch" count="0"></LinkSub>
+        </Property>
+        <Property name="Length" type="App::PropertyLength"><Float value="10.0"/></Property>
+        <Property name="Placement" type="App::PropertyPlacement">
+          <PropertyPlacement Px="0" Py="0" Pz="0" Q0="0" Q1="0" Q2="0" Q3="1" A="0" Ox="0" Oy="0" Oz="1"/>
+        </Property>
+        <Property name="Shape" type="Part::PropertyPartShape">
+          <Part file="Pad.Shape.brp"/>
+          <ElementMap/>
+        </Property>
+      </Properties>
+    </Object>
+  </ObjectData>
+</Document>
+```
+
+样本中 `Sketcher::SketchObject` 带扩展：
+
+`<Extensions><Extension type="Part::AttachExtension" name="AttachExtension"/></Extensions>`，
+
+属性含 `AttachmentSupport`(LinkSubList)、`MapMode`(Enum)、`AttachmentOffset`(Placement)、`Geometry`、
+
+`Constraints`、`ExternalGeometry` 等。样本用 `ObjectDeps` 预声明依赖；省略关系不大但建议写出。
+
+### 3.3 草图几何 XML 模板（样本实测，写侧照此序列化）
+
+
+
+* 直线：`<Geometry type="Part::GeomLineSegment" id="1" migrated="1">` +
+
+  `<GeoExtensions count="1"><GeoExtension type="Sketcher::SketchGeometryExtension" id="1" internalGeometryType="0" geometryModeFlags="…0" geometryLayer="0"/></GeoExtensions>` +
+
+  `<LineSegment StartX StartY StartZ EndX EndY EndZ/>` + `<Construction value="0"/>`
+
+* 圆：`type="Part::GeomCircle"`，`<Circle CenterX CenterY CenterZ NormalX NormalY NormalZ AngleXU Radius/>`
+
+* 圆弧：`type="Part::GeomArcOfCircle"`，`<ArcOfCircle … StartAngle EndAngle/>`
+
+* 椭圆：`type="Part::GeomEllipse"`，`<Ellipse … MajorRadius MinorRadius AngleXU/>`
+
+* B 样条：`type="Part::GeomBSplineCurve"`，`<BSplineCurve PolesCount KnotsCount Degree IsPeriodic>` + `<Pole X Y Z Weight/>` + `<Knot …/>`
+
+约束：`<Constrain Type="6" Value="7.5" First="0" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" ElementIds="…" ElementPositions="…" IsDriving="1" IsVisible="1" IsActive="1" IsInVirtualSpace="0" Name="" LabelDistance="10" LabelPosition="0"/>`（枚举值见 `sketch/fcstd-types.ts`）。
+
+### 3.4 表达式
+
+`App::VarSet`（1.0+，`App::PropertyFloat`/`App::PropertyLength` 等）或 `Spreadsheet::Sheet` 单元格别名；
+
+引用形如 `<<Params>>.width` / `Params.width`。本仓 `src/expressions.ts` 已能解析这两类表达式目标，可用来做写侧回读校验。
+
+## 4. 核心设计
+
+### 4.1 两层语义：拓扑层特化 + 数值层保留
+
+faijs 是**过程式 DAG + JS 表达式 + 控制流 / 函数**；FCStd 是**重算型特征文档 + 标量表达式**。两者能力不对等：
+
+
+
+* **Layer A（拓扑，转换期特化）**：以参数绑定（脚本默认值，或 `--params k=v`）执行一次转换期求值，
+
+  把 `if/else` 分支、本机函数、几何查询驱动的参数全部解析成具体值，得到一张确定的 **特征图**。
+
+  拓扑一旦定下，不在文档里再分叉。
+
+* **Layer B（数值，文档内保留参数化）**：凡是只影响标量属性（长度 / 半径 / 厚度 / 角度 / Placement / 草图尺寸）的
+
+  faijs 参数与纯算术派生，提升为 `App::VarSet` 属性 + `ExpressionEngine` 绑定，FreeCAD 改一个数能整体重算。
+
+  无法表达成 FC 表达式的（如依赖 `bboxCenter`/`volume` 的派生）→ 转换期算成常量写入，账本标 `expr: 'frozen'`。
+
+这条划分就是「参数特化（`--params`）+ 可提升表达式」两层的边界，必须在账本里逐条记录。
+
+### 4.2 发射后端：Part 工作台 DAG 为基线
+
+faijs 的每条语句产出变量、可被多处引用，本质是 DAG。FreeCAD **Part 工作台对象天然是 DAG**
+
+（`Base`/`Tool`/`Source`/`Sections` 都是对象链接），可以做到「一条 faijs 语句 ↔ 一个 FC 对象」的同构映射，
+
+且天然支持多终端、共享中间体。因此：
+
+
+
+* **基线后端 = Part 工作台对象图**（`Part::Box`、`Part::Cylinder`、`Part::Cut`、`Part::Fuse`、
+
+  `Part::Extrusion`、`Part::Revolution`、`Part::Fillet` … + `Sketcher::SketchObject`）。
+
+* **PartDesign Body 提升**作为 Phase F4 可选优化：当一段语句满足「单一线性链、单 Tip、特征全是
+
+  Pad/Pocket/Revolution/Fillet…」时，把这段链整体包进 `PartDesign::Body`（Group + Tip），得到更符合
+
+  FreeCAD 用户习惯的树；不满足就留 Part 后端。两后端共享同一 IR 与映射表，只换发射器。
+
+### 4.3 保真度与处置（账本）
+
+对每条 faijs 语句（`sN`）和每个产出的 FC 对象记录：
+
+
+
+| 处置        | 含义                                         | 示例                                                   |
+| --------- | ------------------------------------------ | ---------------------------------------------------- |
+| `native`  | 原生 FC 特征，重算可恢复                             | `cad.box` → `Part::Box`；`cad.subtract` → `Part::Cut` |
+| `rebuilt` | 几何参数重建但失去部分语义（如草图仅几何无驱动约束）                 | `sketchOnPlane(contours)` → `SketchObject` 无约束       |
+| `frozen`  | `Part::Feature` + 转换期 BREP（可显示、不可参数编辑）     | 暂未映射的 op；`--allow-frozen` 才允许                        |
+| `datum`   | 结构 / 参数载体                                  | `App::VarSet`、`Body`、`App::Origin`                   |
+| `gap`     | 判不了 / 不支持，**默认拒绝发货**（CLI 非 0 退出、不写 .FCStd） | 未知库 op、装配关节、缺外部资产                                    |
+
+门禁规则沿用本仓口径：`gap` 存在即失败；`frozen` 需显式开关且单独统计，不计入 native 覆盖率。
+
+## 5. 架构与模块划分
+
+新增目录 `src/to-fcstd/`（与现有 FCStd→faijs 管线并列，不混用命名）：
+
+
+
+```
+src/to-fcstd/
+  frontend.ts      # 消费 faijs L0：analyzeCode / expandChains / StatementSummary + 表达式 AST
+  rehearse.ts      # 转换期求值：CadRuntime.execute(...) → 参数值 + 每变量 Shape/brep 文本（facts）
+  ir.ts            # FeatureGraph IR：节点/边/草图/固化/账本类型
+  plan.ts          # 静态映射表：语句 → IR 节点（或 rebuilt/frozen/gap 判定）
+  topology.ts      # 选择器 → 几何签名 → 目标形状边/面序号对齐（§5.3）
+  expressions.ts   # faijs 参数/表达式 → VarSet 属性 + FC 表达式（可提升性判定）
+  emit/document-xml.ts   # Document.xml 序列化（对象模板 + 属性类型序列化器）
+  emit/sketch-xml.ts     # SketchObject：Geometry/Constraints/Attachment/Placement
+  emit/shape-brp.ts      # Part::PropertyPartShape + .brp 缓存成员
+  emit/gui-xml.ts        # GuiDocument：颜色/透明度/可见性（外观方法）
+  emit/zip.ts            # 归档打包（members: Document.xml [+GuiDocument.xml][+*.brp]）
+  ledger.ts        # FcMapping（per-statement + per-object）
+  verify.ts        # 静态结构检查 + 自读回校验 + 可选 FreeCADCmd 重算比对
+  cli.ts           # faijs-freecad-convert to-fcstd <in.fai.js> -o <out.FCStd> [--params k=v] [--allow-frozen]
+```
+
+### 5.1 前端（`frontend.ts` + `rehearse.ts`）
+
+
+
+1. 调 faijs 官方 `analyzeCode` 拿语句表；对链式语句调 `expandChains` 展开；
+
+   每条语句得到 `(id, ns.callee, positional, args, outputs, refs, hasComputedArgs)`。
+
+2. `rehearse`：在 Node 宿主 + occt-wasm（与现有 `convert.ts` 同一套 `@faicad/faijs/node` 装配）里执行脚本：
+
+* 用 `ExecuteOptions.beforeStatement` 按语句抓取值；`ExecutionResult.outputs` 取每个变量形状；
+
+* 对需要 BREP 的节点用 `cad.exportBrep` 导出文本；
+
+* 产出 `Facts { values: Map<stmtId, ArgValues>, shapes: Map<PartName, Shape>, breps: Map<PartName,string>, terminals, failedAt? }`。
+
+* 执行失败（`failedAt`）→ 转换失败，原样报 faijs 行号与诊断，不做修补。
+
+1. **事实只供已判定节点填值与校验**：`plan.ts` 先按 callee + 静态参数形态决定节点类型，再向 `Facts` 要具体数值。
+
+### 5.2 参数与表达式提升（`expressions.ts`）
+
+
+
+* 收集顶层 `const` 标量声明（字面量或纯算术，含 `MM` 等常量折叠）→ 建 `App::VarSet` 名 `Params`，每个参数一个属性。
+
+* 把命中「可提升」的 FC 属性（`Length`/`Radius`/`Height`/`Angle`/`Placement`/`AttachmentOffset`、草图约束 `Value`…）
+
+  写成 `expression="Params.<name> * 2"` 并填当前求值结果。
+
+* 判定表（静态）：
+
+
+
+| faijs 形态                        | 处置                                       |
+| ------------------------------- | ---------------------------------------- |
+| 字面量 / `params` 注入               | 直接值；若参与了下游表达式，在 VarSet 里可见               |
+| 纯算术 / 单位换算（+ - \* / 括号、Math.\*） | 尝试提升为 FC 表达式（FC 支持算术、括号、`Math.` 同名函数大部分） |
+| 三元 /if 里的数值                     | 若条件参数在 VarSet 可表达为算子则保留，否则特化冻结           |
+| 依赖几何查询（`bboxCenter` 等）          | 转换期求值成常量，账本 `expr: 'frozen-query'`       |
+| 控制流决定拓扑                         | Layer A 特化；账本注明哪个分支被固定                   |
+
+### 5.3 拓扑对齐（`topology.ts`，本方案最大技术风险）
+
+`fillet`/`chamfer`/`shell`/`sketchOnFace`/`punchHole` 在 faijs 侧用**选择器字符串**（如 `"|Z"`、`">Z"`）
+
+或拓扑引用定位边 / 面；FreeCAD 原生特征却用**1 起始序号** `EdgeN`/`FaceN`。两边内核都是 OCCT，
+
+但拓扑编号不保证跨构建一致。静态解法：
+
+
+
+1. 在转换期 `rehearse` 得到的**基体形状**上解析选择器，得到被选边 / 面的**几何签名**
+
+   （边的端点 / 中点 / 圆心 / 半径 / 长度；面的质心 / 法向 / 面积 / 曲面类型）。
+
+2. 同一条基体 BREP 用 `TopExp::MapShapes` 的确定性枚举顺序（`getSubShapes(shape,'edge'|'face')`）编号，
+
+   用签名匹配得到 `EdgeN`/`FaceN`。
+
+3. 判定规则：签名**唯一匹配**才发射原生 `Part::Fillet`/`Part::Chamfer`/`Part::Thickness`/ 附着面；
+
+   不唯一或重合 → gap（或 `--allow-frozen` 下 frozen），绝不猜序号。
+
+4. 写出前可选 FreeCADCmd 重算比对（§6）验证序号在 FreeCAD 侧成立。
+
+> 说明：基体节点本身是原生特征时，FreeCAD 重算会重新生成基体并重新枚举子形状；本方案要求基体拓扑与
+> 转换期内核构造顺序一致（同一 OCCT 操作序列），并通过重算校验兜底。落在对齐规则之外的（如 brepkit 引擎产物）
+> 一律按「不唯一 → gap/frozen」处理。
+
+### 5.4 IR 与发射
+
+`ir.ts` 最小节点形态（可 JSON 序列化，便于账本 / 测试）：
+
+
+
+```
+type FcNode =
+  | { kind: 'sketch'; id: string; geometry: FcstdSketchGeom[]; constraints: FcstdSketchCon[];
+      placement?: Placement; attachTo?: { object: string; mapMode: string }; note?: string }
+  | { kind: 'feature'; id: string; type: string;        // e.g. 'Part::Box'
+      refs: Record<string, NodeRef>;                    // 属性名 → 上游节点/值
+      props: Record<string, FcPropValue>;               // 数值/枚举/向量/Placement/表达式
+      statementId: string; fidelity: 'native'|'rebuilt' }
+  | { kind: 'frozen'; id: string; brep: string; placement?: Placement;
+      statementId: string; reason: string }
+  | { kind: 'datum'; id: string; type: 'App::VarSet'; props: Record<string, number|string> }
+  | { kind: 'gap'; id: string; statementId: string; reason: string };
+```
+
+发射器为每种 `type` 维护一个**属性模板**（必填属性 + 属性类型 → XML 序列化器），对象的 XML 只按模板输出；
+
+模板由 P0 的 FCStd 样板夹具锁定（见 §7）。
+
+## 6. 静态验证与门禁（`verify.ts`）
+
+
+
+1. **发射前结构自检**（纯静态）：节点 id 唯一、引用存在且无环、每个 `type` 有模板、所有数值有限、枚举值合法、
+
+   草图约束只含 FreeCAD 1..21、`noops` 已记账。
+
+2. **自读回校验**（必跑）：用 `src/unpack.ts` + `parseDocumentXml` + `parseSketchObject` + `parseExpressionEngine`
+
+   读回产物：对象数 / 类型 / 链接与 IR 一致；草图几何与约束可解析；表达式可解析。
+
+3. **几何一致性**（必跑）：对每个 terminal/frozen 形状，比较「写入的 `.brp`」与「faijs 转换期形状」的
+
+   volume/bbox/ 面数（容差阈值）；对草图面比较面积 / 轮廓点数。
+
+4. **FreeCAD 重算校验**（可选门禁，检测到 `FreeCADCmd` 或 `freecadcmd` 时启用）：headless 打开 `.FCStd`，
+
+   `doc.recompute()`，逐对象比较 `Shape.Volume`/`BoundBox` 与 faijs 转换期结果；不通过则整份降级 / 报错。
+
+5. **账本门禁**：任何 `gap` 未消解 → 转换失败不落地；`frozen` 比例、native 覆盖率、表达式提升率写入
+
+   `report.json`（与 CLI 输出），作为覆盖率回归指标。
+
+## 7. 映射总表（faijs op → FCStd）
+
+> 属性名以 P0 样板为准；表中「native」= 原生对象直接可重算，「rebuilt」= 几何重建无完整约束 / 语义，
+> 「frozen」=
+> `Part::Feature`
+> \+ BREP，「gap」= 不支持。
+
+### 7.1 创建 / 图元
+
+
+
+| faijs                         | FCStd 对象（关键属性）                                                                                    | 保真度    |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- | ------ |
+| `cad.box(w, d, h, {pnt})`     | `Part::Box`：Length=w, Width=d, Height=h, Placement.Base=pnt（faijs `pnt` 为最小角点，与 FreeCAD 盒子局部原点一致） | native |
+| `cad.cylinder(r, h, {pnt})`   | `Part::Cylinder`：Radius, Height, Placement（pnt 基点语义需 P0 夹具核对）                                     | native |
+| `cad.cone(r1, r2, h)`         | `Part::Cone`：Radius1, Radius2, Height                                                             | native |
+| `cad.sphere(r)`               | `Part::Sphere`：Radius                                                                             | native |
+| `cad.wedge(...)`              | `Part::Wedge`（参数面映射）                                                                              | native |
+| `cad.torus/screw` 等           | 有 Part 对应则 native；否则 frozen/gap                                                                   | 视 op   |
+| `cad.import_step/import_brep` | `Part::Feature` + Shape（外部几何，来源文件缺失即 gap）                                                         | frozen |
+| `cad.sdf`                     | 无 FC 对应                                                                                           | gap    |
+
+### 7.2 布尔 / 组合
+
+
+
+| faijs                          | FCStd                                           | 说明                                                     |
+| ------------------------------ | ----------------------------------------------- | ------------------------------------------------------ |
+| `union(a, b, …)` / `.join()`   | `Part::Fuse`（2 元）或 `Part::MultiFuse`（Shapes 链表） | 保 DAG 链接，不烘焙                                           |
+| `subtract(a, b, …)` / `.cut()` | 逐工具 `Part::Cut`（Base = 前结果，Tool = 当前）           | n 工具 → n 个 Cut 节点                                      |
+| `intersect(a, b)`              | `Part::Common` / `Part::MultiCommon`            |                                                        |
+| `boolean([base], tools, mode)` | 按 mode 同上                                       |                                                        |
+| `compound({members})`          | `Part::Compound`（Links）                         | native                                                 |
+| \`pattern(rule, {as:'fuse'     | 'shapes'})\`                                    | 副本 `App::Link` + Placement（+ fuse 时 `Part::MultiFuse`） |
+| `group/assembly/do_assemble`   | `App::Part` 容器 + `App::Link` 放置；关节约束            | 放置 native，关节 gap                                       |
+
+### 7.3 草图与草图驱动实体
+
+
+
+| faijs                                                                 | FCStd                                                                                                                                                                            | 说明                         |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `beginSketch(plane).…​.build()` / `createSketch(shapes, constraints)` | `Sketcher::SketchObject`：Geometry 用 `toFreeCadGeoms`，Constraints 过滤 `toFreeCadConstraints`（丢 Type=100，记 `noops`）；`AttachmentSupport` 绑 Body/Origin 基准面，`Placement` 按平面（XY/XZ/YZ） | native（有完整约束）/rebuilt（仅坐标） |
+| 终端 `.extrude(len, …)` / `cad.extrude(profile, {length})`              | `Part::Extrusion`：Base→Sketch / 面，Dir、DirMode、LengthFwd、Solid、TaperAngle                                                                                                         | native                     |
+| `extrude` 的 `upTo`/`baseFeature`/`offset` 模式                          | 无 Part::Extrusion 等价（需 `PartDesign::Pad` Type=UpToFace 或 frozen）                                                                                                                 | frozen/gap，看能否静态定位目标面      |
+| `revolve(profile, {axis, angle})`                                     | `Part::Revolution`：Source→Sketch / 面，Axis/Base, Angle, Solid                                                                                                                     | native                     |
+| `sweep(section, path)`                                                | `Part::Sweep`：Spine（Sketch as wire）                                                                                                                                              | native                     |
+| `loft([sections])`                                                    | `Part::Loft`：Sections 链表                                                                                                                                                         | native                     |
+| `sketchOnPlane({contours, plane})`                                    | `Sketcher::SketchObject`（坐标由 `plane` 定 Placement；无约束→rebuilt）                                                                                                                    | rebuilt                    |
+| `sketchOnFace/punchHole`                                              | 面序号对齐后建附着 Sketch + `Part::Extrusion`/`Part::Cut`；对不齐→frozen                                                                                                                      | 视对齐                        |
+| `profile / wire / svgExtrude / text`                                  | Sketch 几何或 `Draft::ShapeString`；字体资源缺失→gap                                                                                                                                       | rebuilt/frozen             |
+
+### 7.4 修饰 / 变换 / 挖孔
+
+
+
+| faijs                                   | FCStd                                                                             | 说明                       |
+| --------------------------------------- | --------------------------------------------------------------------------------- | ------------------------ |
+| `fillet(shape, {edges, radius})`        | `Part::Fillet`：Base, Edges=\[\[EdgeN, r, r]…]                                     | 须 §5.3 对齐；不唯一→gap/frozen |
+| `chamfer(shape, {edges, …})`            | `Part::Chamfer`：Base, Edges=\[\[EdgeN, d1, d2]…]                                  | 同上                       |
+| `shell(shape, {openFaces, thickness})`  | `Part::Thickness`（面序号对齐）                                                          | 同上                       |
+| `drill/hole({at, radius, axis, depth})` | `Part::Cylinder`（按位姿 / 深度）+ `Part::Cut`                                           | native（纯参数构造，不依赖选择器）     |
+| `pocket({profile, depth})`              | Sketch/`Part::Extrusion` + `Part::Cut`                                            | native                   |
+| `translate/rotate_euler/place`          | 单一消费者→并入上游特征 `Placement`（`T∘R` 与 faijs `place` 一致）；多消费者→`App::Link` + `Placement` | native                   |
+| `mirror`                                | `Part::Mirroring`（Source, Normal, Base）                                           | native                   |
+| `scale/scale3d/applyMatrix/alignTo`     | 可并入上游或 `Draft::Scale`/`Draft::Clone`；否则 frozen                                    | 视情况                      |
+| 选择器类（\`edges:"                          | Z"`, `face: ">Z"\`）                                                               | 转换期在基体形状上解析为签名（§5.3）     |
+
+### 7.5 非建模语句与视图
+
+
+
+* 查询（`bbox*`/`volume`/`faceNormal`/`sections`/`compareSections`）：不产 FC 对象；结果进 `Facts`。
+
+* `keep()`：不产对象；标记输出的 `Visibility=true`，被消费中间体 `Visibility=false`。
+
+* 外观方法（color/opacity/ 材质）：写 `GuiDocument.xml` 对应 ViewProvider 的 `ShapeColor` / `Transparency` /
+
+  `ShapeAppearance`；无 GuiDocument 时仅写账本不落盘（可选）。
+
+* 导出语句（exportBrep/exportStl 等）：忽略（账本注记 `non-modeling`）。
+
+## 8. 分阶段实施
+
+
+
+| 阶段                          | 内容                                                                                                                                                                                                            | 验收                                                                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **F0 样板与写层骨架**              | 收集 / 生成各对象类型的 FCStd 样板（优先用真实 FreeCAD 生成一次参考 .FCStd：`Part::Box`/`Cylinder`/`Cut`/`Fuse`/`Extrusion`/`Revolution`/`Fillet`/`Chamfer`/`SketchObject`/`App::VarSet`）；落 `emit/zip.ts` + `document-xml.ts` 属性序列化器模板 | 手写最小 `Part::Box` 文档 → `unpackFcstd`/`parseDocumentXml` 读回一致；FreeCADCmd（若有）打开无报错                                                             |
+| **F1 前端与 IR**               | `frontend.ts` + `rehearse.ts` + `ir.ts` + `ledger.ts`；`expandChains` 展开；`Facts` 采集；账本 schema                                                                                                                  | 对现有 `.fai.js` fixtures 全量产出 IR + 账本，执行失败与 gap 均显式                                                                                           |
+| **F2 草图 + 图元 + 布尔 + 拉伸**    | `sketch-xml.ts`（`toFreeCadGeoms`/`toFreeCadConstraints`，过滤 Type 100 与 noops）；`Part::Box/Cylinder/Cone/Sphere`、`Part::Fuse/Cut/Common`、`Part::Extrusion/Revolution`、`Part::Compound`；`VarSet` + 表达式提升（§5.2）    | 典型草图链（`beginSketch('XY').rect(...).circle({hole:true}).extrude(10)`）→ FCStd → 现有 FCStd→faijs 管线读回 → 几何（volume/bbox/ 面数）与源一致；账本 native 覆盖率达标 |
+| **F3 变换 / 挖孔 / 修饰 / 拓扑对齐**  | `translate/place` 并入或 Link；`hole`/`pocket`；`topology.ts` + `Part::Fillet/Chamfer/Thickness`；`mirror`；`sweep/loft`                                                                                             | 选择器对齐单测（唯一匹配 / 不唯一→gap）；含圆角 / 挖孔的端到端夹具通过                                                                                                    |
+| **F4 Body 提升 + 校验门禁 + CLI** | 线性链提升 `PartDesign::Body`（可选）；`verify.ts` 四级校验；CLI `to-fcstd` + `--params` + `--allow-frozen` + `report.json`；批量模式                                                                                             | 旧语料回归：FCStd→faijs→FCStd 往返几何一致率统计；gap 时 exit≠0 不落盘                                                                                          |
+| **F5 外观 / 装配 / 扩展**         | `gui-xml.ts` 颜色透明度；`App::Part`/`App::Link` 放置树；`Draft::ShapeString`/`array` 等补充映射；库（gears/sheetmetal）逐 op 评估                                                                                                  | 外观夹具；装配放置夹具；新 op 默认 gap 直到映射表登记                                                                                                             |
+
+## 9. 风险与决策点
+
+
+
+1. **拓扑序号漂移（最高风险）**：`EdgeN`/`FaceN` 跨 OCCT 构建或重算顺序可能不一致。缓解：几何签名唯一匹配 +
+
+   重算门禁 + 不唯一即 gap/frozen；禁止按「猜序号」发射。
+
+2. **Part 特征 XML 属性细节**：各 FreeCAD 版本的属性名 / 枚举值有差异（如 `Part::Revolution`、`Part::Sweep`、
+
+   `Part::Fillet` 的 `Edges` 编码）。缓解：F0 样板夹具锁模板；属性值只写模板允许项；读层回读校验必过。
+
+3. **草图约束保真**：faijs 约束（含 `ArcAngle`、参考约束、InternalAlignment）与 FreeCAD 约束枚举不完全等价。
+
+   `toFreeCadConstraints` 的 `noops` 与 Type 100 必须显式过滤并记账；宁可草图 `rebuilt`（纯坐标）也不写非法约束。
+
+4. **控制流与函数特化**：faijs 脚本对参数敏感时，产出的是「某组参数下的实例」。缓解：`--params` 显式化；
+
+   拓扑相关参数在账本 `specializedParams` 记录；纯数值仍走表达式提升。
+
+5. **几何缓存一致性**：`.brp` 是重算前的缓存，若特征属性有误，FreeCAD 重算会覆盖成不同形状。缓解：默认写 `.brp`
+
+   且 F4 起启用重算校验；重算不可用环境下至少完成自读回 + BREP 体积 / 包围盒比对。
+
+6. **版本依赖**：先升本仓 devDependency 到 faijs 0.50.x 同一版本线，再开工。
+
+## 10. 决策（2026-12-19 已确定）
+
+- **D1 严格**：未映射/不可表达 op 默认显式 gap，拒绝发货（CLI 非 0 退出、不写文件）；`--allow-frozen` 才降级 `Part::Feature` 冻结并记 `frozen`。
+- **D2 本机有 FreeCAD**：FreeCADCmd 重算校验作为真实门禁（测试要求 `ran===true` 且通过）。
+- **D3 先 Part 后端**：首版 Part 工作台对象图；PartDesign Body 提升 pass 留到 F4。
+
+## 11. 实施状态（2026-12-19）
+
+已完成 F0–F2 纵向切片（`src/to-fcstd/`）：
+
+- `ir.ts`（IR/账本/gap 错误）、`frontend.ts`（expandChains + extractMetadata + 参数算术求值）、
+  `rehearse.ts`（转换期执行 + `cad.exportBrep` 缓存采集）、`plan.ts`（静态映射表 + 严格/冻结策略）、
+  `xml.ts`（Document.xml 属性模板，锁定自本机 FreeCAD 1.1.4 真实样板）、`verify.ts`（自读回 + FreeCADCmd 重算校验）、
+  `convert.ts`（管线）、`cli.ts`（`faijs-freecad-to-fcstd`，已加入 `package.json` bin）。
+- 原生映射已覆盖：`box`/`cylinder`/`cone`/`sphere`、`union`/`subtract`/`intersect`（二元；>2 操作数 union/intersect 走 `Part::MultiFuse`/`Part::MultiCommon`，变参 subtract 显式 gap）、
+  `compound`、`createSketch`（canonical `geoms`+`constraints`，脚本面角度 deg→rad，过滤 ArcAngle=100 并记账）、`extrude`（长度/向量/normal/mode/backwardLength；upTo 等 gap）、`revolve`。
+- 校验：`src/to-fcstd/to-fcstd.test.ts` 4 项全过；每个用例经本机 `freecadcmd` 强制 touch + recompute 比对 volume/bbox。
+- 待办（按方案阶段）：F2 余项 `App::VarSet` 表达式提升；F3 变换/挖孔/圆角/倒角与拓扑对齐、`beginSketch` builder 链；F4 PartDesign Body 提升 pass + 批量回归；F5 GuiDocument 外观、装配。
