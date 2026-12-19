@@ -154,6 +154,26 @@ describe('M5 codegen', () => {
     expect(origin).toMatchObject({ disposition: 'preserved-only' });
   });
 
+  // P0-1: faijs removed `centered` (and `align`) from primitive params — its
+  // `rejectAlignParams` admits only `at`, so emitting the key throws
+  // E_ARGS_REMOVED at run time. FCStd's box corner / cylinder base-center
+  // placement is exactly faijs's default semantics, so the emission must drop
+  // the key entirely. Assert at the SOURCE level, not just the call object.
+  it('emits no removed `centered` parameter for Part::Box / Part::Cylinder', () => {
+    const doc: FcstdDocument = {
+      objects: [
+        simpleObj('Part::Box', 'Box'),
+        simpleObj('Part::Cylinder', 'Cyl'),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const r = generateModel(doc, new Map(), NO_CONTOURS, 'test');
+    expect(r.code).toContain('cad.box(');
+    expect(r.code).toContain('cad.cylinder(');
+    expect(r.code).not.toContain('centered');
+  });
+
   // A2 (2026-09-28 plan, D2 (b)): when the convert-time precheck produced
   // canonical inputs (solve status !== failed), the sketch emits a PARAMETRIC
   // `cad.createSketch({ geoms, constraints })` — geometry AND constraints travel
@@ -2228,5 +2248,76 @@ describe('G3-1: fillet/chamfer edgeRefs anchor at the chain accumulator', () => 
     expect(r.code).toMatch(/cad\.edgeRef\(Body__chain, 4\)/);
     expect(r.code).toMatch(/cad\.fillet\(Body__chain,/);
     expect(r.code).not.toMatch(/cad\.edgeRef\(Pad003,/);
+  });
+});
+
+// ------------------------------------------------------------------ P0-4
+// Truth-root revival (container-less documents) must not re-apply a frame the
+// emitted build already carries. A3 lifts an attached sketch's frame into its
+// explicit `plane:` block (`frameCarriers`), so the sketch var — and every
+// call fed by it — lands in world coordinates; the feature's own Document
+// Placement is that SAME attachment frame, so the revival `cad.place` applies
+// it a second time. Measured on Winch-Model1-Roll-Vertical (Sketch001 plane
+// origin z=10 + revive place z=10 -> bbox z [0,154] vs truth [0,82]) and
+// Tapon/Caisson (the revolved solid already stands in the sketch's Rx(90deg)
+// plane). M8.3 has the matching guard for the feature level
+// (`sketchCarriesFrame`); this locks the revival boundary.
+describe('P0-4: revival does not double-apply a baked sketch plane frame', () => {
+  const RX90 = {
+    name: 'Placement', type: 'App::PropertyPlacement', tagName: 'Property',
+    children: [{
+      name: 'PropertyPlacement', type: '', tagName: 'PropertyPlacement',
+      children: [], valueXml: '', valueText: '',
+      attributes: { Px: '0', Py: '0', Pz: '0', Q0: '0.7071067811865476', Q1: '0', Q2: '0', Q3: '0.7071067811865476' },
+    }],
+    valueXml: '', valueText: '', attributes: {},
+  } as never;
+  const RX90_PLACEMENT = { p: [0, 0, 0] as [number, number, number], q: [0.7071067811865476, 0, 0, 0.7071067811865476] as [number, number, number, number] };
+
+  // `frameOnSketch` decides whether the SKETCH carries its frame (A3 plane).
+  // The root feature's own Document Placement is ALWAYS Rx(90deg) so the
+  // revival boundary has a non-identity Placement to apply in both variants.
+  function revivalDoc(frameOnSketch: boolean): FcstdDocument {
+    const sketch = simpleObj('Sketcher::SketchObject', 'Sketch', { Shape: { file: 'Sketch.Shape.brp' } });
+    const rev = simpleObj('Part::Revolution', 'Revolve', {
+      Source: { value: 'Sketch' }, Angle: { value: '360' },
+      Axis: { valueX: '0', valueY: '0', valueZ: '1' },
+      Shape: { file: 'Revolve.Shape.brp' },
+    });
+    rev.properties.set('Placement', RX90);
+    if (frameOnSketch) sketch.properties.set('Placement', RX90);
+    return { objects: [sketch, rev], typeIndex: new Map(), meta: new Map() };
+  }
+
+  function generate(frameOnSketch: boolean) {
+    const inputs = new Map([['Sketch', {
+      geoms: [
+        { kind: 'line' as const, x1: 0, y1: 0, x2: 10, y2: 0 },
+        { kind: 'line' as const, x1: 10, y1: 0, x2: 10, y2: 10 },
+      ],
+      constraints: [],
+    }]]);
+    const placements = frameOnSketch ? new Map([['Sketch', RX90_PLACEMENT]]) : undefined;
+    return generateModel(
+      revivalDoc(frameOnSketch), new Map(), NO_CONTOURS, 't',
+      placements, undefined, undefined, undefined, undefined, inputs,
+    );
+  }
+
+  it('emits the plane frame and NO revival place for the root built on it', () => {
+    const r = generate(true);
+    // the sketch frame rides inside cad.createSketch...
+    expect(r.code, 'fixture must emit a plane frame').toContain('"origin"');
+    expect(r.code).toContain('"normal"');
+    // ...so neither the sketch nor the revolved root may be placed again.
+    expect(r.code, `unexpected cad.place:\n${r.code}`).not.toMatch(/cad\.place\(/);
+    expect(r.code).not.toContain('__fp');
+  });
+
+  it('control: without the baked frame the revival place IS still emitted', () => {
+    // Proves the fixture reaches the revival boundary at all — reverting the
+    // suppression keeps this variant green (mutation-verified).
+    const r = generate(false);
+    expect(r.code).toContain('let Revolve__fp = cad.place(Revolve, { rotation: [0.7071067811865476,0,0,0.7071067811865476], position: [0,0,0] });');
   });
 });

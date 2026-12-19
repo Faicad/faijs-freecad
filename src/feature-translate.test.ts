@@ -132,11 +132,17 @@ describe('M4.2 primitives', () => {
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
       expect(v.calls[0]!.op).toBe('cad.box');
-      expect(v.calls[0]!.params).toMatchObject({ width: 20, depth: 30, height: 10, at: [5, 0, 1] });
+      expect(v.calls[0]!.params).toEqual({ width: 20, depth: 30, height: 10, at: [5, 0, 1] });
+      // P0-1 regression: `centered` is a REMOVED faijs parameter
+      // (rejectAlignParams only admits `at`); emitting it throws
+      // E_ARGS_REMOVED at run time. FCStd's corner-at-placement semantics is
+      // exactly faijs box's default (min corner at pnt).
+      expect('centered' in v.calls[0]!.params).toBe(false);
+      expect(JSON.stringify(v.calls[0]!.params)).not.toContain('centered');
     }
   });
 
-  it('translates Part::Cylinder', () => {
+  it('translates Part::Cylinder without the removed centered parameter', () => {
     const cyl = obj('Part::Cylinder', 'Cyl', [
       prop('Radius', { name: 'Float', attrs: { value: '7.5' } }),
       prop('Height', { name: 'Float', attrs: { value: '40' } }),
@@ -145,7 +151,12 @@ describe('M4.2 primitives', () => {
     ]);
     const v = translateObject(cyl, () => undefined);
     expect(v.kind).toBe('translated');
-    if (v.kind === 'translated') expect(v.calls[0]!.op).toBe('cad.cylinder');
+    if (v.kind !== 'translated') return;
+    expect(v.calls[0]!.op).toBe('cad.cylinder');
+    // P0-1: base center at placement is faijs cylinder's default; no `centered`.
+    expect(v.calls[0]!.params).toEqual({ radius: 7.5, height: 40, at: [0, 0, 0] });
+    expect('centered' in v.calls[0]!.params).toBe(false);
+    expect(JSON.stringify(v.calls[0]!.params)).not.toContain('centered');
   });
 });
 
@@ -1325,20 +1336,59 @@ describe('M4.7 patterns (LinearPattern / PolarPattern)', () => {
     expect(v).toMatchObject({ kind: 'baked', reason: 'linear-pattern-edge-dir-unsupported' });
   });
 
-  it('translates PolarPattern over a source around the Z axis', () => {
+  // P0-2: FreeCAD `Angle` is the TOTAL span; the emitted `angleStep` is the
+  // per-copy step and follows calculateTransformations exactly:
+  //   |Angle−360| < eps ⇒ step = Angle/Occurrences   (two copies in 360° are 180° apart)
+  //   otherwise         ⇒ step = Angle/(Occurrences−1) (first and last sit at the ends)
+  // faijs rejects |angleStep| >= 360 for count > 1, so the raw total is invalid.
+  const polarLiterals = (
+    angle: string,
+    occurrences: string,
+    extra: Array<{ name: string; child: string; attrs: Record<string, string> }> = [],
+  ) => {
     const pp = obj('PartDesign::PolarPattern', 'PP', [
       prop('Source', { name: 'Link', attrs: { value: 'Pad' } }),
       prop('Axis', { name: 'LinkSub', attrs: { value: 'Z_Axis' } }),
-      prop('Angle', { name: 'Float', attrs: { value: '360' } }),
-      prop('Occurrences', { name: 'Integer', attrs: { value: '4' } }),
+      prop('Angle', { name: 'Float', attrs: { value: angle } }),
+      prop('Occurrences', { name: 'Integer', attrs: { value: occurrences } }),
+      ...extra.map((e) => prop(e.name, { name: e.child, attrs: e.attrs })),
     ]);
     const v = translateObject(pp, (dep) => (dep === 'Pad' ? 'Pad' : undefined));
     expect(v.kind).toBe('translated');
-    if (v.kind === 'translated') {
-      expect(v.calls[0]!.op).toBe('cad.circularPattern');
-      expect(v.calls[0]!.inputs).toEqual(['Pad']);
-      expect(v.calls[0]!.literals).toEqual([[0, 0, 1], 4, 360]);
-    }
+    if (v.kind !== 'translated') return [];
+    expect(v.calls[0]!.op).toBe('cad.circularPattern');
+    expect(v.calls[0]!.inputs).toEqual(['Pad']);
+    return v.calls[0]!.literals as unknown[];
+  };
+
+  it('translates a full-turn PolarPattern to a per-copy step of Angle/Occurrences', () => {
+    expect(polarLiterals('360', '4')).toEqual([[0, 0, 1], 4, 90]);
+  });
+
+  it('translates a partial-angle PolarPattern to Angle/(Occurrences−1)', () => {
+    // 180° over 3 instances spans 0/90/180 (not 0/60/120).
+    expect(polarLiterals('180', '3')).toEqual([[0, 0, 1], 3, 90]);
+    // Corpus shape: OpenLung Flapper — 24° over 4 instances.
+    expect(polarLiterals('24', '4')).toEqual([[0, 0, 1], 4, 8]);
+  });
+
+  it('reads the step from Offset in Spacing mode instead of dividing the total angle', () => {
+    const lits = polarLiterals('180', '5', [
+      { name: 'Mode', child: 'Integer', attrs: { value: '1' } },
+      { name: 'Offset', child: 'Float', attrs: { value: '30' } },
+    ]);
+    expect(lits).toEqual([[0, 0, 1], 5, 30]);
+  });
+
+  it('bakes a Spacing-mode PolarPattern whose Offset cannot be read (never a guessed step)', () => {
+    const pp = obj('PartDesign::PolarPattern', 'PP', [
+      prop('Source', { name: 'Link', attrs: { value: 'Pad' } }),
+      prop('Axis', { name: 'LinkSub', attrs: { value: 'Z_Axis' } }),
+      prop('Mode', { name: 'Integer', attrs: { value: '1' } }),
+      prop('Occurrences', { name: 'Integer', attrs: { value: '5' } }),
+    ]);
+    const v = translateObject(pp, (dep) => (dep === 'Pad' ? 'Pad' : undefined));
+    expect(v).toMatchObject({ kind: 'baked', reason: 'polar-pattern-spacing-mode-missing-offset' });
   });
 
   it('bakes PolarPattern referencing an edge/vertex axis (unsupported)', () => {
@@ -2474,9 +2524,13 @@ describe('P2-F1 Part::Feature prism rebuild (brep-analytic wiring)', () => {
     expect(call.inputs).toEqual(['Pad', 'Pocket']);
   });
 
-  it('wraps cap arc angles in * RADIAN (the sketchOnPlane degree-read boundary)', () => {
-    // a contour with one arc: angles are RADIANS in the canonical contours;
-    // the op reads degrees, so the emission must wrap them (D8 gotcha).
+  it('lowers cap arcs to centerStartEndArc (never an angle slot at the degree-read boundary)', () => {
+    // A contour with one arc: canonical contours carry RADIANS around (cx, cy),
+    // but faijs reads legacy `arc` angle slots through `angleSlotToRadians`,
+    // whose value-only radian heuristic mis-reads the small DEGREE values that
+    // `* RADIAN` folding produces — no expression form can opt out. So the
+    // emission must carry NO angles: `centerStartEndArc` is consumed directly,
+    // and its two endpoints must sit exactly on one circle.
     const arc = arcSegment([0, 0], [10, 5], [20, 0]);
     expect(arc).toBeDefined();
     const contour: DraftContour = { segments: [arc!, lineSegment([20, 0], [0, 0])], closed: true };
@@ -2485,11 +2539,26 @@ describe('P2-F1 Part::Feature prism rebuild (brep-analytic wiring)', () => {
     expect(v.kind).toBe('translated');
     if (v.kind !== 'translated') return;
     const face = v.calls[0]!;
-    const contours = face.params['contours'] as { segments: { kind: string; startAngle?: unknown }[] }[];
-    const seg = contours[0]!.segments[0]!;
-    expect(seg.kind).toBe('arc');
-    expect(isJsExpr(seg.startAngle)).toBe(true);
-    if (isJsExpr(seg.startAngle)) expect(seg.startAngle.__jsExpr).toMatch(/\* RADIAN$/);
+    const contours = face.params['contours'] as {
+      segments: { kind: string; cx?: unknown; cy?: unknown; x1?: unknown; y1?: unknown; x2?: unknown; y2?: unknown; direction?: unknown }[];
+    }[];
+    const [seg, line] = contours[0]!.segments;
+    expect(seg!.kind).toBe('centerStartEndArc');
+    expect(seg!.direction).toBe('cw');
+    for (const k of ['cx', 'cy', 'x1', 'y1', 'x2', 'y2'] as const) {
+      expect(typeof seg![k], k).toBe('number');
+    }
+    // Exactly on one circle: |start−c| === |end−c| (faijs rebuilds the curve
+    // from one radius; a mismatch here resurfaces as E_PROFILE_OPEN).
+    const num = (v: unknown): number => v as number;
+    const cx = num(seg!.cx), cy = num(seg!.cy);
+    const r1 = Math.hypot(num(seg!.x1) - cx, num(seg!.y1) - cy);
+    const r2 = Math.hypot(num(seg!.x2) - cx, num(seg!.y2) - cy);
+    expect(Math.abs(r1 - r2)).toBeLessThan(1e-9);
+    // Junction unification: this arc's end IS the line's start, its start IS
+    // the line's end (closed seam) — bit-exact, not merely close.
+    expect([seg!.x2, seg!.y2]).toEqual([line!.x1, line!.y1]);
+    expect([seg!.x1, seg!.y1]).toEqual([line!.x2, line!.y2]);
   });
 
   it('falls through to the explicit shape-asset path on a gap verdict (never a silent prism)', () => {

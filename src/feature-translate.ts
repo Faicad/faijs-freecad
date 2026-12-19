@@ -104,42 +104,285 @@ function collectLinkValues(node: FcstdProperty, out: string[]): void {
   for (const child of node.children) collectLinkValues(child, out);
 }
 
-type SegmentedContour = { segments: ReadonlyArray<unknown> };
+type SegmentedContour = { segments: ReadonlyArray<unknown>; closed?: unknown };
+
+/** A `centerStartEndArc` segment: center + endpoints + traversal direction. */
+interface CenterStartEndArcSeg {
+  kind: 'centerStartEndArc';
+  cx: number;
+  cy: number;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  direction: 'ccw' | 'cw';
+}
+
+function arcEndpoint(cx: number, cy: number, radius: number, angle: number): [number, number] {
+  return [cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)];
+}
+
+function centerStartEndArc(
+  cx: number, cy: number,
+  x1: number, y1: number, x2: number, y2: number,
+  ccw: boolean,
+): CenterStartEndArcSeg {
+  return { kind: 'centerStartEndArc', cx, cy, x1, y1, x2, y2, direction: ccw ? 'ccw' : 'cw' };
+}
 
 /**
- * declareContourRadianDimensions — apply the faijs 0.44.1 `cad.profile` /
- * `cad.sketchOnPlane` angle-unit boundary to emitted 2D contours.
+ * prepareContoursForEmission — normalize 2D contour segments at the single
+ * boundary where canonical contours become `cad.profile` / `cad.sketchOnPlane`
+ * params.
  *
- * faijs 0.44.1 made both ops read every arc `startAngle`/`endAngle` as DEGREES
- * (the angle base unit) and convert deg→rad once at op entry
- * (`contourAnglesToRadians`). Our canonical contours — `extractContours` output
- * for the `cad.profile` fallback, the rebuilt Draft drawings and the P2-F1
- * Part::Feature cap contours for `cad.sketchOnPlane` — carry angles in
- * RADIANS. A bare radians value would be mis-read as degrees and scaled by
- * ~57×, collapsing the arc to a near-zero sliver so the hole/face quietly
- * vanishes (see sketch-contour.test.ts).
+ * Why this exists (2026-12-18, Sprocket ANSI simplex 1¾x1¼ z21): faijs 0.50.x
+ * reads every legacy `arc` `startAngle`/`endAngle` through
+ * `angleSlotToRadians`, whose `isRadianByValue` heuristic re-interprets ANY
+ * resolved value in `(0, 2π)` with a non-zero 3rd decimal as RADIANS. Script
+ * angles travel in the base unit (degree), so a radian value of 0.0939 becomes
+ * 5.38° and is then read back as 5.38 rad; the endpoint derived from
+ * center/angles no longer matches the emitted `x2/y2` and the op throws
+ * `E_PROFILE_ARC_INCONSISTENT` (9 of 128 arcs on the Sprocket). The heuristic
+ * is purely numeric — no expression form (`* RADIAN`, `* DEGREE`,
+ * `toDegrees(...)`) can opt out, because the runtime only sees the resolved
+ * number.
  *
- * Mirror `declareRadianDimensions` (the `cad.createSketch` path): wrap each arc angle
- * in `* RADIAN`. `n * RADIAN` folds to `n·180/π` (degrees, the base unit), which
- * the op then converts back to `n` radians — the value round-trips exactly,
- * regardless of the runtime's angle base-unit configuration. Returns NEW contours
- * (never mutates the inputs — callers later read the originals for stats).
+ * So arcs are emitted in the angle-slot-free `centerStartEndArc` form: center +
+ * both endpoints + traversal direction, which `profileSegToCurve` consumes
+ * directly and `contourAnglesToRadians` leaves untouched. A full circle
+ * (`startAngle === endAngle`, no chord to decide a direction from) is split
+ * into the two half arcs the wire builder would have produced anyway. Lines,
+ * splines and every other segment kind pass through unchanged.
  *
- * @param contours - the contours whose arc angles are radians.
- * @returns new contours with every arc angle wrapped as `n * RADIAN` JsExpr.
+ * Secondly, it unifies every junction so consecutive segments share their
+ * endpoints BIT-EXACTLY (see {@link unifyContourJunctions}).
+ *
+ * Returns NEW contours (never mutates the inputs — callers later read the
+ * originals for stats).
+ *
+ * @param contours - the contours whose arcs are radians around `(cx, cy)`.
+ * @returns new contours with every arc lowered to `centerStartEndArc` and
+ *   every intended junction made exactly coincident.
  */
-export function declareContourRadianDimensions<T extends SegmentedContour>(contours: readonly T[]): T[] {
-  const rad = (v: number): number => jsExpr(`${v} * RADIAN`) as unknown as number;
+export function prepareContoursForEmission<T extends SegmentedContour>(contours: readonly T[]): T[] {
   return contours.map((c) => ({
     ...c,
-    segments: c.segments.map((s) => {
-      const seg = s as { kind?: unknown; startAngle?: unknown; endAngle?: unknown };
-      if (seg.kind === 'arc' && typeof seg.startAngle === 'number' && typeof seg.endAngle === 'number') {
-        return { ...(s as object), startAngle: rad(seg.startAngle), endAngle: rad(seg.endAngle) };
-      }
-      return s;
-    }),
+    segments: unifyContourJunctions(
+      c.segments.flatMap((s) => lowerContourArc(s)).map(normalizeArcEndpoints),
+      c.closed === true,
+    ),
   }) as T);
+}
+
+/**
+ * Put an arc's two endpoints on ONE circle.
+ *
+ * A producer rounds center, radius and endpoints independently (Draft rounds
+ * every coordinate to 1e-6), so the emitted start and end can sit at distances
+ * differing by ~1e-6 from the center. faijs checks that mismatch only against
+ * `1e-7·max(1, r1, r2)` and then builds the curve from ONE of the two radii, so
+ * the far endpoint comes back displaced by the mismatch itself — measured
+ * 1.0128e-6 on the Sprocket, just past the closure gate's 1e-6. Re-projecting
+ * the END onto the circle through the START makes `r1 === r2` by construction;
+ * the move is the same sub-nanometre quantization residue the producer already
+ * accepted. Anything but `centerStartEndArc` passes through.
+ */
+function normalizeArcEndpoints(s: unknown): unknown {
+  if (!s || typeof s !== 'object') return s;
+  const seg = s as ContourSeg;
+  if (seg.kind !== 'centerStartEndArc') return s;
+  const cx = numValue(seg.cx), cy = numValue(seg.cy);
+  const x1 = numValue(seg.x1), y1 = numValue(seg.y1);
+  const x2 = numValue(seg.x2), y2 = numValue(seg.y2);
+  if (![cx, cy, x1, y1, x2, y2].every(Number.isFinite)) return s;
+  const r1 = Math.hypot(x1 - cx, y1 - cy);
+  const dx = x2 - cx, dy = y2 - cy;
+  const d = Math.hypot(dx, dy);
+  if (!(r1 > 0) || !(d > 0)) return s;
+  return { ...seg, x2: cx + (r1 * dx) / d, y2: cy + (r1 * dy) / d };
+}
+
+/** A segment shape this module may rewrite; every emitted kind carries x1..y2. */
+interface ContourSeg {
+  kind?: unknown;
+  x1?: unknown; y1?: unknown; x2?: unknown; y2?: unknown;
+  cx?: unknown; cy?: unknown;
+}
+
+interface Pt2 { x: number; y: number }
+
+function numValue(v: unknown): number {
+  return typeof v === 'number' ? v : NaN;
+}
+
+function segStartPoint(s: ContourSeg): Pt2 | null {
+  const x = numValue(s.x1), y = numValue(s.y1);
+  return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+}
+
+function segEndPoint(s: ContourSeg): Pt2 | null {
+  const x = numValue(s.x2), y = numValue(s.y2);
+  return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+}
+
+/**
+ * Move a segment's START onto `p`. Only endpoint-carrying kinds are movable:
+ * a line just takes the new coordinates; a `centerStartEndArc` is re-centered
+ * (see {@link arcWithStartAt}) so both of its endpoints stay on one circle.
+ * Anything else (spline / ellipse / …) returns null — its endpoints are
+ * implied by control data and must not be edited in isolation.
+ */
+function withStartAt(s: ContourSeg, p: Pt2): ContourSeg | null {
+  if (s.kind === 'line') return { ...s, x1: p.x, y1: p.y };
+  if (s.kind === 'centerStartEndArc') return arcWithStartAt(s, p);
+  return null;
+}
+
+/** Move a segment's END onto `p`; the mirror of {@link withStartAt}. */
+function withEndAt(s: ContourSeg, p: Pt2): ContourSeg | null {
+  if (s.kind === 'line') return { ...s, x2: p.x, y2: p.y };
+  if (s.kind === 'centerStartEndArc') return arcWithEndAt(s, p);
+  return null;
+}
+
+/**
+ * Project `c` onto the perpendicular bisector of the chord `a`–`b`.
+ *
+ * A center on that line is equidistant from both endpoints, so a circle
+ * centered there passes through them EXACTLY (`r1 === r2`, bit-for-bit up to
+ * float rounding). Returns null for a degenerate chord (endpoints coincide),
+ * where no such center exists.
+ */
+function centerOnChordBisector(c: Pt2, a: Pt2, b: Pt2): Pt2 | null {
+  const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len = Math.hypot(dx, dy);
+  if (!(len > 1e-12)) return null;
+  const ux = dx / len, uy = dy / len;
+  const t = (c.x - mx) * ux + (c.y - my) * uy;
+  return { x: c.x - t * ux, y: c.y - t * uy };
+}
+
+/**
+ * Move an arc's START onto `p`, re-centering on the perpendicular bisector of
+ * the (new start, untouched end) chord. The center shifts by at most the
+ * junction gap (≤ the chainer tolerance, ~1e-6 mm at drawing scale) and BOTH
+ * endpoints stay on one circle — faijs' `|r1 − r2| ≤ 1e-7·max(1,r1,r2)` check
+ * then holds with room to spare instead of being the failure point.
+ */
+function arcWithStartAt(s: ContourSeg, p: Pt2): ContourSeg | null {
+  const cx = numValue(s.cx), cy = numValue(s.cy);
+  const x2 = numValue(s.x2), y2 = numValue(s.y2);
+  if (![cx, cy, x2, y2].every(Number.isFinite)) return null;
+  const c = centerOnChordBisector({ x: cx, y: cy }, p, { x: x2, y: y2 });
+  if (!c) return null;
+  return { ...s, cx: c.x, cy: c.y, x1: p.x, y1: p.y };
+}
+
+/** Move an arc's END onto `p`; the mirror of {@link arcWithStartAt}. */
+function arcWithEndAt(s: ContourSeg, p: Pt2): ContourSeg | null {
+  const cx = numValue(s.cx), cy = numValue(s.cy);
+  const x1 = numValue(s.x1), y1 = numValue(s.y1);
+  if (![cx, cy, x1, y1].every(Number.isFinite)) return null;
+  const c = centerOnChordBisector({ x: cx, y: cy }, { x: x1, y: y1 }, p);
+  if (!c) return null;
+  return { ...s, cx: c.x, cy: c.y, x2: p.x, y2: p.y };
+}
+
+/**
+ * Scale-aware junction tolerance — the same rule `draftTolerance` uses, so a
+ * join the producer intended (it chained within this bound) is repaired, and
+ * a genuinely broken chain is left for faijs to reject honestly.
+ */
+function junctionTolerance(segs: readonly ContourSeg[]): number {
+  let mag = 0;
+  for (const s of segs) {
+    for (const v of [s.x1, s.y1, s.x2, s.y2, s.cx, s.cy]) {
+      const n = numValue(v);
+      if (Number.isFinite(n)) mag = Math.max(mag, Math.abs(n));
+    }
+  }
+  return Math.max(1e-9, 1e-5 * mag);
+}
+
+/**
+ * Make consecutive segments share endpoints bit-exactly.
+ *
+ * Why this exists (2026-12-18, Sprocket ANSI simplex 1¾x1¼ z21): faijs' closure
+ * gate (`api/internal/contour-closure.js`) rejects neighbours more than 1e-6
+ * apart, but a producer that quantizes every coordinate independently (the
+ * Draft path rounds to 1e-6) leaves up to ~1.4e-6 of drift between a line end
+ * and an arc end even after angle snapping — measured gap 1.0176e-6 on the
+ * Sprocket. Rather than shrink the global quantum (which would only reduce,
+ * never eliminate, the drift), one side of each intended junction is moved
+ * onto the other: a line takes the exact point; an arc is re-centered by the
+ * same sub-nanometre amount so both of its endpoints stay on one circle.
+ *
+ * Only junctions within `junctionTolerance` are touched; anything wider is a
+ * chain the producer did not intend to join and is left alone. The closed
+ * seam gets the same treatment when the contour is flagged `closed`.
+ *
+ * @param segments - lowered segments of ONE contour.
+ * @param closed - true when the producer declared the contour a loop.
+ * @returns a new array; segment objects are copied before any edit.
+ */
+function unifyContourJunctions(segments: readonly unknown[], closed: boolean): unknown[] {
+  const segs = [...segments] as ContourSeg[];
+  if (segs.length < 2) return segs;
+  const tol = junctionTolerance(segs);
+  for (let i = 1; i < segs.length; i++) {
+    const prevEnd = segEndPoint(segs[i - 1]!);
+    const curStart = segStartPoint(segs[i]!);
+    if (!prevEnd || !curStart) continue;
+    const d = Math.hypot(prevEnd.x - curStart.x, prevEnd.y - curStart.y);
+    if (!(d > 0) || d > tol) continue;
+    const movedCur = withStartAt(segs[i]!, prevEnd);
+    if (movedCur) {
+      segs[i] = movedCur;
+      continue;
+    }
+    const movedPrev = withEndAt(segs[i - 1]!, curStart);
+    if (movedPrev) segs[i - 1] = movedPrev;
+  }
+  if (closed) {
+    const firstStart = segStartPoint(segs[0]!);
+    const lastEnd = segEndPoint(segs[segs.length - 1]!);
+    if (firstStart && lastEnd) {
+      const d = Math.hypot(lastEnd.x - firstStart.x, lastEnd.y - firstStart.y);
+      if (d > 0 && d <= tol) {
+        const movedLast = withEndAt(segs[segs.length - 1]!, firstStart);
+        if (movedLast) segs[segs.length - 1] = movedLast;
+      }
+    }
+  }
+  return segs;
+}
+
+/** Lower one segment; an arc becomes one `centerStartEndArc` (or two halves). */
+function lowerContourArc(s: unknown): unknown {
+  if (!s || typeof s !== 'object') return s;
+  const seg = s as {
+    kind?: unknown; cx?: unknown; cy?: unknown; radius?: unknown;
+    startAngle?: unknown; endAngle?: unknown; ccw?: unknown;
+    x1?: unknown; y1?: unknown; x2?: unknown; y2?: unknown;
+  };
+  if (seg.kind !== 'arc') return s;
+  const num = (v: unknown): number => (typeof v === 'number' ? v : NaN);
+  const cx = num(seg.cx), cy = num(seg.cy), radius = num(seg.radius);
+  const startAngle = num(seg.startAngle), endAngle = num(seg.endAngle);
+  const ccw = seg.ccw !== false;
+  let x1 = num(seg.x1), y1 = num(seg.y1), x2 = num(seg.x2), y2 = num(seg.y2);
+  if (![x1, y1].every(Number.isFinite)) [x1, y1] = arcEndpoint(cx, cy, radius, startAngle);
+  if (![x2, y2].every(Number.isFinite)) [x2, y2] = arcEndpoint(cx, cy, radius, endAngle);
+  if (startAngle === endAngle) {
+    // Full circle: two half arcs, same traversal direction throughout.
+    const [mx, my] = arcEndpoint(cx, cy, radius, startAngle + (ccw ? Math.PI : -Math.PI));
+    return [
+      centerStartEndArc(cx, cy, x1, y1, mx, my, ccw),
+      centerStartEndArc(cx, cy, mx, my, x1, y1, ccw),
+    ];
+  }
+  return centerStartEndArc(cx, cy, x1, y1, x2, y2, ccw);
 }
 
 /**
@@ -1150,8 +1393,8 @@ export function translateObject(
           {
             out: obj.name, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
             params: {
-              contours: declareContourRadianDimensions(
-                rebuild.contours.map((c) => ({ segments: c.segments })),
+              contours: prepareContoursForEmission(
+                rebuild.contours.map((c) => ({ segments: c.segments, closed: c.closed })),
               ),
               plane: {
                 origin: [...rebuild.plane.origin],
@@ -1199,8 +1442,8 @@ export function translateObject(
             {
               out: capVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
               params: {
-                contours: declareContourRadianDimensions(
-                  plan.contours.map((c) => ({ segments: c.segments })),
+                contours: prepareContoursForEmission(
+                  plan.contours.map((c) => ({ segments: c.segments, closed: c.closed })),
                 ),
                 plane: {
                   origin: [...plan.plane.origin],
@@ -1229,8 +1472,8 @@ export function translateObject(
               {
                 out: pkVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
                 params: {
-                  contours: declareContourRadianDimensions(
-                    pk.contours.map((c) => ({ segments: c.segments })),
+                  contours: prepareContoursForEmission(
+                    pk.contours.map((c) => ({ segments: c.segments, closed: c.closed })),
                   ),
                   plane: {
                     origin: [...pk.plane.origin],
@@ -1280,8 +1523,8 @@ export function translateObject(
               {
                 out: skVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
                 params: {
-                  contours: declareContourRadianDimensions(
-                    slab.contours.map((c) => ({ segments: c.segments })),
+                  contours: prepareContoursForEmission(
+                    slab.contours.map((c) => ({ segments: c.segments, closed: c.closed })),
                   ),
                   plane: {
                     origin: [...slab.plane.origin],
@@ -1335,8 +1578,8 @@ export function translateObject(
             {
               out: prismSkVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
               params: {
-                contours: declareContourRadianDimensions(
-                  plan.prismContours.map((c) => ({ segments: c.segments })),
+                contours: prepareContoursForEmission(
+                  plan.prismContours.map((c) => ({ segments: c.segments, closed: c.closed })),
                 ),
                 plane: {
                   origin: [...plan.prismPlane.origin],
@@ -1353,8 +1596,8 @@ export function translateObject(
             {
               out: profVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
               params: {
-                contours: declareContourRadianDimensions(
-                  [{ segments: plan.profileContour.segments }],
+                contours: prepareContoursForEmission(
+                  [{ segments: plan.profileContour.segments, closed: plan.profileContour.closed }],
                 ),
                 plane: {
                   origin: [...plan.profilePlane.origin],
@@ -1397,8 +1640,8 @@ export function translateObject(
               {
                 out: skVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
                 params: {
-                  contours: declareContourRadianDimensions(
-                    [{ segments: pc.contour.segments }],
+                  contours: prepareContoursForEmission(
+                        [{ segments: pc.contour.segments, closed: pc.contour.closed }],
                   ),
                   plane: {
                     origin: [...pc.plane.origin],
@@ -1424,8 +1667,8 @@ export function translateObject(
             {
               out: capVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
               params: {
-                contours: declareContourRadianDimensions(
-                  plan.contours.map((c) => ({ segments: c.segments })),
+                contours: prepareContoursForEmission(
+                  plan.contours.map((c) => ({ segments: c.segments, closed: c.closed })),
                 ),
                 plane: {
                   origin: [...plan.plane.origin],
@@ -1456,8 +1699,8 @@ export function translateObject(
             {
               out: profVar, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
               params: {
-                contours: declareContourRadianDimensions(
-                  plan.contours.map((c) => ({ segments: c.segments })),
+                contours: prepareContoursForEmission(
+                  plan.contours.map((c) => ({ segments: c.segments, closed: c.closed })),
                 ),
                 plane: {
                   origin: [...plan.plane.origin],
@@ -1625,7 +1868,11 @@ export function translateObject(
         kind: 'translated',
         calls: [{
           out, op: 'cad.box', source: obj.name, inputs: [],
-          params: { width: w, depth: l, height: h, at: [x, y, z], centered: false },
+          // P0-1: FCStd Box 的角点在 Placement、沿 +X/+Y/+Z 延伸，等价于
+          // faijs box 的「min corner 在 pnt」缺省语义；`centered` 是已删除
+          // 参数（faijs `rejectAlignParams` 只放行 `at`），发射即抛
+          // E_ARGS_REMOVED。要居中/贴面用 `cad.alignTo(...)` 表达式。
+          params: { width: w, depth: l, height: h, at: [x, y, z] },
         }],
       };
     }
@@ -1652,7 +1899,10 @@ export function translateObject(
         kind: 'translated',
         calls: [{
           out, op: 'cad.cylinder', source: obj.name, inputs: [],
-          params: { radius: r, height: h, at: [x, y, z], centered: false },
+          // P0-1: FCStd Cylinder 的底面圆心在 Placement、沿 +Z 拉伸，等价于
+          // faijs cylinder 的「base center 在 pnt」缺省语义；`centered` 同
+          // Box，是已删除参数（E_ARGS_REMOVED）。
+          params: { radius: r, height: h, at: [x, y, z] },
         }],
       };
     }
@@ -2662,12 +2912,35 @@ export function translateObject(
       const axisInfo = resolveAxisRef(obj, 'Axis');
       if (!axisInfo) return { kind: 'baked', reason: 'polar-pattern-edge-axis-unsupported' };
       const occ = Math.max(2, Math.round(propNum(obj, 'Occurrences') ?? 2));
+      // P0-2: FreeCAD PolarPattern 的 `Angle` 是**首尾实例张开的总角**，不是
+      // 相邻两份的夹角。精确步距公式（Part::PolarPatternExtension::
+      // calculateTransformations，FreeCAD main，已核对源码）：
+      //   |Angle − 360| < Precision::Confusion() ⇒ step = Angle / Occurrences
+      //   否则                                     ⇒ step = Angle / (Occurrences − 1)
+      // （整周要除以份数：两份 360° 应相隔 180°；非整周首末实例各在一端。）
+      // faijs `circularPattern(shape, axis, count, angleStep)` 的第 4 参是
+      // **相邻两份夹角**（缺省 360/count），且 count > 1 时要求 |step| < 360
+      // ——把总角原样传进去即 E_PATTERN_INVALID_STEP（DN15_Stamped_Flange
+      // occ4/Angle360、Plate Wheel occ8/Angle360 实测中招）。
+      // Mode=Spacing（枚举值 "1"）是另一种口径：步距直接取 Offset。
+      const modeRaw = propStr(obj, 'Mode');
+      const spacingMode = modeRaw === '1' || modeRaw === 'Spacing';
       const angle = propNum(obj, 'Angle') ?? 360;
+      let step: number;
+      if (spacingMode) {
+        const offset = propNum(obj, 'Offset');
+        if (offset === undefined || !Number.isFinite(offset)) {
+          return { kind: 'baked', reason: 'polar-pattern-spacing-mode-missing-offset' };
+        }
+        step = offset;
+      } else {
+        step = Math.abs(angle - 360) < 1e-9 ? angle / occ : angle / (occ - 1);
+      }
       return {
         kind: 'translated',
         calls: [{
           out, op: 'cad.circularPattern', source: obj.name, inputs: [sourceVar],
-          literals: [axisInfo.axis, occ, angle], params: {},
+          literals: [axisInfo.axis, occ, step], params: {},
         }],
       };
     }

@@ -18,7 +18,7 @@ import type { CadCall, JsExpr, TranslateVerdict } from './feature-translate.js';
 import type { EdgeOrdinalRemap } from './edge-remap.js';
 import {
   translateObject, isJsExpr, jsExpr, BODY_CHAIN_BASE,
-  LINK_INPUT_PROPS, LINK_LIST_INPUT_PROPS, declareContourRadianDimensions,
+  LINK_INPUT_PROPS, LINK_LIST_INPUT_PROPS, prepareContoursForEmission,
 } from './feature-translate.js';
 import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { LeafParam } from './params.js';
@@ -496,7 +496,7 @@ export function generateModel(
         // here would be a silently-ignored parameter.
         const sketchCall: CadCall = {
           out: v, op: 'cad.profile', source: name, inputs: [],
-          params: { contours: declareContourRadianDimensions(contours) },
+          params: { contours: prepareContoursForEmission(contours) },
         };
         calls.push(sketchCall);
         results.push({
@@ -598,8 +598,8 @@ export function generateModel(
         draftCalls.push({
           out, op: 'cad.sketchOnPlane', source: name, inputs: [],
           params: {
-            contours: declareContourRadianDimensions(
-              part.contours.map((c) => ({ segments: c.segments })),
+            contours: prepareContoursForEmission(
+              part.contours.map((c) => ({ segments: c.segments, closed: c.closed })),
             ),
             plane,
             ...(part.as ? { as: part.as } : {}),
@@ -1098,6 +1098,36 @@ export function generateModel(
   // frame) is preserved: the wrap lands only on the revival boundary, after
   // the chain math; body-contained docs (where V6 was calibrated) never
   // revive.
+  // P0-4 (2026-12-18): the revival wrap below mirrors truth's
+  // `apply_placement(s, root["placement"])`, but it must NOT re-apply a frame
+  // the emitted build ALREADY carries. A3 lifts an attached sketch's frame
+  // into its explicit `plane:` block (`frameCarriers`), so that sketch var —
+  // and every call fed by it — lands directly in world coordinates, which is
+  // also the frame the stored `.brp` stands in for these Body-less documents.
+  // The feature's own Document Placement is metadata on top of that, NOT a
+  // second transform: applying it rotates an already-world frame (Winch
+  // Roll-Vertical Sketch001 plane z=10 + revive place z=10 → bbox z [0,154] vs
+  // the library-shipped STL [0,82]; SAE380_80_2 8 roots × Rx(90°) → y/z-swapped
+  // box [-86,-75,-84]/[86,77,0] vs the library STL [-86,-84,-77]/[86,0,75]).
+  // This supersedes E6b-2's reading, which trusted the truth script's
+  // `brep_local ∘ Placement` as ground truth — the library STL shows that read
+  // IS the double-apply here (same class as the i-group finding).
+  // M8.3 already encodes the feature-level half of this invariant
+  // (`sketchCarriesFrame` / `placedByFeaturePlacement`); carry it to the
+  // revival boundary by propagating the plane-carrier vars through the emitted
+  // call graph — ops preserve their primary shape input's frame (extrude/
+  // revolve/boolean/pattern/fillet all run in it). `calls` is topologically
+  // sorted, so one forward pass suffices.
+  const worldFramedVars = new Set<string>();
+  for (const n of frameCarriers) {
+    const v = variables.get(n);
+    if (v !== undefined) worldFramedVars.add(v);
+  }
+  for (const c of calls) {
+    if (c.out === undefined) continue;
+    if (worldFramedVars.has(c.out)) continue;
+    if ((c.inputs ?? []).some((i) => worldFramedVars.has(i))) worldFramedVars.add(c.out);
+  }
   const truthRootRevival: { v: string; idx: number; pd: boolean; place?: { rotation: [number, number, number, number]; position: [number, number, number] } }[] = [];
   if (bodiesWithGeo.size === 0 && !doc.objects.some((o) => TRUTH_CONTAINER_TYPES.has(o.type))) {
     const linkReferenced = collectShapeObjectLinkRefs(doc);
@@ -1118,7 +1148,9 @@ export function generateModel(
       const fpRot: [number, number, number, number] = [fp.q[0]!, fp.q[1]!, fp.q[2]!, fp.q[3]!];
       const fpPos: [number, number, number] = [fp.p[0]!, fp.p[1]!, fp.p[2]!];
       const place =
-        !isIdentityPlacement(fp) && !placedByFeaturePlacement.has(resolved)
+        !isIdentityPlacement(fp) &&
+        !placedByFeaturePlacement.has(resolved) &&
+        !worldFramedVars.has(resolved)
           ? { rotation: fpRot, position: fpPos }
           : undefined;
       // truth's drop (`drop_cumulative_part_design`) is PD-gated: only

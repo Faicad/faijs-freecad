@@ -105,10 +105,12 @@ describe.skipIf(!existsSync(CORPUS))('A1 analytic Draft rebuild (real FreeCAD do
       // The counts are the whole point: they equal the .brp's own edge histogram
       // (`tools/probe-draft-curves.ts` on PartShape1.brp: circle=126 line=42), so
       // they fail if ANY edge is sampled instead of kept analytic.
-      // faijs 0.44.1 requires arc angles to carry `* RADIAN` — so arc segments
-      // (which hold a JsExpr) render as JS literals (`kind: "arc"`) while line
-      // segments (plain numbers) render as JSON (`"kind":"line"`); match both.
-      expect((loop.match(/kind["']?:\s*["']arc["']/g) ?? []).length).toBe(126);
+      // Arcs travel as the angle-slot-free `centerStartEndArc` (see
+      // `prepareContoursForEmission`): faijs' legacy `arc` angle slots are read
+      // through a value-only radian heuristic that mis-reads the small DEGREE
+      // values `* RADIAN` folding produces, so emitting angles is not an option.
+      // Every field is a plain number, so both kinds render as JSON literals.
+      expect((loop.match(/kind["']?:\s*["']centerStartEndArc["']/g) ?? []).length).toBe(126);
       expect((loop.match(/kind["']?:\s*["']line["']/g) ?? []).length).toBe(42);
     }, 600_000);
 
