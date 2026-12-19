@@ -6,6 +6,7 @@ import { analyzeFaijs } from './frontend.js';
 import { rehearse, exportLocalizedBreps, exportBuilderSketchBreps, applyBrepLocation, type EdgeSelectorJob } from './rehearse.js';
 import { IDENTITY_PLACEMENT } from './ir.js';
 import { planFcstd } from './plan.js';
+import { liftToBodies } from './lift.js';
 import { buildDocumentXml, fprops, type FcObjectXml } from './xml.js';
 import { verifyFcstdDocument, verifyFcstdEntries } from './verify.js';
 import type { FcLedger, FcModel, FcNode } from './ir.js';
@@ -20,6 +21,8 @@ export interface ConvertToFcstdOptions {
   label?: string;
   /** 固定 CreationDate/Label 用于确定性测试。 */
   created?: string;
+  /** F4：把顶层可见实体 Part 结果提升进 PartDesign::Body（默认关，CLI --lift-body 开启）。 */
+  liftBody?: boolean;
 }
 
 export interface ConvertToFcstdResult {
@@ -82,9 +85,9 @@ function toObjectXml(n: FcNode): FcObjectXml {
     type: n.type,
     name: n.name,
     props: n.props,
-    extensions: n.type === 'Sketcher::SketchObject'
+    extensions: n.extensions ?? (n.type === 'Sketcher::SketchObject'
       ? [{ type: 'Part::AttachExtension', name: 'AttachExtension' }]
-      : undefined,
+      : undefined),
   };
 }
 
@@ -102,7 +105,7 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
     throw new Error(`faijs execution failed at ${f.callee} (line ${f.lineNo ?? '?'}): ${f.message}`);
   }
 
-  const model = planFcstd({ frontend, facts, options: { allowFrozen: opts.allowFrozen === true } });
+  let model = planFcstd({ frontend, facts, options: { allowFrozen: opts.allowFrozen === true } });
 
   // 隐式草图（beginSketch 终端，无 JS 变量）没有现成 Shape 事实：转换期追加 `.build()` 导出局部 BREP 缓存。
   // SketchObject 无 Shape 缓存时 FreeCAD 读盘会丢弃 Placement（实测），所以缓存必须补齐。
@@ -146,6 +149,16 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
       if (!local) throw new Error(`faijs localization pass produced no BREP for ${t.varName}`);
       t.node.brep = applyBrepLocation(local, t.placement);
     }
+  }
+
+  if (opts.liftBody) {
+    model = liftToBodies(model, (n) => {
+      const vis = n.props.get('Visibility');
+      if (!vis || vis.tag !== 'bool' || !vis.value) return false;
+      if (n.type === 'Sketcher::SketchObject' || n.fidelity === 'datum') return false;
+      const f = n.outputVar ? facts.shapes.get(n.outputVar) : undefined;
+      return !!f && f.volume > 1e-9;
+    });
   }
 
   const documentXml = buildDocumentXml({

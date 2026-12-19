@@ -113,6 +113,9 @@ export function serializeProperty(name: string, p: FcProp): string {
   if (p.tag === 'filletEdges') {
     return `<Property name="${geomEsc(name)}" type="Part::PropertyFilletEdges"><FilletEdges file="${geomEsc(p.file)}"/></Property>`;
   }
+  if (p.tag === 'hiddenLink') {
+    return `<Property name="${geomEsc(name)}" type="App::PropertyLinkHidden" status="251658240"><Link value="${geomEsc(p.value)}"/></Property>`;
+  }
   let inner = '';
   let type = '';
   switch (p.tag) {
@@ -180,6 +183,7 @@ function objectDeps(o: FcObjectXml): string[] {
   const deps = new Set<string>();
   for (const [, p] of propsOf(o)) {
     if (p.tag === 'link') if (p.value) deps.add(p.value);
+    if (p.tag === 'hiddenLink') if (p.value) deps.add(p.value);
     if (p.tag === 'linkList') for (const v of p.value) if (v) deps.add(v);
     if (p.tag === 'linkSub' && p.base) deps.add(p.base);
     if (p.tag === 'expressionEngine') {
@@ -269,6 +273,7 @@ export const fprops = {
   placement: (value: FcPlacement): FcProp => ({ tag: 'placement', value }),
   vector: (value: Vec3): FcProp => ({ tag: 'vector', value }),
   link: (value: string): FcProp => ({ tag: 'link', value }),
+  hiddenLink: (value: string): FcProp => ({ tag: 'hiddenLink', value }),
   linkList: (value: string[]): FcProp => ({ tag: 'linkList', value }),
   partShape: (file?: string): FcProp => ({ tag: 'partShape', file }),
   geometryList: (geoms: import('@faicad/faijs/sketch').FcstdSketchGeom[]): FcProp => ({ tag: 'geometryList', geoms }),

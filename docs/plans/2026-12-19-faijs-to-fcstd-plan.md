@@ -574,3 +574,26 @@ type FcNode =
 - **`boolean(args,tools,kind)`** → `Part::MultiFuse`（union/fuse）/ `Part::Cut`（subtract/cut，多工具先建 `${v}_tools` MultiFuse）/ `Part::Common`（intersect/common）；多 args 的 cut/common 显式 gap。
 - **`mirrorJoin` / `linearPattern` / `circularPattern`** → `Part::Mirroring` 或副本 `Part::Compound` Placement 后 `Part::MultiFuse` 合并；linear 按 `k*spacing*dir` 平移，circular 每副本绕轴四元数旋转并平移 `center−R·center`。
 - **校验策略**：`verify.ts` 改用 `optimalBoundingBox()`（torus 精确 bbox）、异常 Volume 置 0；bbox 容差绝对 0.02（圆角 optimalBoundingBox 的微小数值外扩）；`to-fcstd.test.ts` 23 项全过（新增 torus/wedge/helix、alignTo/applyMatrix、shell、boolean+mirrorJoin+linearPattern+circularPattern），均经本机 `freecadcmd` touch+recompute 校验。
+
+### 11.6 增量（F3 余项：统一 pattern / chamfer twoDistances；未映射项显式 gap）
+
+- **`pattern(shape, rule, options?)`** 原生映射到副本 Placement + `Part::MultiFuse`（委托 `emitReplicasFuse`）：
+  - `linear`（dir 缺省 `[1,0,0]`，`k*spacing*dir`）、`polar`（axis 缺省 `[0,0,1]`，step 缺省 360/count，绕 center 旋转）、`grid`（x/y 各含 dir/count/spacing，双轴平移叠加）、`sites`（绝对位置平移，规则含 sites 且无 mode 时自动识别）；`options.as` 仅接受缺省/`fuse`，`as:'shapes'` 显式 gap（数组输出不是单实体）。
+  - 单副本退化为 `Part::Compound`；多副本输出 `Part::MultiFuse(Shapes=副本)`。
+- **`chamfer type:'twoDistances'`** → `Part::Chamfer`：二进制 `FilletEdges` 每条边写 `r1=width1, r2=width2`（FreeCAD 原生双距倒角；实测 box 单边 `width1=1,width2=3` 重算体积 985 与 faijs 一致）。`distanceAngle` 仍需换算/探测，保持显式 gap；`twoDistances` 对字符串选择器 faijs 侧自身会报 `E_TOPO_NOT_FOUND`，建议用 `cad.edgeRef`。
+- **仍为显式 gap（D1 严格，不猜几何）**：`sweep`/`loft`（依赖 wire/face 截面链接语义）、`pocket`/`punchHole`（需目标面与刀体剖面）、`scale`/`scale3d`（Part 无原生缩放；仅 `--allow-frozen` 降级冻结）、`import_brep`（需宿主 assets 后端）、`screw`/`text`/`svgExtrude`、`extrude` 的 `upTo`/非零 `offset`/`combine:cut`/`baseFeature`、`drill` 非 +Z 轴。
+- 校验：`to-fcstd.test.ts` 仍 25 项全过（新增统一 pattern grid/linear + as:shapes gap、chamfer twoDistances 用例）。
+
+### 11.7 增量（F4：PartDesign Body 提升 pass / CLI 批量与 report / 语料往返回归）
+
+- **Body 提升 pass（`src/to-fcstd/lift.ts`，`convertFaijsToFcstd(..., { liftBody: true })` / CLI `--lift-body`，默认关闭保持既有 Part 输出契约）**：
+  - 对顶层可见且 faijs 体积 > 0 的实体节点，用 FreeCAD 原生 `PartDesign::FeatureBase` 承载：生成 `PartDesign::Body`（Extensions=OriginGroupExtension，BaseFeature/Origin/Group/Tip）、`App::Origin`（GeoFeatureGroupExtension）及 7 个基准子对象（X/Y/Z_Axis、XY/XZ/YZ_Plane、Origin 点，Role 属性与 FreeCAD 样板一致）、`PartDesign::FeatureBase`（BaseFeature=原节点、`_Body` 隐藏链接=Body、Suppressible/Preview 扩展）；原节点隐藏、Body 可见，原实体仍是 Body 的 BaseFeature 输入。
+  - IR 扩展：`FcNode.extensions`、`FcProp` 新增 `hiddenLink`（`App::PropertyLinkHidden`，参与自读回引用校验与 ObjectDeps）；`liftToBodies` 更新 ledger.visible。
+  - 实测 FreeCAD 1.1.4：`box - cylinder` 提升后 `PartDesign::Body` 重算体积 = `1000 - 90π`，原节点缓存/链接保留。
+- **CLI 批量与 report（`src/to-fcstd/cli.ts`）**：
+  - 支持多输入（`--out-dir` 或单输入 `-o`；二者互斥，多输入禁 `-o`），`--lift-body`、`--params`、`--allow-frozen`、`--verify-freecad`、`--report` 均可用；
+  - 批量逐文件转换，单文件 gap/校验失败不阻断其它文件，严格模式下失败项不写 `.FCStd`，最终任一失败 exit 1；report 单文件仍写 ledger，批量写 `{total,succeeded,failed,results[]}`（含每文件 counts/gaps/error）；`--verify-freecad` 失败不写盘。
+- **语料往返回归（`scripts/to-fcstd-roundtrip.mjs`，先 build dist）**：
+  - 遍历 `<CORPUS_ROOT>` 前 N 个 `.FCStd`（`--limit` 默认 30、`--allow-frozen`、`--report`、`--out-dir`）：旧管线 `convertFcstdFile` → 解出 `model/main.fai.js` → `convertFaijsToFcstd` → `verifyWithFreeCad`，统计 `fcstdConverted/toFcstdOk/freecadVerified/consistent/consistencyRate/gapReasons` 并逐条写结果。
+  - 本机抽样 `--limit 12`（Architectural Parts）：旧管线产出 8 份容器，to-fcstd 成功 5 份且 FreeCAD 重算全部一致（consistencyRate=0.625；3 份因 `import_brep` 需 assets 后端失败，4 份旧管线自身 `sketch-solved-no-closed-loop` 未产出）。
+  - 校验：`to-fcstd.test.ts` 25 项（含 liftBody）全过；tsc/lint/编码检查通过；CLI 批量手工实测 1 成功 + 1 gap → exit 1、仅成功文件落盘、report 记录 1/2。

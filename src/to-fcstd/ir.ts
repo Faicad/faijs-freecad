@@ -32,6 +32,7 @@ export type FcProp =
   | { tag: 'placement'; value: FcPlacement }
   | { tag: 'vector'; value: Vec3 }
   | { tag: 'link'; value: string }
+  | { tag: 'hiddenLink'; value: string }
   | { tag: 'linkList'; value: string[] }
   | { tag: 'partShape'; file: string | undefined }
   | { tag: 'geometryList'; geoms: FcstdSketchGeom[] }
@@ -61,6 +62,8 @@ export interface FcNode {
   brepFromBuilder?: string;
   /** 备注（rebuilt 失去约束等）。 */
   notes?: string[];
+  /** FreeCAD 对象扩展（Extensions 段）。 */
+  extensions?: { type: string; name: string }[];
 }
 
 export interface FcGap {

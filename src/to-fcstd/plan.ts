@@ -1986,10 +1986,18 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const baseName = varToNode.get(baseVar)!;
           const opts = optionsFrom(positional, 1, named);
           const ctype = opts.type === undefined ? 'equal' : String(opts.type);
-          if (ctype !== 'equal') fail(`chamfer-type-unsupported:${ctype}`);
+          if (ctype !== 'equal' && ctype !== 'twoDistances') fail(`chamfer-type-unsupported:${ctype}`);
           const edges = resolveEdgeNumbers(line, baseVar, opts.edges);
-          const width = num(opts.width, 'chamfer.width');
-          if (!(width > 0)) fail('chamfer-width-nonpositive');
+          let d1: number;
+          let d2: number;
+          if (ctype === 'equal') {
+            d1 = num(opts.width, 'chamfer.width');
+            d2 = d1;
+          } else {
+            d1 = num(opts.width1, 'chamfer.width1');
+            d2 = num(opts.width2, 'chamfer.width2');
+          }
+          if (!(d1 > 0) || !(d2 > 0)) fail('chamfer-width-nonpositive');
           const v = singleOut(line);
           const name = allocName(v);
           const props = baseProps(name);
@@ -1997,7 +2005,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           props.set('EdgeLinks', fprops.linkSub(baseName, edges.map((n) => `Edge${n}`)));
           props.set('Edges', fprops.filletEdges(
             allocFilletEdgesFile(),
-            edges.map((edge) => ({ edge, r1: width, r2: width })),
+            edges.map((edge) => ({ edge, r1: d1, r2: d2 })),
           ));
           attachShapeCache(props, v, name);
           pushNode({ name, type: 'Part::Chamfer', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
@@ -2153,6 +2161,78 @@ export function planFcstd(ctx: PlanContext): FcModel {
           for (let k = 0; k < count; k++) {
             const q = rotateQuatAroundAxis(axis, k * step);
             placements.push(placementFromQuatAtPoint(q, center));
+          }
+          emitReplicasFuse(line, v, ref, placements);
+          break;
+        }
+        case 'pattern': {
+          const ref = shapeRef(positional[0] ?? named.input, 'pattern-input');
+          const ruleRaw = positional[1] ?? named.rule;
+          if (!isPlainObject(ruleRaw)) fail('pattern-missing-rule');
+          const rule = ruleRaw as Record<string, unknown>;
+          const optsRaw = positional[2] ?? named.options;
+          if (optsRaw !== undefined && !isPlainObject(optsRaw)) fail('pattern-bad-options');
+          const opts = (optsRaw ?? {}) as Record<string, unknown>;
+          if (opts.as !== undefined && opts.as !== 'fuse') fail(`pattern-as-unsupported:${String(opts.as)}`);
+          const declared = rule.mode ?? rule.kind ?? rule.type;
+          const mode = declared === undefined && Array.isArray(rule.sites)
+            ? 'sites'
+            : String(declared ?? '');
+          const v = singleOut(line);
+          const placements: FcPlacement[] = [];
+          const idQ = { q0: 0, q1: 0, q2: 0, q3: 1 };
+          if (mode === 'linear') {
+            const dir = norm(vec3(rule.dir ?? ([1, 0, 0] as Vec3), 'pattern.linear.dir'));
+            const count = num(rule.count, 'pattern.linear.count');
+            if (!Number.isInteger(count) || count < 1) fail('pattern-invalid-count');
+            const spacing = num(rule.spacing, 'pattern.linear.spacing');
+            for (let k = 0; k < count; k++) {
+              const off = k * spacing;
+              placements.push({ px: off * dir[0], py: off * dir[1], pz: off * dir[2], ...idQ });
+            }
+          } else if (mode === 'polar') {
+            const axis = norm(vec3(rule.axis ?? ([0, 0, 1] as Vec3), 'pattern.polar.axis'));
+            const count = num(rule.count, 'pattern.polar.count');
+            if (!Number.isInteger(count) || count < 1) fail('pattern-invalid-count');
+            const stepRaw = rule.step ?? rule.angleStep;
+            const step = stepRaw === undefined ? 360 / count : num(stepRaw, 'pattern.polar.step');
+            if (count > 1 && (!Number.isFinite(step) || step === 0 || Math.abs(step) >= 360)) fail('pattern-invalid-step');
+            const center = rule.center === undefined ? ([0, 0, 0] as Vec3) : vec3(rule.center, 'pattern.polar.center');
+            for (let k = 0; k < count; k++) {
+              placements.push(placementFromQuatAtPoint(rotateQuatAroundAxis(axis, k * step), center));
+            }
+          } else if (mode === 'grid') {
+            const readAxis = (raw: unknown, fallbackDir: Vec3, what: string) => {
+              if (!isPlainObject(raw)) fail(`pattern-grid-bad-${what}`);
+              const r = raw as Record<string, unknown>;
+              const dir = norm(vec3(r.dir ?? fallbackDir, `pattern.grid.${what}.dir`));
+              const count = r.count === undefined ? 1 : num(r.count, `pattern.grid.${what}.count`);
+              if (!Number.isInteger(count) || count < 1) fail('pattern-invalid-count');
+              const spacing = r.spacing === undefined ? 0 : num(r.spacing, `pattern.grid.${what}.spacing`);
+              return { dir, count, spacing };
+            };
+            const gx = readAxis(rule.x, [1, 0, 0], 'x');
+            const gy = readAxis(rule.y, [0, 1, 0], 'y');
+            for (let i = 0; i < gx.count; i++) {
+              for (let j = 0; j < gy.count; j++) {
+                const sx = i * gx.spacing;
+                const sy = j * gy.spacing;
+                placements.push({
+                  px: sx * gx.dir[0] + sy * gy.dir[0],
+                  py: sx * gx.dir[1] + sy * gy.dir[1],
+                  pz: sx * gx.dir[2] + sy * gy.dir[2],
+                  ...idQ,
+                });
+              }
+            }
+          } else if (mode === 'sites') {
+            if (!Array.isArray(rule.sites) || rule.sites.length === 0) fail('pattern-sites-missing');
+            for (let k = 0; k < rule.sites.length; k++) {
+              const p = vec3(rule.sites[k], `pattern.sites[${k}]`);
+              placements.push({ px: p[0], py: p[1], pz: p[2], ...idQ });
+            }
+          } else {
+            fail(`pattern-mode-unsupported:${mode}`);
           }
           emitReplicasFuse(line, v, ref, placements);
           break;

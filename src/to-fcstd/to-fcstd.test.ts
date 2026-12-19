@@ -309,6 +309,33 @@ const c = cad.circularPattern(b, [0, 0, 1], 4, 90)
     expect(vc.report?.['c']?.volume).toBeCloseTo(400, 1);
   }, 300000);
 
+it('统一 pattern 入口：grid / linear 原生映射，as:shapes 显式 gap', async () => {
+    const grid = `const b = cad.box(5, 2, 2)
+const g = cad.pattern(b, { mode: 'grid', x: { count: 2, spacing: 10 }, y: { count: 2, spacing: 5 } })
+`;
+    const rg = await convertFaijsToFcstd(grid, { label: 'grid' });
+    expect(rg.ledger.gaps).toEqual([]);
+    const vg = await verifyWithFreeCad(rg.bytes, rg.expected);
+    expect(vg.ran).toBe(true);
+    expect(vg.problems).toEqual([]);
+    expect(vg.report?.['g']?.volume).toBeCloseTo(80, 1);
+
+    const lin = `const b = cad.box(2, 2, 2)
+const l = cad.pattern(b, { mode: 'linear', dir: [1, 0, 0], count: 3, spacing: 10 })
+`;
+    const rl = await convertFaijsToFcstd(lin, { label: 'plinear' });
+    expect(rl.ledger.gaps).toEqual([]);
+    const vl = await verifyWithFreeCad(rl.bytes, rl.expected);
+    expect(vl.ran).toBe(true);
+    expect(vl.problems).toEqual([]);
+    expect(vl.report?.['l']?.volume).toBeCloseTo(24, 1);
+
+    const shapes = `const b = cad.box(2, 2, 2)
+const arr = cad.pattern(b, { mode: 'linear', count: 2, spacing: 5 }, { as: 'shapes' })
+`;
+    await expect(convertFaijsToFcstd(shapes)).rejects.toBeInstanceOf(FcGapError);
+  }, 240000);
+
 it('translate（对象 options 与裸 vec3 两种形态）→ Part::Compound Placement，FreeCAD 重算包围盒一致', async () => {
     const code = `const b = cad.box(10, 20, 30)
 const t = cad.translate(b, { offset: [5, 10, 15] })
@@ -432,7 +459,7 @@ const f = cad.fillet(b, { edges: [cad.edgeRef(b, 1)], radius: 2 })
     expect(v.report?.['f']?.volume).toBeCloseTo(1000 - (4 - Math.PI) * 10, 1);
   }, 180000);
 
-  it('chamfer equal（选择器 |Z）→ Part::Chamfer，FreeCAD 重算体积正确', async () => {
+  it('chamfer equal / twoDistances（选择器与 edgeRef）→ Part::Chamfer，FreeCAD 重算体积正确', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const c = cad.chamfer(b, { edges: '|Z', type: 'equal', width: 2 })
 `;
@@ -446,6 +473,16 @@ const c = cad.chamfer(b, { edges: '|Z', type: 'equal', width: 2 })
     expect(v.ran).toBe(true);
     expect(v.problems).toEqual([]);
     expect(v.report?.['c']?.volume).toBeCloseTo(920, 1);
+
+    const two = `const b = cad.box(10, 10, 10)
+const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'twoDistances', width1: 1, width2: 3 })
+`;
+    const r2 = await convertFaijsToFcstd(two, { label: 'chamfer2' });
+    expect(r2.ledger.gaps).toEqual([]);
+    const v2 = await verifyWithFreeCad(r2.bytes, r2.expected);
+    expect(v2.ran).toBe(true);
+    expect(v2.problems).toEqual([]);
+    expect(v2.report?.['c']?.volume).toBeCloseTo(985, 1);
   }, 180000);
 
   it('sketchOnPlane(contours) → SketchObject + Part::Extrusion，FreeCAD 重算体积 1000', async () => {
@@ -561,5 +598,24 @@ const e = cad.extrude(s, 5)
     expect(v.ran).toBe(true);
     expect(v.problems).toEqual([]);
     expect(v.report?.['f']?.volume).toBeCloseTo(20 * 10 * 5, 0);
+  }, 180000);
+
+  it('F4 liftBody：顶层实体提升为 PartDesign::Body(BaseFeature)，FreeCAD 重算体积一致', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const c = cad.cylinder(3, 20, { pnt: [5, 5, -5] })
+const r = cad.subtract(b, c)
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'lift', liftBody: true });
+    expect(res.ledger.gaps).toEqual([]);
+    const types = res.model.nodes.map((n) => n.type);
+    expect(types).toContain('PartDesign::Body');
+    expect(types).toContain('PartDesign::FeatureBase');
+    expect(types).toContain('App::Origin');
+    expect(res.ledger.visible.some((n) => n.endsWith('_Body'))).toBe(true);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    const bodyName = res.model.nodes.find((n) => n.type === 'PartDesign::Body')!.name;
+    expect(v.report?.[bodyName]?.volume).toBeCloseTo(1000 - Math.PI * 9 * 10, 0);
   }, 180000);
 });
