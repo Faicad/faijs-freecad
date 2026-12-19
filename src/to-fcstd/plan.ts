@@ -30,7 +30,7 @@ import {
 } from './ir.js';
 import type { FrontendLine, FrontendResult } from './frontend.js';
 import { evalScalarExpr, isHostRef } from './frontend.js';
-import type { RehearsalFacts } from './rehearse.js';
+import type { AssemblyTransformFact, RehearsalFacts } from './rehearse.js';
 import { fprops, isFreeCadConstraintType } from './xml.js';
 
 export interface PlanOptions {
@@ -189,6 +189,30 @@ function rotateVecByQuat(q: Quat, v: Vec3): Vec3 {
     vy + 2 * (z * cx - x * cz + w * cy),
     vz + 2 * (x * cy - y * cx + w * cz),
   ];
+}
+
+/** 把 faijs 装配求解得到的成员刚体变换左乘到节点 Placement 上（p' = R·(p−pivot)+pivot+translation）。 */
+function applyAssemblyTransform(p0: FcPlacement, t: AssemblyTransformFact): FcPlacement {
+  const qT: Quat = [t.quaternion[3], t.quaternion[0], t.quaternion[1], t.quaternion[2]];
+  const q0: Quat = [p0.q3, p0.q0, p0.q1, p0.q2];
+  const qNew = quatMul(qT, q0);
+  const len = Math.hypot(...qNew) || 1;
+  const rp = rotateVecByQuat(qT, t.pivot);
+  const delta: Vec3 = [
+    t.pivot[0] - rp[0] + t.translation[0],
+    t.pivot[1] - rp[1] + t.translation[1],
+    t.pivot[2] - rp[2] + t.translation[2],
+  ];
+  const rt0 = rotateVecByQuat(qT, [p0.px, p0.py, p0.pz]);
+  return {
+    px: rt0[0] + delta[0],
+    py: rt0[1] + delta[1],
+    pz: rt0[2] + delta[2],
+    q0: qNew[1] / len,
+    q1: qNew[2] / len,
+    q2: qNew[3] / len,
+    q3: qNew[0] / len,
+  };
 }
 
 function shapeRef(v: unknown, what: string): string {
@@ -842,6 +866,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
   const sketchGeoms = new Map<string, FcstdSketchGeom[]>();
   /** 节点名 → 写入 XML 的 Placement（Part::Scale 缩放中心补偿）。 */
   const nodePlacements = new Map<string, FcPlacement>();
+  /** assembly 变量名 → 成员节点名列表（求解语句的账本对象）。 */
+  const assemblyMemberNodes = new Map<string, string[]>();
   /** 原生 Part::Helix 节点名 → 侧写参数（供 sweep autoPlace 计算脊线起点/切向）。 */
   const helixMeta = new Map<string, { radius: number; pitch: number; turns: number; handed: string; axis: Vec3; origin: Vec3; q: Quat }>();
   const entries: FcLedgerEntry[] = [];
@@ -1705,7 +1731,13 @@ export function planFcstd(ctx: PlanContext): FcModel {
         if (callee === 'do_assemble' || callee === 'solve') {
           const recvName = varToNode.get(line.receiver);
           if (!recvName) fail(`assembly-receiver-unmapped:${line.receiver}`);
-          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
+          const solveFact = facts.assemblySolves.get(line.id);
+          const memberNodes = assemblyMemberNodes.get(line.receiver) ?? [];
+          if (solveFact && !solveFact.error && solveFact.transforms.length > 0 && memberNodes.length > 0) {
+            entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'rebuilt', objects: memberNodes, reason: 'assembly-solve-baked' });
+          } else {
+            entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
+          }
           continue;
         }
         if (APPEARANCE_METHODS.has(callee) || callee === 'setFaceColor' || callee === 'setFaceMaterial') {
@@ -2083,24 +2115,53 @@ export function planFcstd(ctx: PlanContext): FcModel {
             membersRaw = positional;
             opts = named;
           }
+          let solveSpec = false;
           if (callee === 'assembly') {
             const constraints = opts.constraints;
-            if (Array.isArray(constraints) && constraints.length > 0) fail('assembly-constraints-unsupported');
             if (constraints !== undefined && !Array.isArray(constraints)) fail('assembly-constraints-invalid');
             const joints = opts.joints;
-            if (Array.isArray(joints) && joints.length > 0) fail('assembly-joints-unsupported');
-            if (opts.drive !== undefined) fail('assembly-drive-unsupported');
+            if (joints !== undefined && !Array.isArray(joints)) fail('assembly-joints-invalid');
             if (opts.memberColors !== undefined) fail('assembly-memberColors-unsupported');
+            solveSpec = ((Array.isArray(constraints) ? constraints.length : 0) > 0)
+              || ((Array.isArray(joints) ? joints.length : 0) > 0)
+              || opts.drive !== undefined;
           }
           membersRaw ??= opts.members ?? opts.shapes ?? opts.children;
           if (!Array.isArray(membersRaw) || membersRaw.length === 0) fail(`${callee}-missing-members`);
           const refs = (membersRaw as unknown[]).map((m) => shapeRef(m, `${callee}-member`));
           const v = singleOut(line);
+          const memberNodes = refs.map((r) => varToNode.get(r) ?? fail(`missing-var:${r}`));
+          assemblyMemberNodes.set(v, memberNodes);
+          let assemblyBaked = false;
+          if (solveSpec) {
+            const factsForAsm = [...facts.assemblySolves.values()].filter((f) => f.assemblyVar === v);
+            if (factsForAsm.length === 0) fail('assembly-constraints-unsolved');
+            if (factsForAsm.length > 1) fail('assembly-multiple-solves-unsupported');
+            const fact = factsForAsm[0]!;
+            if (fact.error) fail(`assembly-solve-capture-failed:${fact.error}`);
+            for (const t of fact.transforms) {
+              const ref = refs[t.index];
+              if (!ref) fail(`assembly-transform-index-out-of-range:${t.index}`);
+              const nodeName = varToNode.get(ref);
+              const node = nodeName ? nodes.find((n) => n.name === nodeName) : undefined;
+              if (!node) fail(`assembly-member-node-missing:${ref}`);
+              const plProp = node.props.get('Placement');
+              if (!plProp || plProp.tag !== 'placement') fail(`assembly-member-placement-missing:${ref}`);
+              const newPl = applyAssemblyTransform(plProp.value, t);
+              node.props.set('Placement', fprops.placement(newPl));
+              nodePlacements.set(node.name, newPl);
+              (node.notes ??= []).push(`assembly-solve-baked:${v}`);
+              assemblyBaked = true;
+            }
+          }
           const name = allocName(v);
           const props = baseProps(name);
           props.set('Links', fprops.linkList(refs));
           // 不写 Shape 缓存：group/assembly 的 compound 是结构节点，由 Links 重算。
-          pushNode({ name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v });
+          pushNode({
+            name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v,
+            notes: assemblyBaked ? [`assembly-solve-baked:${v}`] : undefined,
+          });
           break;
         }
         case 'createSketch': {

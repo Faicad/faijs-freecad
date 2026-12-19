@@ -10,7 +10,7 @@ import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
 import { asPartName } from '@faicad/faijs/identity';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import type { Shape } from '@faicad/faijs/shape/types';
-import { brepOf } from '@faicad/faijs/shape';
+import { brepOf, getSlot } from '@faicad/faijs/shape';
 import { getBrepApi } from '@faicad/faijs/brep/handle-bridge';
 import { resolveEdgeSelection, subShapeHandles, resolveStepHandles } from '@faicad/faijs/api/cadquery-selectors';
 import { NodeFontProvider } from '@faicad/faijs/node';
@@ -54,6 +54,31 @@ export interface RehearsalFacts {
   /** 选择器字符串 → 基体子形状枚举 1 起序号（按 job.selectors 顺序）。 */
   edgeSelections: Map<string, EdgeSelectionFact>;
   faceSelections: Map<string, EdgeSelectionFact>;
+  /** 装配 `solve()/do_assemble()` 语句（stmtId）→ 求解前的成员刚体位姿（转换期从 live assembly 捕获）。 */
+  assemblySolves: Map<string, AssemblySolveFact>;
+}
+
+export interface AssemblyTransformFact {
+  index: number;
+  /** [x,y,z,w] */
+  quaternion: [number, number, number, number];
+  pivot: [number, number, number];
+  translation: [number, number, number];
+  /** 3x3 row-major. */
+  rotationMatrix: number[];
+}
+
+export interface AssemblySolveFact {
+  assemblyVar: string;
+  memberNames: string[];
+  transforms: AssemblyTransformFact[];
+  kinematics?: unknown;
+  error?: string;
+}
+
+export interface AssemblySolveJob {
+  stmtId: string;
+  receiver: string;
 }
 
 export interface EdgeSelectorJob {
@@ -178,13 +203,48 @@ export async function rehearse(
   params?: Record<string, unknown>,
   selectorJobs?: EdgeSelectorJob[],
   assets?: AssetBytesMap,
+  assemblySolveJobs?: AssemblySolveJob[],
 ): Promise<RehearsalFacts> {
   await ensureOcct();
-  const out: RehearsalFacts = { shapes: new Map(), outputs: [], scalars: new Map(), edgeSelections: new Map(), faceSelections: new Map() };
+  const out: RehearsalFacts = {
+    shapes: new Map(), outputs: [], scalars: new Map(),
+    edgeSelections: new Map(), faceSelections: new Map(), assemblySolves: new Map(),
+  };
 
   // 第 1 趟：原样执行，得知哪些输出变量是 Shape（outputs）。
   const rt1 = createRuntime(ports(assets));
-  const res1 = await rt1.execute(code, params ? { params } : undefined);
+  const solveJobs = new Map((assemblySolveJobs ?? []).map((j) => [j.stmtId, j]));
+  const beforeStatement = solveJobs.size > 0
+    ? (stmtId: string) => {
+      const job = solveJobs.get(stmtId);
+      if (!job) return;
+      const fact: AssemblySolveFact = { assemblyVar: job.receiver, memberNames: [], transforms: [] };
+      try {
+        const de = (rt1 as unknown as { directExecutor?: { getCtxVar?: (name: string) => unknown } }).directExecutor;
+        const live = de?.getCtxVar?.(job.receiver);
+        const slot = live ? getSlot(live as never) : undefined;
+        const behavior = (slot as unknown as { behavior?: {
+          memberNames?: string[];
+          solveDetailed?: () => { transforms?: AssemblyTransformFact[]; kinematics?: unknown };
+        } } | undefined)?.behavior;
+        if (!behavior || typeof behavior.solveDetailed !== 'function') {
+          fact.error = 'assembly-behavior-missing';
+        } else {
+          const solved = behavior.solveDetailed();
+          fact.memberNames = [...(behavior.memberNames ?? [])];
+          fact.transforms = solved.transforms ?? [];
+          fact.kinematics = solved.kinematics;
+        }
+      } catch (e) {
+        fact.error = e instanceof Error ? e.message : String(e);
+      }
+      out.assemblySolves.set(stmtId, fact);
+    }
+    : undefined;
+  const execOpts: Record<string, unknown> = {};
+  if (params) execOpts.params = params;
+  if (beforeStatement) execOpts.beforeStatement = beforeStatement;
+  const res1 = await rt1.execute(code, (Object.keys(execOpts).length > 0 ? execOpts : undefined) as Parameters<typeof rt1.execute>[1]);
   if (res1.failedAt) {
     out.failedAt = res1.failedAt;
     return out;

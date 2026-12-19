@@ -833,7 +833,7 @@ b.setFaceColor([0], '#00ff00')
     expect((err as FcGapError).gaps[0]?.reason).toBe('appearance-face-color-unsupported');
   }, 180000);
 
-  it('group / assembly（无约束）→ Part::Compound，do_assemble 记 non-modeling；带约束显式 gap', async () => {
+  it('group / assembly（无约束）→ Part::Compound，do_assemble 记 non-modeling', async () => {
     const code = `const a = cad.box(10, 10, 10)
 const b = cad.box(10, 10, 10, { pnt: [20, 0, 0] })
 const g = cad.group({ name: 'G', members: [a, b] })
@@ -853,7 +853,71 @@ asm.do_assemble()
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('assembly 带 constraints 显式 gap', async () => {
+  it('assembly 带 mate 约束 + do_assemble() → 求解位姿烘焙进成员 Placement，FreeCAD 重算一致', async () => {
+    const code = `const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
+const part1 = cad.box(20, 20, 20, { pnt: [30, -10, -10] })
+const asm0 = cad.assembly({ name: 'B', members: [part0, part1], constraints: [
+  { type: 'fixed', part: 'part0' },
+  { type: 'mate',
+    a: { part: 'part0', face: { center: [0, 0, 10], normal: [0, 0, 1] } },
+    b: { part: 'part1', face: { center: [40, 0, -10], normal: [0, 0, -1] } } },
+] })
+asm0.do_assemble()
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'asm-mate' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
+      ['box', 'native'], ['box', 'native'], ['assembly', 'native'], ['do_assemble', 'rebuilt'],
+    ]);
+    expect(res.ledger.entries[3]?.reason).toBe('assembly-solve-baked');
+    const part1 = res.model.nodes.find((n) => n.name === 'part1')!;
+    const pl = part1.props.get('Placement');
+    expect(pl?.tag).toBe('placement');
+    if (pl?.tag === 'placement') {
+      expect(pl.value.px).toBeCloseTo(-10, 6);
+      expect(pl.value.py).toBeCloseTo(-10, 6);
+      expect(pl.value.pz).toBeCloseTo(10, 6);
+    }
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+  }, 180000);
+
+it('assembly revolute joint + drive + solve() → 旋转位姿烘焙进 Placement，FreeCAD 重算一致', async () => {
+    const code = `let part0 = cad.box(60, 40, 10, { pnt: [-30, -20, -5] })
+let part1 = cad.box(30, 30, 20, { pnt: [-15, -15, -10] })
+let asm1 = cad.assembly({
+  name: 'revolute-demo',
+  members: [part0, part1],
+  constraints: [{ type: 'fixed', part: 'part0' }],
+  joints: [
+    { type: 'revolute', parent: 'part0', child: 'part1',
+      axis: { origin: [0, 0, 0], direction: [0, 0, 1] },
+      min: -180, max: 180, value: 90 },
+  ],
+  drive: { part1: 90 },
+})
+asm1.solve()
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'asm-joint' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
+      ['box', 'native'], ['box', 'native'], ['assembly', 'native'], ['solve', 'rebuilt'],
+    ]);
+    const part1 = res.model.nodes.find((n) => n.name === 'part1')!;
+    const pl = part1.props.get('Placement');
+    expect(pl?.tag).toBe('placement');
+    if (pl?.tag === 'placement') {
+      // 绕 Z 轴 90°：四元数 (x,y,z,w) ≈ (0,0,sin45°,cos45°)
+      expect(Math.abs(pl.value.q2)).toBeCloseTo(Math.SQRT1_2, 6);
+      expect(Math.abs(pl.value.q3)).toBeCloseTo(Math.SQRT1_2, 6);
+    }
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+  }, 180000);
+
+it('assembly 带 constraints 但未 solve → 显式 gap（不静默丢弃约束）', async () => {
     const code = `const a = cad.box(10, 10, 10)
 const b = cad.box(10, 10, 10)
 const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part: 'a' }] })
@@ -861,7 +925,7 @@ const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part:
     let err: unknown;
     try { await convertFaijsToFcstd(code); } catch (e) { err = e; }
     expect(err).toBeInstanceOf(FcGapError);
-    expect((err as FcGapError).gaps[0]?.reason).toBe('assembly-constraints-unsupported');
+    expect((err as FcGapError).gaps[0]?.reason).toBe('assembly-constraints-unsolved');
   }, 180000);
 
   it('screw / text / svgExtrude → 显式 frozen Part::Feature，FreeCAD 可加载', async () => {

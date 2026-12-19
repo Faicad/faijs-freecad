@@ -402,7 +402,7 @@ type FcNode =
 | `boolean([base], tools, mode)` | 按 mode 同上                                       |                                                        |
 | `compound({members})`          | `Part::Compound`（Links）                         | native                                                 |
 | \`pattern(rule, {as:'fuse'     | 'shapes'})\`                                    | 副本 `App::Link` + Placement（+ fuse 时 `Part::MultiFuse`） |
-| `group/assembly/do_assemble`   | `App::Part` 容器 + `App::Link` 放置；关节约束            | 放置 native，关节 gap                                       |
+| `group/assembly/do_assemble`   | `App::Part` 容器 + `App::Link` 放置；关节约束            | `Part::Compound` + solved Placement 烘焙（无约束/native；求解后位置 `rebuilt`）；`App::Part` 树与约束实体未做 |
 
 ### 7.3 草图与草图驱动实体
 
@@ -636,6 +636,13 @@ type FcNode =
   - `xml.ts` 新增 `buildGuiDocumentXml`：输出最小 `GuiDocument.xml`（ViewProviderData / 每节点 ViewProvider 的 `ShapeColor`（PropertyColor 打包 `0xRRGGBB00`）、`Transparency`（`(1-opacity)*100`）、`Visibility`）。`convert.ts` 仅在存在颜色/透明度时生成该条目，无外观时保持原 entries 集合不变。
 - **`group` / `assembly`（无约束）→ `Part::Compound`**：
   - 支持 `members` 选项对象、位置成员参数与数组成员三种写法，写 `Links`（不写 Shape 缓存，由 FreeCAD 重算）；`do_assemble` / `solve` 接收者方法记 `non-modeling`。
-  - 带 `constraints` / `joints` / `drive` / `memberColors` 的 `assembly` 显式 gap（`assembly-constraints-unsupported` 等），不静默丢弃；`rehearse.ts` 对无自身三角网格的纯结构 compound 跳过 `exportBrep`，其体积/bbox 由子形状聚合。
-- **仍为显式 gap / 待做**：`pocket`/`punchHole` 仍限 box 顶面（`punchHole` 的六面选择器、`draftAngle`、`scaleMode` 未做）；`extrude upTo` 的 `next`、FaceTopoRef、选择器字符串目标；`drill` 非 +Z（等 faijs 上游修）；`ShapeAppearance`/材质属性与面级颜色；F5 装配约束/关节求解与 `App::Part`/`App::Link` 树；`Beds.FCStd` 残差定位。
+  - `rehearse.ts` 对无自身三角网格的纯结构 compound 跳过 `exportBrep`，其体积/bbox 由子形状聚合。
+- **仍为显式 gap / 待做**：`pocket`/`punchHole` 仍限 box 顶面（`punchHole` 的六面选择器、`draftAngle`、`scaleMode` 未做）；`extrude upTo` 的 `next`、FaceTopoRef、选择器字符串目标；`drill` 非 +Z（等 faijs 上游修）；`ShapeAppearance`/材质属性与面级颜色；`Beds.FCStd` 残差定位。
 - 校验：`to-fcstd.test.ts` 增至 40 项（新增 screw/text/svgExtrude 冻结、外观 setColor/setOpacity/setAppearance、setFaceColor gap、group/assembly 及约束 gap），全过；typecheck / lint / 编码检查 / dist build 通过。
+
+### 11.11 装配求解结果烘焙（`solve()` / `do_assemble()`）
+
+- **转换期捕获**：`rehearse.ts` 新增 `assemblySolveJobs`（`convert.ts` 从 `frontend.lines` 收集 `receiver.solve()` / `receiver.do_assemble()`）。第 1 趟执行时在 `beforeStatement` 钩子里、求解语句真正修改形状之前，通过 faijs live assembly（`getSlot(compound).behavior.solveDetailed()`）捕获成员刚体变换表（`AssemblyTransform`: index / quaternion `[x,y,z,w]` / pivot / translation / rotationMatrix），存入 `facts.assemblySolves`（stmtId → fact）。
+- **Plan 静态烘焙**：`assembly` 带 `constraints` / `joints` / `drive` 时要求存在对应求解事实（否则显式 gap `assembly-constraints-unsolved`；同一 assembly 多次 solve 显式 gap `assembly-multiple-solves-unsupported`）。把每个成员的变换按 `p' = R·(p−pivot)+pivot+translation` 左乘到其 FreeCAD `Placement`（四元数复合 + 平移复合）；成员保持原生参数化节点与既有 BREP 机制，`Part::Compound` 通过 `Links` 重算最终位置。节点记 note `assembly-solve-baked:<asm>`；求解语句账本 disposition 记为 `rebuilt`、reason `assembly-solve-baked`、objects 为成员节点；无变换或未求解（无约束）的 `solve/do_assemble` 仍记 `non-modeling`。
+- **覆盖案例/测试**：对应 faijs `assembly-constraints.test.ts` 的 mate/do_assemble 与 `assembly-kinematics.test.ts` 的 revolute joint + drive + solve：检验成员 Placement（平移与 90° 旋转四元数），并通过 FreeCAD 重算校验（体积/包围盒一致）。`memberColors` 仍显式 gap；装配约束本身不写成 FreeCAD 约束实体（最终几何位姿已烘焙）。
+- 校验：`to-fcstd.test.ts` 42 项（新增装配求解 mate / revolute 烘焙与未求解 gap），全过；typecheck / lint / 编码检查 / dist build 通过。

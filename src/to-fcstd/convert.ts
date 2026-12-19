@@ -67,6 +67,17 @@ function collectEdgeSelectorJobs(frontend: ReturnType<typeof analyzeFaijs>): Edg
   return jobs;
 }
 
+/** 收集装配求解语句（solve/do_assemble）：rehearsal 在求解前捕获成员刚体变换，供 Plan 烘焙 Placement。 */
+function collectAssemblySolveJobs(frontend: ReturnType<typeof analyzeFaijs>): { stmtId: string; receiver: string }[] {
+  const jobs: { stmtId: string; receiver: string }[] = [];
+  for (const line of frontend.lines) {
+    if (line.receiver && (line.callee === 'solve' || line.callee === 'do_assemble')) {
+      jobs.push({ stmtId: line.id, receiver: line.receiver });
+    }
+  }
+  return jobs;
+}
+
 /** FreeCAD Part::PropertyFilletEdges 二进制成员编码：count(u32) + N × (edge:i32, 0:u32, r1:f64, r2:f64)。 */
 function encodeFilletEdges(entries: { edge: number; r1: number; r2: number }[]): Uint8Array {
   const buf = new ArrayBuffer(4 + entries.length * 24);
@@ -101,7 +112,7 @@ function toObjectXml(n: FcNode): FcObjectXml {
  */
 export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOptions = {}): Promise<ConvertToFcstdResult> {
   const frontend = analyzeFaijs(code, { params: opts.params });
-  const facts = await rehearse(frontend.expandedCode, opts.params, collectEdgeSelectorJobs(frontend), opts.assets);
+  const facts = await rehearse(frontend.expandedCode, opts.params, collectEdgeSelectorJobs(frontend), opts.assets, collectAssemblySolveJobs(frontend));
   if (facts.failedAt) {
     const f = facts.failedAt;
     if (f.callee === 'import_brep') {
