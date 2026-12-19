@@ -101,7 +101,13 @@ export interface ConvertSummary {
   ok: boolean;
   /** translation gaps (non-Python baked) — empty when ok */
   gaps: { name: string; type: string; reason: string }[];
-  counts: { translated: number; pythonBaked: number; preservedOnly: number; baked: number };
+  /**
+   * Disposition buckets (mutually exclusive). `l3Prime` is an **additive**
+   * column: L3′ objects also carry one of the four dispositions above, so this
+   * is not a fifth disposition and does not change `ok` / gap accounting.
+   * Plan §11 KPI keeps L1/L2(rebuilt)/L3′ in separate ledgers.
+   */
+  counts: { translated: number; pythonBaked: number; preservedOnly: number; baked: number; l3Prime: number };
   sketches: { total: number; l0: number; l1: number; l2: number };
   /** container bytes (undefined when ok=false, unless `keepGappedContainer`) */
   zip?: Uint8Array;
@@ -161,7 +167,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   const baseName = input.replace(/^.*[/\\]/, '').replace(/\.fcstd$/i, '');
   const fail = (error: string): ConvertSummary => ({
     file: input, ok: false, gaps: [],
-    counts: { translated: 0, pythonBaked: 0, preservedOnly: 0, baked: 0 },
+    counts: { translated: 0, pythonBaked: 0, preservedOnly: 0, baked: 0, l3Prime: 0 },
     sketches: { total: 0, l0: 0, l1: 0, l2: 0 }, error, elapsedMs: Date.now() - t0,
   });
 
@@ -807,7 +813,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
 
   members['mapping.json'] = new TextEncoder().encode(JSON.stringify(mapping, null, 2));
 
-  const counts = { translated: 0, pythonBaked: 0, preservedOnly: 0, baked: 0 };
+  const counts = { translated: 0, pythonBaked: 0, preservedOnly: 0, baked: 0, l3Prime: 0 };
   const countsAny = counts as typeof counts & { skippedEmpty?: number };
   countsAny.skippedEmpty = 0;
   for (const o of mapping.objects) {
@@ -817,6 +823,9 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     else if (d === 'preserved-only') counts.preservedOnly++;
     else if (d === 'skipped-empty') countsAny.skippedEmpty!++;
     else counts.baked++;
+    // 方案 §11 KPI：L3′ 单列，避免与 disposition 四桶合并成一个「成功率」。
+    // 只统计拿到认证登记（provenance + assets/*.brp）的对象；未登记仍走 gap。
+    if (o.parametricLevel === L3_PRIME_LEVEL) counts.l3Prime++;
   }
 
   // R-4 (2026-10-09): `auditMapping` 只能看见「对象级」的 bake，看不见「产物级」

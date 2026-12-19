@@ -195,8 +195,8 @@ L3′ 的认定完全由 `src/l3-prime.ts` 的四元组判定驱动：样本内 
 
 - **L0 语义粗糙**：指「无任何草图族调用」，混合了纯图元件（如 Box/Cylinder 直接构造）与退化件，不等于低质量；方案四级里没有 L0，本报告保留它是为了不把 43 件藏进 L1。
 - **密度代理**只用于分层，未参与任何结论；T 档与难度的相关性虽强，仍可能部分反映「装配件多 ⇒ 落盘形状多」而非纯复杂度。
-- **未做运行期验证**：本基线不含 cliRun / STEP 导出 / bbox-parity。方案 §11 遗留的「L3′ 四样本 bbox/volume parity 未跑」依然未跑。
-- **`summary.counts` 仍缺 L3′ 列**（方案 §11 已记录的诚实偏差），本报告的 L3′ 计数来自 mapping/provenance，不是 counts。
+- **运行期验证已补**：L3′ 四样本的 bbox/volume parity 已于 2026-12-19 补跑（§8.9）。结果为 converted 4/4、ran 3/4；3 个可判定对**全部 MISMATCH**，而 gaps / checkErrors 全为 0——再次印证「RUN-OK≠交付」。三件分别归入 §8.5 重复/翻倍型（Cloud_shelf）、§8.6-A `import_brep` 多 solid 塌缩（Hirth-joint-generator）、§8.7 放置差异型（Chair）；Kitchen_cabinet_base 为既有 `sweepRaw SWEEP_FAILED`（noRun）。基线对照（`git archive 23b90c2`）显示 Cloud_shelf / Chair / Hirth 三份生成模型与当前版本逐字节一致，故这三件缺陷先于 §6.1 草图闭环存在。
+- **`summary.counts` 已增 `l3Prime` 列**：加性对象级计数，不是第五 disposition，不参与 `ok` / gap 判定。四样本实测 `l3Prime` = 3 / 5 / 5 / 27，与 `mapping.json` 的 provenance 登记数一致；此前从 mapping 推算的口径可以退役。
 - **小目录样本 1–9 件**，其率值仅供参考；本报告不做任何小目录的显著性断言。
 
 ---
@@ -214,7 +214,7 @@ L3′ 的认定完全由 `src/l3-prime.ts` 的四元组判定驱动：样本内 
 1. ~~**parity truth 管线打通**（§8）~~ **已完成，见 §8**：freecadcmd 批量真值提取驱动 + 帧口径对齐 + 与 faijs 导出的比对脚本；300 件样本已跑完 convert→check→run→parity 全链。
 2. **§6.1 草图闭环**：桶 49 条（sketch-solved / projected-no-closed-loop），手段是闭环修复而非重解；验收桶命中降 ≥50%。
 3. **§6.7 脚本卫生**：既有 71 处硬编码语料路径、10 处 `mode:'brep'` 待清理；本轮新增的 `p1-stratified-sample.ts` 已遵循 `FAIJS_FCSTD_CORPUS`/`corpus-root` 约定，可作为替换范式。
-4. **遗留收尾**：L3′ 四样本 bbox/volume parity 补跑；`summary.counts` 增 L3′ 列。
+4. ~~**遗留收尾**：L3′ 四样本 bbox/volume parity 补跑；`summary.counts` 增 L3′ 列。~~ **已完成（2026-12-19）**：parity 结果与逐件归因见 §8.9；`counts.l3Prime` 已落地（加性列，不参与 disposition / gap 判定）。
 5. 本基线产物（`out/`，已 gitignore）不入库；报告与脚本入库。
 
 ### 7.3 建议的下一步顺序
@@ -350,3 +350,24 @@ node scripts/p1-parity-judge.ts --truth out/truth --run out/parity-steps --out o
 ```
 
 （本次实测因口径修正迭代了 truth-v2/v3；最终数字取自 v3，`out/` 下旧版目录保留作对照。）
+
+### 8.9 L3′ 四样本 bbox/volume parity 补跑（2026-12-19）
+
+口径同 §8.1–§8.3：freecadcmd 真值 v3、候选 `cliRun` 导出 STEP、judge 1e-5 相对容差。四件即 P0.5 的实证样本。**先做基线对照**：用 `git archive 23b90c2`（§6.1 之前）重跑同一生成代码 dump，Cloud_shelf / Chair / Hirth-joint-generator 三份模型与当前版本**逐字节一致**（SHA256：Cloud_shelf=`AE11919F…`、Chair=`689CE57C…`、Hirth-joint-generator=`762B387F…`），Kitchen_cabinet_base 在基线树直接转换失败（12 条 gap）。因此下述三件 MISMATCH 都是 §6.1 之前就存在的缺陷，不是本轮草图闭环引入。
+
+| 样本 | converted | ran | solids（truth→候选） | worst | 判定 |
+| --- | --- | --- | --- | --- | --- |
+| Cloud_shelf | ✓ | ✓ | 6 → 4 | 0.7663 | MISMATCH（体积 +76.6%） |
+| Hirth-joint-generator | ✓ | ✓ | 1 → 1 | 0.0361 | MISMATCH（zMax +0.464） |
+| Chair | ✓ | ✓ | 10 → 10 | 0.4659 | MISMATCH（面积 +13.55%） |
+| Kitchen_cabinet_base | ✓ | ✗（sweepRaw SWEEP_FAILED） | — | — | noRun |
+
+**Cloud_shelf——重复/翻倍型（§8.5 同族）＋多 solid 修饰丢失。** 真值 roots 只有 Fillet（5 solids，342,528.8705）+ Unfold（340,207.4579），合计 682,736.3284、6 solids；候选 `compound([Pad, Bend, Fillet, Unfold])` = 4 solids / 1,205,896.8329，把累计链中间件 Pad(217,105.6975)、Bend(303,184.4052) 又并进了 terminal。机制与 E_clip/Tapa/DN15 相同：`collectShapeObjectLinkRefs` 漏收 `<LinkSub>`，被下游消费的 Pad/Bend 没有按真值 InList 口径被消费。另一处独立差异是 Cut/Fillet 本身：FCStd `Part::Cut` = 5 solids / 342,614.7112，`Part::Fillet` = 5 solids / 342,528.8705；候选 `subtract(Bend001, Extrude001)` 中 Extrude001 为 6 solids，却只切掉 85.84（345,485.113→345,399.272），且 `cad.fillet` 对多 solid 结果收敛成 1 solid。这不是 §8.6-A 的 `import_brep` 截断，而是参数化路径上的多 solid 布尔/修饰未保全，修复方向与 D（多 solid 语义）同族。bbox 完全一致、solids 数不等。
+
+**Hirth-joint-generator——几何缺失型，§8.6-A 的精确复现。** 真值 Cut001 单实体 784.3322、zMax 4.22535；候选 790.1519、zMax 4.68953。FCStd 对象树探针：Revolution 1129.3781；Array(PartShape12) 1 solid / 1120.0844；Array001(PartShape13) **16 solids**；Cut 790.5399；Cut001 784.3322。`PartShape13.brp` 逐 solid 计数 = 16，经 `cad.import_brep` 只剩 `solids[0]`，第二次 subtract 只切掉 1 个齿：候选减量 0.388 = 单齿有效交叠，真值减量 6.2077 = 16 × 0.388（精确到四位小数）。这是主根因 A 在 L3′ 样本上的直证，也说明「每 solid 拆资产」的修复能同时救到齿数类零件。
+
+**Chair——轮廓/放置差异型（§8.7 同族）。** solids 均 10、体积 Δ2.47e-11，但面积 +13.55%、worst 0.4659 全部来自 z 尺寸项。真值 roots 含零体积 Section/Shape2DView 面片（bbox ±1100、z[-150,1350]）；候选把这些 Section 又经 `cad.place([0,600,1000]/[0,600,0])` 二次搬移，bbox 撑到 y≤1700、z≤2350——违反长期记忆已存档的「`.brp` 读入即 FreeCAD 显示口径，Document Placement 不是叠加变换」，与 §8.7-E 的 Clone 二次 place 同型。实体本身也有放置差（座盘缺 +450 z、靠背轻微平移），故 COM 偏移、面积增大。
+
+**Kitchen_cabinet_base——noRun。** 真值 45 solids；候选 converted=true 但运行失败于 line 66 `cad.sweepRaw(Sketch029, Sketch022, …)`（`SWEEP_FAILED: BRep_API: command not done`），属既有 sweep 缺陷，不进入 parity 判定。它的价值是反证基线：§6.1 之前连容器都不产出，当前至少 converted。
+
+**小结**：四件再次给出同一结论——转换器自报 gaps=0 时仍可能几何不符。三件的性质各不相同：Cloud_shelf 是累计链中间件重复计入 terminal 叠加多 solid 修饰丢失，Hirth 是 `import_brep` 导入端的静默多 solid 截断，Chair 是 Document Placement 二次施加与实体放置差。L3′ 认证解决的是**准入与可追溯**，不为几何正确性背书（方案 §5.2 第 3 条），本节即为该论断的实证。

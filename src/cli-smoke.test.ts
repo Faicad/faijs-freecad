@@ -44,7 +44,7 @@ describe.skipIf(!sampleAvailable)('fcstd CLI pipeline contract (real FreeCAD doc
     expect(summary.ok).toBe(true);
     expect(Array.isArray(summary.gaps)).toBe(true);
     expect(summary.gaps).toEqual([]);
-    for (const key of ['translated', 'pythonBaked', 'preservedOnly', 'baked'] as const) {
+    for (const key of ['translated', 'pythonBaked', 'preservedOnly', 'baked', 'l3Prime'] as const) {
       expect(summary.counts[key], `counts.${key}`).toBeTypeOf('number');
     }
     expect(typeof summary.elapsedMs).toBe('number');
