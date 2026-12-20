@@ -27,7 +27,8 @@ TEMPLATE_TYPES = [
     "Part::MultiFuse", "Part::MultiCommon", "Part::Compound", "Part::Loft", "Part::Sweep",
     "Part::Mirroring", "Part::Fillet", "Part::Chamfer", "Part::Thickness", "Part::Scale",
     "Part::Offset", "Part::Offset2D", "Part::Feature",
-    "PartDesign::Body", "PartDesign::FeatureBase",
+    "PartDesign::Body", "PartDesign::FeatureBase", "PartDesign::Draft",
+    "Part::Plane",
     "Sketcher::SketchObject",
 ]
 

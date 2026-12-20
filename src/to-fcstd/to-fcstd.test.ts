@@ -1551,6 +1551,32 @@ const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, ne
     expect(res.got.volume).toBeCloseTo(3947.5922, 2);
   }, 180000);
 
+  it('Phase 1 原生组合：draft 单面拔模 → PartDesign::Body + FeatureBase + Plane + Draft，FreeCAD 重算一致', async () => {
+    const code = `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
+const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'draftNative' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
+      ['box', 'native'],
+      ['draft', 'composed'],
+    ]);
+    const parsed = await parseDocumentXml(res.documentXml);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.objects.map((o) => [o.name, o.type])).toEqual([
+      ['p0', 'Part::Box'],
+      ['p1_neutral', 'Part::Plane'],
+      ['p1_base', 'PartDesign::FeatureBase'],
+      ['p1', 'PartDesign::Draft'],
+      ['p1_body', 'PartDesign::Body'],
+    ]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['p1']?.volume).toBeCloseTo(3947.5922, 2);
+  }, 180000);
+
   it('Phase 2 参考宏对拍：draftPrism（方形基底拔模挤出 5°）', async () => {
     const code = `const part0 = cad.profile({ contours: [{"segments": [
   {"kind": "line", "x1": 0, "y1": 0, "x2": 10, "y2": 0},

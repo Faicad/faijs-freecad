@@ -3251,6 +3251,82 @@ export function planFcstd(ctx: PlanContext): FcModel {
           });
           break;
         }
+        case 'draft': {
+          // Phase 1：单面拔模 → PartDesign::Body 岛（FeatureBase + Part::Plane 中性面 + PartDesign::Draft）composed。
+          // 多面/角度数组/复杂 face 选择器/非平行 pull-neutral 走 LineFail → computed 兜底。
+          const baseVar = shapeRef(positional[0], 'draft-base');
+          const baseName = varToNode.get(baseVar);
+          if (!baseName) fail(`draft-base-unmapped:${baseVar}`);
+          const opts = optionsFrom(positional, 1, named);
+          const faceNums = resolveFaceNumbers(line, baseVar, opts.faces, false);
+          if (faceNums.length !== 1) fail(`draft-multi-face-unsupported:${faceNums.length}`);
+          const faceNum = faceNums[0]!;
+          let angleRad: number;
+          if (typeof opts.angleRad === 'number') {
+            angleRad = num(opts.angleRad, 'draft.angleRad');
+          } else if (Array.isArray(opts.angleRad) && opts.angleRad.length === 1) {
+            angleRad = num(opts.angleRad[0], 'draft.angleRad[0]');
+          } else {
+            fail('draft-angle-list-unsupported');
+          }
+          if (!Number.isFinite(angleRad) || angleRad === 0) fail('draft-angle-invalid');
+          const pull = opts.pull === undefined ? ([0, 0, 1] as Vec3) : norm(vec3(opts.pull, 'draft.pull'));
+          const neutralRaw = opts.neutral;
+          if (neutralRaw !== undefined && !isPlainObject(neutralRaw)) fail('draft-neutral-invalid');
+          const neutralObj = (neutralRaw ?? {}) as Record<string, unknown>;
+          const neutralPoint = neutralObj.point === undefined ? ([0, 0, 0] as Vec3) : vec3(neutralObj.point, 'draft.neutral.point');
+          const neutralNormal = neutralObj.normal === undefined ? pull : norm(vec3(neutralObj.normal, 'draft.neutral.normal'));
+          const pnDot = pull[0] * neutralNormal[0] + pull[1] * neutralNormal[1] + pull[2] * neutralNormal[2];
+          if (pnDot < 1 - 1e-9) fail('draft-pull-neutral-not-parallel');
+          const bbox = facts.shapes.get(baseVar)?.bbox;
+          let planeSize = 2000;
+          if (bbox) {
+            const diag = Math.hypot(bbox[3] - bbox[0], bbox[4] - bbox[1], bbox[5] - bbox[2]);
+            planeSize = Math.max(200, diag * 2 + 20);
+          }
+          const v = singleOut(line);
+          const planeName = allocName(`${v}_neutral`);
+          const q = quatFromZTo(neutralNormal);
+          const planePlacement: FcPlacement = {
+            px: neutralPoint[0], py: neutralPoint[1], pz: neutralPoint[2],
+            q0: q[1], q1: q[2], q2: q[3], q3: q[0],
+          };
+          const planeProps = baseProps(planeName, planePlacement);
+          planeProps.set('Length', fprops.length(planeSize));
+          planeProps.set('Width', fprops.length(planeSize));
+          planeProps.set('Visibility', fprops.bool(false));
+          pushNode({ name: planeName, type: 'Part::Plane', statementId: line.id, fidelity: 'native', props: planeProps });
+          const bodyName = allocName(`${v}_body`);
+          const fbName = allocName(`${v}_base`);
+          const fbProps = baseProps(fbName);
+          fbProps.set('BaseFeature', fprops.link(baseName));
+          fbProps.set('_Body', fprops.hiddenLink(bodyName));
+          fbProps.set('Suppressed', fprops.bool(false));
+          fbProps.set('Visibility', fprops.bool(false));
+          pushNode({ name: fbName, type: 'PartDesign::FeatureBase', statementId: line.id, fidelity: 'native', props: fbProps });
+          const draftName = allocName(v);
+          const draftProps = baseProps(draftName);
+          draftProps.set('Base', fprops.linkSub(fbName, [`Face${faceNum}`]));
+          draftProps.set('Angle', fprops.float((angleRad * 180) / Math.PI, 'App::PropertyAngle'));
+          draftProps.set('NeutralPlane', fprops.linkSub(planeName, ['Face1']));
+          attachShapeCache(draftProps, v, draftName);
+          pushNode({
+            name: draftName, type: 'PartDesign::Draft', statementId: line.id, fidelity: 'native', props: draftProps,
+            outputVar: v, brep: cacheBrep(v),
+          });
+          const bodyProps = baseProps(bodyName);
+          bodyProps.set('AllowCompound', fprops.bool(true));
+          bodyProps.set('BaseFeature', fprops.link(baseName));
+          bodyProps.set('Group', fprops.linkList([fbName, planeName, draftName]));
+          bodyProps.set('Tip', fprops.link(draftName));
+          bodyProps.set('Visibility', fprops.bool(true));
+          pushNode({ name: bodyName, type: 'PartDesign::Body', statementId: line.id, fidelity: 'native', props: bodyProps });
+          entries.push({
+            statementId: line.id, callee, outputs: line.outputs, disposition: 'composed',
+            objects: [planeName, fbName, draftName, bodyName],
+          });
+          continue;
+        }
         case 'screw':
         case 'svgExtrude':
         case 'dxfExtrude': {

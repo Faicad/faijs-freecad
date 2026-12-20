@@ -1428,6 +1428,125 @@
       }
     }
   },
+  "Part::Plane": {
+    "addObject": true,
+    "props": {
+      "AttacherEngine": {
+        "enums": [
+          "Engine 3D",
+          "Engine Plane",
+          "Engine Line",
+          "Engine Point"
+        ],
+        "type": "App::PropertyEnumeration"
+      },
+      "AttacherType": {
+        "type": "App::PropertyString"
+      },
+      "AttachmentOffset": {
+        "type": "App::PropertyPlacement"
+      },
+      "AttachmentSupport": {
+        "type": "App::PropertyLinkSubList"
+      },
+      "ExpressionEngine": {
+        "type": "App::PropertyExpressionEngine"
+      },
+      "Label": {
+        "type": "App::PropertyString"
+      },
+      "Label2": {
+        "type": "App::PropertyString"
+      },
+      "Length": {
+        "type": "App::PropertyLength"
+      },
+      "MapMode": {
+        "enums": [
+          "Deactivated",
+          "Translate",
+          "ObjectXY",
+          "ObjectXZ",
+          "ObjectYZ",
+          "FlatFace",
+          "TangentPlane",
+          "NormalToEdge",
+          "FrenetNB",
+          "FrenetTN",
+          "FrenetTB",
+          "Concentric",
+          "SectionOfRevolution",
+          "ThreePointsPlane",
+          "ThreePointsNormal",
+          "Folding",
+          "ObjectX",
+          "ObjectY",
+          "ObjectZ",
+          "AxisOfCurvature",
+          "Directrix1",
+          "Directrix2",
+          "Asymptote1",
+          "Asymptote2",
+          "Tangent",
+          "Normal",
+          "Binormal",
+          "TangentU",
+          "TangentV",
+          "TwoPointLine",
+          "IntersectionLine",
+          "ProximityLine",
+          "ObjectOrigin",
+          "Focus1",
+          "Focus2",
+          "OnEdge",
+          "CenterOfCurvature",
+          "CenterOfMass",
+          "IntersectionPoint",
+          "Vertex",
+          "ProximityPoint1",
+          "ProximityPoint2",
+          "AxisOfInertia1",
+          "AxisOfInertia2",
+          "AxisOfInertia3",
+          "InertialCS",
+          "FaceNormal",
+          "OZX",
+          "OZY",
+          "OXY",
+          "OXZ",
+          "OYZ",
+          "OYX",
+          "ParallelPlane",
+          "MidPoint"
+        ],
+        "type": "App::PropertyEnumeration"
+      },
+      "MapPathParameter": {
+        "type": "App::PropertyFloat"
+      },
+      "MapReversed": {
+        "type": "App::PropertyBool"
+      },
+      "Placement": {
+        "type": "App::PropertyPlacement"
+      },
+      "Shape": {
+        "type": "Part::PropertyPartShape"
+      },
+      "ShapeMaterial": {
+        "type": "Materials::PropertyMaterial"
+      },
+      "Visibility": {
+        "type": "App::PropertyBool"
+      },
+      "Width": {
+        "type": "App::PropertyLength"
+      },
+      "_ElementMapVersion": {
+        "type": "App::PropertyString"
+      }
+    }
+  },
   "Part::Revolution": {
     "addObject": true,
     "props": {
@@ -1934,6 +2053,77 @@
       },
       "_GroupTouched": {
         "type": "App::PropertyBool"
+      }
+    }
+  },
+  "PartDesign::Draft": {
+    "addObject": true,
+    "props": {
+      "AddSubShape": {
+        "type": "Part::PropertyPartShape"
+      },
+      "Angle": {
+        "type": "App::PropertyAngle"
+      },
+      "Base": {
+        "type": "App::PropertyLinkSub"
+      },
+      "BaseFeature": {
+        "type": "App::PropertyLink"
+      },
+      "ExpressionEngine": {
+        "type": "App::PropertyExpressionEngine"
+      },
+      "FuzzyTolerance": {
+        "type": "App::PropertyFloatConstraint"
+      },
+      "Label": {
+        "type": "App::PropertyString"
+      },
+      "Label2": {
+        "type": "App::PropertyString"
+      },
+      "NeutralPlane": {
+        "type": "App::PropertyLinkSub"
+      },
+      "Placement": {
+        "type": "App::PropertyPlacement"
+      },
+      "PreviewShape": {
+        "type": "Part::PropertyPartShape"
+      },
+      "PullDirection": {
+        "type": "App::PropertyLinkSub"
+      },
+      "Refine": {
+        "type": "App::PropertyBool"
+      },
+      "Reversed": {
+        "type": "App::PropertyBool"
+      },
+      "Shape": {
+        "type": "Part::PropertyPartShape"
+      },
+      "ShapeMaterial": {
+        "type": "Materials::PropertyMaterial"
+      },
+      "SupportTransform": {
+        "type": "App::PropertyBool"
+      },
+      "Suppressed": {
+        "type": "App::PropertyBool"
+      },
+      "SuppressedShape": {
+        "type": "Part::PropertyPartShape"
+      },
+      "Visibility": {
+        "type": "App::PropertyBool"
+      },
+      "_Body": {
+        "type": "App::PropertyLinkHidden"
+      },
+      "_ElementMapVersion": {
+        "type": "App::PropertyString"
       }
     }
   },

@@ -148,7 +148,7 @@ v2 中仍然有效的部分（原生对象优先、文档结构不塌缩、静�
 
 ### 3.2 开发期宏（`freecadcmd` 直接跑 `.py`，不需安装 Mod）
 
-`scripts/dev/fcstd-fixtures.py`（已建：34 种模板类型的属性/枚举事实 → `test/fixtures/fcstd/property-schema.json` + `templates.FCStd`；`scripts/dev/gen-fcstd-enums.mjs` 生成 `src/to-fcstd/templates/enums.generated.ts`）、`scripts/dev/faijs-op-ref.py`（已建框架：7 个参考宏自检 `REF_CHECK_OK`）、`verifyWithFreeCad`（全量转换用例在真实 FreeCAD 中打开重算校验）。`verifyWithFreeCad` 与 `selfcheck.ts` 已拆分。
+`scripts/dev/fcstd-fixtures.py`（已建：36 种模板类型的属性/枚举事实 → `test/fixtures/fcstd/property-schema.json` + `templates.FCStd`；`scripts/dev/gen-fcstd-enums.mjs` 生成 `src/to-fcstd/templates/enums.generated.ts`）、`scripts/dev/faijs-op-ref.py`（已建框架：7 个参考宏自检 `REF_CHECK_OK`）、`verifyWithFreeCad`（全量转换用例在真实 FreeCAD 中打开重算校验）。`verifyWithFreeCad` 与 `selfcheck.ts` 已拆分。
 
 ### 3.3 IR 与账本
 
@@ -224,7 +224,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 | `filletVariable` | **`Part::Fillet`**（`Edges` 每边 `(edge, r1, r2)`） | **native** | 已实现；faijs 仅单边线性 r1→r2（`Edges` 每条 `(edge, r1, r2)`），本机实测原生等价（§2.2）；多边场景由多条语句/多个 `Part::Fillet` 串联；测试 `filletVariable` FreeCAD 重算一致 |
 | `chamfer`（equal / twoDistances / distanceAngle） | `Part::Chamfer` | native | 已实现 |
 | `shell` | `Part::Thickness` 或 `PartDesign::Thickness` | native / composed | 已实现（单对象 `Part::Thickness`，厚值取负）；Body 岛 `composed`（待 Phase 1） |
-| `draft`（faces + angleRad + pull + neutral） | `PartDesign::Draft`（Template 锁定）；表达不了 → `Part::Feature` | composed / computed | 单 NeutralPlane/PullDirection 可表达 → `composed`（datum 保留参数化）；否则 op 级 `computed`（已登记集合） |
+| `draft`（faces + angleRad + pull + neutral） | `PartDesign::Draft`（Template 锁定）；表达不了 → `Part::Feature` | composed / computed | 单 NeutralPlane/PullDirection 可表达 → `composed`（datum 保留参数化）；否则 op 级 `computed`（已登记集合）。**已实施**：单面 + `angleRad` 单值 + `neutral` 与 `pull` 平行/同向 → `Part::Plane`（中性面）+ `PartDesign::Body` + `PartDesign::FeatureBase` + `PartDesign::Draft`（`Base=(featureBase,['FaceN'])`、`Angle` 度制），FreeCAD 重算体积与 faijs 一致；多面/角度数组/非平行走 computed 兜底 |
 | `draftPrism` | `PartDesign::Pad` 的 `TaperAngle` 或 `PartDesign::AdditiveLoft` 两截面；否则 `Part::Feature` | composed / computed | 两截面同轴可表达 → `composed`；表达不了 → op 级 `computed`；弧度→度制换算 |
 | `thicken` | 平面草图面 → `Part::Extrusion`；其余 → `Part::Offset` / `Part::Thickness`；不一致 → `Part::Feature` | native / computed | **已实现**：`profile`/`sketchOnPlane` 产出的平面草图面沿法向加厚 = 原生 `Part::Extrusion`（`LengthFwd=|t|`，负厚度 `Reversed=True`，`Solid=True`；正/负厚度 FreeCAD 重算体积 800、bbox 一致）；非草图面源（computed 载体等）回退 op 级 `computed`。dev 另实测：`Part::Feature` 纯面源 + `Part::Offset(Fill=True, Value=±t, Mode=0, Join=0)` → 20×20 面厚 2 得体积 800、bbox z 0..2，但 `Sketcher::SketchObject` 源 Shape 为 Wire 时 `BRepOffsetAPI_MakeOffsetShape not done` |
 | `offset2d` | `Part::Offset2D` | native | **已实现**：单闭合轮廓草图（`wire({closed:true})`、单 contour `profile`/`sketchOnPlane`）→ `Part::Offset2D`（`Mode=1 'Pipe'` 得闭合偏移 Wire，`Join` 0/1/2 = Arc/Tangent/Intersection，`Fill/Intersection/SelfIntersection=False`）；实测 `Mode=0 'Skin'` 只出半环（4 边 26.2832），`Mode=1` 出完整闭合环（8 边 52.5664）；±2 偏移 FreeCAD 重算 bbox 与 faijs 一致；多环/其它源回退 op 级 `computed` |
@@ -325,7 +325,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 
 ### Phase 0：模板 schema / 静态自检 / 覆盖率 / 运行时独立性（已完成）
 
-- 已实施：`schema.ts`（类型/属性/属性形态/扩展/enum 索引校验，现有 51 项测试全部通过）；`templates/enums.generated.ts`（FreeCAD 1.1.4 夹具枚举表）；`test/fixtures/fcstd/property-schema.json` + `templates.FCStd`（34 种模板类型事实）；`scripts/dev/fcstd-fixtures.py`；`scripts/dev/gen-fcstd-enums.mjs`；`scripts/dev/faijs-op-ref.py`（7 个参考宏自检）；`selfcheck.ts`（纯 TS 静态自检，`verify.ts` 仅保留 dev FreeCAD 部分并 re-export）；`coverage.ts`（唯一覆盖率公式与计数）；`plan.ts`（`composed`、`computed`、`imported`、`REGISTERED_COMPUTED_CALLEES`、删除 `allowFrozen` 与 catch 中的 frozen 降级）；`xml.ts` 默认创建/修改时间固定常量（确定性修复）；`cli.ts`（删除 `--allow-frozen`，输出覆盖率）；测试更新与新增（computed 载体、copy 独立快照、schema 门禁与枚举越界、FREECADCMD 屏蔽 + 字节级确定性、夹具与参考宏自检）。
+- 已实施：`schema.ts`（类型/属性/属性形态/扩展/enum 索引校验，现有 51 项测试全部通过）；`templates/enums.generated.ts`（FreeCAD 1.1.4 夹具枚举表）；`test/fixtures/fcstd/property-schema.json` + `templates.FCStd`（36 种模板类型事实）；`scripts/dev/fcstd-fixtures.py`；`scripts/dev/gen-fcstd-enums.mjs`；`scripts/dev/faijs-op-ref.py`（7 个参考宏自检）；`selfcheck.ts`（纯 TS 静态自检，`verify.ts` 仅保留 dev FreeCAD 部分并 re-export）；`coverage.ts`（唯一覆盖率公式与计数）；`plan.ts`（`composed`、`computed`、`imported`、`REGISTERED_COMPUTED_CALLEES`、删除 `allowFrozen` 与 catch 中的 frozen 降级）；`xml.ts` 默认创建/修改时间固定常量（确定性修复）；`cli.ts`（删除 `--allow-frozen`，输出覆盖率）；测试更新与新增（computed 载体、copy 独立快照、schema 门禁与枚举越界、FREECADCMD 屏蔽 + 字节级确定性、夹具与参考宏自检）。
 - 已删除：`--allow-frozen` 通用冻结兜底。
 - 待补（归入 Phase 2/3）：参考宏几何对拍测试覆盖全部登记 computed op；Phase 1 新类型的 FreeCAD 样板与 schema 登记（`linkSubList`、外观属性、`Part::Datum*`、`Part::Offset2D` 枚举等）。
 
@@ -337,7 +337,8 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 - 已完成：`thicken`（平面草图面）→ `Part::Extrusion`（native，正/负厚度；测试通过）。
 - 已完成：`offset2d`（单闭合轮廓草图）→ `Part::Offset2D`（native，`Mode=1 'Pipe'`，`Join` 三值；测试通过）。
 - 已完成：`fai_drill` 简单光孔（`simple`，无 `face`/`upTo`/`thread`/`tolerance`）与 `fai_drill_tapper`（可解析 `drill` 标注串，通孔/盲孔）→ `Part::Cylinder` + `Part::Cut`（composed，FreeCAD 重算通过）；复杂孔型保留 computed 兜底。
-- 待实施：`PartDesign::Body` 岛的原生特征、`PartDesign::Draft`、`PartDesign::Hole` 规格全覆盖、`App::Part`、`PartDesign::Mirrored/LinearPattern/PolarPattern/MultiTransform`；`mirrorJoin` / pattern 的 `Transform` 节点。
+- 已完成：`draft` 单面拔模 → `Part::Plane` + `PartDesign::Body` + `PartDesign::FeatureBase` + `PartDesign::Draft`（composed，FreeCAD 重算通过）；多面/角度数组等保持 computed 兜底。
+- 待实施：`PartDesign::Body` 岛的原生特征、`PartDesign::Hole` 规格全覆盖、`App::Part`、`PartDesign::Mirrored/LinearPattern/PolarPattern/MultiTransform`；`mirrorJoin` / pattern 的 `Transform` 节点。
 - `Draft::ShapeString`（`text`）、`svgExtrude`/`dxfExtrude` 的 Sketch/Extrusion 升级、`screw` 的 Helix+Sweep 升级（若夹具确认等价；否则保留 `computed`）。
 - 扩展 `templates.ts`/`schema.ts` 与样板夹具（`LinkSub`/`LinkSubList`、枚举值、`Part::DatumPlane/DatumLine`、外观属性）。
 - 验收：这些 op 在 dev FreeCAD 重算校验通过；新增测试；覆盖率按 `coverage.ts` 报告更新。

@@ -88,6 +88,7 @@ export const OBJECT_SCHEMA: Record<string, TypeSchema> = {
   'Part::Sphere': shape({ Radius: LENGTH, Angle1: ANGLE, Angle2: ANGLE, Angle3: ANGLE }),
   'Part::Torus': shape({ Radius1: LENGTH, Radius2: LENGTH, Angle1: ANGLE, Angle2: ANGLE, Angle3: ANGLE }),
   'Part::Helix': shape({ Radius: LENGTH, Pitch: LENGTH, Height: LENGTH, LocalCoord: ENUM }),
+  'Part::Plane': shape({ Length: LENGTH, Width: LENGTH }),
 
   // ── Part 特征 / 布尔 / 变换 ────────────────────────────────────────────
   'Part::Extrusion': shape({
@@ -128,6 +129,7 @@ export const OBJECT_SCHEMA: Record<string, TypeSchema> = {
     AllowCompound: BOOL(), BaseFeature: LINK(), Group: LINK_LIST(), Origin: LINK(), Tip: LINK(),
   }),
   'PartDesign::FeatureBase': shape({ BaseFeature: LINK(), _Body: HIDDEN_LINK(), Suppressed: BOOL() }),
+  'PartDesign::Draft': shape({ Base: LINK_SUB(), Angle: ANGLE, NeutralPlane: LINK_SUB() }),
 
   // ── Sketcher ──────────────────────────────────────────────────────────
   'Sketcher::SketchObject': {
