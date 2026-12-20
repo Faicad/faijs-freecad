@@ -230,6 +230,25 @@ const f = cad.filletVariable(b, cad.edgeRef(b, 1), 1, 3)
     expect(Object.values(v.report ?? {})[0]?.volume ?? 0).toBeGreaterThan(900);
   }, 180000);
 
+  it('clone → 原生 App::Link（composed 结构引用），FreeCAD 重算几何一致', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const t = cad.translate(b, [5, 0, 0])
+const c = cad.clone(t)
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'clone' });
+    expect(res.ledger.gaps).toEqual([]);
+    const entry = res.ledger.entries.find((e) => e.callee === 'clone')!;
+    expect(entry.disposition).toBe('composed');
+    const cnode = res.model.nodes.find((n) => n.outputVar === 'c')!;
+    expect(cnode.type).toBe('App::Link');
+    expect(cnode.props.get('LinkedObject')).toMatchObject({ tag: 'xlink', value: 't' });
+    expect([...cnode.props.values()].some((p) => p.tag === 'partShape' || p.tag === 'link')).toBe(false);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.[cnode.name]?.volume ?? 0).toBeCloseTo(1000, 3);
+  }, 180000);
+
   it('S-A 无通用冻结兜底：旧 allowFrozen 选项被忽略，显式 gap 仍拒绝', async () => {
     const code = `const b = cad.box(10, 10, 10)
 b.setFaceColor([0], '#00ff00')
@@ -1116,6 +1135,51 @@ const u = cad.unifySameDomain(b)
       if (oldCmd === undefined) delete process.env.FREECADCMD; else process.env.FREECADCMD = oldCmd;
       if (oldPath === undefined) delete process.env.PATH; else process.env.PATH = oldPath;
     }
+  });
+
+  it('schema 与 FreeCAD 1.1.4 夹具一致：OBJECT_SCHEMA 每个属性名/形态都能在 property-schema.json 找到', async () => {
+    const { readFileSync } = await import('node:fs');
+    const path = await import('node:path');
+    const url = await import('node:url');
+    const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..', '..');
+    const fixture = JSON.parse(readFileSync(path.join(root, 'test', 'fixtures', 'fcstd', 'property-schema.json'), 'utf8')) as Record<string, { addObject?: boolean; props?: Record<string, { type?: string }> }>;
+    const TAG_TYPE: Record<string, string> = {
+      string: 'App::PropertyString',
+      bool: 'App::PropertyBool',
+      vector: 'App::PropertyVector',
+      link: 'App::PropertyLink',
+      xlink: 'App::PropertyXLink',
+      hiddenLink: 'App::PropertyLinkHidden',
+      linkList: 'App::PropertyLinkList',
+      linkSub: 'App::PropertyLinkSub',
+      placement: 'App::PropertyPlacement',
+      partShape: 'Part::PropertyPartShape',
+      expressionEngine: 'App::PropertyExpressionEngine',
+      geometryList: 'Part::PropertyGeometryList',
+      constraintList: 'App::PropertyConstraintList',
+      filletEdges: 'Part::PropertyFilletEdges',
+    };
+    const problems: string[] = [];
+    for (const [type, rec] of Object.entries(fixture)) {
+      if (!OBJECT_SCHEMA[type] || rec.addObject !== true) continue;
+      for (const [prop, rule] of Object.entries((OBJECT_SCHEMA[type] as unknown as { props: Record<string, { tags: string[]; propTypes?: string[] }> }).props)) {
+        const actual = rec.props?.[prop]?.type;
+        if (!actual) { problems.push(`${type}.${prop}: not in FreeCAD fixture`); continue; }
+        if (rule.propTypes) {
+          if (!rule.propTypes.includes(actual)) problems.push(`${type}.${prop}: fixture type ${actual} not in [${rule.propTypes.join(', ')}]`);
+        } else if (rule.tags.length === 1 && TAG_TYPE[rule.tags[0]!]) {
+          const want = TAG_TYPE[rule.tags[0]!]!;
+          if (actual !== want) problems.push(`${type}.${prop}: fixture type ${actual} != ${want}`);
+        }
+      }
+      // 反向：schema 里登记为 enum 的属性必须在夹具枚举白名单里
+      for (const [prop, rule] of Object.entries((OBJECT_SCHEMA[type] as unknown as { props: Record<string, { propTypes?: string[] }> }).props)) {
+        if (rule.propTypes?.includes('App::PropertyEnumeration') && !FC_ENUMS[type]?.[prop]?.length) {
+          problems.push(`${type}.${prop}: enum whitelist missing`);
+        }
+      }
+    }
+    expect(problems).toEqual([]);
   });
 
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {

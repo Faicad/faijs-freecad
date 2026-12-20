@@ -211,7 +211,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 | `mirrorJoin` | `Part::Mirroring` + `Part::MultiFuse` | composed | 已实现（叠加源 + 镜像） |
 | `linearPattern` / `circularPattern` / `pattern` | `Part::Compound` / `Part::MultiFuse`（`Transform` 节点待样板；`grid` 展开 Placement） | native / composed | 已实现；`as:'shapes'` 显式 gap；`unify` → `Refine=True` |
 | `copy` | `Part::Feature`（独立快照，不建链接指向源对象） | computed | **语义是独立快照，不得用 `App::Link`**（否则上游改动会联动篡改副本）；转换期把 faijs 复制出的形状写入 `Shape`，notes 记源语句 id 与 `snapshot-no-link`；已实现 |
-| `clone` | `App::Link` | composed | 跟随上游（与 `copy` 相反） |
+| `clone` | `App::Link`（`LinkedObject` 为 `App::PropertyXLink`、`LinkTransform=True` 跟随源 Placement） | composed | 已实现；不写 Shape 缓存；`xlink` 序列化为 `<XLink file="" stamp="" name="…"/>`；测试含已平移源的 clone FreeCAD 重算体积/包围盒一致 |
 | `group` / `assembly` | `Part::Compound`（成员对象独立保留） | composed | 已实现；容器语句记 composed；保持 D1：不声称装配约束可编辑 |
 | `do_assemble` / `solve` | 求解结果写成员 `Placement`；成员对象保持原类型 | rebuilt | 已实现（reason `assembly-solve-baked`）；`computed` 范式（把算出的位姿交给原生 `Placement`）；多次 solve 需捕获各次位姿，最终位姿写回或显式 gap |
 | 装配约束/关节/驱动 | 不生成 FreeCAD 约束实体；位姿写进 `Placement` | gap / 随 solve 计入 rebuilt | 有 `solve` 消费 → 效果记入对应 `do_assemble`/`solve` 的 `rebuilt` 条目，本条目不单列；无 `solve` → `gap`（`assembly-constraint-only`） |
@@ -226,7 +226,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 | `shell` | `Part::Thickness` 或 `PartDesign::Thickness` | native / composed | 已实现（单对象 `Part::Thickness`，厚值取负）；Body 岛 `composed`（待 Phase 1） |
 | `draft`（faces + angleRad + pull + neutral） | `PartDesign::Draft`（Template 锁定）；表达不了 → `Part::Feature` | composed / computed | 单 NeutralPlane/PullDirection 可表达 → `composed`（datum 保留参数化）；否则 op 级 `computed`（已登记集合） |
 | `draftPrism` | `PartDesign::Pad` 的 `TaperAngle` 或 `PartDesign::AdditiveLoft` 两截面；否则 `Part::Feature` | composed / computed | 两截面同轴可表达 → `composed`；表达不了 → op 级 `computed`；弧度→度制换算 |
-| `thicken` | `Part::Offset`（`Fill=True`，`Mode/Join`）或 `Part::Thickness`；不一致 → `Part::Feature` | native / computed | dev 夹具确认与 faijs 几何一致 → `native`；不一致 → op 级 `computed` |
+| `thicken` | `Part::Offset`（`Fill=True`，`Mode/Join`）或 `Part::Thickness`；不一致 → `Part::Feature` | native / computed | dev 实测：`Part::Feature` 纯面源 + `Fill=True, Value=±t, Mode=0, Join=0` → 20×20 面厚 2 得体积 800、bbox z 0..2（与 faijs 一致）；但 `Sketcher::SketchObject` 源重算 Shape 为单 Wire（area 0），`Part::Offset` 报 `BRepOffsetAPI_MakeOffsetShape not done` → 需面载体，待实现 |
 | `offset2d` | `Part::Offset2D` | native | `Mode='Pipe'` 经验值，Phase 1 核实 |
 | `removeHolesFromFace` | `Part::Feature` 载体 | computed | op 级 computed（已登记集合）；登记 op 算法与输入语句 id |
 
@@ -321,7 +321,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 
 ## 7. 实施阶段（S-A）
 
-> 当前进度：**Phase 0 已完成**（v6 文档、IR 词表、`composed` 分类、`computed`/`imported`、删除 `--allow-frozen`、`schema.ts` + 枚举白名单 `templates/enums.generated.ts`、`selfcheck.ts` 脱离 `child_process`、`coverage.ts` 唯一定义、`scripts/dev/fcstd-fixtures.py` + 夹具 `test/fixtures/fcstd/`、`scripts/dev/gen-fcstd-enums.mjs`、`scripts/dev/faijs-op-ref.py` 框架 7 宏、确定性时间戳修复、FREECADCMD 屏蔽确定性测试；测试 51 项全过）；**Phase 1 进行中**：`filletVariable` → native `Part::Fillet` 已实现；其余待实施。
+> 当前进度：**Phase 0 已完成**（v6 文档、IR 词表、`composed` 分类、`computed`/`imported`、删除 `--allow-frozen`、`schema.ts` + 枚举白名单 `templates/enums.generated.ts`、`selfcheck.ts` 脱离 `child_process`、`coverage.ts` 唯一定义、`scripts/dev/fcstd-fixtures.py` + 夹具 `test/fixtures/fcstd/`、`scripts/dev/gen-fcstd-enums.mjs`、`scripts/dev/faijs-op-ref.py` 框架 7 宏、确定性时间戳修复、FREECADCMD 屏蔽确定性测试；测试 51 项全过；另补「schema 与 FreeCAD 1.1.4 夹具一致」测试并按夹具修正 `App::Link.LinkedObject` 为 `App::PropertyXLink`、`App::VarSet` 去 `Placement`、`Part::Fuse/Cut/Common` 去 `Shapes`、`Part::Loft.MaxDegree` 为 `App::PropertyIntegerConstraint`、`Part::Mirroring.Base/Normal` 为 `Position/Direction`、`Sketcher::SketchObject.Constraints` 为 `Sketcher::PropertyConstraintList`、`Part::Offset/Offset2D.Value` 为 `App::PropertyFloat`）；**Phase 1 进行中**：`filletVariable` → native `Part::Fillet`、`clone` → composed `App::Link` 已实现（测试 53 项）；其余待实施。
 
 ### Phase 0：模板 schema / 静态自检 / 覆盖率 / 运行时独立性（已完成）
 
@@ -332,8 +332,10 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 ### Phase 1：补齐原生对象映射（扩覆盖率）
 
 - 已完成：`filletVariable` → `Part::Fillet`（native，单边线性 `r1→r2`，`Edges` 二进制 `(edge, r1, r2)`；FreeCAD 重算测试通过）。
+- 已完成：`clone` → `App::Link`（composed，`App::PropertyXLink` + `LinkExtension`，`LinkTransform=True`；FreeCAD 重算测试通过）。
+- 已完成：schema 与 FreeCAD 1.1.4 夹具一致性测试（属性名/属性类型/枚举白名单与 `test/fixtures/fcstd/property-schema.json` 对齐）。
 - 待实施：`offset2d` → `Part::Offset2D`（核实默认 `Mode='Pipe'`）、`thicken` → `Part::Offset`/`Part::Thickness`（先夹具核实）。
-- `mirrorJoin` / pattern 的变换节点、`PartDesign::Body` 岛的 `PartDesign::Fillet/Chamfer/Thickness/Revolution/Pad/Pocket` 增强、`PartDesign::Draft`、`PartDesign::Hole`（`fai_drill`）、`App::Link`（`clone`）、`App::Part`、`PartDesign::Mirrored/LinearPattern/PolarPattern/MultiTransform`。
+- `mirrorJoin` / pattern 的变换节点、`PartDesign::Body` 岛的 `PartDesign::Fillet/Chamfer/Thickness/Revolution/Pad/Pocket` 增强、`PartDesign::Draft`、`PartDesign::Hole`（`fai_drill`）、`App::Part`、`PartDesign::Mirrored/LinearPattern/PolarPattern/MultiTransform`。
 - `Draft::ShapeString`（`text`）、`svgExtrude`/`dxfExtrude` 的 Sketch/Extrusion 升级、`screw` 的 Helix+Sweep 升级（若夹具确认等价；否则保留 `computed`）。
 - 扩展 `templates.ts`/`schema.ts` 与样板夹具（`LinkSub`/`LinkSubList`、枚举值、`Part::DatumPlane/DatumLine`、外观属性）。
 - 验收：这些 op 在 dev FreeCAD 重算校验通过；新增测试；覆盖率按 `coverage.ts` 报告更新。

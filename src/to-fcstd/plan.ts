@@ -2595,7 +2595,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           props.set('Ruled', fprops.bool(opts.ruled === undefined ? true : opts.ruled === true));
           props.set('Closed', fprops.bool(opts.closed === true));
           props.set('Linearize', fprops.bool(false));
-          props.set('MaxDegree', fprops.int(5));
+          props.set('MaxDegree', fprops.int(5, 'App::PropertyIntegerConstraint'));
           attachShapeCache(props, v, name);
           pushNode({ name, type: 'Part::Loft', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
           break;
@@ -2980,6 +2980,25 @@ export function planFcstd(ctx: PlanContext): FcModel {
           emitReplicasFuse(line, v, ref, placements);
           break;
         }
+        case 'clone': {
+          // Phase 1：clone → App::Link（composed 结构引用，不复制几何；§3.2）。
+          const v = singleOut(line);
+          const baseVar = shapeRef(positional[0], 'clone-base');
+          const baseName = varToNode.get(baseVar);
+          if (!baseName) fail(`clone-base-unmapped:${baseVar}`);
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('LinkedObject', fprops.xlink(baseName));
+          props.set('LinkTransform', fprops.bool(true));
+          props.set('LinkCopyOnChange', fprops.enum(0));
+          props.set('Scale', fprops.float(1, 'App::PropertyFloat'));
+          pushNode({
+            name, type: 'App::Link', statementId: line.id, fidelity: 'native', props, outputVar: v,
+            extensions: [{ type: 'App::LinkExtension', name: 'LinkExtension' }],
+            notes: ['op-level-composed:clone', `link-source:${baseName}`],
+          });
+          break;
+        }
         case 'copy': {
           // S-A §4.3：独立快照，不链接源对象（不得用 App::Link / Part::Compound 链接源）。
           const v = singleOut(line);
@@ -3038,7 +3057,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
       const objects = created.length > 0 ? created : [node.name];
       let disposition = composedIf(node.fidelity, objects.length);
       // 容器语句 group / assembly（多成员容器）按 §4.7 记 composed，即使只产出一个 Compound 节点。
-      if (disposition === 'native' && (callee === 'group' || callee === 'assembly')) disposition = 'composed';
+      if (disposition === 'native' && (callee === 'group' || callee === 'assembly' || callee === 'clone')) disposition = 'composed';
       entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition, objects });
     } catch (e) {
       if (!(e instanceof LineFail)) throw e;
@@ -3089,7 +3108,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
   const consumed = new Set<string>();
   for (const n of nodes) {
     for (const p of n.props.values()) {
-      if (p.tag === 'link' && p.value) consumed.add(p.value);
+      if ((p.tag === 'link' || p.tag === 'xlink') && p.value) consumed.add(p.value);
       if (p.tag === 'linkList') for (const v of p.value) if (v) consumed.add(v);
     }
   }

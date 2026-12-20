@@ -23,6 +23,7 @@ const FLOAT = (types?: readonly string[]): PropRule => ({ tags: ['float'], ...(t
 const INT = (types?: readonly string[]): PropRule => ({ tags: ['int'], ...(types ? { propTypes: types } : {}) });
 const VEC = (): PropRule => ({ tags: ['vector'] });
 const LINK = (): PropRule => ({ tags: ['link'] });
+const XLINK = (): PropRule => ({ tags: ['xlink'], propTypes: ['App::PropertyXLink'] });
 const HIDDEN_LINK = (): PropRule => ({ tags: ['hiddenLink'] });
 const LINK_LIST = (): PropRule => ({ tags: ['linkList'] });
 const LINK_SUB = (): PropRule => ({ tags: ['linkSub'] });
@@ -43,7 +44,9 @@ const DISTANCE = FLOAT(['App::PropertyDistance']);
 const ANGLE = FLOAT(['App::PropertyAngle', 'App::PropertyFloatConstraint']);
 const QUANTITY = FLOAT(['App::PropertyQuantity']);
 const ENUM = INT(['App::PropertyEnumeration']);
-const INTEGER = INT(['App::PropertyInteger']);
+const INTEGER_CONSTRAINT = INT(['App::PropertyIntegerConstraint']);
+const POSITION = (): PropRule => ({ tags: ['vector'], propTypes: ['App::PropertyPosition'] });
+const DIRECTION = (): PropRule => ({ tags: ['vector'], propTypes: ['App::PropertyDirection'] });
 const FILLET_EDGES = (): PropRule => ({ tags: ['filletEdges'] });
 
 interface TypeSchema {
@@ -59,7 +62,7 @@ const plain = (extra: Record<string, PropRule>): TypeSchema => ({ props: { Label
 export const OBJECT_SCHEMA: Record<string, TypeSchema> = {
   // ── 参数/结构 ──────────────────────────────────────────────────────────
   'App::VarSet': {
-    props: { Label: STR(), Placement: PLACEMENT(), Visibility: BOOL(), ExpressionEngine: { tags: ['expressionEngine'] } },
+    props: { Label: STR(), Visibility: BOOL(), ExpressionEngine: { tags: ['expressionEngine'] } },
     dynamicFloats: true,
   },
   'App::Origin': {
@@ -70,7 +73,13 @@ export const OBJECT_SCHEMA: Record<string, TypeSchema> = {
   'App::Plane': plain({ Placement: PLACEMENT(), Role: STR() }),
   'App::Point': plain({ Placement: PLACEMENT(), Role: STR() }),
   'App::Part': plain({ Placement: PLACEMENT(), Group: LINK_LIST() }),
-  'App::Link': plain({ Placement: PLACEMENT(), LinkedObject: LINK() }),
+  'App::Link': {
+    props: {
+      Label: STR(), Placement: PLACEMENT(), Visibility: BOOL(), ExpressionEngine: { tags: ['expressionEngine'] },
+      LinkedObject: XLINK(), LinkTransform: BOOL(), LinkCopyOnChange: ENUM, Scale: FLOAT(['App::PropertyFloat']),
+    },
+    extensions: [{ type: 'App::LinkExtension', name: 'LinkExtension' }],
+  },
 
   // ── Part 图元 ──────────────────────────────────────────────────────────
   'Part::Box': shape({ Length: LENGTH, Width: LENGTH, Height: LENGTH }),
@@ -89,15 +98,16 @@ export const OBJECT_SCHEMA: Record<string, TypeSchema> = {
   'Part::Revolution': shape({
     Source: LINK(), Axis: VEC(), Base: VEC(), Angle: ANGLE, Solid: BOOL(), Symmetric: BOOL(), FaceMakerClass: STR(),
   }),
-  'Part::Fuse': shape({ Base: LINK(), Tool: LINK(), Shapes: LINK_LIST(), Refine: BOOL() }),
-  'Part::Cut': shape({ Base: LINK(), Tool: LINK(), Shapes: LINK_LIST(), Refine: BOOL() }),
-  'Part::Common': shape({ Base: LINK(), Tool: LINK(), Shapes: LINK_LIST(), Refine: BOOL() }),
+  'Part::Fuse': shape({ Base: LINK(), Tool: LINK(), Refine: BOOL() }),
+  'Part::Cut': shape({ Base: LINK(), Tool: LINK(), Refine: BOOL() }),
+  'Part::Common': shape({ Base: LINK(), Tool: LINK(), Refine: BOOL() }),
   'Part::MultiFuse': shape({ Shapes: LINK_LIST(), Refine: BOOL() }),
   'Part::MultiCommon': shape({ Shapes: LINK_LIST(), Refine: BOOL() }),
   'Part::Compound': shape({ Links: LINK_LIST() }),
-  'Part::Loft': shape({ Sections: LINK_LIST(), Solid: BOOL(), Ruled: BOOL(), Closed: BOOL(), Linearize: BOOL(), MaxDegree: INTEGER }),
+  'Part::Loft': shape({ Sections: LINK_LIST(), Solid: BOOL(), Ruled: BOOL(), Closed: BOOL(), Linearize: BOOL(), MaxDegree: INTEGER_CONSTRAINT }),
   'Part::Sweep': shape({ Sections: LINK_LIST(), Spine: LINK_SUB(), Solid: BOOL(), Frenet: BOOL(), Linearize: BOOL(), Transition: ENUM }),
-  'Part::Mirroring': shape({ Source: LINK(), Base: VEC(), Normal: VEC() }),
+  // 夹具实测：Mirroring.Base 是 App::PropertyPosition，Normal 是 App::PropertyDirection（序列化仍走 vector 标签）。
+  'Part::Mirroring': shape({ Source: LINK(), Base: POSITION(), Normal: DIRECTION() }),
   'Part::Fillet': shape({ Base: LINK(), EdgeLinks: LINK_SUB(), Edges: FILLET_EDGES() }),
   'Part::Chamfer': shape({ Base: LINK(), EdgeLinks: LINK_SUB(), Edges: FILLET_EDGES() }),
   'Part::Thickness': shape({
@@ -105,10 +115,10 @@ export const OBJECT_SCHEMA: Record<string, TypeSchema> = {
   }),
   'Part::Scale': shape({ Base: LINK(), Uniform: BOOL(), UniformScale: FLOAT(), XScale: FLOAT(), YScale: FLOAT(), ZScale: FLOAT() }),
   'Part::Offset': shape({
-    Source: LINK(), Value: LENGTH, Mode: ENUM, Join: ENUM, Intersection: BOOL(), SelfIntersection: BOOL(), Fill: BOOL(),
+    Source: LINK(), Value: FLOAT(['App::PropertyFloat']), Mode: ENUM, Join: ENUM, Intersection: BOOL(), SelfIntersection: BOOL(), Fill: BOOL(),
   }),
   'Part::Offset2D': shape({
-    Source: LINK(), Value: LENGTH, Mode: ENUM, Join: ENUM, Fill: BOOL(), Intersection: BOOL(), SelfIntersection: BOOL(),
+    Source: LINK(), Value: FLOAT(['App::PropertyFloat']), Mode: ENUM, Join: ENUM, Fill: BOOL(), Intersection: BOOL(), SelfIntersection: BOOL(),
   }),
   /** op 级 computed / imported 的通用载体（Part::Feature 不得用于未登记 op 的 BREP 兜底）。 */
   'Part::Feature': { props: { ...COMMON } },
@@ -124,7 +134,7 @@ export const OBJECT_SCHEMA: Record<string, TypeSchema> = {
     props: {
       ...COMMON,
       Geometry: { tags: ['geometryList'] },
-      Constraints: { tags: ['constraintList'] },
+      Constraints: { tags: ['constraintList'], propTypes: ['Sketcher::PropertyConstraintList'] },
     },
     extensions: [{ type: 'Part::AttachExtension', name: 'AttachExtension' }],
   },

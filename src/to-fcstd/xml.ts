@@ -147,6 +147,10 @@ export function serializeProperty(name: string, p: FcProp): string {
       type = 'App::PropertyLink';
       inner = `<Link value="${geomEsc(p.value)}"/>`;
       break;
+    case 'xlink':
+      type = 'App::PropertyXLink';
+      inner = `<XLink file="" stamp="" name="${geomEsc(p.value)}"/>`;
+      break;
     case 'linkList':
       type = 'App::PropertyLinkList';
       inner = `<LinkList count="${p.value.length}">${p.value.map((v) => `<Link value="${geomEsc(v)}"/>`).join('')}</LinkList>`;
@@ -183,6 +187,7 @@ function objectDeps(o: FcObjectXml): string[] {
   const deps = new Set<string>();
   for (const [, p] of propsOf(o)) {
     if (p.tag === 'link') if (p.value) deps.add(p.value);
+    if (p.tag === 'xlink') if (p.value) deps.add(p.value);
     if (p.tag === 'hiddenLink') if (p.value) deps.add(p.value);
     if (p.tag === 'linkList') for (const v of p.value) if (v) deps.add(v);
     if (p.tag === 'linkSub' && p.base) deps.add(p.base);
@@ -299,7 +304,7 @@ export const fprops = {
   distance: (value: number): FcProp => ({ tag: 'float', type: 'App::PropertyDistance', value }),
   angle: (value: number): FcProp => ({ tag: 'float', type: 'App::PropertyAngle', value }),
   float: (value: number, type = 'App::PropertyFloat'): FcProp => ({ tag: 'float', type, value }),
-  int: (value: number, type: 'App::PropertyEnumeration' | 'App::PropertyInteger' = 'App::PropertyInteger'): FcProp => ({ tag: 'int', type, value }),
+  int: (value: number, type: 'App::PropertyEnumeration' | 'App::PropertyInteger' | 'App::PropertyIntegerConstraint' = 'App::PropertyInteger'): FcProp => ({ tag: 'int', type, value }),
   varFloat: (value: number): FcProp => ({ tag: 'varFloat', value }),
   linkSub: (base: string, subs: string[]): FcProp => ({ tag: 'linkSub', base, subs }),
   filletEdges: (file: string, entries: { edge: number; r1: number; r2: number }[]): FcProp => ({ tag: 'filletEdges', file, entries }),
@@ -307,6 +312,7 @@ export const fprops = {
   placement: (value: FcPlacement): FcProp => ({ tag: 'placement', value }),
   vector: (value: Vec3): FcProp => ({ tag: 'vector', value }),
   link: (value: string): FcProp => ({ tag: 'link', value }),
+  xlink: (value: string): FcProp => ({ tag: 'xlink', value }),
   hiddenLink: (value: string): FcProp => ({ tag: 'hiddenLink', value }),
   linkList: (value: string[]): FcProp => ({ tag: 'linkList', value }),
   partShape: (file?: string): FcProp => ({ tag: 'partShape', file }),

@@ -28,10 +28,11 @@ export type FcProp =
   | { tag: 'bool'; type: 'App::PropertyBool'; value: boolean }
   | { tag: 'float'; type: string; value: number } // PropertyLength / PropertyDistance / PropertyAngle / ...
   | { tag: 'varFloat'; value: number } // App::VarSet 动态属性 App::PropertyFloat（带动态属性 XML 属性）
-  | { tag: 'int'; type: 'App::PropertyEnumeration' | 'App::PropertyInteger'; value: number }
+  | { tag: 'int'; type: 'App::PropertyEnumeration' | 'App::PropertyInteger' | 'App::PropertyIntegerConstraint'; value: number }
   | { tag: 'placement'; value: FcPlacement }
   | { tag: 'vector'; value: Vec3 }
   | { tag: 'link'; value: string }
+  | { tag: 'xlink'; value: string } // App::PropertyXLink（<XLink file="" stamp="" name="..."/>，App::Link.LinkedObject）
   | { tag: 'hiddenLink'; value: string }
   | { tag: 'linkList'; value: string[] }
   | { tag: 'partShape'; file: string | undefined }

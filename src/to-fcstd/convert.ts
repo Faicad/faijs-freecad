@@ -221,7 +221,7 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
     for (const n of model.nodes) {
       if (containsSketch.has(n.name)) continue;
       for (const p of n.props.values()) {
-        const refs = p.tag === 'link' && p.value ? [p.value] : p.tag === 'linkList' ? p.value : [];
+        const refs = (p.tag === 'link' || p.tag === 'xlink') && p.value ? [p.value] : p.tag === 'linkList' ? p.value : [];
         if (refs.some((r) => r && containsSketch.has(r))) {
           containsSketch.add(n.name);
           changed = true;

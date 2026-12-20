@@ -27,7 +27,7 @@ export async function verifyFcstdDocument(xml: string, model: FcModel): Promise<
     }
     if (o.type !== n.type) problems.push(`type mismatch for ${n.name}: parsed ${o.type}, model ${n.type}`);
     for (const [propName, p] of n.props) {
-      if ((p.tag === 'link' || p.tag === 'hiddenLink') && p.value && !names.has(p.value)) {
+      if ((p.tag === 'link' || p.tag === 'xlink' || p.tag === 'hiddenLink') && p.value && !names.has(p.value)) {
         problems.push(`${n.name}.${propName} links unknown object ${p.value}`);
       }
       if (p.tag === 'linkList') {
