@@ -1498,6 +1498,15 @@ const p = cad.removeHolesFromFace(f)
     expect((err as FcGapError).gaps.some((g) => g.callee === 'interpolateWithTangents')).toBe(true);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：sectionByPlane（无限平面求交线）', async () => {
+    const code = 'const b = cad.box(10, 10, 10)\nconst sec = cad.sectionByPlane(b, { point: [0, 0, 5], normal: [0, 0, 1] })\n';
+    const res = await runOpRefParity('sectionByPlane', code, ['b'], 'sec', { point: [0, 0, 5], normal: [0, 0, 1] });
+    if (!res) return;
+    expect(res.got.length).toBeCloseTo(40, 2);
+    expect(res.got.bbox[2]).toBeCloseTo(5, 2);
+    expect(res.got.bbox[5]).toBeCloseTo(5, 2);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');

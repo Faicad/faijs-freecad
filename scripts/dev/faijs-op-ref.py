@@ -142,6 +142,14 @@ def ref_interpolateWithTangents(shape, args=None):
     return c.toShape()
 
 
+def ref_sectionByPlane(shape, args=None):
+    """无限平面截实体 → 交线（大平面面与 shape.section）。"""
+    a = args or {}
+    p = a["point"]; n = a["normal"]
+    plane = Part.Plane(FreeCAD.Vector(p[0], p[1], p[2]), FreeCAD.Vector(n[0], n[1], n[2])).toShape(-1000, 1000, -1000, 1000)
+    return shape.section(plane)
+
+
 def _as_faces(shape):
     items = shape if isinstance(shape, list) else [shape]
     faces = []
@@ -225,6 +233,7 @@ REF_OPS = {
     "tangentArc": (ref_tangentArc, {}),
     "approximatePoints": (ref_approximatePoints, {}),
     "interpolateWithTangents": (ref_interpolateWithTangents, {}),
+    "sectionByPlane": (ref_sectionByPlane, {}),
 }
 
 
@@ -307,6 +316,8 @@ def main():
                 res = fn(None, {"points": [[0, 0, 0], [5, 5, 0], [10, 0, 0], [15, -5, 0]]})
             elif name == "interpolateWithTangents":
                 res = fn(None, {"points": [[0, 0, 0], [5, 5, 0], [10, 0, 0]], "startTangent": [1, 1, 0], "endTangent": [1, -1, 0]})
+            elif name == "sectionByPlane":
+                res = fn(box, {"point": [0, 0, 5], "normal": [0, 0, 1]})
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),
