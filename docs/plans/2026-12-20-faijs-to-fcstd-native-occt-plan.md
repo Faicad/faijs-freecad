@@ -239,7 +239,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 | `reverseShape` | `Part::Feature` 载体 + Shape 缓存 | computed | op 级 computed（已登记集合） |
 | `sew` / `sewAndSolidify` / `solidFromFaces` | `Part::Feature` 载体 + Shape 缓存 | computed | op 级 computed（已登记集合）；tolerance 参数语义由 faijs 内核 |
 | `sectionByPlane` | `Part::Section` + 有限工具面；`as:'faces'` → 载体 | composed / computed | 非 `as:'faces'` → `composed`；`as:'faces'` → op 级 `computed` |
-| `halfSpace` | 虚拟操作数：作为布尔/切分工具时按对侧 bbox 生成有限 `Part::Box`（Placement 对齐 origin/normal）并链接；作为终端独立输出 → gap | composed / gap | 有限盒外扩量沿用 `drill` 通孔投影约定：各轴方向 bbox 外扩 1 mm；**账本注明 `approximation: halfSpace-bbox-bounded`**——只对当次 bbox 内消费精确，不是等价无限半空间 |
+| `halfSpace` | 虚拟操作数：作为布尔/切分工具时按对侧 bbox 生成有限 `Part::Box`（Placement 对齐 origin/normal）并链接；作为终端独立输出 → gap | composed / gap | 有限盒外扩量沿用 `drill` 通孔投影约定：各轴方向 bbox 外扩 1 mm；**账本注明 `approximation: halfSpace-bbox-bounded`**——只对当次 bbox 内消费精确，不是等价无限半空间。**当前实现状态**：虚拟操作数路径尚未实现，已从 `REGISTERED_COMPUTED_CALLEES` 移除，输出显式 gap |
 | `surface` | `Part::Feature` 载体 + Shape 缓存 | computed | 曲面/面集生成；已登记 computed |
 
 ### 4.6 字体、导入与外部资产
