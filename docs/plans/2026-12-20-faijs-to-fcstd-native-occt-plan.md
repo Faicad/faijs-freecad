@@ -199,7 +199,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 | `punchHole` | Sketch + Extrusion + Cut | composed | 已实现 |
 | `fai_drill` / `fai_drill_tapper` | `PartDesign::Hole`（待样板）或 `Part::Cylinder` + `Part::Cut`；覆盖不了 → `Part::Feature` | composed / computed | 规格 `PartDesign::Hole` 全覆盖 → `composed`；仅几何（圆柱+Cut）→ `composed`；螺纹/非圆两都覆盖不了 → op 级 `computed`（已登记集合）；螺纹解析复用 faijs |
 | `split` | `Part::Common`+`Part::Cut` 分片；刀体不可表达 → `Part::Feature` | composed / computed | 刀体原生可表达 → `composed`；否则 op 级 `computed`（已登记，参考对拍通过）。`fai_split` 为双输出（`front`/`back`）已废弃编辑器兼容 op，op 级 computed 载体只支持单输出 → 已移出登记，输出 gap |
-| `splitByPlane` | `Part::Common` / `Part::Cut` + 有限工具面 | composed / computed | 单输出可表达 → `composed`；否则 op 级 `computed` |
+| `splitByPlane` | `Part::Common` / `Part::Cut` + 有限工具面 | composed / computed | 双输出（`positive`/`negative`）与单输出 computed 载体不匹配 → 已移出登记，输出 gap |
 
 ### 4.3 变换、阵列与装配
 

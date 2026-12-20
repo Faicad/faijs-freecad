@@ -60,7 +60,7 @@ const MODELING_CALLEES = new Set([
 const REGISTERED_COMPUTED_CALLEES = new Set([
   'copy',
   'defeature', 'sew', 'sewAndSolidify', 'solidFromFaces', 'reverseShape',
-  'unifySameDomain', 'split', 'splitByPlane', 'sectionByPlane', 'halfSpace', 'surface',
+  'unifySameDomain', 'split', 'sectionByPlane', 'halfSpace', 'surface',
   'fai_drill', 'fai_drill_tapper', 'thicken', 'draft', 'draftPrism', 'loftAdvanced', 'sweepRaw',
   'text', 'screw', 'svgExtrude', 'dxfExtrude',
   'edge', 'circleArc', 'ellipseEdge', 'ellipseArc', 'tangentArc',
