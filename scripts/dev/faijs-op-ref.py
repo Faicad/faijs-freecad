@@ -123,6 +123,15 @@ def ref_tangentArc(shape, args=None):
     ).toShape()
 
 
+def ref_approximatePoints(shape, args=None):
+    """点集逼近（Part.BSplineCurve.approximate 默认参数）。"""
+    a = args or {}
+    pts = [FreeCAD.Vector(p[0], p[1], p[2]) for p in a["points"]]
+    c = Part.BSplineCurve()
+    c.approximate(pts)
+    return c.toShape()
+
+
 def _as_faces(shape):
     items = shape if isinstance(shape, list) else [shape]
     faces = []
@@ -204,6 +213,7 @@ REF_OPS = {
     "ellipseEdge": (ref_ellipseEdge, {}),
     "ellipseArc": (ref_ellipseArc, {}),
     "tangentArc": (ref_tangentArc, {}),
+    "approximatePoints": (ref_approximatePoints, {}),
 }
 
 
@@ -282,6 +292,8 @@ def main():
                 res = fn(None, {"center": [0, 0, 0], "normal": [0, 0, 1], "major": 10, "minor": 5, "start": 0, "end": 1.5707963267948966})
             elif name == "tangentArc":
                 res = fn(None, {"start": [0, 0, 0], "tangent": [0, 1, 0], "end": [10, 10, 0]})
+            elif name == "approximatePoints":
+                res = fn(None, {"points": [[0, 0, 0], [5, 5, 0], [10, 0, 0], [15, -5, 0]]})
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),
