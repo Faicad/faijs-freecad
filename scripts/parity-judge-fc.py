@@ -24,6 +24,14 @@ def log(msg):
     print(msg, flush=True)
 
 
+def _geom_bbox(shape):
+    """几何（最优）包围盒：B-spline 面必须用 optimalBoundingBox。"""
+    try:
+        return shape.optimalBoundingBox()
+    except Exception:  # noqa: BLE001
+        return shape.BoundBox
+
+
 def shape_invariants(shape):
     vol_total = 0.0
     cx = cy = cz = 0.0
@@ -38,7 +46,10 @@ def shape_invariants(shape):
         cy += c.y * v
         cz += c.z * v
         solids += 1
-    bb = shape.BoundBox
+    # BoundBox 对 B-spline 面取控制多边形（保守外扩，可达数十 mm），会让「几何
+    # 完全一致」的一对 STEP 被判 MISMATCH。optimalBoundingBox 才是几何不变量，
+    # 因此优先用它；老版本 FreeCAD 无该方法时回退 BoundBox。
+    bb = _geom_bbox(shape)
     if vol_total <= 1e-12:
         # 零体积形状（面/线框/顶点）没有 CenterOfMass，质心退化为 bbox 中心
         vol_total = shape.Volume

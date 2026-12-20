@@ -48,6 +48,14 @@ export interface CadCall {
    */
   noPositionalArgs?: boolean;
   /**
+   * G1-open fallback（sketch-open-wire）: the emitted shape is a PATH carrier
+   * only（开口导线，`as:'wire'`）。真值口径里草图/导线不是 root（truth 排除
+   * wireframe 形状），所以未被任何 op 消费时**不得**进 root 聚合；被
+   * sweep/loft 消费时照常参与。与 `PROFILE_OPS` 同义但按调用标记，避免把
+   * `cad.sketchOnPlane` 整体当成非 root（Draft 闭轮廓仍是真实可见对象）。
+   */
+  profileOnly?: boolean;
+  /**
    * P2-R3: document-graph names this call's source object links to (every
    * `Link value` in its properties). Bookkeeping-only, never rendered: the
    * flat root sweep consumes them so a SELF-CONTAINED rebuild (constructed
@@ -384,7 +392,17 @@ function lowerContourArc(s: unknown): unknown {
   let x1 = num(seg.x1), y1 = num(seg.y1), x2 = num(seg.x2), y2 = num(seg.y2);
   if (![x1, y1].every(Number.isFinite)) [x1, y1] = arcEndpoint(cx, cy, radius, startAngle);
   if (![x2, y2].every(Number.isFinite)) [x2, y2] = arcEndpoint(cx, cy, radius, endAngle);
-  if (startAngle === endAngle) {
+  // G-OOM（2026-12-21）：整圆的来源不止 `startAngle === endAngle` 一种写法。
+  // faijs `extractContours` 把 GeomCircle 吐成 `startAngle:0, endAngle:2π`
+  // （端点重合），旧判据漏掉它 → 落成 `centerStartEndArc(x1==x2)` → 内核
+  // `E_PROFILE_ARC_DEGENERATE: start point equals end point`（实测
+  // freecad-2002df3ce7_reference：19 个圆全部如此）。按归一化扫角判定，
+  // 与 faijs `centerArcCurve` 的整圆口径（sweep ≥ 2π−eps）一致。
+  const signed = ccw ? endAngle - startAngle : startAngle - endAngle;
+  let sweep = signed;
+  while (sweep <= 0) sweep += Math.PI * 2;
+  while (sweep > Math.PI * 2) sweep -= Math.PI * 2;
+  if (startAngle === endAngle || sweep >= Math.PI * 2 - 1e-9) {
     // Full circle: two half arcs, same traversal direction throughout.
     const [mx, my] = arcEndpoint(cx, cy, radius, startAngle + (ccw ? Math.PI : -Math.PI));
     return [
@@ -1488,6 +1506,14 @@ interface PatternOriginalPlan {
   additive: boolean;
   /** 被阵列的变量：加性 = 原件自身结果；减性 = 原件的刀具体（`<名>_cut`/`_groove`） */
   toolVar: string;
+  /**
+   * G1-pipe（2026-12-21，fixtures/bench freecad-20ed84daa5 CircularPattern2 →
+   * Sweep1:PartDesign::SubtractivePipe）：减性原件类型没有参数化刀体变量时，
+   * FCStd 的 `AddSubShape` 属性正是该特征的刀体（与 Pocket 的 AddSubShape
+   * 同义）。在该阵列自己的调用序里先 import 它，再逐实例布尔——import 调用
+   * 只属于本特征，不会泄漏成未被消费的 loose root。
+   */
+  prelude?: CadCall[];
 }
 
 /**
@@ -1521,10 +1547,32 @@ function planPatternOriginals(
       continue;
     }
     const suffix = SUBTRACTIVE_TOOL_VAR_SUFFIX[type];
-    if (!suffix) return { gap: `subtractive-original-unsupported:${name}:${type}` };
-    const toolVar = lookupVar?.(`${name}${suffix}`);
-    if (!toolVar) return { gap: `subtractive-tool-var-missing:${name}${suffix}` };
-    out.push({ name, type, additive: false, toolVar });
+    if (suffix) {
+      const toolVar = lookupVar?.(`${name}${suffix}`);
+      if (!toolVar) return { gap: `subtractive-tool-var-missing:${name}${suffix}` };
+      out.push({ name, type, additive: false, toolVar });
+      continue;
+    }
+    // G1-pipe（2026-12-21）：SubtractivePipe 等类型没有 `_cut`/`_groove` 变量，
+    // 但 FCStd 的 `AddSubShape` 成员就是刀体。只在**恰好一个**这类原件时支持：
+    // L3′ 登记按「一对象一份资产」认证，多份 import 会让先登记的那份失去
+    // 覆盖（certifiedAssetFor 单键匹配）——与其发货一份不完整的阵列，不如显式
+    // gap（AGENTS.md：映射不了就显式 gap）。
+    const addSubFile = docObjects?.find((o) => o.name === name)
+      ?.properties.get('AddSubShape')?.children[0]?.attributes['file'];
+    if (addSubFile && !out.some((p) => p.prelude)) {
+      const asset = addSubFile.replace(/^.*[/\\]/, '').replace(/\.brp$/i, '');
+      const toolVar = `${obj.name}__tool${out.length}`;
+      out.push({
+        name, type, additive: false, toolVar,
+        prelude: [{
+          out: toolVar, op: 'cad.import_brep', source: obj.name, inputs: [],
+          params: { asset },
+        }],
+      });
+      continue;
+    }
+    return { gap: `subtractive-original-unsupported:${name}:${type}` };
   }
   return { originals: out };
 }
@@ -1559,6 +1607,8 @@ function emitPatternCalls(
   options?: Record<string, unknown>,
 ): CadCall[] {
   const calls: CadCall[] = [];
+  // G1-pipe：先把「冻结刀体」import 出来（变量即原件的 toolVar），再逐实例布尔。
+  for (const o of originals) if (o.prelude) calls.push(...o.prelude);
   let acc = baseVar;
   originals.forEach((o, i) => {
     const inst = `${out}__inst${i}`;
@@ -3252,10 +3302,21 @@ export function translateObject(
       const occ = Math.max(2, Math.round(propNum(obj, 'Occurrences') ?? 2));
       const length = propNum(obj, 'Length') ?? 0;
       const spacing = occ > 1 ? length / (occ - 1) : 0;
+      // fixtures/bench 81ef58aebd 实测（truth Occurrences=2 / Length=40 /
+      // Reversed=true）：第二份落在 **−Direction** 侧（bb x[-20,0]），即 FC 的
+      // `Reversed` 把阵列方向整体取反。旧实现从不读该属性 → 副本跑到 +40 悬空
+      // （solids 1→2、bboxMaxDiff=40；总体积精确相等，故 compare 只在拓扑/外廓
+      // 暴露）。语料其余 LinearPattern 的 Offset 恒等于 Length/(Occurrences-1)，
+      // 与本式一致。
+      const reversed = propBool(obj, 'Reversed');
+      // `-0` 归一成 `0`：发射进脚本的向量不该带负零（影响字节级 golden）。
+      const axis = reversed
+        ? dirInfo.axis.map((c) => (c === 0 ? 0 : -c))
+        : dirInfo.axis;
       return {
         kind: 'translated',
         chainComplete: true,
-        calls: emitPatternCalls(obj, out, 'cad.linearPattern', [dirInfo.axis, occ, spacing], linBase, linPlan.originals),
+        calls: emitPatternCalls(obj, out, 'cad.linearPattern', [axis, occ, spacing], linBase, linPlan.originals),
       };
     }
     case 'PartDesign::Mirrored': {
@@ -3397,6 +3458,11 @@ export function translateObject(
       } else {
         stepDeg = Math.abs(angle - 360) < 1e-9 ? angle / occ : angle / (occ - 1);
       }
+      // FC 的 `Reversed` 反转阵列方向（极阵列 = 步进取负）。语料现状：
+      // Rev=true 的 PolarPattern **全部** Angle=360，此时实例集合对 step 取负
+      // 封闭（-k·step ≡ (occ-k)·step），几何等价——即本分支当前无 fixtures
+      // 覆盖，按 FC 属性语义实现，留待非整周样本验证。
+      if (propBool(obj, 'Reversed')) stepDeg = -stepDeg;
       // 第 5 槽 `center` = 轴线上一点（缺省原点）。PolarPattern 的 Axis
       // 可以是**偏移**的 datum line（bench：7f1816e911 DatumLine001 @
       // y=92.91、b463e06803 @ y=-80），只传方向会把副本绕原点转，

@@ -25,6 +25,7 @@ import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { LeafParam } from './params.js';
 import type { Contour, SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 import { hasConstraintClosedLoop, openChainIsContinuous, orientSplinesForClosure } from './sketch-loop-topology.js';
+import { openWireContour } from './sketch-open-wire.js';
 import { type Placement, isIdentityPlacement, invertApplyPlacement, placementOf, planeBasis } from './placement.js';
 import { isNonModelingType } from './structural-types.js';
 import type { DraftDrawing } from './draft-draw.js';
@@ -475,6 +476,51 @@ export function generateModel(
         });
         continue;
       }
+      // G1-open fallback（2026-12-21，fixtures/bench freecad-4f4363246f Sketch001 /
+      // freecad-686f17ce17 Sketch001·003·009·011）：provablyOpen 但**书写顺序不是
+      // 链序**（`openChainIsContinuous` 为假）的开口草图，几何上仍是一条连续导线
+      // （FreeCAD 实测 1 条 open wire）。把 canonical 图元按共享端点重排成一条
+      // 开口轮廓，走 Draft 分支同一发射口径（`cad.sketchOnPlane` + `as:'wire'`）。
+      // 图元坐标取 FCStd 落盘的求解后坐标（死几何，与 A5 `cad.profile` 回退同级：
+      // 开口链没有 closed-loop 的重解语义，且重排会打乱约束索引）。重排不出单条
+      // 开口轮廓（断续 / 多岛 / 闭合）⇒ 返回 undefined，保留原 gap。
+      if (inputs && provablyOpen && !closedProfileRefs.has(name) &&
+        !openChainIsContinuous(inputs.geoms)) {
+        const openContour = openWireContour(inputs.geoms);
+        if (openContour) {
+          const v = emitVar(name);
+          variables.set(name, v);
+          // Identity → plain XY, emitted explicitly: `cad.sketchOnPlane`'s
+          // `resolvePlane(undefined)` dereferences `.plane` on undefined and
+          // throws (measured 2026-12-21 on 4f4363246f Sketch001). Same
+          // emission as the Draft branch above.
+          let plane: { origin: [number, number, number]; normal: [number, number, number]; xAxis: [number, number, number] } | { name: string } = { name: 'XY' };
+          const skPl = placements?.get(name);
+          if (skPl && !isIdentityPlacement(skPl)) {
+            const { u, n } = planeBasis(skPl);
+            plane = { origin: [...skPl.p], normal: n, xAxis: u };
+          }
+          const wireCall: CadCall = {
+            out: v, op: 'cad.sketchOnPlane', source: name, inputs: [],
+            // 导线不是产品 root（真值排除 wireframe 形状）；被 sweep/loft 消费时
+            // 照常参与——见 CadCall.profileOnly。
+            profileOnly: true,
+            params: {
+              contours: prepareContoursForEmission([{ segments: openContour.segments, closed: false }]),
+              plane,
+              as: 'wire',
+            },
+          };
+          calls.push(wireCall);
+          if (plane) frameCarriers.add(name);
+          results.push({
+            name, type: obj.type, variable: v, calls: [wireCall], disposition: 'translated',
+            reason: `sketch-open-wire(${openContour.segments.length} segs)`,
+            sketch: verdict,
+          });
+          continue;
+        }
+      }
       const contours = sketchContours.get(name);
       const usable =
         !!verdict &&
@@ -751,7 +797,20 @@ export function generateModel(
       const sketchIsSketchObj =
         sketchLink !== undefined &&
         byName.get(sketchLink)?.type === 'Sketcher::SketchObject';
-      const pl = (sketchIsSketchObj ? placements?.get(sketchLink) : undefined) ?? placements?.get(name);
+      // G-6B54 (2026-12-21, fixtures/bench freecad-6b54209a13_reference)：
+      // PartDesign 特征自身的 `Placement` **不参与**几何。实测把 Mirror4.Placement
+      // 从 Rx90 改成 Rx30 再 recompute，Body.Shape 的体积/bbox/solids 逐位不变。
+      // FreeCAD 只在 Body 层应用 Placement，特征帧由草图 carrier 承载（Pad/Pocket
+      // 用 Sketch 的 Placement 变换轮廓，见 G-2002）。所以 M8.3 对 `PartDesign::*`
+      // 不能回落到 `placements.get(name)`，否则给累计链中间特征多叠一帧——该件
+      // 候选 bbox y/z 各偏 0.70/0.72，而真值与 v15（不 place）逐位相同。
+      // 草图链接的特征取草图帧；Mirrored/PolarPattern 等无草图链接者沿用其输入
+      // 已有的帧（不发 place）。
+      const ownPlacementIgnored =
+        obj.type.startsWith('PartDesign::') && obj.type !== 'PartDesign::Body';
+      const pl =
+        (sketchIsSketchObj ? placements?.get(sketchLink) : undefined) ??
+        (ownPlacementIgnored ? undefined : placements?.get(name));
       // GOTCHA (H13 REVISED three times: 2026-09-26, C2 2026-10-01,
       // P1-C 2026-12-19): shape-asset .brp members SOMETIMES embed the
       // Placement in their Locations header (TO92, Beds Section) and sometimes
@@ -764,7 +823,16 @@ export function generateModel(
       // as-is for ROOTS too — the retired root-only re-place came from the old
       // `brep_local ∘ Placement` truth and now double-applies frames
       // (DFN-8/Chair/TV_50inches). See the P1-C note at the top of this fn.
-      const isPrePlaced = prePlacedAssets?.has(name) ?? false;
+      // G-2002 (2026-12-21, fixtures/bench freecad-2002df3ce7_reference)：
+      // `prePlacedAssets` 的语义是「我们发射的几何**就是**那份 .brp，其头部已含
+      // 帧」——只有 `cad.import_brep`（shapeAssetCall）路径成立。草图重建的
+      // PartDesign 特征（cad.extrude/cad.revolve/…）根本不读自己的 Shape .brp，
+      // 抑制 M8.3 会把重建体滞留在草图局部系：实测该件 Pad 的 .brp 内嵌 Rx90
+      // 与其自身 Placement 全等 ⇒ skip 命中 ⇒ 候选 bbox z[0,8]、真值 y[0,8]，
+      // 体积/面积/实体数却逐位相同。Body-less 文档里 revival 的 `fp` wrap 会
+      // 顺手补上这一帧，所以缺陷只在有 Body 的文档里现形。
+      const isPrePlaced =
+        (prePlacedAssets?.has(name) ?? false) && verdict.calls.at(-1)?.op === 'cad.import_brep';
       // Subtractive features (Pocket/Cut) pair a profile-extrude CUT with an
       // already-placed base inside `cad.subtract`. Re-orient the CUT (not the
       // subtracted result) so the boolean runs in one frame — the carved result
@@ -1596,6 +1664,8 @@ export function generateModel(
     }
     const isMainRoot = (c: CadCall): boolean => {
       if (PROFILE_OPS.has(c.op)) return false;
+      // G1-open fallback：开口导线是 path carrier，不是产品 root（未被消费时）。
+      if (c.profileOnly) return false;
       // Re-emitted into a Body module = that Body's internal chain, already
       // represented by the terminal import; never a second aggregate member.
       if (clonedIntoBodies.has(c.out)) return false;
@@ -1902,7 +1972,7 @@ function lower(
     if (consumed.has(c.out) && !(consumers.get(c.out)?.size && [...consumers.get(c.out)!].every((op) => MIRROR_SOURCE_OPS.has(op)))) {
       return false;
     }
-    return !PROFILE_OPS.has(c.op);
+    return !PROFILE_OPS.has(c.op) && !c.profileOnly;
   };
   const roots = calls.filter(isRootOut).map((c) => c.out);
   // E6b: merge the revived truth roots into the member list. Eligible

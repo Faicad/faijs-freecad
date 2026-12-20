@@ -1506,6 +1506,40 @@ describe('M4.7 patterns (LinearPattern / PolarPattern)', () => {
     }
   });
 
+  // fixtures/bench 81ef58aebd 实测：FC `Reversed=true` 把阵列方向整体取反
+  // （truth 第二份 bb x[-20,0]，即 −Direction 侧）。旧实现从不读该属性，
+  // 副本落在 +40 悬空（solids 1→2、bboxMaxDiff=40）。
+  it('negates the direction when LinearPattern Reversed is set', () => {
+    const lp = obj('PartDesign::LinearPattern', 'LP', [
+      prop('Source', { name: 'Link', attrs: { value: 'Pad' } }),
+      prop('Direction', { name: 'LinkSub', attrs: { value: 'X_Axis' } }),
+      prop('Length', { name: 'Float', attrs: { value: '40' } }),
+      prop('Occurrences', { name: 'Integer', attrs: { value: '2' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'true' } }),
+    ]);
+    const v = translateObject(lp, (dep) => (dep === 'Pad' ? 'Pad' : undefined));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls[0]!.literals).toEqual([[-1, 0, 0], 2, 40]);
+    }
+  });
+
+  it('keeps the direction when LinearPattern Reversed is unset/false', () => {
+    for (const rev of [undefined, 'false']) {
+      const extra = rev === undefined ? [] : [prop('Reversed', { name: 'Bool', attrs: { value: rev } })];
+      const lp = obj('PartDesign::LinearPattern', 'LP', [
+        prop('Source', { name: 'Link', attrs: { value: 'Pad' } }),
+        prop('Direction', { name: 'LinkSub', attrs: { value: 'X_Axis' } }),
+        prop('Length', { name: 'Float', attrs: { value: '40' } }),
+        prop('Occurrences', { name: 'Integer', attrs: { value: '2' } }),
+        ...extra,
+      ]);
+      const v = translateObject(lp, (dep) => (dep === 'Pad' ? 'Pad' : undefined));
+      expect(v.kind).toBe('translated');
+      if (v.kind === 'translated') expect(v.calls[0]!.literals).toEqual([[1, 0, 0], 2, 40]);
+    }
+  });
+
   it('bakes LinearPattern referencing an edge direction (unsupported)', () => {
     const lp = obj('PartDesign::LinearPattern', 'LP', [
       prop('Source', { name: 'Link', attrs: { value: 'Pad' } }),
@@ -1564,6 +1598,16 @@ describe('M4.7 patterns (LinearPattern / PolarPattern)', () => {
     expectPolar('180', '3', 3, Math.PI / 2);
     // Corpus shape: OpenLung Flapper — 24° over 4 instances.
     expectPolar('24', '4', 4, 8 * Math.PI / 180);
+  });
+
+  // FC `Reversed` 反转极阵列方向（步进取负）。语料中 Rev=true 的 PolarPattern
+  // 全部 Angle=360，实例集合对取负封闭 ⇒ 当前无 fixtures 覆盖非整周场景，
+  // 按属性语义留锚。
+  it('negates the step when PolarPattern Reversed is set (non-full-turn)', () => {
+    const lits = polarLiterals('180', '3', [
+      { name: 'Reversed', child: 'Bool', attrs: { value: 'true' } },
+    ]);
+    expect(lits[2]).toBeCloseTo(-Math.PI / 2, 12);
   });
 
   it('reads the step from Offset in Spacing mode instead of dividing the total angle', () => {

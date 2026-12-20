@@ -374,7 +374,34 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         if (lifted.length > 0) sketchConParamIdx.set(obj.name, lifted);
       }
     } catch (e) {
-      sketchVerdict.set(obj.name, { level: 'L2', reason: `solver-throw: ${(e as Error).message.slice(0, 60)}` });
+      // G-OOM（2026-12-21，fixtures/bench freecad-2002df3ce7_reference）：
+      // planegcs 的 WASM 构建是**固定 16 MiB 堆**（编译期未开
+      // ALLOW_MEMORY_GROWTH，宿主传 INITIAL_MEMORY 无效——实测 heap 恒为
+      // 16777216）。该系统 213 图元 / 398 约束，求解在 ~195 图元处越过上限
+      // 直接 `Aborted(OOM)`；宿主无法扩容（三种算法 LM/DogLeg/BFGS 同样 OOM）。
+      // 这不是「草图不可解」的证据：FCStd 里存的就是已求解的几何（FreeCAD 显示
+      // 口径）。此时从**存储几何**提取闭合环，走既有的 A5 死轮廓分支
+      // （codegen 对 L2 不发射轮廓，否则 Pad 必然 pad-missing-profile）——几何
+      // 与源文件逐段一致，不是近似。仍无环可提时保持原 gap。
+      const msg = (e as Error).message ?? '';
+      if (/Aborted\(OOM\)|RuntimeError: abort/i.test(msg)) {
+        try {
+          const contours = extractContours(sk.geoms);
+          if (contours.length > 0) {
+            sketchVerdict.set(obj.name, {
+              level: 'L1',
+              reason: `solver-oom-stored-profile(${contours.length} loops)`,
+              loopCount: contours.length,
+            });
+            sketchContours.set(obj.name, contours);
+            continue;
+          }
+        } catch {
+          // fall through to the plain gap — an extraction failure must not
+          // masquerade as a usable profile.
+        }
+      }
+      sketchVerdict.set(obj.name, { level: 'L2', reason: `solver-throw: ${msg.slice(0, 60)}` });
     }
   }
 
