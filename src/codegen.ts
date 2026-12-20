@@ -447,17 +447,14 @@ export function generateModel(
           const { u, n } = planeBasis(skPl);
           plane = { origin: [...skPl.p], normal: n, xAxis: u };
         }
-        // D8 (faijs 0.33.2 breaking change): the `cad.createSketch` script face now
-        // reads every angle field as DEGREES (the angle base unit) and converts
-        // deg→rad at op entry (`anglesToRadians`). Our canonical geoms/constraints
-        // carry angles in RADIANS (faijs-sketch canonical type, line 9-12 of
-        // canonical.d.ts). So each radians angle must carry the `RADIAN`
-        // dimension literal (`* RADIAN`) — `RADIAN` is a script-global unit
-        // constant; the expr `n * RADIAN` evaluates to `n * 180/π` (degrees, the
-        // base unit), which the op then converts back to `n` radians. Bare radians
-        // would be mis-read as degrees and scaled by ~57 — collapsing the contour.
-        // We do NOT mutate `inputs`: the `provablyOpen` check above still needs the
-        // raw numbers, and `inputs` is also read by downstream consumers.
+        // faijs >= 0.51.2 角度默认基准单位已是弧度（units.js: RADIAN = 1、
+// DEGREE = π/180；DEGREE(x) 是声明 x 为度的正规写法，`* DEGREE` 已废弃）。
+// `cad.createSketch` 脚本面直接接收弧度；这里的 canonical geoms/constraints
+// 同样携带弧度（canonical.d.ts §9-12）。`declareRadianDimensions` 仍把角度
+// 包成 `n * RADIAN`（RADIAN=1，数值上恒等），作为显式角度量纲标记保留；
+// 如需按度书写必须使用 `DEGREE(x)`，不能写 `x * DEGREE`。
+// We do NOT mutate `inputs`: the `provablyOpen` check above still needs the
+// raw numbers, and `inputs` is also read by downstream consumers.
         const { geoms: emitGeoms, constraints: emitConstraints } =
           declareRadianDimensions(inputs.geoms, inputs.constraints);
         const sketchCall: CadCall = {
@@ -1946,22 +1943,16 @@ function lower(
  * @returns the header lines (empty when nothing is referenced).
  */
 /**
- * declareRadianDimensions — apply the faijs 0.33.2 `cad.createSketch` angle-unit
- * boundary at the emission site.
+ * declareRadianDimensions — 为 `cad.createSketch` 的角度字段加显式弧度标记。
  *
- * faijs 0.33.2 changed the `cad.createSketch` script face so that every angle field
- * (`arc.a0/a1`, `ellipse.angle/a0/a1`, `angle` constraint `value`) is read as
- * DEGREES — the angle base unit — and converted deg→rad once at op entry
- * (`sketch` op `anglesToRadians`). Our canonical geoms/constraints carry
- * angles in RADIANS (faijs-sketch canonical type, canonical.d.ts §9-12). A bare
- * radians value would therefore be mis-read as degrees and scaled by ~57×
- * (contour collapse → `E_SKETCHC_NO_CONTOUR`).
+ * faijs >= 0.51.2 的角度基准单位是弧度（`RADIAN = 1`、`DEGREE = π/180`），
+ * `cad.createSketch` 脚本面直接读弧度；`DEGREE(x)` 是声明 x 为度的正规写法
+ * （`* DEGREE` 已废弃）。我们的 canonical geoms/constraints 携带弧度
+ * （faijs-sketch canonical type, canonical.d.ts §9-12）。
  *
- * The fix is to declare the dimension: wrap each angle value in the script-global
- * `RADIAN` unit constant. `n * RADIAN` evaluates to `n * (180/π)` (degrees, the
- * base unit), which the op then converts back to `n` radians — the value is
- * preserved exactly. This mirrors how faijs's own `lang/codegen` emits
- * `formatUnitLiteral(n, 'angle', 'radian')` → `n * RADIAN`.
+ * 这里仍把每个角度值包成 `n * RADIAN`：当前 `RADIAN = 1`，数值上恒等，
+ * 仅作为显式角度量纲标记保留历史脚本输出格式（不改变字节级 golden）。
+ * 不得把它写成 `n * DEGREE`——那是已废弃且会改变数值的写法。
  *
  * Returns NEW arrays (never mutates the inputs — `provablyOpen` and downstream
  * readers still need the raw numbers).

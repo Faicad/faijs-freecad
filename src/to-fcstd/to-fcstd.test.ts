@@ -241,13 +241,13 @@ const e = cad.extrude(s, len)
   it('草图圆弧角度按 faijs 0.51.2 弧度语义处理，faijs 内部 ArcAngle(100) 被过滤并记账', async () => {
     const code = `const s = cad.createSketch({
   geoms: [
-    { tag: 'a0', kind: 'arc', cx: 0, cy: 0, r: 5, a0: 0, a1: 90 * DEGREE },
+    { tag: 'a0', kind: 'arc', cx: 0, cy: 0, r: 5, a0: 0, a1: DEGREE(90) },
     { tag: 'l1', kind: 'line', x1: 0, y1: 5, x2: 5, y2: 0 },
   ],
   constraints: [
     { kind: 'coincident', a: { tag: 'a0', at: 'end' }, b: { tag: 'l1', at: 'start' } },
     { kind: 'coincident', a: { tag: 'l1', at: 'end' }, b: { tag: 'a0', at: 'start' } },
-    { kind: 'arcAngle', of: { tag: 'a0' }, value: 90 * DEGREE },
+    { kind: 'arcAngle', of: { tag: 'a0' }, value: DEGREE(90) },
   ],
 })
 `;
@@ -409,7 +409,7 @@ const c = cad.copy(b)
     expect(tv.problems).toEqual([]);
 
     const wedge = await convertFaijsToFcstd(
-      `const w = cad.wedge({ width: 30, height: 20, angle: 60 * DEGREE, length: 10 })\n`, { label: 'wedge' });
+      `const w = cad.wedge({ width: 30, height: 20, angle: DEGREE(60), length: 10 })\n`, { label: 'wedge' });
     expect(wedge.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Extrusion', 'Part::Compound']);
     const wv = await verifyWithFreeCad(wedge.bytes, wedge.expected);
     expect(wv.ran).toBe(true);
@@ -496,7 +496,7 @@ const p = cad.linearPattern(b, [1, 0, 0], 3, 15)
     expect(vl.report?.['p']?.volume).toBeCloseTo(3000, 1);
 
     const cp = `const b = cad.box(5, 2, 10)
-const c = cad.circularPattern(b, [0, 0, 1], 4, 90 * DEGREE)
+const c = cad.circularPattern(b, [0, 0, 1], 4, DEGREE(90))
 `;
     const rc = await convertFaijsToFcstd(cp, { label: 'circularpattern' });
     expect(rc.ledger.gaps).toEqual([]);
@@ -551,7 +551,7 @@ const t = cad.translate(b, { offset: [5, 10, 15] })
 
   it('rotate_euler（XYZ 弧度 + pivot）→ Part::Compound Placement，FreeCAD 重算体积与包围盒一致', async () => {
     const code = `const b = cad.box(10, 20, 30)
-const r = cad.rotate_euler(b, { angles: [0, 0, 90 * DEGREE], pivot: [5, 0, 0] })
+const r = cad.rotate_euler(b, { angles: [0, 0, DEGREE(90)], pivot: [5, 0, 0] })
 `;
     const res = await convertFaijsToFcstd(code, { label: 'rotate' });
     expect(res.ledger.gaps).toEqual([]);
@@ -697,7 +697,7 @@ const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'twoDistances', wid
     expect(v2.report?.['c']?.volume).toBeCloseTo(985, 1);
 
     const da = `const b = cad.box(10, 10, 10)
-const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'distanceAngle', width: 2, angle: 60 * DEGREE })
+const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'distanceAngle', width: 2, angle: DEGREE(60) })
 `;
     const r3 = await convertFaijsToFcstd(da, { label: 'chamfer3' });
     expect(r3.ledger.gaps).toEqual([]);
@@ -857,7 +857,7 @@ const solid = cad.extrude(prof, [0, 0, 5])
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('profile(contours) + revolve(axisPoint, angle=360 * DEGREE) → Part::Revolution，FreeCAD 重算体积 1500π', async () => {
+  it('profile(contours) + revolve(axisPoint, angle=DEGREE(360)) → Part::Revolution，FreeCAD 重算体积 1500π', async () => {
     const code = `const prof = cad.profile({
   contours: [{ closed: true, segments: [
     { kind: 'line', x1: 10, y1: 0, x2: 20, y2: 0 },
@@ -866,7 +866,7 @@ const solid = cad.extrude(prof, [0, 0, 5])
     { kind: 'line', x1: 10, y1: 5, x2: 10, y2: 0 },
   ] }],
 })
-const ring = cad.revolve(prof, { axis: [0, 1, 0], axisPoint: [0, 0, 0], angle: 360 * DEGREE })
+const ring = cad.revolve(prof, { axis: [0, 1, 0], axisPoint: [0, 0, 0], angle: DEGREE(360) })
 `;
     const res = await convertFaijsToFcstd(code, { label: 'rev' });
     expect(res.ledger.gaps).toEqual([]);
@@ -1379,7 +1379,7 @@ const u = cad.unifySameDomain(b)
 const u = cad.unifySameDomain(b)
 `, 'fe6efed866f92acbb5481bd04c2027ca2b7a85cfc7a14cab763312e8e365c4ad'],
       ['draft', `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
-const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
+const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
 `, 'd71c199900d8cb0e08e45be0dbc1cf7ea5b1bb944048520f9c0da2f047eab9cf'],
       ['drill', `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
 const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 0, position: [0, 0, 10], direction: 'z' })
@@ -1831,7 +1831,7 @@ const d = cad.defeature(b, [cad.faceRef(b, 1)])
 
   it('Phase 2 参考宏对拍：draft（单面拔模 3°）', async () => {
     const code = `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
-const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
+const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
 `;
     const res = await runOpRefParity('draft', code, ['p0'], 'p1', {
       face: 1,
@@ -1845,7 +1845,7 @@ const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, ne
 
   it('Phase 1 原生组合：draft 单面拔模 → PartDesign::Body + FeatureBase + Plane + Draft，FreeCAD 重算一致', async () => {
     const code = `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
-const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
+const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
 `;
     const res = await convertFaijsToFcstd(code, { label: 'draftNative' });
     expect(res.ledger.gaps).toEqual([]);
@@ -1876,7 +1876,7 @@ const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, ne
   {"kind": "line", "x1": 10, "y1": 10, "x2": 0, "y2": 10},
   {"kind": "line", "x1": 0, "y1": 10, "x2": 0, "y2": 0}
 ], "closed": true}] })
-const part1 = cad.draftPrism(part0, [0, 0, 10], 5 * DEGREE)
+const part1 = cad.draftPrism(part0, [0, 0, 10], DEGREE(5))
 `;
     const res = await runOpRefParity('draftPrism', code, ['part0'], 'part1', {
       direction: [0, 0, 10],
