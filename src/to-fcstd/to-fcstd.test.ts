@@ -1569,6 +1569,27 @@ const part1 = cad.draftPrism(part0, [0, 0, 10], 5 * DEGREE)
     expect(res.got.volume).toBeGreaterThan(0);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：loftAdvanced（两方截面直线放样）', async () => {
+    const code = `const bottom = cad.profile({ contours: [{ segments: [
+  { kind: 'line', x1: -5, y1: -5, x2: 5, y2: -5 },
+  { kind: 'line', x1: 5, y1: -5, x2: 5, y2: 5 },
+  { kind: 'line', x1: 5, y1: 5, x2: -5, y2: 5 },
+  { kind: 'line', x1: -5, y1: 5, x2: -5, y2: -5 },
+] }] })
+const top0 = cad.profile({ contours: [{ segments: [
+  { kind: 'line', x1: -3, y1: -3, x2: 3, y2: -3 },
+  { kind: 'line', x1: 3, y1: -3, x2: 3, y2: 3 },
+  { kind: 'line', x1: 3, y1: 3, x2: -3, y2: 3 },
+  { kind: 'line', x1: -3, y1: 3, x2: -3, y2: -3 },
+] }] })
+const topSec = cad.translate(top0, [0, 0, 20])
+const body = cad.loftAdvanced([bottom, topSec], { ruled: true })
+`;
+    const res = await runOpRefParity('loftAdvanced', code, ['bottom', 'topSec'], 'body', { ruled: true });
+    if (!res) return;
+    expect(res.got.volume).toBeGreaterThan(0);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');

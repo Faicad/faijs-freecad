@@ -164,6 +164,21 @@ def ref_split(shape, args=None):
     return Part.makeCompound(pieces)
 
 
+def ref_loftAdvanced(shape, args=None):
+    """完整放样：FreeCAD Part.makeLoft(sections, solid=True, ruled=ruled)。"""
+    a = args or {}
+    items = shape if isinstance(shape, list) else [shape]
+    wires = []
+    for s in items:
+        if s.ShapeType == "Face":
+            wires.append(s.Wires[0])
+        elif s.ShapeType == "Wire":
+            wires.append(s)
+        else:
+            wires.append(s.Wires[0] if len(s.Wires) else s.OuterWire)
+    return Part.makeLoft(wires, True, bool(a.get("ruled", True)))
+
+
 def ref_draftPrism(shape, args=None):
     """拔模棱柱：FreeCAD Part::Extrusion（Dir + LengthFwd + TaperAngle + Solid）。"""
     a = args or {}
@@ -333,6 +348,7 @@ REF_OPS = {
     "defeature": (ref_defeature, {}),
     "draft": (ref_draft, {}),
     "draftPrism": (ref_draftPrism, {}),
+    "loftAdvanced": (ref_loftAdvanced, {}),
 }
 
 
@@ -444,6 +460,14 @@ def main():
                     "direction": [0, 0, 10],
                     "angleRad": math.radians(5.0),
                 })
+            elif name == "loftAdvanced":
+                def sq(half, z):
+                    return Part.makePolygon([
+                        FreeCAD.Vector(-half, -half, z), FreeCAD.Vector(half, -half, z),
+                        FreeCAD.Vector(half, half, z), FreeCAD.Vector(-half, half, z),
+                        FreeCAD.Vector(-half, -half, z),
+                    ])
+                res = fn([Part.Face(sq(5, 0)), Part.Face(sq(3, 20))], {"ruled": True})
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),
