@@ -164,6 +164,58 @@ def ref_split(shape, args=None):
     return Part.makeCompound(pieces)
 
 
+def ref_svgExtrude(shape, args=None):
+    """SVG 挤出：FreeCAD importSVG 读入 → 缩放到 targetLongSide → 挤出 depth → XY 居中、Z 底 0。"""
+    import tempfile
+
+    a = args or {}
+    svg = a.get("svg", "")
+    depth = float(a.get("depth", 3))
+    target = float(a.get("targetLongSide", 20))
+    fd, path = tempfile.mkstemp(suffix=".svg")
+    os.close(fd)
+    doc = FreeCAD.newDocument("ref_svgExtrude")
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(svg)
+        import importSVG
+
+        importSVG.insert(path, doc.Name)
+        shapes = [o.Shape.copy() for o in doc.Objects if hasattr(o, "Shape") and o.Shape and len(o.Shape.Faces) > 0]
+        base_shape = shapes[0] if len(shapes) == 1 else Part.makeCompound(shapes)
+        bb = base_shape.BoundBox
+        long_side = max(bb.XLength, bb.YLength)
+        scale = target / long_side if long_side > 0 else 1.0
+        if abs(scale - 1.0) > 1e-12:
+            m = FreeCAD.Matrix()
+            m.scale(scale, scale, 1.0)
+            base_shape = base_shape.transformGeometry(m)
+        base = doc.addObject("Part::Feature", "Base")
+        base.Shape = base_shape
+        ex = doc.addObject("Part::Extrusion", "Ex")
+        ex.Base = base
+        ex.Solid = True
+        ex.LengthFwd = abs(depth)
+        ex.LengthRev = 0.0
+        if depth < 0:
+            ex.LengthFwd, ex.LengthRev = 0.0, abs(depth)
+        doc.recompute()
+        res = ex.Shape.copy()
+        bb = res.BoundBox
+        res.translate(FreeCAD.Vector(
+            -(bb.XMin + bb.XMax) / 2.0,
+            -(bb.YMin + bb.YMax) / 2.0,
+            -bb.ZMin,
+        ))
+        return res
+    finally:
+        FreeCAD.closeDocument(doc.Name)
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
 def ref_text(shape, args=None):
     """文字实体：FreeCAD Draft.make_shapestring + Part::Extrusion（同默认字体），按 faijs 口径居中。"""
     import Draft
@@ -416,6 +468,7 @@ REF_OPS = {
     "fai_drill": (ref_drill, {}),
     "fai_drill_tapper": (ref_drill, {}),
     "text": (ref_text, {}),
+    "svgExtrude": (ref_svgExtrude, {}),
 }
 
 
@@ -552,6 +605,12 @@ def main():
                 })
             elif name == "text":
                 res = fn(None, {"text": "X", "size": 10, "depth": 2})
+            elif name == "svgExtrude":
+                res = fn(None, {
+                    "svg": '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="0" y="0" width="20" height="10"/></svg>',
+                    "depth": 3,
+                    "targetLongSide": 20,
+                })
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),

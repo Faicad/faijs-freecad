@@ -1644,6 +1644,15 @@ const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: '
     expect((err as FcGapError).gaps.some((g) => g.callee === 'text')).toBe(true);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：svgExtrude（20×10 矩形 SVG 挤出 3）', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="0" y="0" width="20" height="10"/></svg>';
+    const code = `const g = cad.svgExtrude({ svg: ${JSON.stringify(svg)}, depth: 3, targetLongSide: 20 })
+`;
+    const res = await runOpRefParity('svgExtrude', code, [], 'g', { svg, depth: 3, targetLongSide: 20 });
+    if (!res) return;
+    expect(res.got.volume).toBeCloseTo(600, 2);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');
