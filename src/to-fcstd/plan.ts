@@ -2585,6 +2585,94 @@ export function planFcstd(ctx: PlanContext): FcModel {
           });
           continue;
         }
+        case 'fai_drill': {
+          // Phase 1：简单光孔（simple、无 upTo/face/thread/tolerance）→ Part::Cylinder + Part::Cut（composed）。
+          // 复杂孔型（screw/tapped/face 引用/upTo）保持 LineFail → 走已登记的 computed 兜底。
+          const baseVar = shapeRef(positional[0], 'fai_drill-base');
+          const baseName = varToNode.get(baseVar);
+          if (!baseName) fail(`fai_drill-base-unmapped:${baseVar}`);
+          const opts = optionsFrom(positional, 1, named);
+          const holeType = opts.holeType === undefined ? 'simple' : String(opts.holeType);
+          if (holeType !== 'simple') fail(`fai_drill-holeType-unsupported:${holeType}`);
+          if (opts.thread !== undefined) fail('fai_drill-thread-unsupported');
+          if (opts.face !== undefined) fail('fai_drill-face-ref-unsupported');
+          if (opts.upTo !== undefined) fail('fai_drill-upTo-unsupported');
+          if (opts.baseFeature !== undefined) fail('fai_drill-baseFeature-unsupported');
+          if (opts.offset !== undefined && num(opts.offset, 'fai_drill.offset') !== 0) fail('fai_drill-offset-unsupported');
+          if (opts.tolerance !== undefined && num(opts.tolerance, 'fai_drill.tolerance') !== 0) fail('fai_drill-tolerance-unsupported');
+          const diameter = num(opts.diameter, 'fai_drill.diameter');
+          if (!(diameter > 0)) fail('fai_drill-diameter-nonpositive');
+          const depthRaw = opts.depth === undefined ? 0 : num(opts.depth, 'fai_drill.depth');
+          const posRaw = opts.position === undefined ? [0, 0, 0] : opts.position;
+          if (!Array.isArray(posRaw) || posRaw.length !== 3) fail('fai_drill-position-invalid');
+          const pos: Vec3 = [num(posRaw[0], 'fai_drill.position[0]'), num(posRaw[1], 'fai_drill.position[1]'), num(posRaw[2], 'fai_drill.position[2]')];
+          let faceNormal: Vec3;
+          if (opts.faceNormal === undefined) {
+            faceNormal = [0, 0, 1];
+          } else {
+            const fn = vec3(opts.faceNormal, 'fai_drill.faceNormal');
+            const len = Math.hypot(fn[0], fn[1], fn[2]);
+            if (len < 1e-15) fail('fai_drill-faceNormal-zero');
+            faceNormal = [fn[0] / len, fn[1] / len, fn[2] / len];
+          }
+          const dirRaw = opts.direction === undefined ? 'normal' : opts.direction;
+          let nominal: Vec3;
+          if (dirRaw === 'x') nominal = [1, 0, 0];
+          else if (dirRaw === 'y') nominal = [0, 1, 0];
+          else if (dirRaw === 'z') nominal = [0, 0, 1];
+          else if (dirRaw === 'normal') nominal = faceNormal;
+          else fail(`fai_drill-direction-unsupported:${String(dirRaw)}`);
+          const dot = nominal[0] * faceNormal[0] + nominal[1] * faceNormal[1] + nominal[2] * faceNormal[2];
+          const dir: Vec3 = dot > 0 ? [-nominal[0], -nominal[1], -nominal[2]] : nominal;
+          let height: number;
+          let start: Vec3;
+          if (depthRaw > 0) {
+            height = depthRaw;
+            start = pos;
+          } else {
+            const bbox = facts.shapes.get(baseVar)?.bbox;
+            if (!bbox) fail('fai_drill-through-missing-bbox');
+            const [xmin, ymin, zmin, xmax, ymax, zmax] = bbox;
+            const corners: Vec3[] = [
+              [xmin, ymin, zmin], [xmax, ymin, zmin], [xmin, ymax, zmin], [xmax, ymax, zmin],
+              [xmin, ymin, zmax], [xmax, ymin, zmax], [xmin, ymax, zmax], [xmax, ymax, zmax],
+            ];
+            let tMin = Infinity;
+            let tMax = -Infinity;
+            for (const c of corners) {
+              const t = (c[0] - pos[0]) * dir[0] + (c[1] - pos[1]) * dir[1] + (c[2] - pos[2]) * dir[2];
+              if (t < tMin) tMin = t;
+              if (t > tMax) tMax = t;
+            }
+            const overshoot = 1;
+            tMin -= overshoot;
+            tMax += overshoot;
+            height = tMax - tMin;
+            start = [pos[0] + dir[0] * tMin, pos[1] + dir[1] * tMin, pos[2] + dir[2] * tMin];
+          }
+          const q = quatFromZTo(dir);
+          const toolPlacement: FcPlacement = {
+            px: start[0], py: start[1], pz: start[2],
+            q0: q[1], q1: q[2], q2: q[3], q3: q[0],
+          };
+          const v = singleOut(line);
+          const toolName = allocName(`${v}_tool`);
+          const toolProps = baseProps(toolName, toolPlacement);
+          toolProps.set('Radius', fprops.length(diameter / 2));
+          toolProps.set('Height', fprops.length(height));
+          pushNode({ name: toolName, type: 'Part::Cylinder', statementId: line.id, fidelity: 'native', props: toolProps });
+          const cutName = allocName(v);
+          const cutProps = baseProps(cutName);
+          cutProps.set('Base', fprops.link(baseName));
+          cutProps.set('Tool', fprops.link(toolName));
+          cutProps.set('Refine', fprops.bool(true));
+          attachShapeCache(cutProps, v, cutName);
+          pushNode({ name: cutName, type: 'Part::Cut', statementId: line.id, fidelity: 'native', props: cutProps, outputVar: v, brep: cacheBrep(v) });
+          entries.push({
+            statementId: line.id, callee, outputs: line.outputs, disposition: 'composed', objects: [toolName, cutName],
+          });
+          continue;
+        }
         case 'loft': {
           const secRaw = positional[0] ?? named.sections;
           if (!Array.isArray(secRaw)) fail('loft-sections-invalid');
