@@ -52,6 +52,15 @@ def ref_edge(shape, args=None):
     return Part.makeLine(FreeCAD.Vector(a[0], a[1], a[2]), FreeCAD.Vector(b[0], b[1], b[2]))
 
 
+def ref_circleArc(shape, args=None):
+    """圆心+法向+半径+起止角（弧度，绕法向 CCW）→ 圆弧。"""
+    a = args or {}
+    c = a["center"]
+    n = a["normal"]
+    circle = Part.Circle(FreeCAD.Vector(c[0], c[1], c[2]), FreeCAD.Vector(n[0], n[1], n[2]), a["radius"])
+    return Part.ArcOfCircle(circle, a["start"], a["end"]).toShape()
+
+
 def _as_faces(shape):
     items = shape if isinstance(shape, list) else [shape]
     faces = []
@@ -129,6 +138,7 @@ REF_OPS = {
     "faceFromWire": (ref_faceFromWire, {}),
     "removeHolesFromFace": (ref_removeHolesFromFace, {}),
     "edge": (ref_edge, {}),
+    "circleArc": (ref_circleArc, {}),
 }
 
 
@@ -199,6 +209,8 @@ def main():
                 res = fn([e1, e2], args)
             elif name == "edge":
                 res = fn(None, {"v1": [0, 0, 0], "v2": [10, 0, 0]})
+            elif name == "circleArc":
+                res = fn(None, {"center": [0, 0, 0], "normal": [0, 0, 1], "radius": 5, "start": 0, "end": 1.5707963267948966})
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),

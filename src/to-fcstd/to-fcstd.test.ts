@@ -1441,6 +1441,13 @@ const p = cad.removeHolesFromFace(f)
     expect(res.got.length).toBeCloseTo(10, 3);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：circleArc（圆心+法向+半径+起止角）', async () => {
+    const args = { center: [0, 0, 0], normal: [0, 0, 1], radius: 5, start: 0, end: Math.PI / 2 };
+    const res = await runOpRefParity('circleArc', 'const a = cad.circleArc([0, 0, 0], [0, 0, 1], 5, 0, DEGREE(90))\n', [], 'a', args);
+    if (!res) return;
+    expect(res.got.length).toBeCloseTo(5 * Math.PI / 2, 3);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');
