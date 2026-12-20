@@ -103,23 +103,41 @@ function ensureOcct(): Promise<unknown> {
 /** 转换期资产表：key（Faijs AssetResolver 的 asset 名，如 `PartShape1`）→ BREP 字节。 */
 export type AssetBytesMap = Record<string, Uint8Array>;
 
-function normalizeAssetKey(key: string): string {
-  return key.replace(/\\/g, '/').replace(/^assets\//, '').replace(/\.(?:brp|brep)$/i, '');
+function assetLookupKeys(key: string): string[] {
+  const normalized = key.replace(/\\/g, '/').replace(/^\.\/+/, '').replace(/^assets\//, '');
+  const base = normalized.split('/').pop() ?? normalized;
+  const strip = (s: string) => s.replace(/\.(?:brp|brep|step|stp)$/i, '');
+  return [...new Set([normalized, base, strip(normalized), strip(base)])];
 }
+
 
 function buildAssetResolver(assets: AssetBytesMap) {
   const normalized = new Map<string, Uint8Array>();
-  for (const [k, v] of Object.entries(assets)) normalized.set(normalizeAssetKey(k), v);
+  for (const [k, v] of Object.entries(assets)) {
+    for (const alias of assetLookupKeys(k)) normalized.set(alias, v);
+  }
+  const lookup = (key: string): Uint8Array | undefined => {
+    for (const alias of assetLookupKeys(key)) {
+      const hit = normalized.get(alias);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const toArrayBuffer = (u8: Uint8Array): ArrayBuffer => {
+    const copy = new Uint8Array(u8.byteLength);
+    copy.set(u8);
+    return copy.buffer;
+  };
   return {
     async resolveByKey(key: string): Promise<{ bytes: ArrayBuffer; format?: string }> {
-      const u8 = normalized.get(normalizeAssetKey(key));
+      const u8 = lookup(key);
       if (!u8) throw new Error(`asset not found: ${key}`);
-      const copy = new Uint8Array(u8.byteLength);
-      copy.set(u8);
-      return { bytes: copy.buffer, format: 'brep' };
+      return { bytes: toArrayBuffer(u8), format: 'brep' };
     },
     async resolveFile(path: string): Promise<ArrayBuffer> {
-      throw new Error(`asset file resolution unsupported in converter: ${path}`);
+      const u8 = lookup(path);
+      if (!u8) throw new Error(`asset not found: ${path}`);
+      return toArrayBuffer(u8);
     },
     async resolveUrl(url: string): Promise<ArrayBuffer> {
       throw new Error(`asset url resolution unsupported in converter: ${url}`);

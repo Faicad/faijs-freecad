@@ -1009,6 +1009,35 @@ const sw = cad.sweep(sec, sp)
     expect((err as FcGapError).gaps[0]?.reason).toBe('import_brep-asset-missing');
   }, 180000);
 
+  it('import_step + assets → imported Part::Feature，FreeCAD 重算体积一致', async () => {
+    const { readFileSync } = await import('node:fs');
+    const path = await import('node:path');
+    const url = await import('node:url');
+    const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..', '..');
+    const step = new Uint8Array(readFileSync(path.join(root, 'test', 'fixtures', 'import-step-box.step')));
+    const code = "const s = cad.import_step({ path: 'C:/models/import-step-box.step' })\n";
+    const res = await convertFaijsToFcstd(code, { label: 'importStep', assets: { 'import-step-box.step': step } });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([['import_step', 'imported']]);
+    const node = res.model.nodes.find((n) => n.outputVar === 's')!;
+    expect(node.type).toBe('Part::Feature');
+    expect(node.fidelity).toBe('imported');
+    expect(node.notes).toContain('imported:import_step');
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['s']?.volume).toBeCloseTo(6000, 0);
+  }, 180000);
+
+  it('import_step 缺 assets → 显式 gap（import_step-asset-missing）', async () => {
+    const code = "const s = cad.import_step({ path: 'missing.step' })\n";
+    let err: unknown;
+    try { await convertFaijsToFcstd(code); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(FcGapError);
+    expect((err as FcGapError).gaps[0]?.callee).toBe('import_step');
+    expect((err as FcGapError).gaps[0]?.reason).toBe('import_step-asset-missing');
+  }, 180000);
+
   it('sketchOnPlane as:wire + 一次样条（裁剪）→ SketchObject，FreeCAD 重算通过', async () => {
     const code = `const w = cad.sketchOnPlane({
   contours: [{ closed: false, segments: [
@@ -1326,7 +1355,7 @@ const s = cad.split(b, [t])
 
   it('Phase 4 CLI：单文件 --params/--report、--assets、批量 --out-dir 与 gap 拒绝', async () => {
     const { mkdtemp, mkdir, writeFile, readFile, rm } = await import('node:fs/promises');
-    const { existsSync } = await import('node:fs');
+    const { existsSync, readFileSync } = await import('node:fs');
     const os = await import('node:os');
     const path = await import('node:path');
     const url = await import('node:url');
@@ -1387,12 +1416,19 @@ const s = cad.split(b, [t])
       const assetsDir = path.join(dir, 'assets');
       await mkdir(assetsDir);
       await writeFile(path.join(assetsDir, 'BoxSample.brp'), brep!, 'utf8');
+      await writeFile(path.join(assetsDir, 'import-step-box.step'), readFileSync(path.join(root, 'test', 'fixtures', 'import-step-box.step')));
       const assetInput = path.join(dir, 'asset.fai.js');
       await writeFile(assetInput, 'let S = cad.import_brep({ asset: "BoxSample" })\n', 'utf8');
       const assetOut = path.join(dir, 'asset.FCStd');
       const r2 = await runCli([assetInput, '--assets', assetsDir, '-o', assetOut]);
       expect(r2.code, r2.stderr).toBe(0);
       expect(existsSync(assetOut)).toBe(true);
+      const stepInput = path.join(dir, 'step.fai.js');
+      await writeFile(stepInput, "const s = cad.import_step({ path: 'C:/models/import-step-box.step' })\n", 'utf8');
+      const stepOut = path.join(dir, 'step.FCStd');
+      const r2b = await runCli([stepInput, '--assets', assetsDir, '-o', stepOut]);
+      expect(r2b.code, r2b.stderr).toBe(0);
+      expect(existsSync(stepOut)).toBe(true);
 
       const goodInput = path.join(dir, 'good.fai.js');
       await writeFile(goodInput, 'const b = cad.box(10, 10, 10)\n', 'utf8');

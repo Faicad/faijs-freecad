@@ -118,6 +118,12 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
     if (f.callee === 'import_brep') {
       throw new FcGapError([{ statementId: `line:${f.lineNo ?? f.index}`, callee: 'import_brep', reason: 'import_brep-asset-missing' }]);
     }
+    if (f.callee === 'import_step') {
+      const reason = /asset not found|asset file resolution|assets backend.*resolveFile/i.test(f.message ?? '')
+        ? 'import_step-asset-missing'
+        : 'import_step-failed';
+      throw new FcGapError([{ statementId: `line:${f.lineNo ?? f.index}`, callee: 'import_step', reason }]);
+    }
     throw new Error(`faijs execution failed at ${f.callee} (line ${f.lineNo ?? '?'}): ${f.message}`);
   }
 

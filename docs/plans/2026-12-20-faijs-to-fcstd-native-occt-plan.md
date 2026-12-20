@@ -250,7 +250,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 | `svgExtrude` / `dxfExtrude` | `Part::Feature` 载体（当前）；Phase 3 可升级 Sketch + Extrusion | computed | 已实现 computed（`op-level-computed:svgExtrude`/`dxfExtrude`）；轮廓解析用 faijs JS；保留 placement/scale；解析不了 → gap；FreeCAD 参考对拍通过（`importSVG` / `importDXF` 读入 → 归一长边 → 挤出 → 居中） |
 | `screw` | 无螺纹无头光杆 `Part::Cylinder`（原生）；螺纹/头型 `Part::Feature` 载体 | native / computed | 已实施：`thread:'none'` + `head:'none'` + 可解析 `M<d>` 规格 → 居中 `Part::Cylinder`（FreeCAD 重算体积与 bbox 一致）；螺纹/头型（Helix+Sweep 与 faijs 扫掠牙型不等价）保留已登记 computed（参考对拍通过：M6 无螺纹光杆体积 565.487、bbox 一致） |
 | `import_brep` | 资产字节由 JS 读入 → `Part::Feature` + Shape | imported | 已实现（`imported`）；缺 asset 显式 gap；节点名/依赖/下游链接保留 |
-| `import_step` | **JS 侧 STEP 解析器** → `Part::Feature`；JS 侧无解析能力 → gap | imported / gap | 运行时不得调用 FreeCAD `Import.insert`；单靠 FreeCAD 能读不算方案 |
+| `import_step` | **JS 侧 STEP 解析器** → `Part::Feature`；JS 侧无解析能力 → gap | imported / gap | 已实施（Phase 3）：转换期由 faijs JS 侧 `cad.import_step`（occt-wasm STEP 解析）读入 `assets` 中的 `.step/.stp` 字节 → `Part::Feature` + Shape 缓存，notes 标 `imported:import_step` / `asset:<path>`；资产解析按完整路径、basename、去扩展名匹配；缺资产 → `import_step-asset-missing` 显式 gap；运行时**不调用** FreeCAD `Import.insert` |
 | `fromMesh` | JS 侧网格→BRep（faijs 内核能力）→ `Part::Feature`；无能力 → gap | imported / gap | 转换期校验闭合/容差；不得调 FreeCAD `MeshPart` |
 
 ### 4.7 结构、参数与外观
@@ -321,7 +321,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 
 ## 7. 实施阶段（S-A）
 
-> 当前进度：**Phase 0 / Phase 1 / Phase 2 均已完成**。Phase 0：v6 文档、IR 词表、`composed` 分类、`computed`/`imported`、删除 `--allow-frozen`、`schema.ts` + 枚举白名单、`selfcheck.ts` 脱离 `child_process`、`coverage.ts` 唯一定义、夹具/生成脚本、FREECADCMD 屏蔽确定性测试。Phase 1：`filletVariable`/`clone`/`thicken`/`offset2d`/`draft`/`fai_drill`/`fai_drill_tapper`/`screw`（光杆）等原生或原生组合映射，夹具扩展至 38 种模板类型并登记 `LinkSubList` 与 `Part::DatumPlane/DatumLine`；评估保留项（`App::Part`、Transform 节点、`PartDesign::Hole` 全规格、`text`/`svgExtrude`/`dxfExtrude` 升级）均在 §4 与 Phase 1 说明中给出最终结论（保留现有原生/组合/显式 gap 策略）。Phase 2：全部 `REGISTERED_COMPUTED_CALLEES` 参考宏对拍通过、未过/载体不匹配项回退显式 gap、所有 computed 载体含 Shape 缓存与完整 notes、多输出静态判定 gap 测试补齐。
+> 当前进度：**Phase 0 / Phase 1 / Phase 2 / Phase 4 均已完成；Phase 3 已完成 `import_step`（其余为可选项）**。Phase 0：v6 文档、IR 词表、`composed` 分类、`computed`/`imported`、删除 `--allow-frozen`、`schema.ts` + 枚举白名单、`selfcheck.ts` 脱离 `child_process`、`coverage.ts` 唯一定义、夹具/生成脚本、FREECADCMD 屏蔽确定性测试。Phase 1：`filletVariable`/`clone`/`thicken`/`offset2d`/`draft`/`fai_drill`/`fai_drill_tapper`/`screw`（光杆）等原生或原生组合映射，夹具扩展至 38 种模板类型并登记 `LinkSubList` 与 `Part::DatumPlane/DatumLine`；评估保留项（`App::Part`、Transform 节点、`PartDesign::Hole` 全规格、`text`/`svgExtrude`/`dxfExtrude` 升级）均在 §4 与 Phase 1 说明中给出最终结论（保留现有原生/组合/显式 gap 策略）。Phase 2：全部 `REGISTERED_COMPUTED_CALLEES` 参考宏对拍通过、未过/载体不匹配项回退显式 gap、所有 computed 载体含 Shape 缓存与完整 notes、多输出静态判定 gap 测试补齐。Phase 3：`import_step` 由 faijs JS 侧解析 STEP → `imported` `Part::Feature`（资产表支持 `.step/.stp`，缺资产显式 gap）。
 
 ### Phase 0：模板 schema / 静态自检 / 覆盖率 / 运行时独立性（已完成）
 
@@ -355,7 +355,8 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 
 ### Phase 3：前端与载体的剩余 op
 
-- `import_step`（JS 侧 STEP 解析器评估/接入）、`fromMesh`（faijs 内核能力评估）、`dxfExtrude`/`svgExtrude` 前端解析路径、`fai_drill` 的 `PartDesign::Hole` 样板、`text` 的 `Draft::ShapeString` 模板、`screw` 的 Helix+Sweep。
+- 已完成：`import_step`（Phase 3）——扩展资产解析器支持 `resolveFile`（按路径/basename/去扩展名匹配），CLI `--assets` 支持 `.step/.stp`；`plan.ts` 将 `import_step` 输出为 `imported` 的 `Part::Feature` + Shape 缓存并固化 notes；缺资产回退显式 gap `import_step-asset-missing`；新增静态 STEP 夹具与单测/CLI 测试，FreeCAD 重算体积一致（6000）。
+- 待评估：`fromMesh`（faijs 内核能力评估）、`dxfExtrude`/`svgExtrude` 前端解析路径、`fai_drill` 的 `PartDesign::Hole` 样板、`text` 的 `Draft::ShapeString` 模板、`screw` 的 Helix+Sweep。
 - 无法接入 JS 侧能力的 op 保持显式 gap，不调用 FreeCAD，不 freeze BREP。
 
 ### Phase 4：全量收口

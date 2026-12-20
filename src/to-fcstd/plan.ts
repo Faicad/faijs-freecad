@@ -3371,6 +3371,24 @@ export function planFcstd(ctx: PlanContext): FcModel {
           });
           break;
         }
+        case 'import_step': {
+          // Phase 3：faijs JS 侧（occt-wasm）读 STEP；运行时零 FreeCAD、不冻结任意未映射 op。
+          const opts = optionsFrom(positional, 0, named);
+          const path = typeof opts.path === 'string' && opts.path.trim().length > 0 ? opts.path.trim() : undefined;
+          if (!path) fail('import_step-path-missing');
+          const v = outVar;
+          if (!v) fail('import_step-no-output');
+          const brep = cacheBrep(v);
+          if (!brep) fail(`import_step-asset-missing:${path}`);
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Shape', fprops.partShape(`${name}.Shape.brp`));
+          pushNode({
+            name, type: 'Part::Feature', statementId: line.id, fidelity: 'imported', props, outputVar: v, brep,
+            notes: ['imported:import_step', `asset:${path}`],
+          });
+          break;
+        }
         case 'import_brep': {
           const opts = optionsFrom(positional, 0, named);
           const asset = typeof opts.asset === 'string' && opts.asset.trim().length > 0 ? opts.asset.trim() : undefined;
