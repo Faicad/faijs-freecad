@@ -112,7 +112,7 @@ function toObjectXml(n: FcNode): FcObjectXml {
  */
 export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOptions = {}): Promise<ConvertToFcstdResult> {
   const frontend = analyzeFaijs(code, { params: opts.params });
-  const facts = await rehearse(frontend.expandedCode, opts.params, collectEdgeSelectorJobs(frontend), opts.assets, collectAssemblySolveJobs(frontend));
+  const facts = await rehearse(frontend.specializedCode, opts.params, collectEdgeSelectorJobs(frontend), opts.assets, collectAssemblySolveJobs(frontend));
   if (facts.failedAt) {
     const f = facts.failedAt;
     if (f.callee === 'import_brep') {
@@ -138,7 +138,7 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
       if (!pl || pl.tag !== 'placement') throw new Error(`implicit sketch ${n.name} has no Placement`);
       return { builderVar: n.brepFromBuilder!, placement: pl.value };
     });
-    const breps = await exportBuilderSketchBreps(frontend.expandedCode, opts.params, specs, opts.assets);
+    const breps = await exportBuilderSketchBreps(frontend.specializedCode, opts.params, specs, opts.assets);
     hiddenSketches.forEach((n, i) => {
       const local = breps[i];
       if (!local) throw new Error(`faijs implicit-sketch pass produced no BREP for ${n.name}`);
@@ -162,7 +162,7 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
   }
   if (toLocalize.length > 0) {
     const localBreps = await exportLocalizedBreps(
-      frontend.expandedCode,
+      frontend.specializedCode,
       opts.params,
       toLocalize.map((t) => ({ varName: t.varName, placement: t.placement })),
       opts.assets,

@@ -292,7 +292,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 1. **模板 schema 校验**（已实现 `schema.ts` + `convert.ts` + `enums.generated.ts`）：发射的每个 `type`、属性名、属性形态（tag/type）、扩展类型必须在 `OBJECT_SCHEMA` 中；`App::PropertyEnumeration` 索引必须落在 FreeCAD 1.1.4 夹具枚举表 `FC_ENUMS` 的合法范围内；未登记/越界即抛错（编程错误，不是 gap）。
 2. **确定性**（已实现）：同输入 → 字节级相同输出（UUID 固定、`CreationDate`/`LastModifiedDate` 默认固定常量 `xml.ts DEFAULT_CREATED`、zip 顺序固定）；测试断言两次转换字节一致（FREECADCMD 屏蔽下）。
 3. **静态自检**（已实现 `selfcheck.ts`，纯 TS）：`Document.xml` 可解析、对象数/类型一致、所有链接目标存在、Sketch 几何/约束数与模型一致、Shape 缓存 `.brp` 与 `FilletEdges` 成员存在且非空/长度正确。
-4. **运行时独立性回归**：测试扫描运行时模块源码，禁止 `child_process`/`freecadcmd`/`verifyWithFreeCad`/内嵌 Python 生成，`convert.ts` 不得 import `verify.ts` 或 `node:fs`（已实现）；`FREECADCMD` 屏蔽环境跑转换用例全过 + golden hash（待补脚本化门禁）。
+4. **运行时独立性回归**：测试扫描运行时模块源码，禁止 `child_process`/`freecadcmd`/`verifyWithFreeCad`/内嵌 Python 生成，`convert.ts` 不得 import `verify.ts` 或 `node:fs`（已实现）；`FREECADCMD`/`PATH` 屏蔽环境跑代表用例转换全过 + golden SHA-256 门禁（已实现并通过）。
 5. **`computed` 结果一致性**：`computed` 节点写入属性/Shape 的结果即 faijs 内核事实（同 op 同输入，转换期自检）；`Part::Feature` 载体必须带 Shape 缓存与 op 语义 notes（已实现）。
 
 ### 5.3 开发期门禁（`freecadcmd`，仅 dev；不绿不进提交）
@@ -361,7 +361,8 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 ### Phase 4：全量收口
 
 - 全量 `to-fcstd.test.ts`、CLI 批量、语料 roundtrip、残差定位；报告输出每 op 覆盖率、`native/composed/rebuilt/computed/imported/gap` 分布、FreeCAD 重算一致率（dev 指标）。
-- 已完成（本阶段首批）：R1 屏蔽 `FREECADCMD`/`PATH` 的 6 用例 golden SHA-256 门禁；ZIP 固定 mtime 确定性修复；CLI 单文件 `--params`/`--report`/`--assets`、批量 `--out-dir` 与 gap 拒绝测试。待继续：CLI 报告增强（每 op 覆盖率、重算一致率）、语料 roundtrip 与残差定位。
+- 已完成（Phase 4 收口）：R1 屏蔽 `FREECADCMD`/`PATH` 的 6 用例 golden SHA-256 门禁；ZIP 固定 mtime 确定性修复；CLI 单文件 `--params`/`--report`/`--assets`、批量 `--out-dir` 与 gap 拒绝测试；CLI 报告增强（`coverage.byCallee` 每 op 覆盖率、`verify` 结果与 `freecadConsistencyRate` 重算一致率、批量汇总一致率）；`--params` 参数特化贯通前端参数环境、rehearsal 几何与导出（修复参数覆盖后几何仍按默认值求值的问题）；`scripts/to-fcstd-roundtrip.mjs` 切到 S-A 口径（默认 `fixtures/library`、无 `--allow-frozen`/frozen 统计，输出处置分布、每 op 覆盖率与 `residuals` 残差定位），限 3 个语料冒烟通过（3/3 consistent）。
+- 保留说明：全量 93 个 `fixtures/library` 语料 roundtrip 不纳入单测门禁（需 build + 真实 FreeCAD，作为 dev 回归脚本按需运行）。
 
 ### 不做的事
 
@@ -386,7 +387,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 | --- | --- | --- |
 | R1 运行时零 FreeCAD 依赖 | 测试屏蔽 `freecadcmd` 跑转换全过 + golden hash；源码扫描无 `child_process`/`freecadcmd`/`verify.ts` 引用 | 源码扫描 + 屏蔽 `FREECADCMD`/`PATH` 的 6 用例 golden SHA-256 已实现并通过 |
 | R2 FreeCAD 仅 dev | `freecadcmd` 仅出现在 `scripts/dev/*`、`verify.ts` 与 dev 测试 | 已满足 |
-| R3 原生 FCStd | FreeCAD 1.1.4 打开→重算→几何与 faijs 期望一致；`Document.xml` 校验通过 | 现有 46 项测试通过 |
+| R3 原生 FCStd | FreeCAD 1.1.4 打开→重算→几何与 faijs 期望一致；`Document.xml` 校验通过 | 93 项测试通过（含 CLI 报告/参数特化）；roundtrip 冒烟 3/3 consistent |
 | R4 不装 Mod、不依赖内嵌执行 | 产物无 `.py`/代理对象、不写用户目录；不安装 Mod | 已满足（S-A） |
 | R5 禁 BREP 冻结 | 未登记 op 必 gap；`Part::Feature` 只出现在登记 computed/imported 且带 op 语义 notes；`--allow-frozen` 已删除 | 已满足 |
-| R6 op 层全量解决 | 每个 op 在 §4 有静态处置且符合判定顺序；computed 有渲染对拍 | §4 已定稿；dev 对拍待 Phase 2 |
+| R6 op 层全量解决 | 每个 op 在 §4 有静态处置且符合判定顺序；computed 有渲染对拍 | §4 已定稿；Phase 2 dev 对拍已完成（未过登记项已回退 gap） |

@@ -69,12 +69,19 @@ function parseArgs(argv: string[]): CliArgs {
   return args;
 }
 
+interface VerifyRecord {
+  ran: boolean;
+  ok: boolean;
+  problems: string[];
+}
+
 interface BatchEntry {
   input: string;
   out?: string;
   ok: boolean;
   counts?: DispositionCounts;
   coverage?: CoverageReport;
+  verify?: VerifyRecord;
   gaps?: { statementId: string; callee: string; reason: string }[];
   error?: string;
 }
@@ -101,6 +108,7 @@ async function main(): Promise<void> {
   for (const input of args.inputs) {
     const base = input.split(/[\\/]/).pop()!.replace(/\.fai\.js$/i, '').replace(/\.js$/i, '');
     const outPath = args.out ?? join(args.outDir ?? dirname(input), `${base}.FCStd`);
+    let verifyRecord: VerifyRecord | undefined;
     try {
       const code = readFileSync(input, 'utf8');
       const res = await convertFaijsToFcstd(code, {
@@ -112,6 +120,7 @@ async function main(): Promise<void> {
       const { counts, coverage } = ledgerCounts(res);
       if (args.verifyFreeCad) {
         const v = await verifyWithFreeCad(res.bytes, res.expected);
+        verifyRecord = { ran: v.ran, ok: v.ok, problems: v.problems };
         if (v.ran && !v.ok) {
           throw new Error(`freecad recompute verification failed:\n  - ${v.problems.join('\n  - ')}`);
         }
@@ -119,27 +128,43 @@ async function main(): Promise<void> {
       }
       if (args.outDir && !existsSync(args.outDir)) mkdirSync(args.outDir, { recursive: true });
       writeFileSync(outPath, res.bytes);
-      if (!batch) singleLedger = res.ledger;
-      results.push({ input, out: outPath, ok: true, counts, coverage });
+      if (!batch) {
+        singleLedger = {
+          ...res.ledger,
+          coverage,
+          ...(verifyRecord ? { verify: verifyRecord, freecadConsistencyRate: verifyRecord.ran ? (verifyRecord.ok ? 1 : 0) : null } : {}),
+        };
+      }
+      results.push({
+        input, out: outPath, ok: true, counts, coverage,
+        ...(verifyRecord ? { verify: verifyRecord } : {}),
+      });
       console.log(`wrote ${outPath}: ${res.model.nodes.length} object(s) — ${formatCoverage(coverage)}`);
     } catch (e) {
       if (e instanceof FcGapError) {
         console.error(`conversion refused: ${e.gaps.length} gap(s) (S-A strict mode; no allow-frozen fallback)`);
         for (const g of e.gaps) console.error(`  - ${g.statementId} ${g.callee}: ${g.reason}`);
-        results.push({ input, ok: false, gaps: e.gaps.map((g) => ({ statementId: g.statementId, callee: g.callee, reason: g.reason })), error: 'gap' });
+        results.push({
+          input, ok: false, gaps: e.gaps.map((g) => ({ statementId: g.statementId, callee: g.callee, reason: g.reason })),
+          error: 'gap', ...(verifyRecord ? { verify: verifyRecord } : {}),
+        });
       } else {
         const msg = e instanceof Error ? e.message : String(e);
         console.error(`conversion failed: ${msg}`);
-        results.push({ input, ok: false, error: msg });
+        results.push({ input, ok: false, error: msg, ...(verifyRecord ? { verify: verifyRecord } : {}) });
       }
     }
   }
   const failed = results.filter((r) => !r.ok).length;
+  const verified = results.filter((r) => r.verify?.ran);
+  const consistencyRate = verified.length > 0
+    ? verified.filter((r) => r.verify?.ok).length / verified.length
+    : null;
   if (args.report) {
     const reportPath = resolve(args.report);
     if (!existsSync(dirname(reportPath))) mkdirSync(dirname(reportPath), { recursive: true });
     writeFileSync(reportPath, JSON.stringify(batch
-      ? { total: results.length, succeeded: results.length - failed, failed, results }
+      ? { total: results.length, succeeded: results.length - failed, failed, freecadConsistencyRate: consistencyRate, results }
       : singleLedger ?? results[0], null, 2));
   }
   if (batch) console.log(`batch: ${results.length - failed}/${results.length} succeeded, ${failed} failed`);

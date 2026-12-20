@@ -283,6 +283,8 @@ const u = cad.unifySameDomain(b)
     expect(cov.modelingStatements).toBe(2);
     expect(cov.nativeParametric).toBe(1);
     expect(cov.coverage).toBe(0.5);
+    expect(cov.byCallee['box']?.coverage).toBe(1);
+    expect(cov.byCallee['unifySameDomain']?.coverage).toBe(0);
     expect(formatCoverage(cov)).toContain('computed=1');
     expect(formatCoverage(cov)).toContain('coverage=50.0%');
     const v = await verifyWithFreeCad(res.bytes, res.expected);
@@ -1333,10 +1335,11 @@ const s = cad.split(b, [t])
     const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..', '..');
     const tsxCli = path.join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs');
     const cli = path.join(root, 'src', 'to-fcstd', 'cli.ts');
-    const runCli = async (args: string[]) => {
+    const runCli = async (args: string[], envOverride: Record<string, string> = {}) => {
       try {
         const out = await promisify(execFile)(process.execPath, [tsxCli, cli, ...args], {
-          cwd: root, timeout: 90000, env: { ...process.env, FREECADCMD: 'Z:\\definitely-missing\\freecadcmd.exe' },
+          cwd: root, timeout: 90000,
+          env: { ...process.env, FREECADCMD: 'Z:\\definitely-missing\\freecadcmd.exe', ...envOverride },
         });
         return { code: 0, stdout: out.stdout, stderr: out.stderr };
       } catch (e) {
@@ -1353,9 +1356,30 @@ const s = cad.split(b, [t])
       const r1 = await runCli([paramInput, '-o', singleOut, '--params', 'W=20', '--report', singleReport]);
       expect(r1.code, r1.stderr).toBe(0);
       expect(existsSync(singleOut)).toBe(true);
-      const rep1 = JSON.parse(await readFile(singleReport, 'utf8')) as { entries: { callee: string; disposition: string }[]; params: Record<string, unknown> };
+      const rep1 = JSON.parse(await readFile(singleReport, 'utf8')) as {
+        entries: { callee: string; disposition: string }[];
+        params: Record<string, unknown>;
+        coverage: { coverage: number; byCallee: Record<string, { coverage: number | null; nativeParametric: number }> };
+      };
       expect(rep1.entries.filter((e) => e.callee !== 'VarSet').map((e) => [e.callee, e.disposition])).toEqual([['box', 'native']]);
       expect(rep1.params['W']).toBe(20);
+      expect(rep1.coverage.coverage).toBe(1);
+      expect(rep1.coverage.byCallee['box']?.coverage).toBe(1);
+
+      const freecad = process.env.FREECADCMD
+        ?? 'C:\\Users\\zhang\\AppData\\Local\\Programs\\FreeCAD 1.1\\bin\\freecadcmd.exe';
+      if (existsSync(freecad)) {
+        const verifyReport = path.join(dir, 'verify-report.json');
+        const verifyOut = path.join(dir, 'verify.FCStd');
+        const rv = await runCli([paramInput, '-o', verifyOut, '--params', 'W=20', '--verify-freecad', '--report', verifyReport], { FREECADCMD: freecad });
+        expect(rv.code, rv.stderr).toBe(0);
+        const repv = JSON.parse(await readFile(verifyReport, 'utf8')) as {
+          verify: { ran: boolean; ok: boolean }; freecadConsistencyRate: number | null;
+        };
+        expect(repv.verify.ran).toBe(true);
+        expect(repv.verify.ok).toBe(true);
+        expect(repv.freecadConsistencyRate).toBe(1);
+      }
 
       const facts = await rehearse('const b = cad.box(10, 20, 30)');
       const brep = facts.shapes.get('b')?.brep;

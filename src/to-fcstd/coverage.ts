@@ -26,22 +26,51 @@ export interface CoverageReport {
   nativeParametric: number;
   /** 覆盖率；建模语句数为 0 时为 null。 */
   coverage: number | null;
+  /** 按 op（callee）拆分的同口径覆盖率。 */
+  byCallee: Record<string, Omit<CoverageReport, 'byCallee'>>;
+}
+
+function emptyCounts(): DispositionCounts {
+  return Object.fromEntries(ALL_DISPOSITIONS.map((d) => [d, 0])) as DispositionCounts;
 }
 
 export function ledgerCoverage(ledger: FcLedger): CoverageReport {
-  const counts = Object.fromEntries(ALL_DISPOSITIONS.map((d) => [d, 0])) as DispositionCounts;
+  const counts = emptyCounts();
   const modelingStatements = new Set<string>();
   const nativeParametric = new Set<string>();
+  const per = new Map<string, {
+    counts: DispositionCounts;
+    modeling: Set<string>;
+    native: Set<string>;
+  }>();
   for (const e of ledger.entries) {
     counts[e.disposition]++;
     if (MODELING.has(e.disposition)) modelingStatements.add(e.statementId);
     if (NATIVE_PARAMETRIC.has(e.disposition)) nativeParametric.add(e.statementId);
+    let bucket = per.get(e.callee);
+    if (!bucket) {
+      bucket = { counts: emptyCounts(), modeling: new Set(), native: new Set() };
+      per.set(e.callee, bucket);
+    }
+    bucket.counts[e.disposition]++;
+    if (MODELING.has(e.disposition)) bucket.modeling.add(e.statementId);
+    if (NATIVE_PARAMETRIC.has(e.disposition)) bucket.native.add(e.statementId);
+  }
+  const byCallee: CoverageReport['byCallee'] = {};
+  for (const [callee, b] of per) {
+    byCallee[callee] = {
+      counts: b.counts,
+      modelingStatements: b.modeling.size,
+      nativeParametric: b.native.size,
+      coverage: b.modeling.size === 0 ? null : b.native.size / b.modeling.size,
+    };
   }
   return {
     counts,
     modelingStatements: modelingStatements.size,
     nativeParametric: nativeParametric.size,
     coverage: modelingStatements.size === 0 ? null : nativeParametric.size / modelingStatements.size,
+    byCallee,
   };
 }
 

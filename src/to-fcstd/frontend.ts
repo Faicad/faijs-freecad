@@ -28,6 +28,8 @@ export interface FrontendArgSource {
 export interface FrontendResult {
   /** 展开链式调用后的源码（rehearsal 执行这份）。 */
   expandedCode: string;
+  /** 应用 --params 覆盖后的执行源码（行号不变；几何求值与参数值一致）。 */
+  specializedCode: string;
   lines: FrontendLine[];
   /** 参数名 → 可静态解析的数值/布尔/字符串值（含转换期 --params 覆盖）。 */
   paramValues: Record<string, number | string | boolean>;
@@ -168,6 +170,21 @@ export interface FrontendOptions {
   params?: Record<string, unknown>;
 }
 
+/** 把显式 --params 覆盖的标量参数声明行改写为覆盖值（保持行数不变）。 */
+function specializeParamLines(code: string, params: string[], overrides?: Record<string, unknown>): string {
+  if (!overrides) return code;
+  const names = new Set(params.filter((n) => {
+    const v = overrides[n];
+    return typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean';
+  }));
+  if (names.size === 0) return code;
+  return code.split('\n').map((line) => {
+    const m = line.match(/^(\s*)(export\s+)?(const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*[^,;]+;?\s*$/);
+    if (!m || !names.has(m[4]!)) return line;
+    return `${m[1]}${m[2] ?? ''}const ${m[4]} = ${JSON.stringify(overrides[m[4]!])}`;
+  }).join('\n');
+}
+
 /**
  * 解析 faijs 源码为转换前端结果。
  */
@@ -176,13 +193,18 @@ export function analyzeFaijs(code: string, opts: FrontendOptions = {}): Frontend
   const md = extractMetadata(expandedCode);
   const rhs = extractParamRhs(expandedCode);
 
-  // 参数环境：先按声明顺序解析字面量与纯算术 RHS，再叠加 --params 覆盖。
+  // 参数环境：先按声明顺序解析字面量，再叠加 --params 覆盖，最后对计算型参数求值（迭代到不动点）。
   const paramValues: Record<string, number | string | boolean> = {};
   for (const p of md.params) {
     if (p.value !== undefined && p.value !== null) {
       if (typeof p.value === 'number' || typeof p.value === 'string' || typeof p.value === 'boolean') {
         paramValues[p.name] = p.value;
       }
+    }
+  }
+  if (opts.params) {
+    for (const [k, v] of Object.entries(opts.params)) {
+      if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') paramValues[k] = v;
     }
   }
   // 计算型参数（value 缺省）按源码 RHS 做一次算术求值（迭代到不动点，覆盖前向引用）。
@@ -201,11 +223,7 @@ export function analyzeFaijs(code: string, opts: FrontendOptions = {}): Frontend
     }
     if (!progressed) break;
   }
-  if (opts.params) {
-    for (const [k, v] of Object.entries(opts.params)) {
-      if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') paramValues[k] = v;
-    }
-  }
+  const specializedCode = specializeParamLines(expandedCode, md.params.map((p) => p.name), opts.params);
 
   const lines: FrontendLine[] = md.lines.map((l) => {
     const anyLine = l as unknown as { receiver?: string; namespace?: string };
@@ -247,7 +265,7 @@ export function analyzeFaijs(code: string, opts: FrontendOptions = {}): Frontend
     });
   }
 
-  return { expandedCode, lines, paramValues, paramRhs: Object.fromEntries(rhs), argSources, keep };
+  return { expandedCode, specializedCode, lines, paramValues, paramRhs: Object.fromEntries(rhs), argSources, keep };
 }
 
 export { isHostRef, evalScalarExpr };
