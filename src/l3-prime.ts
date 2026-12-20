@@ -46,13 +46,10 @@ export function isL3PrimeCertified(entry: ObjectMappingEntry): boolean {
   );
 }
 
-const ASSET_KEY_RE = /^(.+)@s\d+$/;
-
 /**
  * 解析一条 `cad.import_brep` 的 asset key 落在登记里的哪份资产上。
  *
- * D/§7：拆分资产的 op key 是 `<母key>@s<i>`，登记锚点仍是母资产
- * `provenance.asset`，逐份拆分资产的背书在 `entry.splitAssets`。返回
+ * 登记锚点是母资产的 `provenance.asset`（容器路径 `assets/<key>.brp`）。返回
  * `{asset, sha256}`；key 不被登记覆盖时返回 undefined。
  */
 function certifiedAssetFor(entry: ObjectMappingEntry, assetKey: string): { asset: string; sha256: string } | undefined {
@@ -60,12 +57,6 @@ function certifiedAssetFor(entry: ObjectMappingEntry, assetKey: string): { asset
   if (!isL3PrimeCertified(entry) || !p) return undefined;
   const baseOf = (s: string): string => s.replace(/^.*[/\\]/, '').replace(/\.brp$/i, '');
   if (baseOf(p.asset) === assetKey) return { asset: p.asset, sha256: p.sha256 };
-  const m = ASSET_KEY_RE.exec(assetKey);
-  if (m) {
-    const want = `assets/${assetKey}.brp`;
-    const sp = (entry.splitAssets ?? []).find((s) => s.asset === want);
-    if (sp && SHA256_RE.test(sp.sha256)) return { asset: sp.asset, sha256: sp.sha256 };
-  }
   return undefined;
 }
 
@@ -176,7 +167,6 @@ export function collectL3PrimeViolations(input: L3PrimeInput): L3PrimeViolation[
 
   // 1 + 2 —— 发射点：未登记 / 资产缺失 / sha256 不符。
   const registeredSources = new Set<string>();
-  const usedAssets = new Set<string>();
   for (const call of input.calls) {
     if (call.op !== 'cad.import_brep') continue;
     const assetKey = typeof call.params['asset'] === 'string' ? String(call.params['asset']) : undefined;
@@ -199,7 +189,6 @@ export function collectL3PrimeViolations(input: L3PrimeInput): L3PrimeViolation[
       continue;
     }
     registeredSources.add(call.source);
-    usedAssets.add(certified.asset);
     const member = certified.asset;
     if (!input.memberNames.includes(member)) {
       violations.push({
@@ -224,19 +213,6 @@ export function collectL3PrimeViolations(input: L3PrimeInput): L3PrimeViolation[
   for (const entry of input.mapping.objects) {
     if (!isL3PrimeCertified(entry) || entry.provenance === undefined) continue;
     certifiedAssets.add(entry.provenance.asset);
-    // D/§7：拆分资产与母资产同等需要登记背书（防未登记复制回潮），且每份拆分
-    // 资产都必须有对应的 import 调用 —— 与「死登记」同口径。
-    for (const s of entry.splitAssets ?? []) {
-      if (typeof s.asset !== 'string' || s.asset.length === 0 || !SHA256_RE.test(s.sha256)) continue;
-      certifiedAssets.add(s.asset);
-      if (!usedAssets.has(s.asset)) {
-        violations.push({
-          name: entry.name,
-          type: entry.type,
-          reason: `brep-dependency: split asset ${s.asset} registered without a matching cad.import_brep call`,
-        });
-      }
-    }
     if (!registeredSources.has(entry.name)) {
       violations.push({
         name: entry.name,

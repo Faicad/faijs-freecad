@@ -212,13 +212,6 @@ export function generateModel(
    *  prism verification). Threaded to translateObject; a `tier:'prism'` entry
    *  emits `cad.sketchOnPlane` + `cad.extrude` (L2 `rebuilt`). */
   partFeatureRebuilds?: ReadonlyMap<string, PartFeatureRebuild>,
-  /** D/§7 (2026-12-20): per-solid 拆分表，key = `shapeAssetCall` 的 asset key
-   *   （去目录、去 `.brp`），value = 该资产逐个 solid 的 BREP 文本，仅含 >1
-   *   solid 的资产。命中时该对象的 `cad.import_brep` 展开为 N 条 import +
-   *   一条 `cad.compound`（out 变量不变，下游引用与 Body 链不受影响）。
-   *   展开在 results 落账前完成：此前的 place / chain-fold / extrude 重定向
-   *   全部按 out 变量工作，展开后语义等价。 */
-  splitBrepAssets?: ReadonlyMap<string, readonly string[]>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1054,36 +1047,6 @@ export function generateModel(
       if (verdict.calls.some((c) => c.inputs?.includes(BODY_CHAIN_BASE))) {
         results.push({ name, type: obj.type, calls: [], disposition: 'baked', reason: 'pocket-missing-dependency' });
         continue;
-      }
-      // D/§7 (2026-12-20): per-solid 展开。放在全部 `verdict.calls`-relative
-      // 处理（M8.3 place、Body chain fold、BODY_CHAIN_BASE 重定向）之后、results
-      // 落账之前：此前所有逻辑都按 out 变量寻址，而展开保持原 out 变量不变
-      // （import → N import + compound），因此下游引用、放置与链头语义等价。
-      if (splitBrepAssets && verdict.calls.length > 0) {
-        const start = calls.length - verdict.calls.length;
-        for (let i = start; i < calls.length; ) {
-          const c = calls[i]!;
-          if (c.op !== 'cad.import_brep') { i++; continue; }
-          const key = typeof c.params['asset'] === 'string' ? String(c.params['asset']) : '';
-          const solids = key.length > 0 ? splitBrepAssets.get(key) : undefined;
-          if (!solids || solids.length <= 1) { i++; continue; }
-          const memberVars = solids.map((_, k) => emitVar(`${c.out}__solid${k}`));
-          const inject: CadCall[] = solids.map((_, k) => ({
-            out: memberVars[k]!, op: 'cad.import_brep', source: c.source, inputs: [],
-            params: { asset: `${key}@s${k}` },
-          }));
-          // 成员必须先声明（faijs 是语句语言，禁止前向引用）：插到聚合调用之前。
-          calls.splice(i, 0, ...inject);
-          const idxInVerdict = verdict.calls.indexOf(c);
-          if (idxInVerdict >= 0) verdict.calls.splice(idxInVerdict, 0, ...inject);
-          // 原调用变成聚合：out / inputs / source / docConsumes 全部保留，
-          // params.members 以词法变量名传递（renderArgs 特判，见 M7.1 注释）。
-          c.op = 'cad.compound';
-          c.inputs = memberVars;
-          c.noPositionalArgs = true;
-          c.params = { members: memberVars };
-          i += inject.length + 1;
-        }
       }
       results.push({ name, type: obj.type, variable: verdict.calls.at(-1)?.out, calls: verdict.calls, disposition: 'translated', reason: verdict.reason });
       // P1.3: a translated loose PartDesign feature becomes the implicit chain
