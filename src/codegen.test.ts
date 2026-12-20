@@ -1931,8 +1931,8 @@ describe('M5 codegen', () => {
     expect(call, 'revolve must translate').toBeDefined();
     expect(call!.inputs[0], 'source shape must be a positional input').toBe('Box');
     expect(call!.noPositionalArgs, 'GOTCHA: source must NOT be suppressed by noPositionalArgs').toBeFalsy();
-    // 2026-12-17：angle 直发度数（不做 deg→rad），轴点参数名 axisPoint。
-    expect(call!.params['angle']).toBe(360);
+    // 2026-12-19（faijs 0.51.2）：angle 直发**弧度**（FC 度 × π/180），轴点参数名 axisPoint。
+    expect(call!.params['angle']).toBeCloseTo(2 * Math.PI, 12);
     expect(call!.params['axisPoint']).toEqual([0, 0, 0]);
     expect(r.code).toContain('cad.revolve(Box, {');
   });

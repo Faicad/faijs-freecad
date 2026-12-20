@@ -6,12 +6,10 @@
  *   |Angle − 360| < Precision::Confusion() ⇒ step = Angle / Occurrences,
  *   otherwise                               ⇒ step = Angle / (Occurrences − 1)).
  * faijs `circularPattern(shape, axis, count, angleStep)` takes the PER-COPY
- * STEP (default 360/count) and rejects |angleStep| >= 360 when count > 1
- * (`E_PATTERN_INVALID_STEP`). The pre-P0 emission passed the raw total angle
- * as the step, so the fixtures below — the exact corpus files named in
- * docs/plans §4.2 — failed at run time. Conversion alone is the point here:
- * assert the EMITTED call carries the correct step, which no summary counter
- * can fake.
+ * STEP（2026-12-19 起角度基单位是**弧度**，缺省 `2π/count`）且 count > 1 时
+ * 拒绝 `|angleStep| >= 2π`（`E_PATTERN_INVALID_STEP`）。早期发射把总张角
+ * 当作 step 直传，导致下面这些 docs/plans §4.2 点名的语料件在运行期失败。
+ * 转换本身才是重点：断言发射调用携带正确的 step——摘要计数器造不出这个。
  *
  * Corpus-dependent like the sibling e2e files: SKIPS (never fails) when the
  * FreeCAD library is absent.
@@ -31,7 +29,7 @@ const FIXTURES = [
     label: 'DN15_Stamped_Flange (Angle 360°, 4 occurrences)',
     rel: join('Pipes and tubes', 'DN15_Stamped_Flange.FCStd'),
     count: 4,
-    step: 90,
+    step: Math.PI / 2,
   },
   {
     label: 'Sprocket ISO606 simplex 8x3,0 z21 (Angle 360°, 21 occurrences)',
@@ -40,7 +38,7 @@ const FIXTURES = [
       'Sprocket ISO606 simplex 8x3,0 z21.FCStd',
     ),
     count: 21,
-    step: 360 / 21,
+    step: (2 * Math.PI) / 21,
   },
 ] as const;
 
@@ -55,7 +53,7 @@ function modelSource(zip: Uint8Array): string {
  * Parse `cad.circularPattern(shape, [axis], count[, angleStep])` statements.
  * Only the trailing numeric literals are read (the axis array's numbers are
  * not mistaken for count/step), so a 3-arg call yields `step: undefined`
- * (faijs default 360/count).
+ * (faijs 0.51 起默认 `2π/count`)。
  */
 function circularCalls(src: string): Array<{ count?: number; step?: number }> {
   const out: Array<{ count?: number; step?: number }> = [];
@@ -84,7 +82,7 @@ describe.skipIf(!existsSync(CORPUS))('P0-2 PolarPattern per-copy step (real Free
           if (c.step !== undefined) {
             expect(Number.isFinite(c.step), `step ${String(c.step)}`).toBe(true);
             expect(c.step).not.toBe(0);
-            expect(Math.abs(c.step)).toBeLessThan(360);
+            expect(Math.abs(c.step)).toBeLessThan(2 * Math.PI - 1e-12);
           }
         }
         const main = calls.find((c) => c.count === fx.count);
