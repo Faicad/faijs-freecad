@@ -132,6 +132,27 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
     throw new Error(`faijs execution failed at ${f.callee} (line ${f.lineNo ?? '?'}): ${f.message}`);
   }
 
+  // 静态门禁：转换期 OCCT 自检无效的 Shape 不得写缓存发货（如 occt-wasm 布尔退化结果）。
+  // 排除 import_brep/import_step（外部 BREP 可为开壳，BRepCheck 会报 invalid 但仍是
+  // 忠实导入）与 compound（容器，成员无效由成员自身语句拦截，避免同一原因重复放大）。
+  const invalidShapes = [...facts.shapes.entries()]
+    .filter(([name, f]) => {
+      if (!f.invalid) return false;
+      const line = frontend.lines.find((l) => l.receiver === name || l.outputs?.includes(name));
+      if (!line) return false;
+      return line.callee !== 'import_brep' && line.callee !== 'import_step' && line.callee !== 'compound';
+    })
+    .map(([name]) => name);
+  if (invalidShapes.length > 0) {
+    const first = invalidShapes[0]!;
+    const line = frontend.lines.find((l) => l.receiver === first || l.outputs?.includes(first));
+    throw new FcGapError([{
+      statementId: line?.id ?? `var:${first}`,
+      callee: line?.callee ?? 'brep-check',
+      reason: `invalid-shape:${invalidShapes.join(',')}`,
+    }]);
+  }
+
   let model = planFcstd({ frontend, facts });
 
   // 运行时门禁 1：发射模板 schema 校验（未登记类型/属性/扩展 → 转换失败，不是 gap）。

@@ -1309,6 +1309,10 @@ export function translateObject(
    *  entry or a missing key keeps the explicit shape-asset verdict — the
    *  purity gate turns it into a KNOWN-GAP. */
   partFeatureRebuilds?: ReadonlyMap<string, PartFeatureRebuild>,
+  /** G1-open: sketch names emitted as 1D `as:'wire'`. A frozen Part::Extrusion
+   *  over such a sketch falls back to its shape-asset instead of feeding a wire
+   *  to cad.extrude. */
+  openSketchNames?: ReadonlySet<string>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -2496,7 +2500,14 @@ export function translateObject(
     case 'Part::Extrusion': {
       const base = propLink(obj, 'Base');
       const baseVar = base ? inputVar(base) : undefined;
-      if (!baseVar) return { kind: 'baked', reason: 'extrusion-missing-base' };
+      const openProfile = base !== undefined && openSketchNames?.has(base) === true;
+      if (!baseVar || openProfile) {
+        // 退化壳拉伸（源草图可证开放，如语料 010）不能喂给 cad.extrude：
+        // 有冻结 Shape 时按 shape-asset 携带真实几何（与 zero-length 分支同策略）。
+        const frozen = shapeBrpFile(obj);
+        if (frozen) return { kind: 'translated', calls: [shapeAssetCall(obj, frozen)], reason: 'shape-asset' };
+        return { kind: 'baked', reason: openProfile ? 'extrusion-open-profile' : 'extrusion-missing-base' };
+      }
       const dir = propVecXYZ(obj, 'Dir') ?? propVec(obj, 'Dir') ?? [0, 0, 1];
       // FreeCAD 0.20+ serializes the flag as `Reversed`; older files used
       // `Reverse`. Accept both.

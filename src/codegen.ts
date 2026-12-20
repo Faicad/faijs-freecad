@@ -29,6 +29,7 @@ import { type Placement, isIdentityPlacement, invertApplyPlacement, placementOf,
 import { isNonModelingType } from './structural-types.js';
 import type { DraftDrawing } from './draft-draw.js';
 import type { PartFeatureRebuild } from './rebuild/brep-analytic.js';
+import { shapeBrpFile } from './external-geo.js';
 
 /**
  * FreeCAD 减法特征（从基体上移除材料）：这些特征必须 `cad.subtract` 进 Body 链，而非
@@ -218,6 +219,10 @@ export function generateModel(
   // `Source`) must not be emitted as an open wire — see
   // collectClosedProfileSketchRefs.
   const closedProfileRefs = collectClosedProfileSketchRefs(doc);
+  // G1-open: sketches emitted as `as:'wire'` (provably open profile). A
+  // Part::Extrusion with a frozen Shape can fall back to its shape-asset
+  // instead of feeding a 1D wire to cad.extrude.
+  const openSketchNames = new Set<string>();
   // GOTCHA (test_geomop corpus, 2026-09-20): a dependency on a Body
   // CONTAINER (Part::Cut with Tool→Body) really waits for the Body's
   // features to have built the chain — expand the dep to the member
@@ -423,6 +428,7 @@ export function generateModel(
       // a sketch referenced as `Profile`/`Source` still needs a FACE.
       const openWire = !!provablyOpen && inputs !== undefined &&
         !closedProfileRefs.has(name) && openChainIsContinuous(inputs.geoms);
+      if (openWire) openSketchNames.add(name);
       if (inputs && inputs.geoms.length > 0 && (!provablyOpen || openWire)) {
         const v = emitVar(name);
         variables.set(name, v);
@@ -672,7 +678,7 @@ export function generateModel(
       // accumulated chain head, not `variables` — the container name is
       // never registered there (its result lives in chainVar).
       return variables.get(dep) ?? chainVar.get(dep);
-    }, doc.objects, shapeCarriers, brokenShapeAssets, filletEdgesData, mirrorPlanes, edgeRemaps, frameCarriers, partFeatureRebuilds);
+    }, doc.objects, shapeCarriers, brokenShapeAssets, filletEdgesData, mirrorPlanes, edgeRemaps, frameCarriers, partFeatureRebuilds, openSketchNames);
     if (process.env.FAIJS_DEBUG_VAR && verdict.kind !== 'translated') {
       console.error(`[dbg] ${name} (${obj.type}) -> ${verdict.kind} ${verdict.reason ?? ''}`);
     }
@@ -1747,6 +1753,19 @@ function collectClosedProfileSketchRefs(doc: FcstdDocument): ReadonlySet<string>
       const vals: string[] = [];
       collectLinkValues(p, vals);
       for (const v of vals) if (sketchNames.has(v)) refs.add(v);
+    }
+    // Part::Extrusion consumes its base profile through `Base`, not `Profile`.
+    // When the extrusion ALSO has a frozen Shape and the base sketch is
+    // provably open (degenerate shell extrusion, e.g. corpus 010), the
+    // translator falls back to the shape-asset; do NOT force the sketch to
+    // bake as an open-profile gap.
+    if (o.type === 'Part::Extrusion' && shapeBrpFile(o) === undefined) {
+      const p = o.properties.get('Base');
+      if (p) {
+        const vals: string[] = [];
+        collectLinkValues(p, vals);
+        for (const v of vals) if (sketchNames.has(v)) refs.add(v);
+      }
     }
   }
   return refs;

@@ -431,19 +431,33 @@ function contoursToCanonicalGeoms(contoursRaw: unknown): SketchGeom[] {
         if (!(radius > 0)) fail('contour-arc-zero-radius');
         const aStart = Math.atan2(y1 - cy, x1 - cx);
         const aEnd = Math.atan2(y2 - cy, x2 - cx);
+        let ccw: boolean;
+        if (seg.direction === 'ccw') ccw = true;
+        else if (seg.direction === 'cw') ccw = false;
+        else if (seg.direction === 'short' || seg.direction === 'long') {
+          let ccwDelta = aEnd - aStart;
+          while (ccwDelta <= 0) ccwDelta += TAU;
+          while (ccwDelta > TAU) ccwDelta -= TAU;
+          if (Math.abs(ccwDelta - Math.PI) <= 1e-7) fail('contour-arc-diametric-direction-ambiguous');
+          ccw = seg.direction === 'short' ? ccwDelta < Math.PI : ccwDelta > Math.PI;
+        } else if (typeof seg.direction === 'string') {
+          fail(`contour-arc-direction-unsupported:${seg.direction}`);
+        } else {
+          ccw = seg.ccw !== false;
+        }
         const samePoint = Math.hypot(x2 - x1, y2 - y1) <= 1e-9 * Math.max(1, radius);
         if (samePoint) {
           geoms.push({ kind: 'circle', cx, cy, r: radius });
         } else {
-          pushArcOrCircle(cx, cy, radius, aStart, aEnd, seg.ccw !== false);
+          pushArcOrCircle(cx, cy, radius, aStart, aEnd, ccw);
         }
       } else if (kind === 'centerSweepArc') {
         const cx = num(seg.cx, 'arc.cx'), cy = num(seg.cy, 'arc.cy');
         const radius = num(seg.radius, 'arc.radius');
         const a0 = num(seg.startAngle, 'arc.startAngle');
         const sweep = num(seg.sweepAngle, 'arc.sweepAngle');
-        const ccw = seg.ccw !== false;
-        pushArcOrCircle(cx, cy, radius, a0, ccw ? a0 + sweep : a0 - sweep, ccw);
+        // faijs centerSweepArc：有符号扫角，正=逆时针、负=顺时针。
+        pushArcOrCircle(cx, cy, radius, a0, a0 + sweep, sweep > 0);
       } else if (kind === 'spline') {
         const polesFlat = Array.isArray(seg.poles) ? seg.poles : [];
         if (polesFlat.length < 4 || polesFlat.length % 2 !== 0) fail('contour-spline-bad-poles');
@@ -2314,7 +2328,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const cfgRaw = positional[0] ?? named;
           if (!isPlainObject(cfgRaw)) fail('createSketch-missing-args');
           const cfg = cfgRaw as Record<string, unknown>;
-          if (cfg.as !== undefined && cfg.as !== 'face') fail(`createSketch-as-unsupported:${String(cfg.as)}`);
+          if (cfg.as !== undefined && cfg.as !== 'face' && cfg.as !== 'wire') fail(`createSketch-as-unsupported:${String(cfg.as)}`);
           const placement = placementFromFrames(cfg.plane);
           let canonGeoms: SketchGeom[];
           let canonCons: SketchConstraint[];

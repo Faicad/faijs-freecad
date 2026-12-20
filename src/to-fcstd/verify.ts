@@ -58,7 +58,9 @@ for o in doc.Objects:
     try:
         if sh is not None and not sh.isNull():
             try:
-                bb = sh.optimalBoundingBox()
+                # 与 faijs 侧 OCCT BRepBndLib（纯几何、不依赖三角化）同口径；
+                # 默认 useTriangulation=True 会按网格离散步长外扩包围盒。
+                bb = sh.optimalBoundingBox(False)
             except Exception:
                 bb = sh.BoundBox
             try:

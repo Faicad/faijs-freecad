@@ -813,6 +813,50 @@ const solid = cad.extrude(prof, [0, 0, 5])
     expect(v.report?.['solid']?.volume).toBeCloseTo(1000, 1);
   }, 180000);
 
+  it('sketchOnPlane(contours) 圆孔 arc 尊重 direction=cw/ccw，FreeCAD 重算面积正确', async () => {
+    const code = `const prof = cad.sketchOnPlane({
+  contours: [
+    { closed: true, segments: [
+      { kind: 'line', x1: 0, y1: 0, x2: 20, y2: 0 },
+      { kind: 'line', x1: 20, y1: 0, x2: 20, y2: 20 },
+      { kind: 'line', x1: 20, y1: 20, x2: 0, y2: 20 },
+      { kind: 'line', x1: 0, y1: 20, x2: 0, y2: 0 },
+    ] },
+    { closed: true, segments: [
+      { kind: 'centerStartEndArc', cx: 10, cy: 10, x1: 5, y1: 10, x2: 15, y2: 10, direction: 'cw' },
+      { kind: 'centerStartEndArc', cx: 10, cy: 10, x1: 15, y1: 10, x2: 5, y2: 10, direction: 'cw' },
+    ] },
+  ],
+  plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+})
+const solid = cad.extrude(prof, [0, 0, 5])
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'skplane-arc' });
+    expect(res.ledger.gaps).toEqual([]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['solid']?.volume).toBeCloseTo(2000 - 125 * Math.PI, 0);
+  }, 180000);
+
+  it('createSketch({as:"wire"}) 开放折线 → 原生 SketchObject，FreeCAD 重算保留边', async () => {
+    const code = `const s = cad.createSketch({
+  as: 'wire',
+  geoms: [
+    { kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 },
+    { kind: 'line', x1: 10, y1: 0, x2: 10, y2: 5 },
+    { kind: 'line', x1: 10, y1: 5, x2: 0, y2: 5 },
+  ],
+})
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'sketch-wire' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([['createSketch', 'native']]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+  }, 180000);
+
   it('profile(contours) + revolve(axisPoint, angle=360 * DEGREE) → Part::Revolution，FreeCAD 重算体积 1500π', async () => {
     const code = `const prof = cad.profile({
   contours: [{ closed: true, segments: [

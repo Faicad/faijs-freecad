@@ -41,6 +41,8 @@ export interface ShapeFacts {
   bbox: [number, number, number, number, number, number];
   /** cad.exportBrep 文本（OCCT BREP，FCStd 的 .brp 成员同格式）。 */
   brep?: string;
+  /** OCCT BRepCheck 判定无效（典型：布尔近平行/共面在 occt-wasm 返回退化结果）→ 不得写缓存发货。 */
+  invalid?: boolean;
 }
 
 export interface RehearsalFacts {
@@ -160,6 +162,27 @@ let fontProvider: NodeFontProvider | null = null;
 
 /** 三角网格体积（绝对值）与包围盒。 */
 function shapeMetrics(s: Shape): { volume: number; bbox: [number, number, number, number, number, number] } {
+  // BREP 链上的形状优先走 OCCT 精确度量（体积与包围盒同 FreeCAD 同源）；
+  // 网格三角化的有符号四面体体积对非封闭壳（如 imported 开壳）不成立，bbox 也有网格弦差。
+  const handle = brepOf(s) as never;
+  if (handle !== undefined && handle !== null) {
+    const kernel = getBrepApi();
+    let exactVolume: number | undefined;
+    let exactBbox: [number, number, number, number, number, number] | undefined;
+    try {
+      const v = Number(kernel.getVolume(handle));
+      if (Number.isFinite(v)) exactVolume = Math.abs(v);
+    } catch { /* fall through to mesh */ }
+    try {
+      const b = kernel.getBoundingBox(handle);
+      if ([b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax].every((x) => Number.isFinite(x))) {
+        exactBbox = [b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax];
+      }
+    } catch { /* fall through to mesh */ }
+    if (exactVolume !== undefined && exactBbox !== undefined) {
+      return { volume: exactVolume, bbox: exactBbox };
+    }
+  }
   const { positions, indices } = s;
   if (!positions || !indices) {
     const kids = (s as unknown as { children?: Shape[] }).children;
@@ -274,6 +297,15 @@ export async function rehearse(
     const shape = res1.outputs.get(asPartName(name)) as Shape;
     const m = shapeMetrics(shape);
     const fact: ShapeFacts = { volume: m.volume, bbox: m.bbox };
+    const handle = brepOf(shape) as never;
+    if (handle !== undefined && handle !== null) {
+      try {
+        const kernel = getBrepApi();
+        // 只对含 solid 的 3D 结果做 BRepCheck 拦截；开放线框/草图 wire 的
+        // isValid=false 是正常拓扑状态（例：sketchOnPlane as:'wire' 样条裁剪）。
+        if (kernel.getSubShapes(handle, 'solid').length > 0 && !kernel.isValid(handle)) fact.invalid = true;
+      } catch { /* 无法判定不算无效，保留既有路径 */ }
+    }
     out.shapes.set(name, fact);
     out.outputs.push(name);
     shapeNames.push(name);
