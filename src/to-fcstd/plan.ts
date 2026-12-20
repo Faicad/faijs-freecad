@@ -3327,7 +3327,34 @@ export function planFcstd(ctx: PlanContext): FcModel {
           });
           continue;
         }
-        case 'screw':
+        case 'screw': {
+          // Phase 1：无螺纹、无头型的螺钉光杆 == 居中 Part::Cylinder（原生参数化）。
+          // 带螺纹/头型（Helix+Sweep/复合布尔语义不等价）保持 LineFail → 已登记 computed 兜底。
+          const opts = optionsFrom(positional, 0, named);
+          const thread = opts.thread === undefined ? 'coarse' : String(opts.thread);
+          const head = opts.head === undefined ? 'none' : String(opts.head);
+          if (thread !== 'none') fail(`screw-thread-unsupported:${thread}`);
+          if (head !== 'none') fail(`screw-head-unsupported:${head}`);
+          if (typeof opts.spec !== 'string') fail('screw-spec-required');
+          if (opts.system !== undefined || opts.specIdx !== undefined || opts.pitchCustom !== undefined) {
+            fail('screw-legacy-params-unsupported');
+          }
+          const specText = opts.spec.normalize('NFKC').toUpperCase().replace(/(\d),(\d)/g, '$1.$2').trim();
+          const specMatch = /^M\s*(\d+(?:\.\d+)?)(?=$|[×X\-\s])/.exec(specText);
+          if (!specMatch) fail(`screw-spec-unsupported:${opts.spec}`);
+          const diameter = Number(specMatch[1]);
+          if (!(diameter > 0)) fail('screw-diameter-invalid');
+          const length = num(opts.length, 'screw.length');
+          if (!(length > 0)) fail('screw-length-invalid');
+          const v = singleOut(line);
+          const name = allocName(v);
+          const props = baseProps(name, { px: 0, py: 0, pz: -length / 2, q0: 0, q1: 0, q2: 0, q3: 1 });
+          props.set('Radius', fprops.length(diameter / 2));
+          props.set('Height', fprops.length(length));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Cylinder', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          break;
+        }
         case 'svgExtrude':
         case 'dxfExtrude': {
           // S-A §4.6：faijs 内核已完整算出几何（螺纹/字体/SVG 轮廓）；FreeCAD 无等价原生对象类型

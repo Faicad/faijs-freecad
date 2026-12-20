@@ -27,6 +27,7 @@ const XLINK = (): PropRule => ({ tags: ['xlink'], propTypes: ['App::PropertyXLin
 const HIDDEN_LINK = (): PropRule => ({ tags: ['hiddenLink'] });
 const LINK_LIST = (): PropRule => ({ tags: ['linkList'] });
 const LINK_SUB = (): PropRule => ({ tags: ['linkSub'] });
+const LINK_SUB_LIST = (): PropRule => ({ tags: ['linkSubList'] });
 const PLACEMENT = (): PropRule => ({ tags: ['placement'] });
 const SHAPE = (): PropRule => ({ tags: ['partShape'] });
 
@@ -89,6 +90,20 @@ export const OBJECT_SCHEMA: Record<string, TypeSchema> = {
   'Part::Torus': shape({ Radius1: LENGTH, Radius2: LENGTH, Angle1: ANGLE, Angle2: ANGLE, Angle3: ANGLE }),
   'Part::Helix': shape({ Radius: LENGTH, Pitch: LENGTH, Height: LENGTH, LocalCoord: ENUM }),
   'Part::Plane': shape({ Length: LENGTH, Width: LENGTH }),
+  'Part::DatumPlane': {
+    props: {
+      Label: STR(), Placement: PLACEMENT(), Visibility: BOOL(), ExpressionEngine: { tags: ['expressionEngine'] },
+      AttachmentSupport: LINK_SUB_LIST(), MapMode: ENUM, AttachmentOffset: PLACEMENT(), MapReversed: BOOL(),
+      MapPathParameter: FLOAT(), AttacherEngine: ENUM, AttacherType: STR(), Role: STR(),
+    },
+  },
+  'Part::DatumLine': {
+    props: {
+      Label: STR(), Placement: PLACEMENT(), Visibility: BOOL(), ExpressionEngine: { tags: ['expressionEngine'] },
+      AttachmentSupport: LINK_SUB_LIST(), MapMode: ENUM, AttachmentOffset: PLACEMENT(), MapReversed: BOOL(),
+      MapPathParameter: FLOAT(), AttacherEngine: ENUM, AttacherType: STR(), Role: STR(),
+    },
+  },
 
   // ── Part 特征 / 布尔 / 变换 ────────────────────────────────────────────
   'Part::Extrusion': shape({

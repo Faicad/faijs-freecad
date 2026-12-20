@@ -110,6 +110,13 @@ export function serializeProperty(name: string, p: FcProp): string {
     const subs = p.subs.map((s) => `<Sub value="${geomEsc(s)}"/>`).join('');
     return `<Property name="${geomEsc(name)}" type="App::PropertyLinkSub"><LinkSub value="${geomEsc(p.base)}" count="${p.subs.length}">${subs}</LinkSub></Property>`;
   }
+  if (p.tag === 'linkSubList') {
+    const items = p.entries.map((e) => {
+      const subs = e.subs.map((s) => `<Sub value="${geomEsc(s)}"/>`).join('');
+      return `<LinkSub value="${geomEsc(e.base)}" count="${e.subs.length}">${subs}</LinkSub>`;
+    }).join('');
+    return `<Property name="${geomEsc(name)}" type="App::PropertyLinkSubList"><LinkSubList count="${p.entries.length}">${items}</LinkSubList></Property>`;
+  }
   if (p.tag === 'filletEdges') {
     return `<Property name="${geomEsc(name)}" type="Part::PropertyFilletEdges"><FilletEdges file="${geomEsc(p.file)}"/></Property>`;
   }
@@ -191,6 +198,7 @@ function objectDeps(o: FcObjectXml): string[] {
     if (p.tag === 'hiddenLink') if (p.value) deps.add(p.value);
     if (p.tag === 'linkList') for (const v of p.value) if (v) deps.add(v);
     if (p.tag === 'linkSub' && p.base) deps.add(p.base);
+    if (p.tag === 'linkSubList') for (const e of p.entries) if (e.base) deps.add(e.base);
     if (p.tag === 'expressionEngine') {
       for (const b of p.bindings) {
         for (const m of b.expression.matchAll(/([A-Za-z_][A-Za-z0-9_]*)\.[A-Za-z_]/g)) {
@@ -307,6 +315,7 @@ export const fprops = {
   int: (value: number, type: 'App::PropertyEnumeration' | 'App::PropertyInteger' | 'App::PropertyIntegerConstraint' = 'App::PropertyInteger'): FcProp => ({ tag: 'int', type, value }),
   varFloat: (value: number): FcProp => ({ tag: 'varFloat', value }),
   linkSub: (base: string, subs: string[]): FcProp => ({ tag: 'linkSub', base, subs }),
+  linkSubList: (entries: { base: string; subs: string[] }[]): FcProp => ({ tag: 'linkSubList', entries }),
   filletEdges: (file: string, entries: { edge: number; r1: number; r2: number }[]): FcProp => ({ tag: 'filletEdges', file, entries }),
   enum: (value: number): FcProp => ({ tag: 'int', type: 'App::PropertyEnumeration', value }),
   placement: (value: FcPlacement): FcProp => ({ tag: 'placement', value }),

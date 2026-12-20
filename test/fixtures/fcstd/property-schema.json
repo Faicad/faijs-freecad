@@ -798,6 +798,226 @@
       }
     }
   },
+  "Part::DatumLine": {
+    "addObject": true,
+    "props": {
+      "AttacherEngine": {
+        "enums": [
+          "Engine 3D",
+          "Engine Plane",
+          "Engine Line",
+          "Engine Point"
+        ],
+        "type": "App::PropertyEnumeration"
+      },
+      "AttacherType": {
+        "type": "App::PropertyString"
+      },
+      "AttachmentOffset": {
+        "type": "App::PropertyPlacement"
+      },
+      "AttachmentSupport": {
+        "type": "App::PropertyLinkSubList"
+      },
+      "ExpressionEngine": {
+        "type": "App::PropertyExpressionEngine"
+      },
+      "Label": {
+        "type": "App::PropertyString"
+      },
+      "Label2": {
+        "type": "App::PropertyString"
+      },
+      "MapMode": {
+        "enums": [
+          "Deactivated",
+          "Translate",
+          "ObjectXY",
+          "ObjectXZ",
+          "ObjectYZ",
+          "FlatFace",
+          "TangentPlane",
+          "NormalToEdge",
+          "FrenetNB",
+          "FrenetTN",
+          "FrenetTB",
+          "Concentric",
+          "SectionOfRevolution",
+          "ThreePointsPlane",
+          "ThreePointsNormal",
+          "Folding",
+          "ObjectX",
+          "ObjectY",
+          "ObjectZ",
+          "AxisOfCurvature",
+          "Directrix1",
+          "Directrix2",
+          "Asymptote1",
+          "Asymptote2",
+          "Tangent",
+          "Normal",
+          "Binormal",
+          "TangentU",
+          "TangentV",
+          "TwoPointLine",
+          "IntersectionLine",
+          "ProximityLine",
+          "ObjectOrigin",
+          "Focus1",
+          "Focus2",
+          "OnEdge",
+          "CenterOfCurvature",
+          "CenterOfMass",
+          "IntersectionPoint",
+          "Vertex",
+          "ProximityPoint1",
+          "ProximityPoint2",
+          "AxisOfInertia1",
+          "AxisOfInertia2",
+          "AxisOfInertia3",
+          "InertialCS",
+          "FaceNormal",
+          "OZX",
+          "OZY",
+          "OXY",
+          "OXZ",
+          "OYZ",
+          "OYX",
+          "ParallelPlane",
+          "MidPoint"
+        ],
+        "type": "App::PropertyEnumeration"
+      },
+      "MapPathParameter": {
+        "type": "App::PropertyFloat"
+      },
+      "MapReversed": {
+        "type": "App::PropertyBool"
+      },
+      "Placement": {
+        "type": "App::PropertyPlacement"
+      },
+      "Role": {
+        "type": "App::PropertyString"
+      },
+      "Visibility": {
+        "type": "App::PropertyBool"
+      },
+      "_ElementMapVersion": {
+        "type": "App::PropertyString"
+      }
+    }
+  },
+  "Part::DatumPlane": {
+    "addObject": true,
+    "props": {
+      "AttacherEngine": {
+        "enums": [
+          "Engine 3D",
+          "Engine Plane",
+          "Engine Line",
+          "Engine Point"
+        ],
+        "type": "App::PropertyEnumeration"
+      },
+      "AttacherType": {
+        "type": "App::PropertyString"
+      },
+      "AttachmentOffset": {
+        "type": "App::PropertyPlacement"
+      },
+      "AttachmentSupport": {
+        "type": "App::PropertyLinkSubList"
+      },
+      "ExpressionEngine": {
+        "type": "App::PropertyExpressionEngine"
+      },
+      "Label": {
+        "type": "App::PropertyString"
+      },
+      "Label2": {
+        "type": "App::PropertyString"
+      },
+      "MapMode": {
+        "enums": [
+          "Deactivated",
+          "Translate",
+          "ObjectXY",
+          "ObjectXZ",
+          "ObjectYZ",
+          "FlatFace",
+          "TangentPlane",
+          "NormalToEdge",
+          "FrenetNB",
+          "FrenetTN",
+          "FrenetTB",
+          "Concentric",
+          "SectionOfRevolution",
+          "ThreePointsPlane",
+          "ThreePointsNormal",
+          "Folding",
+          "ObjectX",
+          "ObjectY",
+          "ObjectZ",
+          "AxisOfCurvature",
+          "Directrix1",
+          "Directrix2",
+          "Asymptote1",
+          "Asymptote2",
+          "Tangent",
+          "Normal",
+          "Binormal",
+          "TangentU",
+          "TangentV",
+          "TwoPointLine",
+          "IntersectionLine",
+          "ProximityLine",
+          "ObjectOrigin",
+          "Focus1",
+          "Focus2",
+          "OnEdge",
+          "CenterOfCurvature",
+          "CenterOfMass",
+          "IntersectionPoint",
+          "Vertex",
+          "ProximityPoint1",
+          "ProximityPoint2",
+          "AxisOfInertia1",
+          "AxisOfInertia2",
+          "AxisOfInertia3",
+          "InertialCS",
+          "FaceNormal",
+          "OZX",
+          "OZY",
+          "OXY",
+          "OXZ",
+          "OYZ",
+          "OYX",
+          "ParallelPlane",
+          "MidPoint"
+        ],
+        "type": "App::PropertyEnumeration"
+      },
+      "MapPathParameter": {
+        "type": "App::PropertyFloat"
+      },
+      "MapReversed": {
+        "type": "App::PropertyBool"
+      },
+      "Placement": {
+        "type": "App::PropertyPlacement"
+      },
+      "Role": {
+        "type": "App::PropertyString"
+      },
+      "Visibility": {
+        "type": "App::PropertyBool"
+      },
+      "_ElementMapVersion": {
+        "type": "App::PropertyString"
+      }
+    }
+  },
   "Part::Extrusion": {
     "addObject": true,
     "props": {

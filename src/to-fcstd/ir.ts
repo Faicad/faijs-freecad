@@ -40,6 +40,7 @@ export type FcProp =
   | { tag: 'constraintList'; constraints: FcstdSketchCon[] }
   | { tag: 'expressionEngine'; bindings: { path: string; expression: string }[] }
   | { tag: 'linkSub'; base: string; subs: string[] }
+  | { tag: 'linkSubList'; entries: { base: string; subs: string[] }[] }
   | { tag: 'filletEdges'; file: string; entries: { edge: number; r1: number; r2: number }[] };
 
 /** 保真度处置（方案 v6 §5.1）：不再有 frozen / scripted。 */

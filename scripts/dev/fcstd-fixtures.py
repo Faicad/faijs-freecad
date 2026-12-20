@@ -28,7 +28,7 @@ TEMPLATE_TYPES = [
     "Part::Mirroring", "Part::Fillet", "Part::Chamfer", "Part::Thickness", "Part::Scale",
     "Part::Offset", "Part::Offset2D", "Part::Feature",
     "PartDesign::Body", "PartDesign::FeatureBase", "PartDesign::Draft",
-    "Part::Plane",
+    "Part::Plane", "Part::DatumPlane", "Part::DatumLine",
     "Sketcher::SketchObject",
 ]
 

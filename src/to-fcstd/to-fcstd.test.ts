@@ -11,6 +11,7 @@ import { validateModelSchema, OBJECT_SCHEMA } from './schema.js';
 import { ledgerCoverage, formatCoverage } from './coverage.js';
 import { FC_ENUMS } from './templates/enums.generated.js';
 import { rehearse } from './rehearse.js';
+import { serializeProperty, fprops } from './xml.js';
 
 /** 用 freecadcmd 跑 faijs-op-ref.py 作业对拍单个 computed op；无 FreeCAD 返回 null。 */
 async function runOpRefParity(op: string, code: string, inputVars: string[], outVar: string, args?: unknown) {
@@ -1164,7 +1165,7 @@ const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part:
 
   it('screw / svgExtrude → 登记 op 级 computed Part::Feature（notes 标明 op 算法），FreeCAD 可加载', async () => {
     for (const [label, code, volCheck] of [
-      ['screw', `const s = cad.screw({ spec: 'M6', length: 20, thread: 'none' })`, 500],
+      ['screw', `const s = cad.screw({ spec: 'M6', length: 20, thread: 'none', head: 'hex' })`, 500],
       ['svgExtrude', `const g = cad.svgExtrude({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="0" y="0" width="20" height="10"/></svg>', depth: 3, targetLongSide: 20 })`, 500],
     ] as const) {
       const res = await convertFaijsToFcstd(code, { label });
@@ -1205,6 +1206,30 @@ const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part:
     expect(problems).toContain('b.Bogus: prop not registered for Part::Box');
     expect(problems.some((p) => p.startsWith('b.Length:'))).toBe(true);
     expect(Object.keys(OBJECT_SCHEMA)).toContain('Part::Fillet');
+  });
+
+  it('Phase 1 夹具/schema：LinkSubList 序列化、Part::DatumPlane/DatumLine 登记', () => {
+    expect(Object.keys(OBJECT_SCHEMA)).toEqual(expect.arrayContaining(['Part::DatumPlane', 'Part::DatumLine']));
+    const prop = fprops.linkSubList([{ base: 'b', subs: ['Face1', 'Face2'] }]);
+    const xmlText = serializeProperty('AttachmentSupport', prop);
+    expect(xmlText).toContain('type="App::PropertyLinkSubList"');
+    expect(xmlText).toContain('<LinkSubList count="1">');
+    expect(xmlText).toContain('<LinkSub value="b" count="2"><Sub value="Face1"/><Sub value="Face2"/></LinkSub>');
+    const model = {
+      nodes: [{
+        name: 'd', type: 'Part::DatumPlane', statementId: 's1', fidelity: 'datum' as const,
+        props: new Map<string, import('./ir.js').FcProp>([
+          ['Label', fprops.string('d')],
+          ['AttachmentSupport', prop],
+          ['MapMode', fprops.enum(4)],
+          ['MapReversed', fprops.bool(false)],
+          ['AttachmentOffset', fprops.placement({ px: 0, py: 0, pz: 0, q0: 0, q1: 0, q2: 0, q3: 1 })],
+        ]),
+      }],
+      ledger: { entries: [], gaps: [], visible: [], params: {} },
+    };
+    expect(validateModelSchema(model)).toEqual([]);
+    expect(validateModelSchema(model).some((p) => p.startsWith('d.'))).toBe(false);
   });
 
   it('运行时独立性：convert.ts 依赖闭包不引用 child_process / freecadcmd / fs，也不含内嵌 Python 生成', async () => {
@@ -1274,6 +1299,7 @@ const u = cad.unifySameDomain(b)
       hiddenLink: 'App::PropertyLinkHidden',
       linkList: 'App::PropertyLinkList',
       linkSub: 'App::PropertyLinkSub',
+      linkSubList: 'App::PropertyLinkSubList',
       placement: 'App::PropertyPlacement',
       partShape: 'Part::PropertyPartShape',
       expressionEngine: 'App::PropertyExpressionEngine',
@@ -1808,6 +1834,22 @@ const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: '
     const res = await runOpRefParity('dxfExtrude', code, [], 'g', { dxf, depth: 5, targetLongSide: 20 });
     if (!res) return;
     expect(res.got.volume).toBeCloseTo(2000, 2);
+  }, 180000);
+
+  it('Phase 1 原生映射：screw 无螺纹光杆 → 居中 Part::Cylinder，FreeCAD 重算一致', async () => {
+    const code = `const s = cad.screw({ spec: 'M6', length: 20, thread: 'none', head: 'none' })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'screwRod' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([['screw', 'native']]);
+    const parsed = await parseDocumentXml(res.documentXml);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.objects.map((o) => [o.name, o.type])).toEqual([['s', 'Part::Cylinder']]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['s']?.volume).toBeCloseTo(Math.PI * 9 * 20, 2);
   }, 180000);
 
   it('Phase 2 参考宏对拍：screw（M6 无螺纹光杆圆柱）', async () => {
