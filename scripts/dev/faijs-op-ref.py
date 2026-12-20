@@ -163,6 +163,28 @@ def ref_split(shape, args=None):
     return Part.makeCompound(pieces)
 
 
+def ref_surface(shape, args=None):
+    """控制点阵 → B 样条曲面（FreeCAD BSplineSurface，度 1 退化网格线性插值）。"""
+    a = args or {}
+    pts = a["points"]
+    rows = int(a["rows"])
+    cols = int(a["cols"])
+    poles = []
+    for r in range(rows):
+        row = []
+        for c in range(cols):
+            p = pts[r * cols + c]
+            row.append(FreeCAD.Vector(p[0], p[1], p[2]))
+        poles.append(row)
+    knots_r = [i / (rows - 1) for i in range(rows)]
+    knots_c = [i / (cols - 1) for i in range(cols)]
+    surf = Part.BSplineSurface()
+    surf.buildFromPolesMultsKnots(
+        poles, [2] * rows, [2] * cols, knots_r, knots_c, False, False, 1, 1
+    )
+    return surf.toShape()
+
+
 def _as_faces(shape):
     items = shape if isinstance(shape, list) else [shape]
     faces = []
@@ -248,6 +270,7 @@ REF_OPS = {
     "interpolateWithTangents": (ref_interpolateWithTangents, {}),
     "sectionByPlane": (ref_sectionByPlane, {}),
     "split": (ref_split, {}),
+    "surface": (ref_surface, {}),
 }
 
 
@@ -334,6 +357,12 @@ def main():
                 res = fn(box, {"point": [0, 0, 5], "normal": [0, 0, 1]})
             elif name == "split":
                 res = fn([box, Part.makeBox(10, 10, 10, FreeCAD.Vector(5, 0, 0))], {})
+            elif name == "surface":
+                res = fn(None, {
+                    "points": [[-5, -5, 0], [5, -5, 0], [-5, 5, 0], [5, 5, 0]],
+                    "rows": 2,
+                    "cols": 2,
+                })
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),

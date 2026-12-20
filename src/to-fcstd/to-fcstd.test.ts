@@ -1517,6 +1517,18 @@ const s = cad.split(b, [t])
     expect(res.got.volume).toBeCloseTo(1000, 2);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：surface（控制点阵 B 样条面）', async () => {
+    const code = `const s = cad.surface({ points: [[-5, -5, 0], [5, -5, 0], [-5, 5, 0], [5, 5, 0]], rows: 2, cols: 2 })
+`;
+    const res = await runOpRefParity('surface', code, [], 's', {
+      points: [[-5, -5, 0], [5, -5, 0], [-5, 5, 0], [5, 5, 0]],
+      rows: 2,
+      cols: 2,
+    });
+    if (!res) return;
+    expect(res.got.area).toBeCloseTo(100, 2);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');
