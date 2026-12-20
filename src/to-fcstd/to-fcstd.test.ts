@@ -1529,6 +1529,15 @@ const s = cad.split(b, [t])
     expect(res.got.area).toBeCloseTo(100, 2);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：defeature（移除特征面并填补）', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const d = cad.defeature(b, [cad.faceRef(b, 1)])
+`;
+    const res = await runOpRefParity('defeature', code, ['b'], 'd', { face: 1 });
+    if (!res) return;
+    expect(res.got.volume).toBeCloseTo(1000, 2);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');

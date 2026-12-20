@@ -163,6 +163,12 @@ def ref_split(shape, args=None):
     return Part.makeCompound(pieces)
 
 
+def ref_defeature(shape, args=None):
+    """按面索引移除特征面并填补（FreeCAD Shape.defeaturing）。"""
+    idx = (args or {}).get("face", 1)
+    return shape.defeaturing([shape.Faces[int(idx)]])
+
+
 def ref_surface(shape, args=None):
     """控制点阵 → B 样条曲面（FreeCAD BSplineSurface，度 1 退化网格线性插值）。"""
     a = args or {}
@@ -271,6 +277,7 @@ REF_OPS = {
     "sectionByPlane": (ref_sectionByPlane, {}),
     "split": (ref_split, {}),
     "surface": (ref_surface, {}),
+    "defeature": (ref_defeature, {}),
 }
 
 
@@ -363,6 +370,8 @@ def main():
                     "rows": 2,
                     "cols": 2,
                 })
+            elif name == "defeature":
+                res = fn(box, {"face": 1})
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),
