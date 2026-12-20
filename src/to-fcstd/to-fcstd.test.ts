@@ -9,6 +9,7 @@ import { FcGapError } from './ir.js';
 import { verifyWithFreeCad } from './verify.js';
 import { validateModelSchema, OBJECT_SCHEMA } from './schema.js';
 import { ledgerCoverage, formatCoverage } from './coverage.js';
+import { FC_ENUMS } from './templates/enums.generated.js';
 import { rehearse } from './rehearse.js';
 
 const BOX_CUT = `const w = 40
@@ -214,18 +215,28 @@ const u = cad.unifySameDomain(b)
     expect(v.report?.['u']?.volume).toBeCloseTo(1000, 3);
   }, 180000);
 
-  it('S-A 无通用冻结兜底：未登记 op 仍显式 gap，且不存在 allowFrozen 选项', async () => {
-    // filletVariable（faijs 内核可执行）尚未在 plan.ts 登记为 native/computed → gap
-    const code = `const b = cad.box(20, 20, 10)
-const f = cad.filletVariable(b, cad.edgeRef(b, 1), 1, 2)
+  it('filletVariable（单边线性 r1→r2）→ 原生 Part::Fillet.Edges，FreeCAD 重算体积一致', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const f = cad.filletVariable(b, cad.edgeRef(b, 1), 1, 3)
 `;
-    await expect(convertFaijsToFcstd(code)).rejects.toBeInstanceOf(FcGapError);
-    try {
-      await convertFaijsToFcstd(code);
-    } catch (e) {
-      expect(e instanceof FcGapError && e.gaps[0]?.callee).toBe('filletVariable');
-      expect(e instanceof FcGapError && e.gaps[0]?.reason).toBe('unmapped-op:filletVariable');
-    }
+    const res = await convertFaijsToFcstd(code, { label: 'filletVariable' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([['box', 'native'], ['filletVariable', 'native']]);
+    const fnode = res.model.nodes.find((n) => n.type === 'Part::Fillet')!;
+    expect(fnode.fidelity).toBe('native');
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(Object.values(v.report ?? {})[0]?.volume ?? 0).toBeGreaterThan(900);
+  }, 180000);
+
+  it('S-A 无通用冻结兜底：旧 allowFrozen 选项被忽略，显式 gap 仍拒绝', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+b.setFaceColor([0], '#00ff00')
+`;
+    await expect(
+      convertFaijsToFcstd(code, { allowFrozen: true } as unknown as Parameters<typeof convertFaijsToFcstd>[1]),
+    ).rejects.toBeInstanceOf(FcGapError);
   }, 180000);
 
   it('copy → computed Part::Feature 独立快照（不链接源对象），FreeCAD 重算体积一致', async () => {
@@ -1070,4 +1081,61 @@ const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part:
     expect(convertText).not.toContain("./verify.js");
     expect(convertText).not.toContain('node:fs');
   });
+
+  it('schema 枚举白名单：来自 FreeCAD 夹具的枚举索引越界即拒绝', () => {
+    const mk = (dirMode: number) => ({
+      nodes: [{
+        name: 'e', type: 'Part::Extrusion', statementId: 's1', fidelity: 'native' as const,
+        props: new Map<string, import('./ir.js').FcProp>([
+          ['Label', { tag: 'string', type: 'App::PropertyString', value: 'e' }],
+          ['DirMode', { tag: 'int', type: 'App::PropertyEnumeration', value: dirMode }],
+        ]),
+      }],
+      ledger: { entries: [], gaps: [], visible: [], params: {} },
+    });
+    expect(FC_ENUMS['Part::Extrusion']?.['DirMode']).toEqual(['Custom', 'Edge', 'Normal']);
+    expect(validateModelSchema(mk(0))).toEqual([]);
+    const bad = validateModelSchema(mk(3));
+    expect(bad.some((p) => p.includes('enum index 3 out of range [0, 2]'))).toBe(true);
+  });
+
+  it('FREECADCMD 屏蔽 + 确定性：同输入两次转换字节完全一致且无 FreeCAD 调用', async () => {
+    const oldCmd = process.env.FREECADCMD;
+    const oldPath = process.env.PATH;
+    process.env.FREECADCMD = 'Z:\\definitely-missing\\freecadcmd.exe';
+    process.env.PATH = '';
+    try {
+      const code = `const b = cad.box(10, 10, 10)
+const u = cad.unifySameDomain(b)
+`;
+      const r1 = await convertFaijsToFcstd(code, { label: 'det' });
+      const r2 = await convertFaijsToFcstd(code, { label: 'det' });
+      expect(Array.from(r1.bytes)).toEqual(Array.from(r2.bytes));
+      expect(r1.ledger.gaps).toEqual([]);
+    } finally {
+      if (oldCmd === undefined) delete process.env.FREECADCMD; else process.env.FREECADCMD = oldCmd;
+      if (oldPath === undefined) delete process.env.PATH; else process.env.PATH = oldPath;
+    }
+  });
+
+  it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
+    const { readFileSync, existsSync } = await import('node:fs');
+    const path = await import('node:path');
+    const url = await import('node:url');
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..', '..');
+    const fixture = JSON.parse(readFileSync(path.join(root, 'test', 'fixtures', 'fcstd', 'property-schema.json'), 'utf8'));
+    expect(Object.keys(fixture).length).toBeGreaterThanOrEqual(30);
+    expect(fixture['Part::Fillet']?.addObject).toBe(true);
+    expect(fixture['Part::Extrusion']?.props?.DirMode?.enums).toEqual(['Custom', 'Edge', 'Normal']);
+    const candidates = [
+      process.env.FREECADCMD,
+      'C:\\Users\\zhang\\AppData\\Local\\Programs\\FreeCAD 1.1\\bin\\freecadcmd.exe',
+    ].filter((x): x is string => !!x && existsSync(x));
+    if (candidates.length === 0) return; // 无本机 FreeCAD 时跳过 dev 自检
+    const out = await promisify(execFile)(candidates[0]!, [path.join(root, 'scripts', 'dev', 'faijs-op-ref.py')], { timeout: 60000 });
+    expect(out.stdout).toContain('REF_CHECK_OK');
+    expect(out.stdout).toContain('REF_OK:unifySameDomain');
+  }, 90000);
 });

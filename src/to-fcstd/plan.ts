@@ -2693,6 +2693,29 @@ export function planFcstd(ctx: PlanContext): FcModel {
           pushNode({ name, type: 'Part::Fillet', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
           break;
         }
+        case 'filletVariable': {
+          // §4.4：faijs 仅单边线性 r1→r2；Part::Fillet.Edges 原生支持 (edge, r1, r2)（§2.2 实测）。
+          const baseVar = shapeRef(positional[0], 'filletVariable-base');
+          const baseName = varToNode.get(baseVar);
+          if (!baseName) fail(`filletVariable-base-unmapped:${baseVar}`);
+          const edgeArg = positional[1] ?? named.edge ?? named.edges;
+          const r1Raw = positional[2] ?? named.startRadius ?? named.r1 ?? named.radius1;
+          const r2Raw = positional[3] ?? named.endRadius ?? named.r2 ?? named.radius2;
+          const edges = resolveEdgeNumbers(line, baseVar, edgeArg);
+          if (edges.length !== 1) fail(`filletVariable-edge-count:${edges.length}`);
+          const r1 = num(r1Raw, 'filletVariable.startRadius');
+          const r2 = num(r2Raw, 'filletVariable.endRadius');
+          if (!(r1 > 0) || !(r2 > 0)) fail('filletVariable-radius-nonpositive');
+          const v = singleOut(line);
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Base', fprops.link(baseName));
+          props.set('EdgeLinks', fprops.linkSub(baseName, edges.map((n) => `Edge${n}`)));
+          props.set('Edges', fprops.filletEdges(allocFilletEdgesFile(), [{ edge: edges[0]!, r1, r2 }]));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Fillet', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          break;
+        }
         case 'chamfer': {
           const baseVar = shapeRef(positional[0], 'chamfer-base');
           const baseName = varToNode.get(baseVar)!;

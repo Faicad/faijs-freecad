@@ -51,7 +51,7 @@ import { quatToMatrix } from './placement.js';
 import { effectivePlacement } from './attachment.js';
 import { buildFaiZip } from './build-fai-zip.js';
 import { annotateParametricLevels, checkParametricPurity } from './parametric-purity.js';
-import { brepAssetLooksLoadable, makeProvenance, sha256Hex, L3_PRIME_LEVEL } from './l3-prime.js';
+import { brepAssetLooksLoadable, makeProvenance, L3_PRIME_LEVEL } from './l3-prime.js';
 import { isOk } from '@faicad/faijs/api/result';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { writeZipEntries } from '@faicad/faijs/io';

@@ -205,6 +205,9 @@ export interface BuildDocumentOptions {
   created?: string;
 }
 
+/** 确定性默认创建/修改时间（方案 §5.2-2：同输入字节级相同；可用 opts.created 覆盖）。 */
+const DEFAULT_CREATED = '2026-01-01T00:00:00.000Z';
+
 /** 构造一份完整 Document.xml（SchemaVersion=4，对齐 FreeCAD 1.1 读入）。 */
 export function buildDocumentXml(opts: BuildDocumentOptions): string {
   const objects = opts.objects;
@@ -214,7 +217,7 @@ export function buildDocumentXml(opts: BuildDocumentOptions): string {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(o.name)) throw new Error(`invalid FCStd object name: ${o.name}`);
     names.add(o.name);
   }
-  const now = opts.created ?? new Date().toISOString();
+  const now = opts.created ?? DEFAULT_CREATED;
   const uid = opts.uid ?? '00000000-0000-4000-8000-000000000001';
 
   const docProps = [

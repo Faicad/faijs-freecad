@@ -7,6 +7,7 @@
  * 后续 Phase 1 新类型必须连同夹具/测试一起登记到本表。
  */
 import type { FcModel, FcNode, FcProp } from './ir.js';
+import { FC_ENUMS } from './templates/enums.generated.js';
 
 type Tag = FcProp['tag'];
 
@@ -138,6 +139,20 @@ function checkProp(node: FcNode, propName: string, prop: FcProp, rule: PropRule)
   }
   if ((prop.tag === 'float' || prop.tag === 'int') && typeof prop.value !== 'number') {
     return `${node.name}.${propName}: non-numeric value`;
+  }
+  if (
+    prop.tag === 'int' && prop.type === 'App::PropertyEnumeration'
+  ) {
+    if (typeof prop.value !== 'number' || !Number.isInteger(prop.value)) {
+      return `${node.name}.${propName}: enum value must be integer index`;
+    }
+    const allowed = FC_ENUMS[node.type]?.[propName];
+    if (!allowed || allowed.length === 0) {
+      return `${node.name}.${propName}: enum whitelist missing for ${node.type}.${propName} (regenerate fixtures)`;
+    }
+    if (prop.value < 0 || prop.value >= allowed.length) {
+      return `${node.name}.${propName}: enum index ${prop.value} out of range [0, ${allowed.length - 1}] for ${node.type}.${propName}`;
+    }
   }
   return null;
 }
