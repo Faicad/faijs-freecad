@@ -1398,6 +1398,12 @@ const face = cad.faceFromWire(w0)
     // 注：FreeCAD 对闭合壳也报 Volume=1000（有向体积），与参考壳一致即可（helper 已比对）
   }, 180000);
 
+  it('Phase 2 参考宏对拍：sewAndSolidify（6 面缝合固化）', async () => {
+    const res = await runOpRefParity('sewAndSolidify', `${CUBE_FACES_CODE}const s = cad.sewAndSolidify(faces)\n`, ['w0', 'w1', 'w2', 'w3', 'w4', 'w5'], 's');
+    if (!res) return;
+    expect(res.got.volume).toBeCloseTo(1000, 3);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');
