@@ -646,3 +646,15 @@ type FcNode =
 - **Plan 静态烘焙**：`assembly` 带 `constraints` / `joints` / `drive` 时要求存在对应求解事实（否则显式 gap `assembly-constraints-unsolved`；同一 assembly 多次 solve 显式 gap `assembly-multiple-solves-unsupported`）。把每个成员的变换按 `p' = R·(p−pivot)+pivot+translation` 左乘到其 FreeCAD `Placement`（四元数复合 + 平移复合）；成员保持原生参数化节点与既有 BREP 机制，`Part::Compound` 通过 `Links` 重算最终位置。节点记 note `assembly-solve-baked:<asm>`；求解语句账本 disposition 记为 `rebuilt`、reason `assembly-solve-baked`、objects 为成员节点；无变换或未求解（无约束）的 `solve/do_assemble` 仍记 `non-modeling`。
 - **覆盖案例/测试**：对应 faijs `assembly-constraints.test.ts` 的 mate/do_assemble 与 `assembly-kinematics.test.ts` 的 revolute joint + drive + solve：检验成员 Placement（平移与 90° 旋转四元数），并通过 FreeCAD 重算校验（体积/包围盒一致）。`memberColors` 仍显式 gap；装配约束本身不写成 FreeCAD 约束实体（最终几何位姿已烘焙）。
 - 校验：`to-fcstd.test.ts` 42 项（新增装配求解 mate / revolute 烘焙与未求解 gap），全过；typecheck / lint / 编码检查 / dist build 通过。
+
+### 11.12 增量（升级 faijs 0.51.2：弧度语义、drill 非 +Z、直调 exportBrep）
+
+- **依赖升级**：`@faicad/faijs` peer/dev 升至 `^0.51.2`；补装 `@faicad/smlib-wasm@^0.1.1`（0.51.2 根入口静态加载 smlib 适配器但 npm 包未声明该依赖，导入 `@faicad/faijs` 会报 `ERR_MODULE_NOT_FOUND:@faicad/smlib-wasm`）。`frontend.ts` 改从 `@faicad/faijs/env-agnostic` 导入 `expandChains` / `extractMetadata`，避免牵连 smlib 初始化。
+- **不兼容变更（角度统一为弧度，移除 `angleSlotToDegrees`/`angleSlotToRadians`）**：
+  - `frontend.ts` 标量求值器 `DEGREE = π/180`、`RADIAN = 1`，并支持 `DEGREE(n)` / `RADIAN(n)` / `toRadians(n)` / `toDegrees(rad)` 可调用形式。
+  - `plan.ts` 删除对已移除导出的引用：脚本/草图角度槽已是弧度，不再做度→弧启发式转换；`rotate_euler` 欧拉角按弧度构造四元数；`circularPattern` / `pattern(polar)` 的 `step` 按弧度处理、缺省 `2π/count`；`wedge.angle` 直接按弧度取 `tan`；`chamfer distanceAngle.angle` 按弧度校验并在 `(0, π/2)` 内求 `tan`；`revolve.angle` 按 `rad*180/π` 写入 FreeCAD `PropertyAngle`（缺省 `2π`），且不再把弧度表达式原样绑定到 FreeCAD 度制属性（避免缩小 `180/π` 倍）。
+  - 测试脚本角度字面量改为 `* DEGREE`（arc a0/a1 + arcAngle、wedge、circularPattern、rotate_euler、chamfer distanceAngle、revolve）。
+- **复用上游修复：`drill` 非 +Z 轴向**：faijs `aa0cb0ea` 修复 `composeAffine` 顺序与 `-Z` 轴；移除 `drill-axis-unsupported`，任意归一化轴向按「静态圆柱工具 + Part::Cut」发射（`quatFromZTo(dir)` 负责旋转，含 `-Z` 反平行特判）。测试新增 `+X` 盲孔与 `-Z` 通孔的体积校验。
+- **复用新 API：消除二次整段执行**：`rehearse.ts` 改为对第 1 趟 `res1.outputs` 的 live Shape 直调 `@faicad/faijs/api/export-brep` 的 `exportBrep` 取 BREP 文本，删除原先“追加 `cad.exportBrep` 语句再执行整段源码”的第二趟执行；导出为空直接抛错（不静默失败）。纯结构 compound 仍跳过。
+- **严格模式测试载体更换**：原用 `drill` 非 +Z 触发 gap 的用例改用 `cad.unifySameDomain`（faijs 可执行、转换器未映射的 op），验证严格 gap 与 `--allow-frozen` 冻结降级链路。
+- 校验：`to-fcstd.test.ts` 42 项全过（105s）；`tsc --noEmit`、`eslint src/to-fcstd`、`scripts/check-file-encoding.mjs` 通过。

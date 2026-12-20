@@ -2,7 +2,7 @@
  * 前端：消费 faijs L0（expandChains + extractMetadata），产出带参数环境的语句表。
  * 不重写语法解析器——链式语句先由 faijs 的 expandChains 展开成逐步语句。
  */
-import { expandChains, extractMetadata } from '@faicad/faijs';
+import { expandChains, extractMetadata } from '@faicad/faijs/env-agnostic';
 
 export interface FrontendLine {
   id: string;
@@ -112,8 +112,36 @@ function evalScalarExpr(expr: string, env: Record<string, number | string | bool
       const name = id[0];
       if (name === 'Math.PI') return Math.PI;
       if (name === 'MM') return 1;
-      if (name === 'DEGREE') return 1;
-      if (name === 'RADIAN') return 180 / Math.PI; // faijs 脚本面角度以度为单位
+      if (name === 'DEGREE') {
+        skip();
+        if (s[i] !== '(') return Math.PI / 180;
+        i++;
+        const arg = parseExpr();
+        skip();
+        if (arg === undefined || s[i] !== ')') return undefined;
+        i++;
+        return (arg * Math.PI) / 180;
+      }
+      if (name === 'RADIAN') {
+        skip();
+        if (s[i] !== '(') return 1;
+        i++;
+        const arg = parseExpr();
+        skip();
+        if (arg === undefined || s[i] !== ')') return undefined;
+        i++;
+        return arg;
+      }
+      if (name === 'toRadians' || name === 'toDegrees') {
+        skip();
+        if (s[i] !== '(') return undefined;
+        i++;
+        const arg = parseExpr();
+        skip();
+        if (arg === undefined || s[i] !== ')') return undefined;
+        i++;
+        return name === 'toRadians' ? (arg * Math.PI) / 180 : (arg * 180) / Math.PI;
+      }
       const v = env[name];
       return typeof v === 'number' ? v : undefined;
     }
