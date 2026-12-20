@@ -33,6 +33,7 @@ function arg(name, fallback) {
 }
 const corpus = resolve(arg('--corpus', process.env.FAIJS_FCSTD_CORPUS || join(repoRoot, 'fixtures', 'library')));
 const limit = Number(arg('--limit', '30'));
+const offset = Number(arg('--offset', '0'));
 const reportPath = arg('--report', join(repoRoot, 'out', 'to-fcstd-roundtrip.json'));
 const outDir = arg('--out-dir', '');
 
@@ -52,9 +53,10 @@ function walk(dir, acc) {
   return acc;
 }
 
-const files = walk(corpus, []).sort().slice(0, Math.max(0, limit));
+const files = walk(corpus, []).sort().slice(Math.max(0, offset), Math.max(0, offset) + Math.max(0, limit));
 const stats = {
   corpus,
+  offset,
   limit,
   total: files.length,
   fcstdConverted: 0,

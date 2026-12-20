@@ -363,7 +363,8 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 
 - 全量 `to-fcstd.test.ts`、CLI 批量、语料 roundtrip、残差定位；报告输出每 op 覆盖率、`native/composed/rebuilt/computed/imported/gap` 分布、FreeCAD 重算一致率（dev 指标）。
 - 已完成（Phase 4 收口）：R1 屏蔽 `FREECADCMD`/`PATH` 的 6 用例 golden SHA-256 门禁；ZIP 固定 mtime 确定性修复；CLI 单文件 `--params`/`--report`/`--assets`、批量 `--out-dir` 与 gap 拒绝测试；CLI 报告增强（`coverage.byCallee` 每 op 覆盖率、`verify` 结果与 `freecadConsistencyRate` 重算一致率、批量汇总一致率）；`--params` 参数特化贯通前端参数环境、rehearsal 几何与导出（修复参数覆盖后几何仍按默认值求值的问题）；`scripts/to-fcstd-roundtrip.mjs` 切到 S-A 口径（默认 `fixtures/library`、无 `--allow-frozen`/frozen 统计，输出处置分布、每 op 覆盖率与 `residuals` 残差定位），前 8 个语料冒烟 8/8 consistent（修正 `verifyWithFreeCad` bbox 容差 0.05mm 以覆盖三角化网格与 FreeCAD optimalBoundingBox 在圆角曲面上的 ~0.033mm 口径差，体积仍按相对容差校验）。
-- 保留说明：全量 93 个 `fixtures/library` 语料 roundtrip 不纳入单测门禁（需 build + 真实 FreeCAD，作为 dev 回归脚本按需运行）。
+- 保留说明：全量 93 个 `fixtures/library` 语料 roundtrip 不纳入单测门禁（需 build + 真实 FreeCAD，作为 dev 回归脚本按需运行）；脚本支持 `--offset`/`--limit` 分片，避免单次超时。
+- 语料残差定位（前 16 个分两片）：1–8 全部 8/8 consistent；9–16 检出 7 条残差并已分类记录：5 条源 FCStd→faijs 拒绝/失败（`sketch-open-chain-broken`、`chamfer-edge-lineage-unresolvable`、`fillet-edge-lineage-unresolvable`×2、`sketch-projected-no-closed-loop`）、010 的 `extrude` 收到 1D wire 执行失败、016 的 imported BREP 网格体积与 FreeCAD 体积口径差异及复杂 sketch/extrude 布尔方向差异，待后续逐个处理。
 
 ### 不做的事
 
