@@ -12,6 +12,75 @@ import { ledgerCoverage, formatCoverage } from './coverage.js';
 import { FC_ENUMS } from './templates/enums.generated.js';
 import { rehearse } from './rehearse.js';
 
+/** 用 freecadcmd 跑 faijs-op-ref.py 作业对拍单个 computed op；无 FreeCAD 返回 null。 */
+async function runOpRefParity(op: string, code: string, inputVars: string[], outVar: string) {
+  const { existsSync } = await import('node:fs');
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const url = await import('node:url');
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..', '..');
+  const candidates = [
+    process.env.FREECADCMD,
+    'C:\\Users\\zhang\\AppData\\Local\\Programs\\FreeCAD 1.1\\bin\\freecadcmd.exe',
+  ].filter((x): x is string => !!x && existsSync(x));
+  if (candidates.length === 0) return null;
+  const facts = await rehearse(code);
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'faijs-op-ref-'));
+  try {
+    const inPaths: string[] = [];
+    for (const iv of inputVars) {
+      const inBrep = facts.shapes.get(iv)?.brep;
+      expect(inBrep, `missing input brep ${iv}`).toBeTruthy();
+      const p = path.join(dir, `${iv}.brep`);
+      await writeFile(p, inBrep!, 'utf8');
+      inPaths.push(p);
+    }
+    const outBrep = facts.shapes.get(outVar)?.brep;
+    expect(outBrep, `missing output brep ${outVar}`).toBeTruthy();
+    const outPath = path.join(dir, `${outVar}.brep`);
+    await writeFile(outPath, outBrep!, 'utf8');
+    const job = [
+      inPaths.length === 1 ? { op, input: inPaths[0] } : { op, inputs: inPaths },
+      { op: '__measure', input: outPath },
+    ];
+    const jobPath = path.join(dir, 'job.json');
+    await writeFile(jobPath, JSON.stringify(job), 'utf8');
+    const out = await promisify(execFile)(
+      candidates[0]!,
+      [path.join(root, 'scripts', 'dev', 'faijs-op-ref.py')],
+      { timeout: 60000, env: { ...process.env, FAIJS_OP_REF_JOB: jobPath } },
+    );
+    const line = out.stdout.split(/\r?\n/).find((l) => l.startsWith('REF_JOB_JSON:'));
+    expect(line, 'REF_JOB_JSON missing').toBeTruthy();
+    const metrics = JSON.parse(line!.slice('REF_JOB_JSON:'.length)) as {
+      op: string; volume: number; area: number; bbox: number[];
+    }[];
+    expect(metrics).toHaveLength(2);
+    const [ref, got] = metrics as [typeof metrics[0], typeof metrics[0]];
+    expect(got.volume).toBeCloseTo(ref.volume, 3);
+    expect(got.area).toBeCloseTo(ref.area, 2);
+    for (let k = 0; k < 3; k++) {
+      expect(got.bbox[k]!).toBeCloseTo(ref.bbox[k]!, 3);
+      expect(got.bbox[k + 3]!).toBeCloseTo(ref.bbox[k + 3]!, 3);
+    }
+    return { ref, got };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+const CUBE_FACES_CODE = `const w0 = cad.faceFromWire(cad.wire([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], { closed: true }))
+const w1 = cad.faceFromWire(cad.wire([[0, 0, 10], [10, 0, 10], [10, 10, 10], [0, 10, 10]], { closed: true }))
+const w2 = cad.faceFromWire(cad.wire([[0, 0, 0], [0, 10, 0], [0, 10, 10], [0, 0, 10]], { closed: true }))
+const w3 = cad.faceFromWire(cad.wire([[10, 0, 0], [10, 10, 0], [10, 10, 10], [10, 0, 10]], { closed: true }))
+const w4 = cad.faceFromWire(cad.wire([[0, 0, 0], [10, 0, 0], [10, 0, 10], [0, 0, 10]], { closed: true }))
+const w5 = cad.faceFromWire(cad.wire([[0, 10, 0], [10, 10, 0], [10, 10, 10], [0, 10, 10]], { closed: true }))
+const faces = [w0, w1, w2, w3, w4, w5]
+`;
+
 const BOX_CUT = `const w = 40
 const box = cad.box(w, 20, 10)
 const hole = cad.cylinder(5, 30, { pnt: [10, 10, -5] })
@@ -1313,6 +1382,13 @@ const face = cad.faceFromWire(w0)
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  }, 180000);
+
+  it('Phase 2 参考宏对拍：solidFromFaces（6 面一次成型为实体）', async () => {
+    const res = await runOpRefParity('solidFromFaces', `${CUBE_FACES_CODE}const s = cad.solidFromFaces(faces)\n`, ['w0', 'w1', 'w2', 'w3', 'w4', 'w5'], 's');
+    if (!res) return;
+    expect(res.got.volume).toBeCloseTo(1000, 3);
+    expect(res.ref.volume).toBeCloseTo(1000, 3);
   }, 180000);
 
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {

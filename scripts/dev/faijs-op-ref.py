@@ -45,18 +45,29 @@ def ref_unifySameDomain(shape, args=None):
     return shape.removeSplitter()
 
 
+def _as_faces(shape):
+    items = shape if isinstance(shape, list) else [shape]
+    faces = []
+    for s in items:
+        if s.ShapeType == "Face":
+            faces.append(s)
+        else:
+            faces.extend(s.Faces)
+    return faces
+
+
 def ref_solidFromFaces(shape, args=None):
     """面集 → 壳 → 实体。"""
-    return Part.makeSolid(Part.makeShell(shape.Faces))
+    return Part.makeSolid(Part.makeShell(_as_faces(shape)))
 
 
 def ref_sew(shape, args=None):
-    """缝合面集为壳（结果形状经 Fix 后返回）。"""
-    return Part.makeShell(shape.Faces)
+    """缝合面集为壳。"""
+    return Part.makeShell(_as_faces(shape))
 
 
 def ref_sewAndSolidify(shape, args=None):
-    return Part.makeSolid(Part.makeShell(shape.Faces))
+    return Part.makeSolid(Part.makeShell(_as_faces(shape)))
 
 
 def ref_halfSpace(shape, args=None):
