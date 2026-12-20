@@ -132,6 +132,16 @@ def ref_approximatePoints(shape, args=None):
     return c.toShape()
 
 
+def ref_interpolateWithTangents(shape, args=None):
+    """带端点切向的插值（Part.BSplineCurve.interpolate）。"""
+    a = args or {}
+    pts = [FreeCAD.Vector(p[0], p[1], p[2]) for p in a["points"]]
+    st = a["startTangent"]; et = a["endTangent"]
+    c = Part.BSplineCurve()
+    c.interpolate(pts, False, 1e-6, FreeCAD.Vector(st[0], st[1], st[2]), FreeCAD.Vector(et[0], et[1], et[2]))
+    return c.toShape()
+
+
 def _as_faces(shape):
     items = shape if isinstance(shape, list) else [shape]
     faces = []
@@ -214,6 +224,7 @@ REF_OPS = {
     "ellipseArc": (ref_ellipseArc, {}),
     "tangentArc": (ref_tangentArc, {}),
     "approximatePoints": (ref_approximatePoints, {}),
+    "interpolateWithTangents": (ref_interpolateWithTangents, {}),
 }
 
 
@@ -294,6 +305,8 @@ def main():
                 res = fn(None, {"start": [0, 0, 0], "tangent": [0, 1, 0], "end": [10, 10, 0]})
             elif name == "approximatePoints":
                 res = fn(None, {"points": [[0, 0, 0], [5, 5, 0], [10, 0, 0], [15, -5, 0]]})
+            elif name == "interpolateWithTangents":
+                res = fn(None, {"points": [[0, 0, 0], [5, 5, 0], [10, 0, 0]], "startTangent": [1, 1, 0], "endTangent": [1, -1, 0]})
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),

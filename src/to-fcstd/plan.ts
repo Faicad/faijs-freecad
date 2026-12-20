@@ -63,7 +63,7 @@ const REGISTERED_COMPUTED_CALLEES = new Set([
   'unifySameDomain', 'split', 'fai_split', 'splitByPlane', 'sectionByPlane', 'halfSpace', 'surface',
   'fai_drill', 'fai_drill_tapper', 'thicken', 'draft', 'draftPrism', 'loftAdvanced', 'sweepRaw',
   'text', 'screw', 'svgExtrude', 'dxfExtrude',
-  'edge', 'circleArc', 'ellipseEdge', 'ellipseArc', 'tangentArc', 'interpolateWithTangents',
+  'edge', 'circleArc', 'ellipseEdge', 'ellipseArc', 'tangentArc',
   'wireFromEdges', 'faceFromWire',
 ]);
 

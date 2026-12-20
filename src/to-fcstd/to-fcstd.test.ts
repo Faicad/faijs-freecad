@@ -1488,6 +1488,16 @@ const p = cad.removeHolesFromFace(f)
     expect((err as FcGapError).gaps.some((g) => g.callee === 'approximatePoints')).toBe(true);
   }, 180000);
 
+  it('Phase 2 对拍未过 → interpolateWithTangents 移除 computed 登记，回退显式 gap', async () => {
+    // 对拍事实：三点 + 单位端切向，faijs 曲线 ymax=4.99995，FreeCAD BSplineCurve.interpolate ymax=5.2617
+    // （长度一致 14.35549，但端切向参数化口径不同使 bbox 过冲不一致）⇒ 不登记，回退 gap。
+    const code = 'const c = cad.interpolateWithTangents([[0, 0, 0], [5, 5, 0], [10, 0, 0]], [0.7071067811865476, 0.7071067811865476, 0], [0.7071067811865476, -0.7071067811865476, 0])\n';
+    let err: unknown;
+    try { await convertFaijsToFcstd(code, { label: 'interpGap' }); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(FcGapError);
+    expect((err as FcGapError).gaps.some((g) => g.callee === 'interpolateWithTangents')).toBe(true);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');
