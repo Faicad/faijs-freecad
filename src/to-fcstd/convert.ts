@@ -1,7 +1,7 @@
 /**
  * faijs → FCStd 转换管线：前端 → 转换期求值 → 规划（静态映射）→ 发射 → 自读回校验 → 打包。
  */
-import { writeZipEntries } from '@faicad/faijs/io/zip';
+import { zipSync } from 'fflate';
 import { analyzeFaijs } from './frontend.js';
 import { rehearse, exportLocalizedBreps, exportBuilderSketchBreps, applyBrepLocation, type AssetBytesMap, type EdgeSelectorJob } from './rehearse.js';
 import { IDENTITY_PLACEMENT } from './ir.js';
@@ -212,7 +212,9 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
     throw new Error(`faijs → FCStd self-verification failed: ${problems.join('; ')}`);
   }
 
-  const bytes = writeZipEntries(entries);
+  // 固定 ZIP 条目 mtime（正午 UTC 避免极端时区跨日），保证跨进程/跨时间字节级确定性（golden hash 门禁）。
+  const zipMtime = new Date(Date.UTC(2026, 0, 1, 12, 0, 0));
+  const bytes = zipSync(entries, { level: 6, mtime: zipMtime });
   const expected: ConvertToFcstdResult['expected'] = {};
   // 含草图的 Compound：FreeCAD 的 Sketch.Shape bbox 含构造几何，与 faijs 侧口径不同；只校验体积。
   const containsSketch = new Set(model.nodes.filter((n) => n.type === 'Sketcher::SketchObject').map((n) => n.name));

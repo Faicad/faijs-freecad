@@ -361,6 +361,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 ### Phase 4：全量收口
 
 - 全量 `to-fcstd.test.ts`、CLI 批量、语料 roundtrip、残差定位；报告输出每 op 覆盖率、`native/composed/rebuilt/computed/imported/gap` 分布、FreeCAD 重算一致率（dev 指标）。
+- 已完成（本阶段首批）：R1 屏蔽 `FREECADCMD`/`PATH` 的 6 用例 golden SHA-256 门禁；ZIP 固定 mtime 确定性修复；CLI 单文件 `--params`/`--report`/`--assets`、批量 `--out-dir` 与 gap 拒绝测试。待继续：CLI 报告增强（每 op 覆盖率、重算一致率）、语料 roundtrip 与残差定位。
 
 ### 不做的事
 
@@ -383,7 +384,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 
 | 需求 | 验收 | 现状 |
 | --- | --- | --- |
-| R1 运行时零 FreeCAD 依赖 | 测试屏蔽 `freecadcmd` 跑转换全过 + golden hash；源码扫描无 `child_process`/`freecadcmd`/`verify.ts` 引用 | 源码扫描已实现并通过；屏蔽环境全量待补 |
+| R1 运行时零 FreeCAD 依赖 | 测试屏蔽 `freecadcmd` 跑转换全过 + golden hash；源码扫描无 `child_process`/`freecadcmd`/`verify.ts` 引用 | 源码扫描 + 屏蔽 `FREECADCMD`/`PATH` 的 6 用例 golden SHA-256 已实现并通过 |
 | R2 FreeCAD 仅 dev | `freecadcmd` 仅出现在 `scripts/dev/*`、`verify.ts` 与 dev 测试 | 已满足 |
 | R3 原生 FCStd | FreeCAD 1.1.4 打开→重算→几何与 faijs 期望一致；`Document.xml` 校验通过 | 现有 46 项测试通过 |
 | R4 不装 Mod、不依赖内嵌执行 | 产物无 `.py`/代理对象、不写用户目录；不安装 Mod | 已满足（S-A） |

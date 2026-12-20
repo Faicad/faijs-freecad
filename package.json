@@ -44,7 +44,8 @@
   ],
   "dependencies": {
     "@faicad/smlib-wasm": "^0.1.1",
-    "@xmldom/xmldom": "^0.9.8"
+    "@xmldom/xmldom": "^0.9.8",
+    "fflate": "^0.8.3"
   },
   "peerDependencies": {
     "@faicad/faijs": "^0.51.2",

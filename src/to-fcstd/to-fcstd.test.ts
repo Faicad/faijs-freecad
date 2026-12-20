@@ -1284,6 +1284,117 @@ const u = cad.unifySameDomain(b)
     }
   });
 
+  it('R1 运行时零 FreeCAD 依赖：屏蔽 freecadcmd 跑代表用例并校验 golden SHA-256', async () => {
+    const { createHash } = await import('node:crypto');
+    const oldCmd = process.env.FREECADCMD;
+    const oldPath = process.env.PATH;
+    process.env.FREECADCMD = 'Z:\\definitely-missing\\freecadcmd.exe';
+    process.env.PATH = '';
+    const cases: [string, string, string][] = [
+      ['box_unify', `const b = cad.box(10, 10, 10)
+const u = cad.unifySameDomain(b)
+`, 'fe6efed866f92acbb5481bd04c2027ca2b7a85cfc7a14cab763312e8e365c4ad'],
+      ['draft', `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
+const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
+`, 'd71c199900d8cb0e08e45be0dbc1cf7ea5b1bb944048520f9c0da2f047eab9cf'],
+      ['drill', `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
+const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 0, position: [0, 0, 10], direction: 'z' })
+`, '810c457e80f9a2bdb641523703f298e1f650bb23dac8db9e7d79dceb06aa034f'],
+      ['split', `const b = cad.box(10, 10, 10)
+const t = cad.box(10, 10, 10, { pnt: [5, 0, 0] })
+const s = cad.split(b, [t])
+`, 'ee6f56b31978f6f8e3d416e808992ea26ee13575751a77f7de629052f207a482'],
+      ['screw_rod', `const s = cad.screw({ spec: 'M6', length: 20, thread: 'none', head: 'none' })
+`, '55391fe6f6bb731e3cebc8b4b8192d4a3946a146f4d9fb35fce6af5c979c01d1'],
+      ['svg', `const g = cad.svgExtrude({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="0" y="0" width="20" height="10"/></svg>', depth: 3, targetLongSide: 20 })
+`, '1564f7f1b340c1fcd0237518e5d160573b889390e0f9063d48d1038149fcfb3e'],
+    ];
+    try {
+      for (const [name, code, golden] of cases) {
+        const res = await convertFaijsToFcstd(code, { label: name });
+        expect(res.ledger.gaps, name).toEqual([]);
+        const hash = createHash('sha256').update(res.bytes).digest('hex');
+        expect(hash, name).toBe(golden);
+      }
+    } finally {
+      if (oldCmd === undefined) delete process.env.FREECADCMD; else process.env.FREECADCMD = oldCmd;
+      if (oldPath === undefined) delete process.env.PATH; else process.env.PATH = oldPath;
+    }
+  }, 180000);
+
+  it('Phase 4 CLI：单文件 --params/--report、--assets、批量 --out-dir 与 gap 拒绝', async () => {
+    const { mkdtemp, mkdir, writeFile, readFile, rm } = await import('node:fs/promises');
+    const { existsSync } = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const url = await import('node:url');
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..', '..');
+    const tsxCli = path.join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+    const cli = path.join(root, 'src', 'to-fcstd', 'cli.ts');
+    const runCli = async (args: string[]) => {
+      try {
+        const out = await promisify(execFile)(process.execPath, [tsxCli, cli, ...args], {
+          cwd: root, timeout: 90000, env: { ...process.env, FREECADCMD: 'Z:\\definitely-missing\\freecadcmd.exe' },
+        });
+        return { code: 0, stdout: out.stdout, stderr: out.stderr };
+      } catch (e) {
+        const err = e as { code?: number; stdout?: string; stderr?: string };
+        return { code: typeof err.code === 'number' ? err.code : 1, stdout: err.stdout ?? '', stderr: err.stderr ?? '' };
+      }
+    };
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'faijs-cli-'));
+    try {
+      const paramInput = path.join(dir, 'param.fai.js');
+      await writeFile(paramInput, 'const W = 10\nconst b = cad.box(W, 10, 10)\n', 'utf8');
+      const singleOut = path.join(dir, 'param.FCStd');
+      const singleReport = path.join(dir, 'single-report.json');
+      const r1 = await runCli([paramInput, '-o', singleOut, '--params', 'W=20', '--report', singleReport]);
+      expect(r1.code, r1.stderr).toBe(0);
+      expect(existsSync(singleOut)).toBe(true);
+      const rep1 = JSON.parse(await readFile(singleReport, 'utf8')) as { entries: { callee: string; disposition: string }[]; params: Record<string, unknown> };
+      expect(rep1.entries.filter((e) => e.callee !== 'VarSet').map((e) => [e.callee, e.disposition])).toEqual([['box', 'native']]);
+      expect(rep1.params['W']).toBe(20);
+
+      const facts = await rehearse('const b = cad.box(10, 20, 30)');
+      const brep = facts.shapes.get('b')?.brep;
+      expect(brep).toBeTruthy();
+      const assetsDir = path.join(dir, 'assets');
+      await mkdir(assetsDir);
+      await writeFile(path.join(assetsDir, 'BoxSample.brp'), brep!, 'utf8');
+      const assetInput = path.join(dir, 'asset.fai.js');
+      await writeFile(assetInput, 'let S = cad.import_brep({ asset: "BoxSample" })\n', 'utf8');
+      const assetOut = path.join(dir, 'asset.FCStd');
+      const r2 = await runCli([assetInput, '--assets', assetsDir, '-o', assetOut]);
+      expect(r2.code, r2.stderr).toBe(0);
+      expect(existsSync(assetOut)).toBe(true);
+
+      const goodInput = path.join(dir, 'good.fai.js');
+      await writeFile(goodInput, 'const b = cad.box(10, 10, 10)\n', 'utf8');
+      const gapInput = path.join(dir, 'gap.fai.js');
+      await writeFile(gapInput, `const b = cad.box(10, 10, 10)\nconst { positive, negative } = cad.splitByPlane(b, { point: [0, 0, 5], normal: [0, 0, 1] })\n`, 'utf8');
+      const outDir = path.join(dir, 'out');
+      const batchReport = path.join(dir, 'batch-report.json');
+      const r3 = await runCli([goodInput, gapInput, '--out-dir', outDir, '--report', batchReport]);
+      expect(r3.code).toBe(1);
+      expect(existsSync(path.join(outDir, 'good.FCStd'))).toBe(true);
+      expect(existsSync(path.join(outDir, 'gap.FCStd'))).toBe(false);
+      const rep3 = JSON.parse(await readFile(batchReport, 'utf8')) as {
+        total: number; succeeded: number; failed: number;
+        results: { ok: boolean; gaps?: { callee: string }[]; error?: string }[];
+      };
+      expect(rep3.total).toBe(2);
+      expect(rep3.succeeded).toBe(1);
+      expect(rep3.failed).toBe(1);
+      expect(rep3.results[1]?.ok).toBe(false);
+      expect(rep3.results[1]?.error).toBe('gap');
+      expect(rep3.results[1]?.gaps?.[0]?.callee).toBe('splitByPlane');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 180000);
+
   it('schema 与 FreeCAD 1.1.4 夹具一致：OBJECT_SCHEMA 每个属性名/形态都能在 property-schema.json 找到', async () => {
     const { readFileSync } = await import('node:fs');
     const path = await import('node:path');
