@@ -118,6 +118,11 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
     if (f.callee === 'import_brep') {
       throw new FcGapError([{ statementId: `line:${f.lineNo ?? f.index}`, callee: 'import_brep', reason: 'import_brep-asset-missing' }]);
     }
+    if (f.callee === 'fromMesh') {
+      // faijs 核心 fromMesh 只接受 @faicad/faijs-mesh 产出的 MeshShape；当前运行时未装/未注入
+      // cad_mesh 命名空间，JS 侧无 MeshShape 来源 → 按 S-A 保持显式 gap，不调 FreeCAD MeshPart。
+      throw new FcGapError([{ statementId: `line:${f.lineNo ?? f.index}`, callee: 'fromMesh', reason: 'fromMesh-requires-cad-mesh' }]);
+    }
     if (f.callee === 'import_step') {
       const reason = /asset not found|asset file resolution|assets backend.*resolveFile/i.test(f.message ?? '')
         ? 'import_step-asset-missing'

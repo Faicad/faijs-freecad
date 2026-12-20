@@ -1038,6 +1038,15 @@ const sw = cad.sweep(sec, sp)
     expect((err as FcGapError).gaps[0]?.reason).toBe('import_step-asset-missing');
   }, 180000);
 
+  it('fromMesh 无 JS 侧 cad_mesh 运行时 → 显式 gap（fromMesh-requires-cad-mesh）', async () => {
+    const code = 'const s = cad.fromMesh({})\n';
+    let err: unknown;
+    try { await convertFaijsToFcstd(code); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(FcGapError);
+    expect((err as FcGapError).gaps[0]?.callee).toBe('fromMesh');
+    expect((err as FcGapError).gaps[0]?.reason).toBe('fromMesh-requires-cad-mesh');
+  }, 180000);
+
   it('sketchOnPlane as:wire + 一次样条（裁剪）→ SketchObject，FreeCAD 重算通过', async () => {
     const code = `const w = cad.sketchOnPlane({
   contours: [{ closed: false, segments: [
