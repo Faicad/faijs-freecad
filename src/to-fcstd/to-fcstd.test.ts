@@ -1619,6 +1619,20 @@ const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 0, position: [0, 0, 1
     expect(res.got.volume).toBeCloseTo(32000 - Math.PI * 1.25 * 1.25 * 20, 2);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：fai_drill_tapper（Ø2.5 通孔 + M3-6H 攻丝）', async () => {
+    const code = `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
+const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: 'M3-6H 完全贯穿', position: [0, 0, 10], direction: 'z' })
+`;
+    const res = await runOpRefParity('fai_drill_tapper', code, ['part0'], 'tapped', {
+      diameter: 2.5,
+      depth: 20,
+      position: [0, 0, 10],
+      direction: [0, 0, -1],
+    });
+    if (!res) return;
+    expect(res.got.volume).toBeCloseTo(32000 - Math.PI * 1.25 * 1.25 * 20, 2);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');
