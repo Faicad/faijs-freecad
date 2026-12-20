@@ -1670,6 +1670,14 @@ const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: '
     expect(res.got.volume).toBeCloseTo(2000, 2);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：screw（M6 无螺纹光杆圆柱）', async () => {
+    const code = `const s = cad.screw({ spec: 'M6', length: 20, thread: 'none' })
+`;
+    const res = await runOpRefParity('screw', code, [], 's', { spec: 'M6', length: 20, diameter: 6 });
+    if (!res) return;
+    expect(res.got.volume).toBeCloseTo(Math.PI * 9 * 20, 2);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');

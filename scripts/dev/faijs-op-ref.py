@@ -164,6 +164,15 @@ def ref_split(shape, args=None):
     return Part.makeCompound(pieces)
 
 
+def ref_screw(shape, args=None):
+    """螺丝（无螺纹、无头）：FreeCAD Part.makeCylinder 居中圆柱。"""
+    a = args or {}
+    spec = a.get("spec", "M6")
+    length = float(a.get("length", 20))
+    dia = float(a.get("diameter", 6.0 if spec == "M6" else 6.0))
+    return Part.makeCylinder(dia / 2.0, length, FreeCAD.Vector(0, 0, -length / 2.0))
+
+
 def ref_dxfExtrude(shape, args=None):
     """DXF 挤出：FreeCAD importDXF 读入 → 闭合 wire 建面 → 缩放到 targetLongSide → 挤出 depth → 居中、Z 底 0。"""
     import tempfile
@@ -532,6 +541,7 @@ REF_OPS = {
     "text": (ref_text, {}),
     "svgExtrude": (ref_svgExtrude, {}),
     "dxfExtrude": (ref_dxfExtrude, {}),
+    "screw": (ref_screw, {}),
 }
 
 
@@ -688,6 +698,8 @@ def main():
                     "depth": 5,
                     "targetLongSide": 20,
                 })
+            elif name == "screw":
+                res = fn(None, {"spec": "M6", "length": 20, "diameter": 6})
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),
