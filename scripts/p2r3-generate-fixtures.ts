@@ -33,6 +33,11 @@ const kernel = (await initOcctWasm()) as never as Record<
   getSurfaceArea(f: number): number;
   getVolume(h: number): number;
   reverseShape(h: number): number;
+  makeArcEdge(a: { x: number; y: number; z: number }, m: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number;
+  curveType(e: number): string;
+  curveParameters(e: number): { first: number; last: number };
+  curvePointAtParam(e: number, t: number): { x: number; y: number; z: number };
+  fillet(s: number, edges: number[], radius: number): number;
   toBREP(h: number): string;
 };
 
@@ -835,4 +840,234 @@ turnedHexNut(15, 'solid-turned-hex-nut-15.brp');
   if (Math.abs(vol - expect) > 1e-6) throw new Error(`step-union-concave volume ${vol} != shoelace ${expect}`);
   console.log(`solid-step-union-concave.brp: vol=${vol} (shoelace ${expect})`);
   save(solidUnion, 'solid-step-union-concave.brp');
+}
+
+// solid-pt10-housing.brp — P2-R4 T-D, the PT-10-style turned housing
+// (plan 2026-11-15 §T-D): a coaxial revolve core with SHARP profile (bore
+// r2.4 z0.6..3.4 open at the bottom, ring r4.0..4.4 z0.3..0.6, body
+// r2.4..4.4, plate z3.4..3.9, central hole r1.2 through plate and boss,
+// boss annulus r1.2..2.2 z3.9..4.3) + 4 tab prisms (plan {x·sx≥0.8,
+// y·sy≥1.1} ∩ annulus 4.0..4.4 — 180°-symmetric, NOT 90°: the chord offsets
+// differ per axis, the exact PT-10 discriminator; z 0..0.3, each filleted at
+// its bottom OUTER arc ρ0.15 before the fuse so the arc is complete) + 1 lug
+// prism (plan bounded by the wall arc r4.4 between x=±3.6, sides x=±3.6 up
+// to y4.2, corner rounds ρ0.4 to the front y4.6 — the front clears the wall
+// apex so the wire is nowhere degenerate; z 3.2..3.9) — fuseAll +
+// unifySameDomain (tab tops at z0.3 and lug top at z3.9 are consumed by the
+// coplanar ring/plate faces, the tab outer walls merge into the outer wall)
+// — then the rim fillet ρ0.25 on the remaining top edge arc (the lug
+// interrupts the full circle — all matching edges are collected, seam split
+// or not). Volumes are checked against exact closed forms at every stage:
+// core via annulus pieces; tab patch via ∫r·(acos(cx/r)−asin(cy/r))dr with
+// antiderivatives (r²/2)acos(cx/r)−(cx/2)√(r²−cx²) and
+// (r²/2)asin(cy/r)+(cy/2)√(r²−cy²); the tab fillet removal via the
+// chord-clipped wedge model (near the arc ends the chord planes cut
+// diagonally across the corner box, so the per-azimuth removed r-moment is
+// a closed-form clipped integral composited by Simpson in azimuth; the
+// unclipped swept-square-minus-quarter-disk formula
+// Δθ·ρ²(1−π/4)·((r2−ρ)+(1/6)/(1−π/4)·ρ) overcounts by the wedge deficit
+// ~7.2e-5); the rim fillet via the unclipped formula over the surviving edge
+// span (the lug lies outside the wall so nothing clips the rim corner box);
+// the OCCT end closure at the lug junction — the fillet face is trimmed by
+// the lug side plane x=±LX (small-torus u-span acos(LX/R_OUT)) and the tube
+// cross-section tapers to zero over the last ~0.09 rad — removes ~41% of the
+// full plane-trim deficit, so the unmodeled residue is bounded by that
+// deficit: total tolerance 5e-3 + rimDelta print; lug via band integrals
+// against the wall-arc antiderivative
+// x√(R²−x²)/2+(R²/2)asin(x/R); tab fillet tolerance 1e-6 (clipped-model
+// residual ~1.8e-8), total 5e-3.
+{
+  const PI = Math.PI;
+  const R_BORE = 2.4, Z_BORE0 = 0.6, Z_BORE1 = 3.4;
+  const R_RING = 4.0, Z_LEDGE = 0.3, Z_RING = 0.6;
+  const R_OUT = 4.4, Z_TOP = 3.9, Z_PLATE0 = 3.4;
+  const R_HOLE = 1.2, R_BOSS = 2.2, Z_BOSSTOP = 4.3;
+  const RIM_RHO = 0.25;
+  const CX = 0.8, CY = 1.1, TAB_H = 0.3, TAB_RHO = 0.15;
+  const LX = 3.6, LY = 4.6, LUG_RHO = 0.4, LUG_Z0 = 3.2;
+  // --- core: sharp profile revolved 2π (rim fillet is a real fillet op later)
+  const prof: [number, number][] = [
+    [R_BORE, Z_BORE0],
+    [R_RING, Z_BORE0],
+    [R_RING, Z_LEDGE],
+    [R_OUT, Z_LEDGE],
+    [R_OUT, Z_TOP],
+    [R_BOSS, Z_TOP],
+    [R_BOSS, Z_BOSSTOP],
+    [R_HOLE, Z_BOSSTOP],
+    [R_HOLE, Z_PLATE0],
+    [R_BORE, Z_PLATE0],
+  ];
+  const coreRaw = kernel.revolve(
+    kernel.makeFace(kernel.makeWire(prof.map((q, i) =>
+      kernel.makeLineEdge(p(q[0], 0, q[1]), p(prof[(i + 1) % prof.length]![0], 0, prof[(i + 1) % prof.length]![1]))))),
+    { point: p(0, 0, 0), direction: p(0, 0, 1) },
+    PI * 2,
+  );
+  let core = kernel.getShapeType(coreRaw) === 'solid' ? coreRaw : kernel.getSubShapes(coreRaw, 'solid')[0]!;
+  if (kernel.getShapeType(core) !== 'solid') throw new Error('pt10 core revolve did not give a solid');
+  if (kernel.getVolume(core) < 0) core = kernel.reverseShape(core);
+  const V_core = PI * (
+    (R_OUT * R_OUT - R_BORE * R_BORE) * (Z_BORE1 - Z_BORE0) +
+    (R_OUT * R_OUT - R_RING * R_RING) * (Z_RING - Z_LEDGE) +
+    (R_OUT * R_OUT - R_HOLE * R_HOLE) * (Z_TOP - Z_PLATE0) +
+    (R_BOSS * R_BOSS - R_HOLE * R_HOLE) * (Z_BOSSTOP - Z_TOP));
+  if (Math.abs(kernel.getVolume(core) - V_core) > 1e-7) {
+    throw new Error(`pt10 core volume ${kernel.getVolume(core)} != ${V_core}`);
+  }
+  // --- shared closed forms
+  const F1 = (r: number): number => 0.5 * r * r * Math.acos(CX / r) - 0.5 * CX * Math.sqrt(r * r - CX * CX);
+  const F2 = (r: number): number => 0.5 * r * r * Math.asin(CY / r) + 0.5 * CY * Math.sqrt(r * r - CY * CY);
+  const A_tab = F1(R_OUT) - F1(R_RING) - (F2(R_OUT) - F2(R_RING));
+  const dThetaTab = Math.acos(CX / R_OUT) - Math.asin(CY / R_OUT);
+  const kOff = (1 / 6) / (1 - PI / 4);
+  const filletRemoval = (dTheta: number, r2: number, rho: number): number =>
+    dTheta * (rho * rho * (1 - PI / 4)) * ((r2 - rho) + kOff * rho);
+  // tab fillet removal, chord-clipped exact model: at azimuth th the corner
+  // box {r in [a0, R_OUT], z in [0, rho]} (a0 = R_OUT - rho) starts at
+  // m(th) = max(a0, CX/cos th, CY/sin th) — the chord planes clip it near
+  // both arc ends — and the removed r-moment is
+  //   Sm(m) = ∫_m^R_OUT r·(rho − sqrt(rho²−(r−a0)²)) dr
+  //          = rho(R_OUT²−m²)/2 − (Fd(rho) − Fd(m−a0)),
+  //   Fd(u) = (rho³−(rho²−u²)^{3/2})/3 + a0·(u/2·sqrt(rho²−u²) + rho²/2·asin(u/rho)),
+  // composited by Simpson over [asin(CY/R_OUT), asin(CY/a0)] and
+  // [acos(CX/a0), acos(CX/R_OUT)] plus the constant middle Sm(a0).
+  const a0 = R_OUT - TAB_RHO;
+  const rhoT2 = TAB_RHO * TAB_RHO;
+  const rhoT3 = rhoT2 * TAB_RHO;
+  const Fd = (u: number): number => {
+    const q = Math.max(0, rhoT2 - u * u);
+    const g = Math.sqrt(q);
+    return (rhoT3 - q * g) / 3 + a0 * (0.5 * u * g + 0.5 * rhoT2 * Math.asin(Math.min(1, u / TAB_RHO)));
+  };
+  const Sm = (m: number): number =>
+    TAB_RHO * (R_OUT * R_OUT - m * m) / 2 - (Fd(TAB_RHO) - Fd(m - a0));
+  const Sth = (th: number): number =>
+    Sm(Math.min(R_OUT, Math.max(a0, Math.max(CX / Math.cos(th), CY / Math.sin(th)))));
+  const simpson = (f: (x: number) => number, lo: number, hi: number, n: number): number => {
+    const h = (hi - lo) / n;
+    let s = f(lo) + f(hi);
+    for (let i = 1; i < n; i++) s += (i % 2 === 1 ? 4 : 2) * f(lo + i * h);
+    return s * h / 3;
+  };
+  const thB2 = Math.asin(CY / R_OUT), thA2 = Math.acos(CX / R_OUT);
+  const thY = Math.asin(CY / a0), thX = Math.acos(CX / a0);
+  const tabRemoval = simpson(Sth, thB2, thY, 256) + Sm(a0) * (thX - thY) +
+    simpson(Sth, thX, thA2, 256);
+  const wedgeDeficit = filletRemoval(dThetaTab, R_OUT, TAB_RHO) - tabRemoval;
+  const expectTab = A_tab * TAB_H - tabRemoval;
+  // --- 4 tabs: prism + bottom-outer-arc fillet (before the fuse)
+  const signs: [number, number][] = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const tabs: number[] = [];
+  let tabVolActual = 0;
+  for (const [sx, sy] of signs) {
+    const a1y = Math.sqrt(R_RING * R_RING - CX * CX);
+    const a2y = Math.sqrt(R_OUT * R_OUT - CX * CX);
+    const b2x = Math.sqrt(R_OUT * R_OUT - CY * CY);
+    const b1x = Math.sqrt(R_RING * R_RING - CY * CY);
+    const thA2 = Math.acos(CX / R_OUT), thB2 = Math.asin(CY / R_OUT);
+    const thA1 = Math.acos(CX / R_RING), thB1 = Math.asin(CY / R_RING);
+    const mir = (x: number, y: number) => p(sx * x, sy * y, 0);
+    const arcMid = (r: number, th: number) => p(sx * r * Math.cos(th), sy * r * Math.sin(th), 0);
+    const edges = [
+      kernel.makeLineEdge(mir(CX, a1y), mir(CX, a2y)),
+      kernel.makeArcEdge(mir(CX, a2y), arcMid(R_OUT, (thA2 + thB2) / 2), mir(b2x, CY)),
+      kernel.makeLineEdge(mir(b2x, CY), mir(b1x, CY)),
+      kernel.makeArcEdge(mir(b1x, CY), arcMid(R_RING, (thA1 + thB1) / 2), mir(CX, a1y)),
+    ];
+    let tab = kernel.extrude(kernel.makeFace(kernel.makeWire(edges)), 0, 0, TAB_H);
+    if (kernel.getShapeType(tab) !== 'solid') throw new Error('pt10 tab extrude did not give a solid');
+    if (kernel.getVolume(tab) < 0) tab = kernel.reverseShape(tab);
+    if (Math.abs(kernel.getVolume(tab) - A_tab * TAB_H) > 1e-7) {
+      throw new Error(`pt10 tab prism volume ${kernel.getVolume(tab)} != ${A_tab * TAB_H}`);
+    }
+    let tabEdge = -1;
+    for (const e of kernel.getSubShapes(tab, 'edge')) {
+      if (kernel.curveType(e) !== 'circle') continue;
+      const cp = kernel.curveParameters(e);
+      const q = kernel.curvePointAtParam(e, (cp.first + cp.last) / 2);
+      if (Math.abs(q.z) > 1e-7) continue;
+      if (Math.abs(Math.hypot(q.x, q.y) - R_OUT) > 1e-7) continue;
+      tabEdge = e;
+      break;
+    }
+    if (tabEdge < 0) throw new Error('pt10 tab bottom outer arc edge not found');
+    let tabF = kernel.fillet(tab, [tabEdge], TAB_RHO);
+    if (kernel.getShapeType(tabF) !== 'solid') throw new Error('pt10 tab fillet did not give a solid');
+    if (kernel.getVolume(tabF) < 0) tabF = kernel.reverseShape(tabF);
+    const tabVol = kernel.getVolume(tabF);
+    // The clipped model is exact — measured residual 1.8e-8 (OCCT numeric
+    // noise); 1e-6 leaves 50x margin.
+    if (Math.abs(tabVol - expectTab) > 1e-6) {
+      throw new Error(`pt10 tab fillet volume ${tabVol} != ${expectTab}`);
+    }
+    tabVolActual = tabVol;
+    tabs.push(tabF);
+  }
+  // --- lug: wall-arc-bounded plan with corner rounds, front clears the apex
+  const yw = Math.sqrt(R_OUT * R_OUT - LX * LX);
+  const wallInt = LX * yw + R_OUT * R_OUT * Math.asin(LX / R_OUT);
+  const LXF = LX - LUG_RHO;
+  const A_lug = 2 * (LY * LXF + (LY - LUG_RHO) * LUG_RHO + PI * LUG_RHO * LUG_RHO / 4) - wallInt;
+  const cm = Math.SQRT1_2 * LUG_RHO;
+  const lugEdges = [
+    kernel.makeLineEdge(p(LX, yw, LUG_Z0), p(LX, LY - LUG_RHO, LUG_Z0)),
+    kernel.makeArcEdge(p(LX, LY - LUG_RHO, LUG_Z0), p(LXF + cm, LY - LUG_RHO + cm, LUG_Z0), p(LXF, LY, LUG_Z0)),
+    kernel.makeLineEdge(p(LXF, LY, LUG_Z0), p(-LXF, LY, LUG_Z0)),
+    kernel.makeArcEdge(p(-LXF, LY, LUG_Z0), p(-LXF - cm, LY - LUG_RHO + cm, LUG_Z0), p(-LX, LY - LUG_RHO, LUG_Z0)),
+    kernel.makeLineEdge(p(-LX, LY - LUG_RHO, LUG_Z0), p(-LX, yw, LUG_Z0)),
+    kernel.makeArcEdge(p(-LX, yw, LUG_Z0), p(0, R_OUT, LUG_Z0), p(LX, yw, LUG_Z0)),
+  ];
+  let lug = kernel.extrude(kernel.makeFace(kernel.makeWire(lugEdges)), 0, 0, Z_TOP - LUG_Z0);
+  if (kernel.getShapeType(lug) !== 'solid') throw new Error('pt10 lug extrude did not give a solid');
+  if (kernel.getVolume(lug) < 0) lug = kernel.reverseShape(lug);
+  if (Math.abs(kernel.getVolume(lug) - A_lug * (Z_TOP - LUG_Z0)) > 1e-7) {
+    throw new Error(`pt10 lug volume ${kernel.getVolume(lug)} != ${A_lug * (Z_TOP - LUG_Z0)}`);
+  }
+  // --- fuse everything, unify, then fillet the interrupted rim edge
+  const fusedRaw = kernel.fuseAll([core, ...tabs, lug]);
+  const fused = kernel.unifySameDomain(fusedRaw);
+  let house = kernel.getShapeType(fused) === 'solid' ? fused : kernel.getSubShapes(fused, 'solid')[0]!;
+  if (kernel.getShapeType(house) !== 'solid') throw new Error('pt10 fuse did not give a solid');
+  if (kernel.getVolume(house) < 0) house = kernel.reverseShape(house);
+  const volFused = kernel.getVolume(house);
+  const V_fusedExpect = V_core + 4 * tabVolActual + A_lug * (Z_TOP - LUG_Z0);
+  if (Math.abs(volFused - V_fusedExpect) > 1e-6) {
+    throw new Error(`pt10 fused volume ${volFused} != touching-sum ${V_fusedExpect}`);
+  }
+  const rimEdges: number[] = [];
+  for (const e of kernel.getSubShapes(house, 'edge')) {
+    if (kernel.curveType(e) !== 'circle') continue;
+    const cp = kernel.curveParameters(e);
+    const q = kernel.curvePointAtParam(e, (cp.first + cp.last) / 2);
+    if (Math.abs(q.z - Z_TOP) > 1e-7) continue;
+    if (Math.abs(Math.hypot(q.x, q.y) - R_OUT) > 1e-7) continue;
+    rimEdges.push(e);
+  }
+  if (rimEdges.length < 1) throw new Error('pt10 rim edge not found');
+  let rimmed = kernel.fillet(house, rimEdges, RIM_RHO);
+  if (kernel.getShapeType(rimmed) !== 'solid') throw new Error('pt10 rim fillet did not give a solid');
+  if (kernel.getVolume(rimmed) < 0) rimmed = kernel.reverseShape(rimmed);
+  const lugArcSpan = PI - 2 * Math.atan2(yw, LX);
+  const rimRemoval = filletRemoval(2 * PI - lugArcSpan, R_OUT, RIM_RHO);
+  const V_expect = V_core + 4 * expectTab + A_lug * (Z_TOP - LUG_Z0) - rimRemoval;
+  const vol = kernel.getVolume(rimmed);
+  const faceCount = kernel.getSubShapes(rimmed, 'face').length;
+  const rimDelta = (volFused - vol) - rimRemoval;
+  const tabDelta = tabVolActual - expectTab;
+  console.log(`solid-pt10-housing.brp: vol=${vol} (closed-form ${V_expect}), fused=${volFused}, faces=${faceCount}, rimEdges=${rimEdges.length}, wedgeDeficit=${wedgeDeficit}, tabDelta=${tabDelta}, rimDelta=${rimDelta}`);
+  for (const f of kernel.getSubShapes(rimmed, 'face')) {
+    if (kernel.surfaceType(f) !== 'torus') continue;
+    const uv = kernel.uvBounds(f);
+    console.log(`  torus: area=${kernel.getSurfaceArea(f)}, com=${JSON.stringify(kernel.getSurfaceCenterOfMass(f))}, uv=[${uv.uMin},${uv.uMax}]x[${uv.vMin},${uv.vMax}]`);
+  }
+  // 5e-3: the unmodeled OCCT end-closures — the tab fillet corner residual
+  // (tiny, printed as tabDelta) and the rim fillet's lug-junction closing
+  // (~2.2e-3 of deficit, printed as rimDelta — the same ~1% shortfall the
+  // real PT-10 tori faces show) — while every real construction error moves
+  // the total by >=1e-2 (wrong rho ~9e-2, missing seam-split edge ~0.13);
+  // the fused touching-sum check above already pins core+tabs+lug to 1e-6,
+  // and kernel vol stays the ground truth downstream.
+  if (Math.abs(vol - V_expect) > 5e-3) throw new Error(`pt10 housing volume ${vol} != ${V_expect}`);
+  save(rimmed, 'solid-pt10-housing.brp');
 }

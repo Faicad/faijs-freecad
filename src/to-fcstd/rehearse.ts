@@ -9,6 +9,7 @@ import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
 import { asPartName } from '@faicad/faijs/identity';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
+import { exportBrep } from '@faicad/faijs/api/export-brep';
 import type { Shape } from '@faicad/faijs/shape/types';
 import { brepOf, getSlot } from '@faicad/faijs/shape';
 import { getBrepApi } from '@faicad/faijs/brep/handle-bridge';
@@ -250,16 +251,24 @@ export async function rehearse(
     return out;
   }
   const shapeNames: string[] = [];
-  const brepShapeNames: string[] = [];
   for (const key of res1.outputs.keys()) {
     const name = String(key);
     const shape = res1.outputs.get(asPartName(name)) as Shape;
     const m = shapeMetrics(shape);
-    out.shapes.set(name, { volume: m.volume, bbox: m.bbox });
+    const fact: ShapeFacts = { volume: m.volume, bbox: m.bbox };
+    out.shapes.set(name, fact);
     out.outputs.push(name);
     shapeNames.push(name);
     // 纯结构 compound（group/assembly）没有自己的 BREP 句柄，跳过 exportBrep。
-    if (shape.positions && shape.indices) brepShapeNames.push(name);
+    // faijs 0.51.x 提供可直调的 exportBrep：直接对第 1 趟的 live Shape 导出，
+    // 不再追加脚本二次执行整段源码（避免重复几何求值与潜在的不确定性）。
+    if (shape.positions && shape.indices) {
+      const brep = exportBrep(shape);
+      if (typeof brep !== 'string' || brep.length === 0) {
+        throw new Error(`exportBrep returned no BREP text for shape '${name}'`);
+      }
+      fact.brep = brep;
+    }
   }
   if (res1.activeValues) {
     for (const [k, v] of res1.activeValues as Map<string, unknown>) {
@@ -297,28 +306,6 @@ export async function rehearse(
     }
   }
 
-  // 第 2 趟：给每个 Shape 输出追加 exportBrep，拿 BREP 文本（FCStd Shape 缓存）。
-  if (brepShapeNames.length > 0) {
-    const exports = brepShapeNames
-      .map((n, i) => `const __fc_brep_${i} = cad.exportBrep(${n})`)
-      .join('\n');
-    const rt2 = createRuntime(ports(assets));
-    const res2 = await rt2.execute(`${code}\n${exports}\n`, params ? { params } : undefined);
-    if (res2.failedAt) {
-      out.failedAt = res2.failedAt;
-      return out;
-    }
-    const active = res2.activeValues as Map<string, unknown> | undefined;
-    if (active) {
-      brepShapeNames.forEach((n, i) => {
-        const brep = active.get(`__fc_brep_${i}` as never);
-        if (typeof brep === 'string' && brep.length > 0) {
-          const f = out.shapes.get(n);
-          if (f) f.brep = brep;
-        }
-      });
-    }
-  }
   return out;
 }
 
