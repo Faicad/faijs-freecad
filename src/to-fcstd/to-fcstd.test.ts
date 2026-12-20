@@ -1230,6 +1230,77 @@ const u = cad.unifySameDomain(b)
     expect(problems).toEqual([]);
   });
 
+  it('Phase 2 参考宏几何对拍：copy / reverseShape / unifySameDomain 的 faijs 结果与 FreeCAD 参考实现不变量一致', async () => {
+    const { existsSync } = await import('node:fs');
+    const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const url = await import('node:url');
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..', '..');
+    const candidates = [
+      process.env.FREECADCMD,
+      'C:\\Users\\zhang\\AppData\\Local\\Programs\\FreeCAD 1.1\\bin\\freecadcmd.exe',
+    ].filter((x): x is string => !!x && existsSync(x));
+    if (candidates.length === 0) return;
+
+    const code = `const b = cad.box(10, 10, 10)
+const b2 = cad.box(10, 10, 10, { pnt: [10, 0, 0] })
+const f = cad.union(b, b2)
+const c = cad.copy(b)
+const r = cad.reverseShape(b)
+const u = cad.unifySameDomain(f)
+`;
+    const facts = await rehearse(code);
+    const cases: { op: string; inputVar: string; outVar: string }[] = [
+      { op: 'copy', inputVar: 'b', outVar: 'c' },
+      { op: 'reverseShape', inputVar: 'b', outVar: 'r' },
+      { op: 'unifySameDomain', inputVar: 'f', outVar: 'u' },
+    ];
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'faijs-op-ref-'));
+    try {
+      const job: { op: string; input: string }[] = [];
+      for (const c of cases) {
+        const inBrep = facts.shapes.get(c.inputVar)?.brep;
+        const outBrep = facts.shapes.get(c.outVar)?.brep;
+        expect(inBrep, `missing input brep ${c.inputVar}`).toBeTruthy();
+        expect(outBrep, `missing output brep ${c.outVar}`).toBeTruthy();
+        const inPath = path.join(dir, `${c.inputVar}.brep`);
+        const outPath = path.join(dir, `${c.outVar}.brep`);
+        await writeFile(inPath, inBrep!, 'utf8');
+        await writeFile(outPath, outBrep!, 'utf8');
+        job.push({ op: c.op, input: inPath }, { op: '__measure', input: outPath });
+      }
+      const jobPath = path.join(dir, 'job.json');
+      await writeFile(jobPath, JSON.stringify(job), 'utf8');
+      const out = await promisify(execFile)(
+        candidates[0]!,
+        [path.join(root, 'scripts', 'dev', 'faijs-op-ref.py')],
+        { timeout: 60000, env: { ...process.env, FAIJS_OP_REF_JOB: jobPath } },
+      );
+      const line = out.stdout.split(/\r?\n/).find((l) => l.startsWith('REF_JOB_JSON:'));
+      expect(line, 'REF_JOB_JSON missing').toBeTruthy();
+      const metrics = JSON.parse(line!.slice('REF_JOB_JSON:'.length)) as {
+        op: string; volume: number; area: number; bbox: number[];
+      }[];
+      expect(metrics).toHaveLength(job.length);
+      for (let i = 0; i < metrics.length; i += 2) {
+        const ref = metrics[i]!;
+        const got = metrics[i + 1]!;
+        expect(ref.volume).toBeGreaterThan(0);
+        expect(got.volume).toBeCloseTo(ref.volume, 3);
+        expect(got.area).toBeCloseTo(ref.area, 2);
+        for (let k = 0; k < 3; k++) {
+          expect(got.bbox[k]!).toBeCloseTo(ref.bbox[k]!, 3);
+          expect(got.bbox[k + 3]!).toBeCloseTo(ref.bbox[k + 3]!, 3);
+        }
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');

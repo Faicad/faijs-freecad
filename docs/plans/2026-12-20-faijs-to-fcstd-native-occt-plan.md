@@ -301,7 +301,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 7. **全量重算校验（真实 FreeCAD 1.1.4）**：`verifyWithFreeCad` 对现有用例在 FreeCAD 打开→`recompute()`→逐对象比对参数与几何：
    - `native` / `composed` / `rebuilt`：打开 → `touch()` → `recompute()`，逐对象与 faijs 期望几何按**等价判据**比较：体积、表面积、bbox、质心、惯性矩在容差内一致；不得只用体积+bbox 作唯一判据。
    - `computed` / `imported` 载体：`recompute()` 后 Shape 与 faijs 期望一致（缓存即结果，Part::Feature 无参数可改）；参数与 notes 齐备。
-8. **op 级参考宏对拍**：每个 `computed` op 在 `scripts/dev/faijs-op-ref.py` 有 FreeCAD Python API（`Part.*` / `OCC.Core.*`）参考实现，dev 测试断言 faijs 内核结果与参考结果按几何不变量一致；参考宏不存在或不一致 → 该 op 不得登记。**当前进度**：框架已建并自检 7 个参考宏（`copy`、`reverseShape`、`unifySameDomain`、`sew`、`sewAndSolidify`、`solidFromFaces`、`halfSpace`）；其余 `REGISTERED_COMPUTED_CALLEES` 成员（`defeature`、`split`、`surface`、曲线族、`text`、`screw` 等）与几何对拍测试待 Phase 2 补齐。
+8. **op 级参考宏对拍**：每个 `computed` op 在 `scripts/dev/faijs-op-ref.py` 有 FreeCAD Python API（`Part.*` / `OCC.Core.*`）参考实现，dev 测试断言 faijs 内核结果与参考结果按几何不变量一致；参考宏不存在或不一致 → 该 op 不得登记。**当前进度**：框架已建并自检 7 个参考宏（`copy`、`reverseShape`、`unifySameDomain`、`sew`、`sewAndSolidify`、`solidFromFaces`、`halfSpace`）；已加 `FAIJS_OP_REF_JOB` JSON 作业模式（`__measure` 读 faijs 导出 BREP 量不变量）与 dev 对拍测试：`copy`、`reverseShape`、`unifySameDomain` 的 faijs 结果与 FreeCAD 参考实现体积/表面积/bbox 一致（`Part.Shape().importBrep` 读 faijs BREP；FreeCAD `CenterOfMass` 对导入 BREP 不可靠，故未纳入判据）；其余 `REGISTERED_COMPUTED_CALLEES` 成员（`defeature`、`split`、`surface`、曲线族、`text`、`screw` 等）的参考宏与对拍测试待补齐。
 9. **（S-A 废除）内嵌 Python 可执行性门禁**：不再适用；改由 7、8 覆盖。
 10. **CLI 端到端**：单文件/批量/`--params`/`--lift-body`/`--assets`/`--report`/gap 拒绝；产物无临时文件泄漏。
 11. **版本基线**：模板与校验锁定 FreeCAD 1.1.4；对其它 FreeCAD 版本不承诺一致性。
@@ -321,7 +321,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 
 ## 7. 实施阶段（S-A）
 
-> 当前进度：**Phase 0 已完成**（v6 文档、IR 词表、`composed` 分类、`computed`/`imported`、删除 `--allow-frozen`、`schema.ts` + 枚举白名单 `templates/enums.generated.ts`、`selfcheck.ts` 脱离 `child_process`、`coverage.ts` 唯一定义、`scripts/dev/fcstd-fixtures.py` + 夹具 `test/fixtures/fcstd/`、`scripts/dev/gen-fcstd-enums.mjs`、`scripts/dev/faijs-op-ref.py` 框架 7 宏、确定性时间戳修复、FREECADCMD 屏蔽确定性测试；测试 51 项全过；另补「schema 与 FreeCAD 1.1.4 夹具一致」测试并按夹具修正 `App::Link.LinkedObject` 为 `App::PropertyXLink`、`App::VarSet` 去 `Placement`、`Part::Fuse/Cut/Common` 去 `Shapes`、`Part::Loft.MaxDegree` 为 `App::PropertyIntegerConstraint`、`Part::Mirroring.Base/Normal` 为 `Position/Direction`、`Sketcher::SketchObject.Constraints` 为 `Sketcher::PropertyConstraintList`、`Part::Offset/Offset2D.Value` 为 `App::PropertyFloat`）；**Phase 1 进行中**：`filletVariable` → native `Part::Fillet`、`clone` → composed `App::Link`、`thicken` → native `Part::Extrusion`（平面草图面）、`offset2d` → native `Part::Offset2D`（单闭合轮廓）已实现（测试 55 项）；其余待实施。
+> 当前进度：**Phase 0 已完成**（v6 文档、IR 词表、`composed` 分类、`computed`/`imported`、删除 `--allow-frozen`、`schema.ts` + 枚举白名单 `templates/enums.generated.ts`、`selfcheck.ts` 脱离 `child_process`、`coverage.ts` 唯一定义、`scripts/dev/fcstd-fixtures.py` + 夹具 `test/fixtures/fcstd/`、`scripts/dev/gen-fcstd-enums.mjs`、`scripts/dev/faijs-op-ref.py` 框架 7 宏、确定性时间戳修复、FREECADCMD 屏蔽确定性测试；测试 51 项全过；另补「schema 与 FreeCAD 1.1.4 夹具一致」测试并按夹具修正 `App::Link.LinkedObject` 为 `App::PropertyXLink`、`App::VarSet` 去 `Placement`、`Part::Fuse/Cut/Common` 去 `Shapes`、`Part::Loft.MaxDegree` 为 `App::PropertyIntegerConstraint`、`Part::Mirroring.Base/Normal` 为 `Position/Direction`、`Sketcher::SketchObject.Constraints` 为 `Sketcher::PropertyConstraintList`、`Part::Offset/Offset2D.Value` 为 `App::PropertyFloat`）；**Phase 1 进行中**：`filletVariable` → native `Part::Fillet`、`clone` → composed `App::Link`、`thicken` → native `Part::Extrusion`（平面草图面）、`offset2d` → native `Part::Offset2D`（单闭合轮廓）、参考宏 JSON 作业对拍（`copy`/`reverseShape`/`unifySameDomain`）已实现（测试 56 项）；其余待实施。
 
 ### Phase 0：模板 schema / 静态自检 / 覆盖率 / 运行时独立性（已完成）
 
@@ -343,7 +343,8 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 
 ### Phase 2：`computed` 登记 op 的 dev 参考对拍与载体固化
 
-- 对 `REGISTERED_COMPUTED_CALLEES` 中每个 op 补 `scripts/dev/faijs-op-ref.py` 参考实现并加 dev 对拍测试；未过对拍的 op 从登记集合移除（回退 gap）。
+- 已完成：`scripts/dev/faijs-op-ref.py` 支持 `FAIJS_OP_REF_JOB` JSON 作业（输入 BREP → 参考宏或 `__measure` → 输出体积/表面积/bbox）；新增对拍测试覆盖 `copy`、`reverseShape`、`unifySameDomain`（faijs 导出 BREP 与 FreeCAD 参考实现体积/表面积/bbox 一致）。
+- 待实施：其余 `REGISTERED_COMPUTED_CALLEES` 的参考宏与对拍；未过对拍的 op 从登记集合移除（回退 gap）。
 - 明确每个 computed op 的 Shape 缓存与 notes（`op-level-computed:<op>`、`op-algorithm`、`source-statement`、`snapshot-no-link`）；补 `copy`、`split` 等单输出/多输出静态判定测试（多输出 → gap）。
 - 校验：`computed` 节点不进入「改参数重算」断言，只验载体可读、`recompute()` 后几何与 faijs 期望一致。
 

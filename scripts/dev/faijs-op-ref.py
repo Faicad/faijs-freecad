@@ -9,6 +9,8 @@
     freecadcmd scripts/dev/faijs-op-ref.py --check  # 同上
 （freecadcmd 会拦截 --list 之类未知选项，参考宏清单见 REF_OPS 或 --list 直接跑 python）
 """
+import json
+import os
 import sys
 
 import FreeCAD
@@ -76,7 +78,51 @@ REF_OPS = {
 }
 
 
+def _metrics(shape):
+    """几何不变量：体积（绝对值）/表面积/bbox/质心。"""
+    bb = shape.BoundBox
+    try:
+        com = shape.CenterOfMass
+        centroid = [com.x, com.y, com.z]
+    except Exception:  # noqa: BLE001
+        centroid = [0.0, 0.0, 0.0]
+    return {
+        "volume": abs(float(getattr(shape, "Volume", 0.0))),
+        "area": float(getattr(shape, "Area", 0.0)),
+        "bbox": [bb.XMin, bb.YMin, bb.ZMin, bb.XMax, bb.YMax, bb.ZMax],
+        "centroid": centroid,
+    }
+
+
+def _run_job(job_path):
+    """按 JSON 作业逐项执行参考宏或 __measure，输出一行 REF_JOB_JSON。"""
+    with open(job_path, "r", encoding="utf-8") as fh:
+        job = json.load(fh)
+    results = []
+    for item in job:
+        op = item["op"]
+        sh = Part.Shape()
+        sh.importBrep(item["input"])
+        if op == "__measure":
+            res = sh
+        else:
+            if op not in REF_OPS:
+                raise RuntimeError("unknown ref op: %s" % op)
+            fn, args = REF_OPS[op]
+            res = fn(sh, args)
+        if res is None or res.isNull():
+            raise RuntimeError("null result for %s" % op)
+        m = _metrics(res)
+        m["op"] = op
+        results.append(m)
+    print("REF_JOB_JSON:" + json.dumps(results))
+
+
 def main():
+    job_path = os.environ.get("FAIJS_OP_REF_JOB")
+    if job_path:
+        _run_job(job_path)
+        return
     # freecadcmd 会往 sys.argv 塞自己的参数，默认直接跑自检。
     box = Part.makeBox(10, 10, 10)
     for name in sorted(REF_OPS):
