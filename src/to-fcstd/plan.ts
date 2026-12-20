@@ -880,6 +880,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
   const primitiveKinds = new Map<string, string>();
   /** 草图节点名 → 已投影几何（供 pocket 复用 profile 几何）。 */
   const sketchGeoms = new Map<string, FcstdSketchGeom[]>();
+  /** 单闭合轮廓草图（wire / 单 contour 的 profile/sketchOnPlane）：offset2d 原生偏移的静态前提。 */
+  const singleLoopSketches = new Set<string>();
   /** 节点名 → 写入 XML 的 Placement（Part::Scale 缩放中心补偿）。 */
   const nodePlacements = new Map<string, FcPlacement>();
   /** assembly 变量名 → 成员节点名列表（求解语句的账本对象）。 */
@@ -1230,6 +1232,11 @@ export function planFcstd(ctx: PlanContext): FcModel {
     sketchNormals.set(name, placementNormal(placement));
     sketchOrigins.set(name, [placement.px, placement.py, placement.pz]);
     sketchGeoms.set(name, fcGeoms);
+    const contourItem = Array.isArray(contours) ? contours[0] : contours;
+    if (!Array.isArray(contours) || contours.length === 1) {
+      const segs = isPlainObject(contourItem) ? contourItem.segments : undefined;
+      if (Array.isArray(segs) && segs.length > 0) singleLoopSketches.add(name);
+    }
     pushNode({ name, type: 'Sketcher::SketchObject', statementId: line.id, fidelity: 'native', props, outputVar: varName, brep: cacheBrep(varName) });
   };
 
@@ -2333,6 +2340,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const v = singleOut(line);
           const name = allocName(v);
           const built = emitSketchObject(line, name, v, geoms, [], IDENTITY_PLACEMENT);
+          if (closed) singleLoopSketches.add(built.name);
           entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: built.fidelity, objects: [built.name] });
           continue;
         }
@@ -2775,6 +2783,58 @@ export function planFcstd(ctx: PlanContext): FcModel {
           props.set('SelfIntersection', fprops.bool(false));
           attachShapeCache(props, v, name);
           pushNode({ name, type: 'Part::Thickness', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          break;
+        }
+        case 'offset2d': {
+          // Phase 1：单闭合轮廓草图 → 原生 Part::Offset2D（Mode=Pipe 得闭合偏移 Wire，Join 0/1/2）。
+          // 其它源（computed 面/多环草图等）走 LineFail → REGISTERED_COMPUTED_CALLEES 的 computed 兜底。
+          const baseVar = shapeRef(positional[0], 'offset2d-profile');
+          const baseName = varToNode.get(baseVar);
+          if (!baseName) fail(`offset2d-profile-unmapped:${baseVar}`);
+          const delta = num(positional[1] ?? named.delta, 'offset2d.delta');
+          if (!Number.isFinite(delta)) fail('offset2d-delta-invalid');
+          const opts = optionsFrom(positional, 2, named);
+          const joinType = opts.joinType === undefined ? 'arc' : String(opts.joinType);
+          const joinCode = joinType === 'arc' ? 0 : joinType === 'tangent' ? 1 : joinType === 'intersection' ? 2 : -1;
+          if (joinCode < 0) fail(`offset2d-joinType-unsupported:${joinType}`);
+          const baseNode = nodes.find((n) => n.name === baseName);
+          if (!baseNode || baseNode.type !== 'Sketcher::SketchObject' || !singleLoopSketches.has(baseName)) {
+            fail(`offset2d-native-requires-single-loop-sketch:${baseNode?.type ?? 'missing'}`);
+          }
+          const v = singleOut(line);
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Source', fprops.link(baseName));
+          props.set('Value', fprops.float(delta, 'App::PropertyFloat'));
+          props.set('Mode', fprops.enum(1)); // Pipe：完整闭合偏移环（Skin/Mode=0 只出半环）
+          props.set('Join', fprops.enum(joinCode));
+          props.set('Fill', fprops.bool(false));
+          props.set('Intersection', fprops.bool(false));
+          props.set('SelfIntersection', fprops.bool(false));
+          attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Offset2D', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+          break;
+        }
+        case 'thicken': {
+          // 平面草图面（cad.profile / sketchOnPlane(as:'face')）沿法向加厚 == 原生 Part::Extrusion。
+          // 非平面草图面（computed 载体等）走 LineFail → REGISTERED_COMPUTED_CALLEES 的 computed 兜底。
+          const baseVar = shapeRef(positional[0], 'thicken-base');
+          const baseName = varToNode.get(baseVar);
+          if (!baseName) fail(`thicken-base-unmapped:${baseVar}`);
+          const thicknessRaw = positional[1] ?? named.thickness;
+          const thickness = num(thicknessRaw, 'thicken.thickness');
+          if (!Number.isFinite(thickness) || thickness === 0) fail('thicken-thickness-invalid');
+          const baseNode = nodes.find((n) => n.name === baseName);
+          if (!baseNode || baseNode.type !== 'Sketcher::SketchObject') {
+            fail(`thicken-native-requires-planar-sketch:${baseNode?.type ?? 'missing'}`);
+          }
+          if (sketchGeoms.get(baseName) === undefined) fail('thicken-sketch-geometry-missing');
+          const dir = sketchNormals.get(baseName);
+          if (!dir) fail('thicken-sketch-normal-missing');
+          const v = singleOut(line);
+          emitExtrusionCore(line, v, baseName, {
+            length: Math.abs(thickness), dir, reversed: thickness < 0, lengthRev: 0,
+          });
           break;
         }
         case 'boolean': {

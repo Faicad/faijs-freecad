@@ -249,6 +249,54 @@ const c = cad.clone(t)
     expect(v.report?.[cnode.name]?.volume ?? 0).toBeCloseTo(1000, 3);
   }, 180000);
 
+  it('offset2d（单闭合轮廓草图）→ 原生 Part::Offset2D（Pipe），FreeCAD 重算包围盒一致', async () => {
+    const cases: [number, number[]][] = [
+      [2, [-2, -2, 0, 12, 12, 0]],
+      [-2, [2, 2, 0, 8, 8, 0]],
+    ];
+    for (const [delta, bbox] of cases) {
+      const code = `const w = cad.wire([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], { closed: true })
+const o = cad.offset2d(w, ${delta})
+`;
+      const res = await convertFaijsToFcstd(code, { label: `offset2d_${delta}` });
+      expect(res.ledger.gaps).toEqual([]);
+      const entry = res.ledger.entries.find((e) => e.callee === 'offset2d')!;
+      expect(entry.disposition).toBe('native');
+      const onode = res.model.nodes.find((n) => n.outputVar === 'o')!;
+      expect(onode.type).toBe('Part::Offset2D');
+      expect(onode.fidelity).toBe('native');
+      expect(onode.props.get('Mode')).toMatchObject({ tag: 'int', value: 1 });
+      const v = await verifyWithFreeCad(res.bytes, res.expected);
+      expect(v.ran).toBe(true);
+      expect(v.problems).toEqual([]);
+      const got = v.report?.[onode.name]?.bbox ?? [];
+      for (let i = 0; i < 6; i++) expect(got[i]).toBeCloseTo(bbox[i]!, 3);
+    }
+  }, 180000);
+
+  it('thicken（平面 profile 面，正/负厚度）→ 原生 Part::Extrusion，FreeCAD 重算体积与包围盒一致', async () => {
+    const face = `const face = cad.profile({ contours: [{ segments: [
+  { kind: 'line', x1: -10, y1: -10, x2: 10, y2: -10 },
+  { kind: 'line', x1: 10, y1: -10, x2: 10, y2: 10 },
+  { kind: 'line', x1: 10, y1: 10, x2: -10, y2: 10 },
+  { kind: 'line', x1: -10, y1: 10, x2: -10, y2: -10 },
+] }] })
+`;
+    for (const thickness of [2, -2]) {
+      const res = await convertFaijsToFcstd(`${face}const s = cad.thicken(face, ${thickness})\n`, { label: `thicken${thickness}` });
+      expect(res.ledger.gaps).toEqual([]);
+      const entry = res.ledger.entries.find((e) => e.callee === 'thicken')!;
+      expect(entry.disposition).toBe('native');
+      const snode = res.model.nodes.find((n) => n.outputVar === 's')!;
+      expect(snode.type).toBe('Part::Extrusion');
+      expect(snode.fidelity).toBe('native');
+      const v = await verifyWithFreeCad(res.bytes, res.expected);
+      expect(v.ran).toBe(true);
+      expect(v.problems).toEqual([]);
+      expect(v.report?.[snode.name]?.volume ?? 0).toBeCloseTo(800, 3);
+    }
+  }, 180000);
+
   it('S-A 无通用冻结兜底：旧 allowFrozen 选项被忽略，显式 gap 仍拒绝', async () => {
     const code = `const b = cad.box(10, 10, 10)
 b.setFaceColor([0], '#00ff00')
