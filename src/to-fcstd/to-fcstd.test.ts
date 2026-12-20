@@ -1653,6 +1653,23 @@ const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: '
     expect(res.got.volume).toBeCloseTo(600, 2);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：dxfExtrude（10×10 闭合 LWPOLYLINE 归一 20 挤出 5）', async () => {
+    const dxf = [
+      '0', 'SECTION', '2', 'ENTITIES',
+      '0', 'LWPOLYLINE', '8', 'P', '90', '4', '70', '1',
+      '10', '0', '20', '0',
+      '10', '10', '20', '0',
+      '10', '10', '20', '10',
+      '10', '0', '20', '10',
+      '0', 'ENDSEC', '0', 'EOF',
+    ].join('\n');
+    const code = `const g = cad.dxfExtrude({ dxf: ${JSON.stringify(dxf)}, depth: 5, targetLongSide: 20 })
+`;
+    const res = await runOpRefParity('dxfExtrude', code, [], 'g', { dxf, depth: 5, targetLongSide: 20 });
+    if (!res) return;
+    expect(res.got.volume).toBeCloseTo(2000, 2);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');

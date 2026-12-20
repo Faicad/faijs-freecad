@@ -164,6 +164,68 @@ def ref_split(shape, args=None):
     return Part.makeCompound(pieces)
 
 
+def ref_dxfExtrude(shape, args=None):
+    """DXF 挤出：FreeCAD importDXF 读入 → 闭合 wire 建面 → 缩放到 targetLongSide → 挤出 depth → 居中、Z 底 0。"""
+    import tempfile
+
+    a = args or {}
+    dxf = a.get("dxf", "")
+    depth = float(a.get("depth", 5))
+    target = float(a.get("targetLongSide", 20))
+    fd, path = tempfile.mkstemp(suffix=".dxf")
+    os.close(fd)
+    doc = FreeCAD.newDocument("ref_dxfExtrude")
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(dxf)
+        import importDXF
+
+        importDXF.insert(path, doc.Name)
+        cands = [
+            o.Shape.copy()
+            for o in doc.Objects
+            if hasattr(o, "Shape") and o.Shape is not None and len(o.Shape.Edges) > 0
+        ]
+        if not cands:
+            raise RuntimeError("importDXF produced no shapes")
+        base_shape = cands[0]
+        if base_shape.ShapeType == "Wire":
+            base_shape = Part.Face(base_shape)
+        elif base_shape.ShapeType != "Face":
+            base_shape = Part.Face(base_shape.Wires[0])
+        bb = base_shape.BoundBox
+        long_side = max(bb.XLength, bb.YLength)
+        scale = target / long_side if long_side > 0 else 1.0
+        if abs(scale - 1.0) > 1e-12:
+            m = FreeCAD.Matrix()
+            m.scale(scale, scale, 1.0)
+            base_shape = base_shape.transformGeometry(m)
+        base = doc.addObject("Part::Feature", "Base")
+        base.Shape = base_shape
+        ex = doc.addObject("Part::Extrusion", "Ex")
+        ex.Base = base
+        ex.Solid = True
+        ex.LengthFwd = abs(depth)
+        ex.LengthRev = 0.0
+        if depth < 0:
+            ex.LengthFwd, ex.LengthRev = 0.0, abs(depth)
+        doc.recompute()
+        res = ex.Shape.copy()
+        bb = res.BoundBox
+        res.translate(FreeCAD.Vector(
+            -(bb.XMin + bb.XMax) / 2.0,
+            -(bb.YMin + bb.YMax) / 2.0,
+            -bb.ZMin,
+        ))
+        return res
+    finally:
+        FreeCAD.closeDocument(doc.Name)
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
 def ref_svgExtrude(shape, args=None):
     """SVG 挤出：FreeCAD importSVG 读入 → 缩放到 targetLongSide → 挤出 depth → XY 居中、Z 底 0。"""
     import tempfile
@@ -469,6 +531,7 @@ REF_OPS = {
     "fai_drill_tapper": (ref_drill, {}),
     "text": (ref_text, {}),
     "svgExtrude": (ref_svgExtrude, {}),
+    "dxfExtrude": (ref_dxfExtrude, {}),
 }
 
 
@@ -609,6 +672,20 @@ def main():
                 res = fn(None, {
                     "svg": '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="0" y="0" width="20" height="10"/></svg>',
                     "depth": 3,
+                    "targetLongSide": 20,
+                })
+            elif name == "dxfExtrude":
+                res = fn(None, {
+                    "dxf": "\n".join([
+                        "0", "SECTION", "2", "ENTITIES",
+                        "0", "LWPOLYLINE", "8", "P", "90", "4", "70", "1",
+                        "10", "0", "20", "0",
+                        "10", "10", "20", "0",
+                        "10", "10", "20", "10",
+                        "10", "0", "20", "10",
+                        "0", "ENDSEC", "0", "EOF",
+                    ]),
+                    "depth": 5,
                     "targetLongSide": 20,
                 })
             elif name == "faceFromWire":
