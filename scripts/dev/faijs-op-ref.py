@@ -164,6 +164,38 @@ def ref_split(shape, args=None):
     return Part.makeCompound(pieces)
 
 
+def ref_text(shape, args=None):
+    """文字实体：FreeCAD Draft.make_shapestring + Part::Extrusion（同默认字体），按 faijs 口径居中。"""
+    import Draft
+
+    a = args or {}
+    font = a.get("font") or r"C:\my\faijs\packages\core\src\assets\fonts\OpenSans-Regular.ttf"
+    text = a.get("text", "X")
+    size = float(a.get("size", 10))
+    depth = float(a.get("depth", 2))
+    doc = FreeCAD.newDocument("ref_text")
+    try:
+        # faijs 的 size 是 em 字号；Draft.make_shapestring 的 Size 是字形大写字高
+        # （OpenSans-Regular capHeight/unitsPerEm = 1462/2048 = 0.7138671875）
+        ss = Draft.make_shapestring(text, font, size * 0.7138671875)
+        ex = doc.addObject("Part::Extrusion", "Ex")
+        ex.Base = ss
+        ex.Solid = True
+        ex.LengthFwd = abs(depth) / 2.0
+        ex.LengthRev = abs(depth) / 2.0
+        if depth < 0:
+            ex.LengthFwd, ex.LengthRev = ex.LengthRev, ex.LengthFwd
+        doc.recompute()
+        res = ex.Shape.copy()
+        bb = res.BoundBox
+        cx = (bb.XMin + bb.XMax) / 2.0
+        cz = (bb.ZMin + bb.ZMax) / 2.0
+        res.translate(FreeCAD.Vector(-cx, -bb.YMin, -cz))
+        return res
+    finally:
+        FreeCAD.closeDocument(doc.Name)
+
+
 def ref_drill(shape, args=None):
     """钻孔：FreeCAD 圆柱布尔差集（直径 / 深度 / 起点 / 方向）。"""
     a = args or {}
@@ -383,6 +415,7 @@ REF_OPS = {
     "sweepRaw": (ref_sweepRaw, {}),
     "fai_drill": (ref_drill, {}),
     "fai_drill_tapper": (ref_drill, {}),
+    "text": (ref_text, {}),
 }
 
 
@@ -517,6 +550,8 @@ def main():
                     "position": [0, 0, 10],
                     "direction": [0, 0, -1],
                 })
+            elif name == "text":
+                res = fn(None, {"text": "X", "size": 10, "depth": 2})
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),

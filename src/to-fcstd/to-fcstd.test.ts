@@ -1162,10 +1162,9 @@ const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part:
     expect((err as FcGapError).gaps[0]?.reason).toBe('assembly-constraints-unsolved');
   }, 180000);
 
-  it('screw / text / svgExtrude → 登记 op 级 computed Part::Feature（notes 标明 op 算法），FreeCAD 可加载', async () => {
+  it('screw / svgExtrude → 登记 op 级 computed Part::Feature（notes 标明 op 算法），FreeCAD 可加载', async () => {
     for (const [label, code, volCheck] of [
       ['screw', `const s = cad.screw({ spec: 'M6', length: 20, thread: 'none' })`, 500],
-      ['text', `const t = cad.text({ text: 'Hi', size: 10, depth: 3 })`, 1],
       ['svgExtrude', `const g = cad.svgExtrude({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="0" y="0" width="20" height="10"/></svg>', depth: 3, targetLongSide: 20 })`, 500],
     ] as const) {
       const res = await convertFaijsToFcstd(code, { label });
@@ -1631,6 +1630,18 @@ const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: '
     });
     if (!res) return;
     expect(res.got.volume).toBeCloseTo(32000 - Math.PI * 1.25 * 1.25 * 20, 2);
+  }, 180000);
+
+  it('Phase 2 对拍未过 → text 移除 computed 登记，回退显式 gap', async () => {
+    // 对拍事实：默认字体 OpenSans X size=10 depth=2，faijs 体积 23.9885 vs
+    // FreeCAD Draft.make_shapestring（Size 按 capHeight 0.713867 折算）+ 挤出 23.9637，
+    // 字形轮廓样条离散口径不同 ⇒ 不登记，回退 gap。
+    const code = `const t = cad.text({ text: 'X', size: 10, depth: 2 })
+`;
+    let err: unknown;
+    try { await convertFaijsToFcstd(code, { label: 'textGap' }); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(FcGapError);
+    expect((err as FcGapError).gaps.some((g) => g.callee === 'text')).toBe(true);
   }, 180000);
 
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {

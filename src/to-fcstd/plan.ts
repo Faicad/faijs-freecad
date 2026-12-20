@@ -62,7 +62,7 @@ const REGISTERED_COMPUTED_CALLEES = new Set([
   'defeature', 'sew', 'sewAndSolidify', 'solidFromFaces', 'reverseShape',
   'unifySameDomain', 'split', 'sectionByPlane', 'surface',
   'fai_drill', 'fai_drill_tapper', 'thicken', 'draft', 'draftPrism', 'loftAdvanced', 'sweepRaw',
-  'text', 'screw', 'svgExtrude', 'dxfExtrude',
+  'screw', 'svgExtrude', 'dxfExtrude',
   'edge', 'circleArc', 'ellipseEdge', 'ellipseArc', 'tangentArc',
   'wireFromEdges', 'faceFromWire',
 ]);
@@ -3074,7 +3074,6 @@ export function planFcstd(ctx: PlanContext): FcModel {
           break;
         }
         case 'screw':
-        case 'text':
         case 'svgExtrude':
         case 'dxfExtrude': {
           // S-A §4.6：faijs 内核已完整算出几何（螺纹/字体/SVG 轮廓）；FreeCAD 无等价原生对象类型

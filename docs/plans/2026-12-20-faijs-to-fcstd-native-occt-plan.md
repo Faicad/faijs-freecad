@@ -246,7 +246,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 
 | op | 目标对象 | 处置 | 说明 / 状态 |
 | --- | --- | --- | --- |
-| `text` | `Part::Feature` 载体（当前）；Phase 3 可升级 `Draft::ShapeString` + `Part::Extrusion` | computed | 已实现 computed（`op-level-computed:text`）；字体轮廓由 faijs JS 字体解析；运行时**不得调用** FreeCAD `Draft.make_shapestring`；字体缺失 → gap |
+| `text` | `Part::Feature` 载体（当前）；Phase 3 可升级 `Draft::ShapeString` + `Part::Extrusion` | gap | 参考对拍未过：默认字体 OpenSans `X` size=10 depth=2，faijs 体积 23.9885 vs FreeCAD `Draft.make_shapestring` + 挤出 23.9637（字形样条离散口径不同）→ 已从 computed 登记移除，回退显式 gap；运行时**不得调用** FreeCAD `Draft.make_shapestring` |
 | `svgExtrude` / `dxfExtrude` | `Part::Feature` 载体（当前）；Phase 3 可升级 Sketch + Extrusion | computed | 已实现 computed（`op-level-computed:svgExtrude`/`dxfExtrude`）；轮廓解析用 faijs JS；保留 placement/scale；解析不了 → gap |
 | `screw` | `Part::Feature` 载体（当前）；Phase 3 可升级 `Part::Helix` + `Part::Sweep` | computed | 已实现 computed（`op-level-computed:screw`）；规格表由 faijs facts 提供；不得另算一套规格 |
 | `import_brep` | 资产字节由 JS 读入 → `Part::Feature` + Shape | imported | 已实现（`imported`）；缺 asset 显式 gap；节点名/依赖/下游链接保留 |
