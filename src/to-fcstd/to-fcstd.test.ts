@@ -54,7 +54,7 @@ async function runOpRefParity(op: string, code: string, inputVars: string[], out
       { timeout: 60000, env: { ...process.env, FAIJS_OP_REF_JOB: jobPath } },
     );
     const line = out.stdout.split(/\r?\n/).find((l) => l.startsWith('REF_JOB_JSON:'));
-    expect(line, 'REF_JOB_JSON missing').toBeTruthy();
+    expect(line, `REF_JOB_JSON missing; stdout=${out.stdout}; stderr=${out.stderr}`).toBeTruthy();
     const metrics = JSON.parse(line!.slice('REF_JOB_JSON:'.length)) as {
       op: string; volume: number; area: number; bbox: number[];
     }[];
@@ -1402,6 +1402,32 @@ const face = cad.faceFromWire(w0)
     const res = await runOpRefParity('sewAndSolidify', `${CUBE_FACES_CODE}const s = cad.sewAndSolidify(faces)\n`, ['w0', 'w1', 'w2', 'w3', 'w4', 'w5'], 's');
     if (!res) return;
     expect(res.got.volume).toBeCloseTo(1000, 3);
+  }, 180000);
+
+  it('Phase 2 对拍未过 → removeHolesFromFace 移除 computed 登记，回退显式 gap', async () => {
+    // 对拍事实（dev FreeCAD 1.1.4）：faijs 内核输出去孔后面积仍为 300（孔未移除），
+    // 参考实现（Face.removeInternalWires）为 400 ⇒ 不发货，从登记集合移除。
+    const code = `const f = cad.profile({ contours: [
+  { segments: [
+    { kind: 'line', x1: 0, y1: 0, x2: 20, y2: 0 },
+    { kind: 'line', x1: 20, y1: 0, x2: 20, y2: 20 },
+    { kind: 'line', x1: 20, y1: 20, x2: 0, y2: 20 },
+    { kind: 'line', x1: 0, y1: 20, x2: 0, y2: 0 },
+  ] },
+  { segments: [
+    { kind: 'line', x1: 5, y1: 5, x2: 15, y2: 5 },
+    { kind: 'line', x1: 15, y1: 5, x2: 15, y2: 15 },
+    { kind: 'line', x1: 15, y1: 15, x2: 5, y2: 15 },
+    { kind: 'line', x1: 5, y1: 15, x2: 5, y2: 5 },
+  ] },
+] })
+const p = cad.removeHolesFromFace(f)
+`;
+    let err: unknown;
+    try { await convertFaijsToFcstd(code, { label: 'removeHolesGap' }); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(FcGapError);
+    const gaps = (err as FcGapError).gaps;
+    expect(gaps.some((g) => g.callee === 'removeHolesFromFace')).toBe(true);
   }, 180000);
 
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {

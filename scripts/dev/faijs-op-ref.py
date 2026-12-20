@@ -97,6 +97,19 @@ def ref_faceFromWire(shape, args=None):
     return Part.Face(wire)
 
 
+def ref_removeHolesFromFace(shape, args=None):
+    """去孔：FreeCAD Face.removeInternalWires（外环重建）。"""
+    sh = shape if not isinstance(shape, list) else shape[0]
+    face = sh if sh.ShapeType == "Face" else sh.Faces[0]
+    try:
+        res = face.removeInternalWires()
+        if res is not None and not res.isNull():
+            return res
+    except Exception:  # noqa: BLE001
+        pass
+    return Part.Face(face.Wires[0])
+
+
 REF_OPS = {
     "copy": (ref_copy, {}),
     "reverseShape": (ref_reverseShape, {}),
@@ -107,6 +120,7 @@ REF_OPS = {
     "halfSpace": (ref_halfSpace, {}),
     "wireFromEdges": (ref_wireFromEdges, {}),
     "faceFromWire": (ref_faceFromWire, {}),
+    "removeHolesFromFace": (ref_removeHolesFromFace, {}),
 }
 
 
