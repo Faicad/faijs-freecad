@@ -1706,6 +1706,7 @@ const s = cad.thicken(f, 2)
     if (candidates.length === 0) return; // 无本机 FreeCAD 时跳过 dev 自检
     const out = await promisify(execFile)(candidates[0]!, [path.join(root, 'scripts', 'dev', 'faijs-op-ref.py')], { timeout: 60000 });
     expect(out.stdout).toContain('REF_CHECK_OK');
+    expect(out.stdout).toContain('REF_CHECK_OK 32 ops');
     expect(out.stdout).toContain('REF_OK:unifySameDomain');
   }, 90000);
 });
