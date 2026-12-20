@@ -1203,7 +1203,13 @@ describe('M4.6c Pad UpToLast/UpToFirst (extrude-upto-face §4.3-C2)', () => {
     }
   });
 
-  it('translates Pad UpToFirst as cad.extrude upTo:"first"', () => {
+  // C3-D4 (2026-12-20, bench)：FreeCAD 的 UpToFirst/UpToLast 语义是「沿拉伸
+  // 方向遇到的第 1 / 最后 1 个面」，内核 `'first'`/`'last'` 则是以 base bbox
+  // 中心为原点的近/远端面。轮廓面贴 base 边界时（bench 里从表面入刀的典型
+  // 情形），`'first'` 的截断面落在轮廓面上 ⇒ 切深≈0，所以 UpToFirst 改发
+  // `'next'`（实测 9a876c182b Extrude2 真值切深=整块 70）。UpToLast 仍是
+  // `'last'`——两种语义在「最远面」上一致。
+  it('translates Pad UpToFirst as cad.extrude upTo:"next" (C3-D4)', () => {
     const base = obj('PartDesign::Pad', 'BasePad', [enumProp('Type', '0'), linkProp('Profile', 'Sketch0')]);
     const pad = obj('PartDesign::Pad', 'Pad001', [
       linkProp('Profile', 'Sketch001'),
@@ -1219,7 +1225,7 @@ describe('M4.6c Pad UpToLast/UpToFirst (extrude-upto-face §4.3-C2)', () => {
     if (v.kind === 'translated') {
       const call = v.calls[0]!;
       expect(call.op).toBe('cad.extrude');
-      expect(call.params.upTo).toBe('first');
+      expect(call.params.upTo).toBe('next');
       const bf = call.params.baseFeature;
       expect(isJsExpr(bf) ? bf.__jsExpr : bf).toBe('base0');
       expect(v.reason).toBe('pad-UpToFirst-via-baseFeature');

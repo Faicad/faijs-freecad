@@ -34,7 +34,7 @@ import type { FcstdDocument, FcstdObject } from './document.js';
 import { memberText, type FcstdArchive } from './unpack.js';
 import { shapeBrpFile } from './external-geo.js';
 import { placementOf, quatToMatrix, applyPlacement, type Placement } from './placement.js';
-import { featureTypeOf, resolveAxisRef } from './feature-translate.js';
+import { featureTypeOf, resolveAxisRef, sideModeOf, sideReach, type SideMode } from './feature-translate.js';
 
 /** 一条边的指纹：两端顶点坐标（0.1 nm 量化、排序），构造史无关。 */
 export type EdgeFp = [number, number, number][];
@@ -476,17 +476,17 @@ function singleStepShape(
       }
       if (!isPad && ftype === 'ThroughAll') {
         const len = 1e6;
-        if (propBool(obj, 'Midplane')) {
-          // N-5.3: ThroughAll + Midplane — mirror the RUNTIME emission
-          // (feature-translate.ts:1539-1552): two half prisms (±len/2) about
-          // the sketch plane, FUSED into a symmetric prism, then subtracted
-          // from the base. A one-sided prism diverges from the runtime domain
-          // (fuse seam + asymmetric edge population) — census: 13 of the 18
-          // ThroughAll pockets in the N-5.3 target set carry Midplane, and the
-          // one-sided construction made their chain replay cut fail (Rib AA/AB)
-          // or drift (SelfieCAT / Lego). Reversed is a geometric no-op on a
-          // symmetric prism (same rationale as the Length branch below).
-          const half = len / 2;
+        // FC ≥1.1：SideType 承载单侧/两侧/对称（旧 Midplane 仅 ≤1.0 文件），
+        // 镜像运行期发射时按同一 reach 口径，见 feature-translate.sideReach。
+        const side: SideMode = sideModeOf(obj);
+        if (side !== 'one') {
+          const half = sideReach(len, side);
+          // N-5.3: ThroughAll + 非单侧 — mirror the RUNTIME emission
+          // （feature-translate 的 Pocket SideMode 分支）：两个棱柱关于草图
+          // 平面对称、FUSE 成对称棱柱，再从基体减掉。单侧棱柱与运行期口径
+          // 分叉（fuse 缝 + 非对称边分布）——census: 18 个 ThroughAll 口袋里
+          // 13 个带对称属性，单侧构造会让链重放切失败或漂移。Reversed 在对称
+          // 棱柱上是几何无操作（与 Length 分支同理）。
           let pos: unknown;
           let neg: unknown;
           let shape: unknown;
@@ -520,16 +520,15 @@ function singleStepShape(
       if (len === undefined || len === 0) return { ok: false, reason: 'missing/zero Length' };
       const intoMaterial = !isPad;
       const sign = (intoMaterial !== reversed ? -1 : 1);
-      if (propBool(obj, 'Midplane')) {
-        // N-4.3 (2026-10-15): midplane replay — mirror the RUNTIME emission
-        // (feature-translate.ts:1381-1391): two half prisms about the sketch
-        // plane, fused. The remap's consumer is the runtime edgeRef, so the
-        // replay must model the same construction the emitted chain builds;
-        // a single translated full-length prism would produce a different
-        // edge population (fuse split seams) and silently poison the map.
-        // Reversed is a geometric no-op on a symmetric prism. Census: 57
-        // products (all Body-ful, all `Profile` era) carried this gap.
-        const half = len / 2;
+      // 同 ThroughAll 分支：SideType（FC ≥1.1）优先，旧 Midplane 兜底。
+      const side: SideMode = sideModeOf(obj);
+      if (side !== 'one') {
+        const half = sideReach(len, side);
+        // N-4.3 (2026-10-15): 对称重放——镜像运行期发射（feature-translate 的
+        // Pad SideMode 分支）：两个棱柱关于草图平面对称、FUSE。remap 的消费者
+        // 是运行期 edgeRef，重放必须与发射链的构造一致；单个全长平移棱柱会产生
+        // 不同的边分布（fuse 分裂缝）并静默污染映射表。Reversed 在对称棱柱上
+        // 是几何无操作。Census: 57 件产品（全部 Body-ful、`Profile` 时代）带此形态。
         let pos: unknown;
         let neg: unknown;
         let shape: unknown;

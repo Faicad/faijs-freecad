@@ -223,8 +223,18 @@ export function parseGeometryList(prop: FcstdProperty): ParsedSketchGeom[] {
         const cy = num(a, 'CenterY');
         const cz = num(a, 'CenterZ');
         const r = num(a, 'Radius');
-        const sa = num(a, 'StartAngle');
-        const ea = num(a, 'EndAngle');
+        // FC serializes StartAngle/EndAngle in the circle's LOCAL frame:
+        // GeomArcOfCircle::Value(u) = Center + R·(cos(AngleXU+u),
+        // sin(AngleXU+u)) (FC 1.1 实测). The canonical/planegcs record this
+        // repo feeds (`startAngle`/`endAngle`, see faijs project.js
+        // toFreeCadGeoms) is an ABSOLUTE polar angle, so AngleXU must be
+        // folded in here. Ignoring it collapsed distinct arcs that share
+        // center/radius/parameter-range but differ only in AngleXU —
+        // eb444124c9 Sketch001 has three such r=6.5 arcs (AngleXU =
+        // 0, ±2π/3) and the generated profile lost ~136 mm².
+        const axu = num(a, 'AngleXU');
+        const sa = num(a, 'StartAngle') + axu;
+        const ea = num(a, 'EndAngle') + axu;
         geoms.push({
           kind: 'arc',
           index, cx, cy, cz, radius: r, startAngle: sa, endAngle: ea,
@@ -497,6 +507,15 @@ export function parseConstraintList(prop: FcstdProperty): SketchCon[] {
       const ids = eids.split(/\s+/).map(Number);
       const poss = eposs.split(/\s+/).map(Number);
       for (let i = 0; i < ids.length; i++) {
+        // GeoUndef (-2000) 在 ElementIds 里同样是「槽位未使用」占位，不是几何。
+        // 不过滤的后果（2026-12-20 bench 实测，freecad-0280cda4fc）：FreeCAD 把
+        // 线长存成 `Distance` + Second=GeoUndef，ElementIds="0 -2000 -2000"
+        // 让投影得到 2 个 ref，core 因此发射
+        // `distance(a=line, b={index:-2000})`——运行期必抛
+        // `E_SKETCHC_BAD_REF: index -2000 out of range`，即转换期静态判定 L0
+        // 但产物必炸（违反「禁止运行期尝试」铁律）。过滤后 1-ref Distance
+        // 会被 core 正确投影为 `length`。
+        if (ids[i] === -2000) continue;
         refs.push({ geoId: ids[i]!, pos: poss[i] ?? 0 });
       }
     } else {

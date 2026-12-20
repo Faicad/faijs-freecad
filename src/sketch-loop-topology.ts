@@ -106,6 +106,127 @@ export function openChainIsContinuous(geoms: SketchGeom[], tol = 1e-6): boolean 
 }
 
 /**
+ * GOTCHA（2026-12-20，fixtures/bench freecad-805633e8a2 Sketch004 / -65b5cf6dcd）：
+ * `contour.js::reverseSeg` 对样条**只交换端点坐标**，并不反转曲线数据
+ * （注释自认 "requires knot reversal + weight reversal"）。于是闭轮廓里一旦
+ * DFS 需要反向穿过一条 bspline，链内相邻段在放置管线重放时就对不上：实测
+ * 报 `E_PROFILE_OPEN: segment N ends at [x,y] but next point is [x',y']`，
+ * 差值恰是该样条两端点间距（805633 约 1.0mm）。线段/圆弧的 reverseSeg 会
+ * 完整翻转自身字段，只有样条有这个洞。
+ *
+ * 修法（转换器侧、静态可判）：发射前把每条闭轮廓/开放链**预定向**——按
+ * `extractContours` 的同一 DFS 语义找出会被反向的样条，用精确的 NURBS 反向
+ * （极点逆序 + 节点向量关于域中点反射 + 权重逆序）改写其数据。这样运行期
+ * DFS 沿链正向走，永远不会再反向样条。几何集合不变（同一条曲线），只是参数
+ * 方向反过来，因此体积/轮廓 parity 不受影响。
+ *
+ * 迭代到不动点：翻转一条样条会改变 DFS 的候选匹配，最多 6 轮；仍失败则原样
+ * 返回（运行期照旧报错，不掩盖）。
+ */
+
+/** Exact reversal of a canonical bspline geometry (same curve, opposite parameter direction). */
+function reverseBspline(g: Extract<SketchGeom, { kind: 'bspline' }>): SketchGeom {
+  const d0 = g.knots[0]!;
+  const d1 = g.knots[g.knots.length - 1]!;
+  const reflect = (u: number): number => d1 - (u - d0);
+  return {
+    ...g,
+    poles: [...g.poles].reverse(),
+    knots: [...g.knots].reverse().map(reflect),
+    ...(g.weights ? { weights: [...g.weights].reverse() } : {}),
+  };
+}
+
+interface ChainPoolEntry { i: number; a: P; b: P; reversed: boolean }
+
+/** Run the `extractContours` DFS semantics over `entries` and report which geom indices it traverses backwards. */
+function dfsReversedIndices(entries: ChainPoolEntry[], tol: number): Set<number> {
+  const near = (p: P, q: P): boolean => Math.hypot(p.x - q.x, p.y - q.y) <= tol;
+  const used = new Array<boolean>(entries.length).fill(false);
+  const reversed = new Set<number>();
+  // Map entry position → geom index for reporting; entries preserve geom order.
+  for (let s = 0; s < entries.length; s++) {
+    if (used[s]) continue;
+    used[s] = true;
+    const head = entries[s]!.a;
+    const walk: number[] = [];
+    const dfs = (tail: P): boolean => {
+      if (walk.length > 0 && near(tail, head)) return true;
+      for (let c = 0; c < entries.length; c++) {
+        if (used[c]) continue;
+        const cand = entries[c]!;
+        used[c] = true;
+        let ok = false;
+        if (near(tail, cand.a)) {
+          walk.push(c);
+          ok = dfs(cand.b);
+        } else if (near(tail, cand.b)) {
+          walk.push(c);
+          reversed.add(cand.i);
+          ok = dfs(cand.a);
+        }
+        if (ok) return true;
+        used[c] = false;
+        walk.pop();
+      }
+      return false;
+    };
+    if (!dfs(entries[s]!.b)) {
+      // Unclosed chain (open profile emitted as wire): the authored-order walk is
+      // what chainOpenSegments will do. Record its backwards traversals instead.
+      // Reset and replay the linear authored walk.
+      reversed.clear();
+      let tail: P | undefined;
+      for (let c = 0; c < entries.length; c++) {
+        const e = entries[c]!;
+        if (tail === undefined) { tail = e.b; continue; }
+        if (near(tail, e.a)) { tail = e.b; continue; }
+        if (near(tail, e.b)) { reversed.add(e.i); tail = e.a; continue; }
+        break; // disjoint — nothing more to learn
+      }
+      return reversed;
+    }
+  }
+  return reversed;
+}
+
+/**
+ * Pre-orient a sketch's bspline geometry so the run-time contour walk never has
+ * to reverse a spline ({@link reverseBspline} exact reversal). Returns NEW geoms
+ * (same order / same indices / same constraints refs) — inputs are never mutated.
+ *
+ * @param geoms canonical sketch geometry (would-be `cad.createSketch` inputs)
+ * @returns geoms with any DFS-reversed bspline replaced by its exact opposite
+ */
+export function orientSplinesForClosure(geoms: readonly SketchGeom[]): SketchGeom[] {
+  const out: SketchGeom[] = geoms.map((g) => ({ ...g }) as SketchGeom);
+  const chainable = (g: SketchGeom): g is Extract<SketchGeom, { kind: 'line' | 'arc' | 'bspline' }> =>
+    !g.construction && (g.kind === 'line' || g.kind === 'arc' || g.kind === 'bspline');
+  const entriesOf = (): ChainPoolEntry[] => {
+    const list: ChainPoolEntry[] = [];
+    for (let i = 0; i < out.length; i++) {
+      const g = out[i]!;
+      if (!chainable(g)) continue;
+      const ends = endpointPair(g);
+      if (!ends) continue;
+      list.push({ i, a: ends[0], b: ends[1], reversed: false });
+    }
+    return list;
+  };
+  for (let round = 0; round < 6; round++) {
+    const rev = dfsReversedIndices(entriesOf(), 1e-7);
+    const bsplines = [...rev].filter((i) => out[i]!.kind === 'bspline');
+    if (bsplines.length === 0) return out;
+    for (const i of bsplines) {
+      const g = out[i] as Extract<SketchGeom, { kind: 'bspline' }>;
+      if (g.periodic) continue; // periodic reversal is a different transform — leave it
+      out[i] = reverseBspline(g);
+    }
+  }
+  return out;
+}
+
+/**
  * Decide whether canonical sketch geometry + constraints guarantee a closed
  * profile loop (gate for baking a parametric `cad.createSketch`).
  *

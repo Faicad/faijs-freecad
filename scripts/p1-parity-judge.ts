@@ -50,7 +50,17 @@ const truthMap = new Map<string, { ok: boolean; step?: string; error?: string }>
   }
 }
 
-interface RunRow { rel: string; stem: string; converted: boolean; ran: boolean; convertError?: string; runError?: string }
+interface RunRow {
+  // bench-sweep 的行用 `file`（语料 basename）；p1-parity-run 用 `rel`。
+  // 两者都指向 truth.jsonl 的 `file` 键，所以取 `rel ?? file`。
+  rel?: string;
+  file?: string;
+  stem: string;
+  converted: boolean;
+  ran: boolean;
+  convertError?: string;
+  runError?: string;
+}
 const runRows: RunRow[] = [];
 {
   const p = join(RUN, 'rows.jsonl');
@@ -114,12 +124,18 @@ function judgeOne(truthStep: string, candStep: string): Promise<Record<string, u
 const pairs: { rel: string; truthStep: string; candStep: string }[] = [];
 let nNoTruth = 0, nNoRun = 0, nNoStep = 0;
 for (const row of runRows.slice(0, LIMIT === Infinity ? undefined : LIMIT)) {
-  const t = truthMap.get(row.rel);
+  const rel = row.rel ?? row.file;
+  if (!rel) continue;
+  const t = truthMap.get(rel);
   if (!t?.ok || !t.step) { nNoTruth++; continue; }
   if (!row.ran || !row.steps?.length) { nNoRun++; continue; }
-  const cand = join(RUN, row.steps[0]!);
-  if (!existsSync(cand)) { nNoStep++; continue; }
-  pairs.push({ rel: row.rel, truthStep: join(TRUTH, 'steps', t.step), candStep: cand });
+  // p1-parity-run 把 STEP 平铺在 RUN 根下；bench-sweep 放在 RUN/steps/ 子目录。
+  // 两种布局都认，缺失才计入 nNoStep。
+  const candRel = row.steps[0]!;
+  const cand = [join(RUN, candRel), join(RUN, 'steps', candRel)]
+    .find((p) => existsSync(p));
+  if (!cand) { nNoStep++; continue; }
+  pairs.push({ rel, truthStep: join(TRUTH, 'steps', t.step), candStep: cand });
 }
 
 console.log(`pairs=${pairs.length} 无真值=${nNoTruth} 未跑通=${nNoRun} 缺产物=${nNoStep}`);

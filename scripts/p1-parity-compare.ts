@@ -90,7 +90,9 @@ const truthMap = new Map<string, TruthRow>();
   }
 }
 
-interface RunRow { rel: string; ran: boolean; steps?: string[] }
+// bench-sweep 的 rows.jsonl 用 `file`（FCStd 名），judge 输出的旧口径用
+// `rel`；两者都指向 truth.jsonl 的 `file` 键，这里一并接受。
+interface RunRow { rel?: string; file?: string; ran: boolean; steps?: string[] }
 const runRows: RunRow[] = [];
 {
   const p = join(RUN, 'rows.jsonl');
@@ -126,13 +128,19 @@ if (existsSync(OUT)) {
 const pairs: { rel: string; truthStep: string; candStep: string }[] = [];
 let nNoTruth = 0, nNoRun = 0, nNoStep = 0;
 for (const row of runRows.slice(0, LIMIT === Infinity ? undefined : LIMIT)) {
-  if (onlyNeedles && !onlyNeedles.some((n) => row.rel.includes(n))) continue;
-  const t = truthMap.get(row.rel);
+  const rel = row.rel ?? row.file;
+  if (!rel) continue;
+  if (onlyNeedles && !onlyNeedles.some((n) => rel.includes(n))) continue;
+  const t = truthMap.get(rel);
   if (!t?.ok || !t.step) { nNoTruth++; continue; }
   if (!row.ran || !row.steps?.length) { nNoRun++; continue; }
-  const cand = join(RUN, row.steps[0]!);
+  // bench-sweep 的 rows.jsonl 把 STEP 写在 <run>/steps/ 下（旧口径直接在
+  // <run>/ 根），两种布局都接受。
+  const stepName = row.steps[0]!;
+  let cand = join(RUN, stepName);
+  if (!existsSync(cand)) cand = join(RUN, 'steps', stepName);
   if (!existsSync(cand)) { nNoStep++; continue; }
-  pairs.push({ rel: row.rel, truthStep: join(TRUTH, 'steps', t.step), candStep: cand });
+  pairs.push({ rel, truthStep: join(TRUTH, 'steps', t.step), candStep: cand });
 }
 console.log(`pairs=${pairs.length} 无真值=${nNoTruth} 未跑通=${nNoRun} 缺产物=${nNoStep}`);
 

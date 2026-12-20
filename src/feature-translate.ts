@@ -398,11 +398,49 @@ function lowerContourArc(s: unknown): unknown {
 /**
  * Outcome of translating one FCStd object: a cad-op call plan, an explicit
  * bake with reason, or preserved-only (no geometry emitted).
+ *
+ * `chainComplete`（阵列类特征专用）：calls 已经把「基体（BODY_CHAIN_BASE，由
+ * codegen 重定向到 Body 链头）与逐原件的阵列副本布尔」算成**新的链头**，
+ * codegen 不得再 union/subtract 一次——多原件阵列里加性/减性原件混排，
+ * 链折叠的「最后一条调用」判据无法表达（见 PolarPattern/LinearPattern 分支）。
  */
 export type TranslateVerdict =
-  | { kind: 'translated'; calls: CadCall[]; reason?: string }
+  | { kind: 'translated'; calls: CadCall[]; reason?: string; chainComplete?: boolean }
   | { kind: 'baked'; reason: string }
   | { kind: 'preserved-only'; reason: string };
+
+/**
+ * FreeCAD 减法特征（从基体上移除材料）——阵列源特征语义判定用。必须与 codegen
+ * 的 Body 链折叠（`isSubtractive`）同一口径：漏一个类型，该原件的阵列刀体就会被
+ * 当加性实体 fuse 回链上（被挖掉的材料泄漏成独立实体）。
+ */
+export function isSubtractiveFeatureType(type: string): boolean {
+  switch (type) {
+    case 'PartDesign::Pocket':
+    case 'PartDesign::Hole':
+    case 'PartDesign::Groove':
+    case 'PartDesign::Slot':
+    case 'PartDesign::Thread':
+    case 'PartDesign::SubtractiveLoft':
+    case 'PartDesign::SubtractivePipe':
+    case 'Part::Cut':
+      return true;
+    default:
+      return false;
+  }
+}
+
+/**
+ * 减性源特征 → 其**刀具体**变量后缀。FC 的 Transformed 特征阵列的是原件的
+ * AddSubShape（Pocket 的切削棱柱 / Groove 的旋转刀体），不是原件「减去之后」的
+ * 结果——后者再减一次等于把原件效果叠两遍。命名必须与上面的分支逐字一致：
+ * Pocket 全部路径用 `${out}_cut`（含 UpToFace/UpToFirst/Midplane），
+ * Groove 用 `${out}_groove`。
+ */
+const SUBTRACTIVE_TOOL_VAR_SUFFIX: Readonly<Record<string, string>> = {
+  'PartDesign::Pocket': '_cut',
+  'PartDesign::Groove': '_groove',
+};
 
 /**
  * H7 (hole_puzzle corpus, 2026-09-20): marker input for a subtract whose base
@@ -750,8 +788,43 @@ export function resolveAxisRef(obj: FcstdObject, name: string): { axis: [number,
       }
       return parseReferenceAxis(sub);
     }
+    // Datum axis (PartDesign::Line / PartDesign::Plane, 以及 Body 原点的
+    // App::Line X_Axis/Y_Axis/Z_Axis): the LinkSub names a DATUM OBJECT with an
+    // empty `<Sub>`（bench 实测 18 处：Revolution/Groove 的 ReferenceAxis、
+    // PolarPattern 的 Axis）。方向列按 datum 类区分（见 datumAxisOf），支点即
+    // Placement 原点。缺这一支时 `parseReferenceAxis("DatumLine")` 会静默回落
+    // 到 +Z 默认——真实轴线通常不在原点/不在 Z（如 freecad-7f1816e911 的
+    // DatumLine 在 y=33.86、绕 X 转 90°，真值 bbox 94×49.9×94 vs 候选
+    // 187×187×36）。
+    const datum = datumAxisOf(ls.obj);
+    if (datum) return datum;
   }
   return parseReferenceAxis(propStr(obj, name));
+}
+
+/**
+ * Resolve a PartDesign/App datum line or plane into an axis + pivot.
+ *
+ * The axis column depends on the datum CLASS (FreeCAD 1.1 实证，探针
+ * `scripts/_probe-datum-line.py` 打印 `Shape.Edges[0].Curve.Direction`)：
+ *   - `App::Line` / `Part::Line`（含 Body 原点的 X_Axis/Y_Axis/Z_Axis）几何沿
+ *     局部 **X**——原点 Y_Axis 存的就是把 X 旋到 Y 的 Placement；
+ *   - `PartDesign::Line` 基准线沿局部 **Z**（7f1816e911 实测 dir=(0,±1,0)）；
+ *   - 两类 Plane 的法向都是局部 Z。
+ * 一刀切用局部 Z 会把原点轴指错方向（实测 7 件 bench 因此误判 revolve 贴轴）。
+ * The object's `Placement` maps the local direction to world space; the pivot
+ * is the Placement translation. Returns undefined for anything that is not a
+ * datum line/plane (caller keeps its previous fallback).
+ */
+function datumAxisOf(name: string): { axis: [number, number, number]; at: [number, number, number] } | undefined {
+  const obj = docContext?.find((o) => o.name === name);
+  if (!obj || !/^(?:PartDesign|App|Part)::(Line|Plane)$/.test(obj.type)) return undefined;
+  const pl = placementOf(obj);
+  const m = quatToMatrix(pl.q);
+  // App::Line/Part::Line 沿局部 X；PartDesign::Line 与所有 Plane 沿局部 Z。
+  const col = obj.type.endsWith('::Line') && !obj.type.startsWith('PartDesign::') ? 0 : 2;
+  const axis: [number, number, number] = [m[col]!, m[3 + col]!, m[6 + col]!];
+  return { axis: normalize3(axis), at: pl.p };
 }
 
 /**
@@ -802,6 +875,54 @@ export function featureTypeOf(obj: FcstdObject, kind: 'pad' | 'pocket'): Feature
   if (raw === undefined || raw === '') return 'Length';
   const table = kind === 'pad' ? PAD_TYPES : POCKET_TYPES;
   return table[raw] ?? 'unknown';
+}
+
+/**
+ * `FeatureExtrude::SideType`（FC ≥1.1；XML 存 Integer 索引，枚举表实测
+ * `["One side","Two sides","Symmetric"]`）。
+ *
+ * 语义（FC 1.1.4 实测，Pad Length=20）：
+ *   One side   → [0, L]        单侧（旧 `Midplane=false`）
+ *   Two sides  → [-L, +L]      两侧各 L
+ *   Symmetric  → [-L/2, +L/2]  对称且 L 为全长（旧 `Midplane=true`）
+ *
+ * GOTCHA（2026-12-20 bench 实测，fixtures/bench 共 101 处）：FC 1.1 保存时把
+ * 已弃用的 `Midplane` 一律写成 false，真实语义只在 `SideType` 里——只读
+ * `Midplane` 会把这 101 处全部当单侧，体积恰好差一半（如
+ * freecad-0efef4e85c_reference_base：真值 ±20、候选 [0,20]）。
+ */
+export type SideMode = 'one' | 'two' | 'symmetric';
+
+const SIDE_TYPES: Record<string, SideMode> = {
+  '0': 'one', '1': 'two', '2': 'symmetric',
+  'One side': 'one', 'Two sides': 'two', Symmetric: 'symmetric',
+};
+
+/**
+ * Read the Pad/Pocket extrusion side mode.
+ *
+ * @param obj - the FCStd Pad or Pocket object.
+ * @returns 'one' | 'two' | 'symmetric'. Files without `SideType` (FC ≤1.0)
+ *   fall back to the deprecated `Midplane` boolean (= Symmetric when true).
+ */
+export function sideModeOf(obj: FcstdObject): SideMode {
+  const el = obj.properties.get('SideType')?.children[0];
+  const raw = el?.attributes['value'];
+  if (raw !== undefined && raw !== '') {
+    const mapped = SIDE_TYPES[raw];
+    if (mapped) return mapped;
+  }
+  return propBool(obj, 'Midplane') ? 'symmetric' : 'one';
+}
+
+/** 两侧/对称模式的单侧 reach：Two sides 每侧 L，Symmetric 每侧 L/2。 */
+export function sideReach(len: number, mode: SideMode): number {
+  return mode === 'two' ? len : len / 2;
+}
+
+/** 符号版 sideReach（C3：`expr` 存在时保持内联表达式，如 `(Params.L)/2`）。 */
+export function sideReachSym(len: SymScalar, mode: SideMode): SymScalar {
+  return mode === 'two' ? len : symDiv(len, 2);
 }
 
 /** Read an App::PropertyVector (`value="x y z"`) as a Vec3. */
@@ -1247,6 +1368,105 @@ function shapeAssetCall(obj: FcstdObject, assetFile: string): CadCall {
   return call;
 }
 
+/** 阵列原件解析结果（PolarPattern/LinearPattern 共用）。 */
+interface PatternOriginalPlan {
+  /** FCStd 原件对象名 */
+  name: string;
+  /** FCStd 原件类型（docObjects 缺失时为空串 → 按加性处理） */
+  type: string;
+  /** true = 加性原件（ fuse 其副本）；false = 减性原件（减其刀具体副本） */
+  additive: boolean;
+  /** 被阵列的变量：加性 = 原件自身结果；减性 = 原件的刀具体（`<名>_cut`/`_groove`） */
+  toolVar: string;
+}
+
+/**
+ * 解析 Transformed 特征的原件表。FreeCAD ≥0.20 把被阵列的特征序列化在
+ * `Originals`（PropertyLinkList，可多原件混排加性/减性）；旧文件用单个 `Source`。
+ *
+ * 语义（FeatureTransformed::rebuild）：基体 = BaseFeature 的形状，逐个原件把它的
+ * **AddSubShape**（刀体）变换后布尔上去——减性原件 cut、加性原件 fuse。因此减性
+ * 原件必须取刀具体变量（`<原件名>_cut`），拿「减去之后的结果」去阵列会把原件效果
+ * 叠加两遍（原件位置那份副本本来就在基体里）。
+ *
+ * 返回 gap 的情形全部是**显式**不可解（缺原件 / 原件已被上游 bake / 减性原件类型
+ * 无刀具体命名 / 刀具体变量未登记），绝不猜。
+ */
+function planPatternOriginals(
+  obj: FcstdObject,
+  docObjects: readonly FcstdObject[] | undefined,
+  inputVar: (depName: string) => string | undefined,
+  lookupVar: ((key: string) => string | undefined) | undefined,
+): { originals: PatternOriginalPlan[] } | { gap: string } {
+  const source = propLink(obj, 'Source');
+  const names = source ? [source] : propLinkList(obj, 'Originals');
+  if (names.length === 0) return { gap: 'missing-source' };
+  const out: PatternOriginalPlan[] = [];
+  for (const name of names) {
+    const type = docObjects?.find((o) => o.name === name)?.type ?? '';
+    if (!isSubtractiveFeatureType(type)) {
+      const v = inputVar(name);
+      if (!v) return { gap: `original-baked-upstream:${name}` };
+      out.push({ name, type, additive: true, toolVar: v });
+      continue;
+    }
+    const suffix = SUBTRACTIVE_TOOL_VAR_SUFFIX[type];
+    if (!suffix) return { gap: `subtractive-original-unsupported:${name}:${type}` };
+    const toolVar = lookupVar?.(`${name}${suffix}`);
+    if (!toolVar) return { gap: `subtractive-tool-var-missing:${name}${suffix}` };
+    out.push({ name, type, additive: false, toolVar });
+  }
+  return { originals: out };
+}
+
+/**
+ * 阵列的基体变量。与 Pocket/Groove 同口径：FreeCAD 的 BaseFeature 指向链上该
+ * 特征之前的那个 tip，重建成「累积链头」才是同一件事——所以只要有可解的
+ * BaseFeature 就发 BODY_CHAIN_BASE，由 codegen 重定向；显式 BaseFeature 不可解
+ * 保持 gap（绝不退回裸原件变量，那会静默丢掉中间特征的累积效果）。
+ */
+function patternBaseVar(
+  obj: FcstdObject,
+  inputVar: (depName: string) => string | undefined,
+): string | undefined {
+  const base = propLink(obj, 'BaseFeature');
+  if (!base) return BODY_CHAIN_BASE;
+  return inputVar(base) ? BODY_CHAIN_BASE : undefined;
+}
+
+/**
+ * 把阵列原件表铺成调用序列：`inst_i = <patternOp>(toolVar_i, …)`，然后逐个
+ * `union/subtract(累积, inst_i)`。最后一条调用的 out 即特征变量，且整个序列
+ * 以基体变量为锚 → verdict 标 `chainComplete`，codegen 不再折叠一次。
+ */
+function emitPatternCalls(
+  obj: FcstdObject,
+  out: string,
+  patternOp: string,
+  literals: unknown[],
+  baseVar: string,
+  originals: readonly PatternOriginalPlan[],
+  options?: Record<string, unknown>,
+): CadCall[] {
+  const calls: CadCall[] = [];
+  let acc = baseVar;
+  originals.forEach((o, i) => {
+    const inst = `${out}__inst${i}`;
+    calls.push({
+      out: inst, op: patternOp, source: obj.name, inputs: [o.toolVar], literals,
+      params: options ?? {},
+    });
+    const last = i === originals.length - 1;
+    const nv = last ? out : `${out}__acc${i}`;
+    calls.push({
+      out: nv, op: o.additive ? 'cad.union' : 'cad.subtract', source: obj.name,
+      inputs: [acc, inst], params: {},
+    });
+    acc = nv;
+  });
+  return calls;
+}
+
 /**
  * M4 translate one object. `inputVar` maps a dependency object name to the
  * variable holding its geometry (sketch contours or prior solid).
@@ -1309,6 +1529,11 @@ export function translateObject(
    *  entry or a missing key keeps the explicit shape-asset verdict — the
    *  purity gate turns it into a KNOWN-GAP. */
   partFeatureRebuilds?: ReadonlyMap<string, PartFeatureRebuild>,
+  /** 按**原始 out 名**查已登记变量的回调（codegen 传 `(k) => variables.get(k)`）。
+   *  阵列特征需要取源特征的刀具体变量（`<源名>_cut` / `<源名>_groove`）——那是
+   *  同一个 verdict 内部的中间 out，`inputVar(源对象名)` 只能拿到源对象的结果
+   *  变量。可选：缺省时减性原件路径退回显式 gap（绝不猜名）。 */
+  lookupVar?: (key: string) => string | undefined,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -2105,9 +2330,11 @@ export function translateObject(
       const profile = profileLink(obj);
       const lenSym = propScalar(obj, 'Length');
       const reversed = propBool(obj, 'Reversed');
-      const midplane = propBool(obj, 'Midplane');
       const profileVar = profile ? inputVar(profile) : undefined;
       if (!profileVar) return { kind: 'baked', reason: 'pad-missing-profile' };
+      // GOTCHA (2026-12-20 bench): FC ≥1.1 的 SideType 枚举承载单侧/两侧/对称，
+      // 弃用的 Midplane 保存时恒为 false——必须读 SideMode，见 sideModeOf。
+      const sideMode = sideModeOf(obj);
       // M11.2: a non-constant expression binding (cross-object reference /
       // identifier arithmetic) leaves the length unknown — explicit bake,
       // never estimate (plan §12). C3 (2026-09-28): a binding that resolves to
@@ -2258,7 +2485,15 @@ export function translateObject(
           }
           return { kind: 'baked', reason: 'pad-upTo-missing-base' };
         }
-        const upTo = ftype === 'UpToLast' ? 'last' : 'first';
+        // C3-D4 (2026-12-20, bench)：FreeCAD 的 UpToFirst/UpToLast 语义是「沿拉伸
+        // 方向遇到的第 1 / 最后 1 个面」，而内核 `'first'`/`'last'` 是**以 base
+        // bbox 中心为原点**的近/远端面（up-to.js resolveUpToPlane extent 分支）。
+        // 当轮廓面本身贴在 base 边界上（bench 里 Pocket 从表面入刀的典型情形），
+        // `'first'` 的截断面正好落在轮廓面上 ⇒ 切深≈0（9a876c182b Extrude2/3
+        // 实测体积只差一个 pad 厚）。`'next'` 用面心投影取「沿方向遇到的下一个
+        // 终止面」，与 FreeCAD 口径一致（实测 9a876c182b Extrude2 真值切深=整块
+        // 70，Extrude3=整块 24；aee2c7e191 Extrude2 真值切深=2，`'next'` 亦得 2）。
+        const upTo = ftype === 'UpToLast' ? 'last' : 'next';
         return {
           kind: 'translated',
           reason: `pad-${ftype}-via-baseFeature`,
@@ -2274,14 +2509,15 @@ export function translateObject(
       }
       // cad.extrude extrudes the sketch face into a prism along +Z (the sketch
       // normal in body-local frame); length sign encodes direction.
-      if (midplane) {
-        // symmetric about the sketch plane: two half-prisms fused
-        const half = symDiv(lenSym ?? { value: 0 }, 2);
+      if (sideMode !== 'one') {
+        // 非单侧：关于草图平面对称的两个棱柱融合。reach 由 SideType 决定——
+        // Two sides 每侧 L（±L），Symmetric 每侧 L/2（旧 Midplane 语义）。
+        const reach = sideReachSym(lenSym ?? { value: 0 }, sideMode);
         const pos = `${out}__pos`;
         const neg = `${out}__neg`;
         const calls: CadCall[] = [
-          { out: pos, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(half)]], params: {} },
-          { out: neg, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(symNeg(half))]], params: {} },
+          { out: pos, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(reach)]], params: {} },
+          { out: neg, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(symNeg(reach))]], params: {} },
           { out, op: 'cad.union', source: obj.name, inputs: [pos, neg], params: {} },
         ];
         return { kind: 'translated', calls };
@@ -2317,7 +2553,8 @@ export function translateObject(
       const profile = profileLink(obj);
       const lenSym = propScalar(obj, 'Length');
       const reversed = propBool(obj, 'Reversed');
-      const midplane = propBool(obj, 'Midplane');
+      // 同 Pad：FC ≥1.1 走 SideType（弃用的 Midplane 保存时恒 false）。
+      const sideMode = sideModeOf(obj);
       const base = propLink(obj, 'BaseFeature');
       const profileVar = profile ? inputVar(profile) : undefined;
       // GOTCHA fix (N-7.1, 2026-10-17): a sequential PartDesign feature cuts
@@ -2440,15 +2677,16 @@ export function translateObject(
         return { kind: 'baked', reason: 'pocket-uptoface-sub-unparseable' };
       }
       if (ftype === 'UpToFirst') {
-        // C2.3: Pocket UpToFirst — cut prism to the support's NEAR face along
-        // the cut direction; the kernel truncates the prism against the
-        // baseFeature (chain head), then the result is subtracted.
+        // C2.3/C3-D4：Pocket UpToFirst = 沿切方向遇到的**第一个**终止面（见上面
+        // Pad 分支的同段注释）。旧写法 `'first'` 是「base bbox 近端」，轮廓面贴
+        // 表面时退化成零切深；改用内核 `'next'`（面心投影近似，口径与 FreeCAD
+        // UpToFirst 对齐）。
         const baseVarUp = baseVar;
         const cutVar = `${out}_cut`;
         const calls: CadCall[] = [
           {
             out: cutVar, op: 'cad.extrude', source: obj.name, inputs: [profileVar],
-            params: { upTo: 'first', baseFeature: jsExpr(baseVarUp) },
+            params: { upTo: 'next', baseFeature: jsExpr(baseVarUp) },
           },
           { out, op: 'cad.subtract', source: obj.name, inputs: [baseVarUp, cutVar], params: {} },
         ];
@@ -2461,16 +2699,17 @@ export function translateObject(
       // sketch plane (same construction as the Pad midplane branch: two
       // half-prisms fused, then subtracted). Direction sign is irrelevant
       // (symmetric); ThroughAll keeps its far-beyond-extent depth.
-      if (midplane) {
+      if (sideMode !== 'one') {
         const THROUGH_ALL_DEPTH = 1e6;
         const depthSym = ftype === 'ThroughAll' ? { value: THROUGH_ALL_DEPTH } : (lenSym ?? { value: 0 });
-        const half = symDiv(depthSym, 2);
+        // Two sides → 每侧 L；Symmetric（旧 Midplane）→ 每侧 L/2。
+        const reach = sideReachSym(depthSym, sideMode);
         const pos = `${out}_cut_pos`;
         const neg = `${out}_cut_neg`;
         const cutVar = `${out}_cut`;
         const calls: CadCall[] = [
-          { out: pos, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(half)]], params: {} },
-          { out: neg, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(symNeg(half))]], params: {} },
+          { out: pos, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(reach)]], params: {} },
+          { out: neg, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(symNeg(reach))]], params: {} },
           { out: cutVar, op: 'cad.union', source: obj.name, inputs: [pos, neg], params: {} },
           { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, cutVar], params: {} },
         ];
@@ -2792,26 +3031,30 @@ export function translateObject(
     }
     case 'PartDesign::LinearPattern': {
       // P3-1 (2026-09-23): FreeCAD serializes Transformed features with the
-      // patterned features in `Originals` (PropertyLinkList); `Source` only
-      // exists on some versions. Read Source first, then fall back to
-      // Originals[0] (multi-original → fuse the patterned copies below).
-      const source = propLink(obj, 'Source') ?? propLinkList(obj, 'Originals')[0];
-      const originals = source ? [source] : [];
-      const sourceVar = originals.length > 0 ? inputVar(originals[0]!) : undefined;
-      // P1.5 (2026-09-28, DIP 28 corpus): Transformed features sometimes
-      // serialize NEITHER Source NOR Originals (LinkList count=0) — the
-      // patterned feature is implied and unrecoverable from Document.xml.
-      // The pattern still carries its frozen result Shape: shape-asset
-      // fallback keeps the chain alive (D8: honest fact, no fake pattern).
-      if (!sourceVar) {
-        if (shapeCarriers?.has(obj.name)) {
-          return {
-            kind: 'translated',
-            calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
-            reason: 'shape-asset: linear-pattern-missing-source fallback',
-          };
+      // patterned features in `Originals` (PropertyLinkList，可多原件混排加性/
+      // 减性）；`Source` only exists on some versions.
+      // 2026-12-20（fixtures/bench）：原件按 **AddSubShape** 语义解析——减性原件
+      // （Pocket/Groove…）阵列的是刀具体，基体取链头；旧实现只取 Originals[0] 的
+      // 「结果变量」再 union 回链，对减性原件等于把切削棱柱当加性实体 fuse
+      // （7f1816e911、2874c3c966_target 实测体积/外廓翻倍）。
+      const linPlan = planPatternOriginals(obj, docObjects, inputVar, lookupVar);
+      if ('gap' in linPlan) {
+        if (linPlan.gap === 'missing-source') {
+          // P1.5 (2026-09-28, DIP 28 corpus): Transformed features sometimes
+          // serialize NEITHER Source NOR Originals (LinkList count=0) — the
+          // patterned feature is implied and unrecoverable from Document.xml.
+          // The pattern still carries its frozen result Shape: shape-asset
+          // fallback keeps the chain alive (D8: honest fact, no fake pattern).
+          if (shapeCarriers?.has(obj.name)) {
+            return {
+              kind: 'translated',
+              calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+              reason: 'shape-asset: linear-pattern-missing-source fallback',
+            };
+          }
+          return { kind: 'baked', reason: 'linear-pattern-missing-source' };
         }
-        return { kind: 'baked', reason: 'linear-pattern-missing-source' };
+        return { kind: 'baked', reason: `linear-pattern-${linPlan.gap}` };
       }
       const dirInfo = resolveAxisRef(obj, 'Direction');
       // P-next (2026-09-28, USB-2_0-type-A corpus): `Direction` routinely
@@ -2830,48 +3073,24 @@ export function translateObject(
         }
         return { kind: 'baked', reason: 'linear-pattern-edge-dir-unsupported' };
       }
+      const linBase = patternBaseVar(obj, inputVar);
+      if (!linBase) return { kind: 'baked', reason: 'linear-pattern-base-unresolvable' };
       const occ = Math.max(2, Math.round(propNum(obj, 'Occurrences') ?? 2));
       const length = propNum(obj, 'Length') ?? 0;
       const spacing = occ > 1 ? length / (occ - 1) : 0;
-      if (originals.length === 1) {
-        return {
-          kind: 'translated',
-          calls: [{
-            out, op: 'cad.linearPattern', source: obj.name, inputs: [sourceVar],
-            literals: [dirInfo.axis, occ, spacing], params: {},
-          }],
-        };
-      }
-      // Multi-original: pattern each, then fuse.
-      const calls: CadCall[] = originals.map((o, i) => {
-        const v = inputVar(o);
-        if (!v) return null;
-        return {
-          out: i === 0 ? `${out}_p0` : `${out}_p${i}`, op: 'cad.linearPattern', source: obj.name, inputs: [v],
-          literals: [dirInfo.axis, occ, spacing], params: {},
-        } as CadCall;
-      }).filter((c): c is CadCall => c !== null);
-      for (let i = 1; i < calls.length; i++) {
-        calls.push({
-          out: i === calls.length - 1 ? out : `${out}_u${i}`,
-          op: 'cad.union', source: obj.name,
-          inputs: [i === 1 ? calls[0]!.out : `${out}_u${i - 1}`, calls[i]!.out], params: {},
-        });
-      }
-      return { kind: 'translated', calls };
+      return {
+        kind: 'translated',
+        chainComplete: true,
+        calls: emitPatternCalls(obj, out, 'cad.linearPattern', [dirInfo.axis, occ, spacing], linBase, linPlan.originals),
+      };
     }
     case 'PartDesign::Mirrored': {
       // K 组（2026-10-03, Metal_Box_170x130x80 / FCBL_table_parametric）：
       // PartDesign::Mirrored 镜像 Originals（或 BaseFeature 链上实体）跨越
-      // MirrorPlane 并与原体 fuse。语料主流形态：Originals count=0 +
-      // BaseFeature 空（语义 = 镜像 Body 链当前实体）+ MirrorPlane →
-      // 某 sketch 的 V_Axis/H_Axis。cad.mirrorJoin = 原体 + 镜像体 fuse，
-      // 正是 PartDesign 镜像的语义。
-      const originals = propLinkList(obj, 'Originals');
-      const mirrorBase = propLink(obj, 'BaseFeature') ?? originals[0];
-      // Originals 空 ⇒ 镜像对象是 Body 链基（codegen 折叠为链头）。
-      const targetVar = mirrorBase ? inputVar(mirrorBase) : (originals.length === 0 ? BODY_CHAIN_BASE : undefined);
-      if (!targetVar) return { kind: 'baked', reason: 'mirrored-missing-originals' };
+      // MirrorPlane。主流形态：Originals count=0 + BaseFeature 空（语义 = 镜像
+      // Body 链当前实体）+ MirrorPlane → 某 sketch 的 V_Axis/H_Axis；cad.mirrorJoin
+      // = 原体 + 镜像体 fuse，正是 Mode::WholeShape / 无原件时的语义。
+      // 有原件时走 AddSubShape 口径（见下方 normal/at 之后的分支说明）。
       // 镜像面：LinkSub → sketch 轴（V_Axis/H_Axis/N_Axis 相对 sketch placement；
       // 原点平面 XY_Plane/XZ_Plane/YZ_Plane 相对 Body origin）。
       const planeRef = propLinkSub(obj, 'MirrorPlane');
@@ -2912,31 +3131,73 @@ export function translateObject(
         }
       }
       if (!normal) return { kind: 'baked', reason: `mirrored-plane-ref-unsupported:${planeRef.obj}` };
-      return {
-        kind: 'translated',
-        calls: [{
-          out, op: 'cad.mirrorJoin', source: obj.name, inputs: [targetVar],
-          params: { normal, at },
-        }],
-      };
-    }
-    case 'PartDesign::PolarPattern': {
-      const sourcePolar = propLink(obj, 'Source') ?? propLinkList(obj, 'Originals')[0];
-      const sourceVar = sourcePolar ? inputVar(sourcePolar) : undefined;
-      // P1.5 (2026-09-28): same empty-Originals / frozen-result fallback as
-      // the LinearPattern branch above.
-      if (!sourceVar) {
-        if (shapeCarriers?.has(obj.name)) {
+      // FC 语义（FeatureTransformed::execute + Mirrored::getTransformations，1.1 源码）：
+      // 变换表 = [identity, mirror]，每个原件取 **AddSubShape**（减性=刀具体、加性=
+      // 挤出体）后只应用非 identity 的镜像；基体 = BaseFeature/Tip 链头。旧实现
+      // `mirrorJoin(原件结果)` 对减性原件等于把「已切削完的实体」再 fuse 一次——零效果
+      // （37e718eb2a：候选 Mirror5 10,392,442 vs 真值 9,484,249；真值 = 链头 − Σ
+      // mirror(刀具体)，三件体积和精确吻合）。与 Linear/CircularPattern 同构，复用
+      // planPatternOriginals / emitPatternCalls（chainComplete 阻止二次折叠）。
+      const mirOriginals = propLinkList(obj, 'Originals');
+      const mirBaseName = propLink(obj, 'BaseFeature');
+      const wholeShape =
+        propNum(obj, 'TransformMode') === 1 || (mirOriginals.length === 0 && !mirBaseName);
+      if (wholeShape) {
+        // Mode::WholeShape / 无原件无基体：镜像整个 Body 链当前实体。
+        const wholeTarget = mirBaseName ? inputVar(mirBaseName) : BODY_CHAIN_BASE;
+        if (!wholeTarget) return { kind: 'baked', reason: 'mirrored-missing-base' };
+        return {
+          kind: 'translated',
+          calls: [{
+            out, op: 'cad.mirrorJoin', source: obj.name, inputs: [wholeTarget],
+            params: { normal, at },
+          }],
+        };
+      }
+      const mirPlan = planPatternOriginals(obj, docObjects, inputVar, lookupVar);
+      if ('gap' in mirPlan) {
+        if (mirPlan.gap === 'missing-source' && shapeCarriers?.has(obj.name)) {
           return {
             kind: 'translated',
             calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
-            reason: 'shape-asset: polar-pattern-missing-source fallback',
+            reason: 'shape-asset: mirrored-missing-source fallback',
           };
         }
-        return { kind: 'baked', reason: 'polar-pattern-missing-source' };
+        return { kind: 'baked', reason: `mirrored-${mirPlan.gap}` };
+      }
+      const mirBaseVar = patternBaseVar(obj, inputVar);
+      if (!mirBaseVar) return { kind: 'baked', reason: 'mirrored-base-unresolvable' };
+      return {
+        kind: 'translated',
+        chainComplete: true,
+        calls: emitPatternCalls(obj, out, 'cad.mirror', [], mirBaseVar, mirPlan.originals, { normal, at }),
+      };
+    }
+    case 'PartDesign::PolarPattern': {
+      // 2026-12-20（fixtures/bench）：与 LinearPattern 同构——Originals 可多原件
+      // 混排，减性原件阵列刀具体，基体取链头（见 planPatternOriginals）。旧实现
+      // 只取 Originals[0] 的「结果变量」再 union 回链：7f1816e911 的两个 Pocket
+      // 原件（Extrude1/Extrude2）其中一个被漏掉，另一个被当加性实体 fuse。
+      const polPlan = planPatternOriginals(obj, docObjects, inputVar, lookupVar);
+      if ('gap' in polPlan) {
+        if (polPlan.gap === 'missing-source') {
+          // P1.5 (2026-09-28): same empty-Originals / frozen-result fallback as
+          // the LinearPattern branch above.
+          if (shapeCarriers?.has(obj.name)) {
+            return {
+              kind: 'translated',
+              calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+              reason: 'shape-asset: polar-pattern-missing-source fallback',
+            };
+          }
+          return { kind: 'baked', reason: 'polar-pattern-missing-source' };
+        }
+        return { kind: 'baked', reason: `polar-pattern-${polPlan.gap}` };
       }
       const axisInfo = resolveAxisRef(obj, 'Axis');
       if (!axisInfo) return { kind: 'baked', reason: 'polar-pattern-edge-axis-unsupported' };
+      const polBase = patternBaseVar(obj, inputVar);
+      if (!polBase) return { kind: 'baked', reason: 'polar-pattern-base-unresolvable' };
       const occ = Math.max(2, Math.round(propNum(obj, 'Occurrences') ?? 2));
       // P0-2: FreeCAD PolarPattern 的 `Angle` 是**首尾实例张开的总角**（度），
       // 不是相邻两份的夹角。精确步距公式（Part::PolarPatternExtension::
@@ -2962,12 +3223,18 @@ export function translateObject(
       } else {
         stepDeg = Math.abs(angle - 360) < 1e-9 ? angle / occ : angle / (occ - 1);
       }
+      // 第 5 槽 `center` = 轴线上一点（缺省原点）。PolarPattern 的 Axis
+      // 可以是**偏移**的 datum line（bench：7f1816e911 DatumLine001 @
+      // y=92.91、b463e06803 @ y=-80），只传方向会把副本绕原点转，
+      // 半径全错——必须把 resolveAxisRef 的 `at` 一起投出去。
       return {
         kind: 'translated',
-        calls: [{
-          out, op: 'cad.circularPattern', source: obj.name, inputs: [sourceVar],
-          literals: [axisInfo.axis, occ, stepDeg * DEG_TO_RAD], params: {},
-        }],
+        chainComplete: true,
+        calls: emitPatternCalls(
+          obj, out, 'cad.circularPattern',
+          [axisInfo.axis, occ, stepDeg * DEG_TO_RAD, axisInfo.at],
+          polBase, polPlan.originals,
+        ),
       };
     }
     case 'PartDesign::Fillet': {

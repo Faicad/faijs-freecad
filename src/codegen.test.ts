@@ -1308,6 +1308,57 @@ describe('M5 codegen', () => {
     expect(r.code).not.toContain('cad.subtract(Pad_B,');
   });
 
+  // C3-D5 (2026-12-20, bench)：PartDesign 特征的 `.Shape` 是**累积体**
+  // （FreeCAD 语义：每个 PartDesign 特征的 Shape 都是当时整个 Body 的结果）。
+  // 当某特征的唯一发射是 `import_brep('<自身>.Shape')`（参数化重建不可行时的
+  // 冻结资产回退），这个 import 就是新链头本身——再 union/subtract 都是错的：
+  // subtract(prev, 累积体) = prev ∩ 刀具体，会把实体悄悄切没。实测
+  // freecad-066c381c7c_reference 的 Sweep6（PartDesign::AdditivePipe）：链头
+  // 体积 737.12 → 10.75，后续 up-to 支撑体退化到 E_UP_TO_NEXT_NOT_FOUND；
+  // 9a876c182b 的 Hole4 同类（多切一刀只剩 6039.66）。
+  it('treats a cumulative PartDesign .Shape import as the new chain head (C3-D5)', () => {
+    const body = simpleObj('PartDesign::Body', 'Body');
+    body.properties.set('Group', {
+      name: 'Group', type: 'App::PropertyLinkList', tagName: 'Property',
+      children: [{
+        name: 'LinkList', type: '', tagName: 'LinkList',
+        children: [
+          { name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: 'Pad' } },
+          { name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: 'Sweep' } },
+        ],
+        valueXml: '', valueText: '', attributes: { count: '2' },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    });
+    const doc: FcstdDocument = {
+      objects: [
+        body,
+        simpleObj('Sketcher::SketchObject', 'Sketch', {}),
+        simpleObj('PartDesign::Pad', 'Pad', { Profile: { value: 'Sketch' }, Length: { value: '10' } }),
+        // PartDesign::AdditivePipe = FreeCAD 的 PartDesign Sweep：不在白名单里，
+        // 有 .Shape 资产 ⇒ translateObject 落到 `shape-asset` 分支，唯一发射
+        // 就是 import_brep('Sweep.Shape')（正是 066c381c7c 的 Sweep6 形态）。
+        // `Profile → Pad` 只是为了让 Sweep 在拓扑序里排在链头之后（真实文档里
+        // Pipe 总有 Profile/Spine 依赖），不参与该类型的翻译。
+        simpleObj('PartDesign::AdditivePipe', 'Sweep', { Profile: { value: 'Pad' } }),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([['Sketch', { level: 'L0' as const, loopCount: 1 }]]);
+    const contours = new Map([['Sketch', square()]]);
+    const r = generateModel(doc, verdicts, contours, 't', undefined, new Set(['Sweep']));
+    // 关键回归点：不得把累积体当刀具体再减一次（旧行为会 emitVar + cad.subtract）。
+    expect(r.calls.filter((c) => c.op === 'cad.subtract')).toEqual([]);
+    expect(r.calls.filter((c) => c.op === 'cad.union')).toEqual([]);
+    expect(r.code).not.toContain('cad.subtract(Pad');
+    // 冻结 import 成为链头 / Body 终端本身。
+    const imports = r.calls.filter((c) => c.op === 'cad.import_brep');
+    expect(imports).toHaveLength(1);
+    expect((imports[0]!.params as { asset?: string }).asset).toBe('Sweep.Shape');
+    expect(r.files.map((f) => f.code).join('\n')).toContain('let assembly = Sweep;');
+  });
+
   // M10.3: two Bodies with geometry → one file per Body + aggregate main
   // referencing <Body>_out terminals via cad.compound.
   it('splits multi-Body models into per-Body files + aggregate main (M10.3)', () => {

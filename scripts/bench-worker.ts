@@ -1,0 +1,119 @@
+/**
+ * bench 单件 worker：一件 .FCStd →（转换）→ `.fai.zip` + 解出的模型代码/资产 →
+ * （执行）→ STEP 终端，全程一个独立子进程（新鲜 OCCT wasm 堆 + 硬超时杀点）。
+ *
+ * 为什么每产品一个子进程（沿用 rebased-convert-one.ts 的结论）：
+ *   - planegcs 冗余解算在**同步 wasm** 里会永久占住事件循环，进程内 Promise.race
+ *     拦不住，只能靠杀进程；
+ *   - 单件内存峰值高，隔离避免互相污染。
+ *
+ * GOTCHA：必须先 `import '@faicad/faijs'`（根入口）再碰任何子路径——0.51.2 发布包
+ * 的 api-namespace/face 选择器循环初始化 TDZ（详见 scripts/vitest-faijs-entry.ts）。
+ * 本 worker 是脚本入口，没有 vitest setup 兜底，所以自己在第一行导入根入口。
+ *
+ * stdout 末行固定 `__BENCH_ROW__<json>`，驱动只认这个标记。
+ */
+import '@faicad/faijs';
+import { convertFcstdFile } from '../src/convert.ts';
+import { cliRun, cliCheck } from '@faicad/faijs/node';
+import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
+import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
+import { openContainer, readContainerMember } from '@faicad/faijs/io/fai-zip';
+import {
+  copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+
+setSketchSolverInitFn(createNodePlanegcsSolver);
+
+// argv: <abs FCStd> <outRoot>
+const src = process.argv[2]!;
+const OUT = process.argv[3]!;
+const stem = basename(src).replace(/\.fcstd$/i, '');
+const prodDir = join(OUT, 'converted', stem);
+const stepDir = join(OUT, 'steps');
+
+const row: Record<string, unknown> = {
+  file: basename(src), stem, ok: false, ran: false, steps: [],
+};
+
+try {
+  const summary = await convertFcstdFile(src);
+  row.ok = summary.ok;
+  row.elapsedMs = summary.elapsedMs;
+  row.counts = summary.counts;
+  row.sketches = summary.sketches;
+  if (!summary.ok) {
+    row.gaps = summary.gaps;
+    row.error = summary.error ?? '(no error text)';
+  } else {
+    const zipBytes = summary.zip instanceof Uint8Array
+      ? summary.zip
+      : new Uint8Array(summary.zip as unknown as ArrayBuffer);
+    mkdirSync(prodDir, { recursive: true });
+    writeFileSync(join(prodDir, 'product.fai.zip'), Buffer.from(zipBytes));
+
+    const { loader, assets, activeModel, manifest: ctrManifest } = openContainer(zipBytes);
+    // 解出「faijs 代码」本体：model/** + assets/** + mapping.json/manifest.json，
+    // 让转换产物可直接被人在仓库外打开核对。
+    for (const key of loader.listModules()) {
+      const p = join(prodDir, 'model', key);
+      mkdirSync(dirname(p), { recursive: true });
+      writeFileSync(p, await loader.readSource(key));
+    }
+    const assetsDir = join(prodDir, 'assets');
+    mkdirSync(assetsDir, { recursive: true });
+    for (const [name, bytes] of Object.entries(assets)) {
+      writeFileSync(join(assetsDir, `${name}.brp`), Buffer.from(bytes));
+    }
+    // mapping.json / manifest.json 是容器里的 producer-defined 成员（spec §3），
+    // 用 readContainerMember 原样取出，别从 manifest 对象上猜。
+    const mappingBytes = readContainerMember(zipBytes, 'mapping.json');
+    if (mappingBytes) writeFileSync(join(prodDir, 'mapping.json'), Buffer.from(mappingBytes));
+    writeFileSync(join(prodDir, 'manifest.json'), JSON.stringify(ctrManifest, null, 2));
+
+    const scratch = mkdtempSync(join(tmpdir(), 'bench-'));
+    const runAssets = join(scratch, 'assets');
+    mkdirSync(runAssets, { recursive: true });
+    for (const [name, bytes] of Object.entries(assets)) {
+      writeFileSync(join(runAssets, `${name}.brp`), Buffer.from(bytes));
+    }
+    const model = activeModel ?? ctrManifest.models[0];
+    // ContainerModel.entry 是**容器内**路径（`model/xxx.fai.js`），磁盘布局与
+    // 之一致（prodDir 即容器根），所以直接 join，不能再拼一次 model/。
+    const entry = join(prodDir, model.entry);
+    row.checkErrors = cliCheck(entry, { assetsDir: runAssets }).errors
+      .map((e) => `${e.stage}: ${e.message}`);
+    const productOut = join(scratch, 'product');
+    mkdirSync(productOut, { recursive: true });
+    try {
+      const r = await cliRun(entry, join(productOut, 'out.step'), {
+        assetsDir: runAssets,
+        projectRoot: prodDir,
+      });
+      if (!r.ok) {
+        row.runError = String(r.error ?? '(no error text)');
+        if (/2D \(no solid\)/i.test(row.runError)) {
+          row.gapNote = 'sketch-face-degenerate';
+        }
+      } else {
+        mkdirSync(stepDir, { recursive: true });
+        for (const f of readdirSync(productOut)) {
+          if (f !== 'out.step' && !f.startsWith('out.step_')) continue;
+          const dest = f === 'out.step' ? `${stem}.step` : `${stem}__${f.slice('out.step_'.length)}`;
+          copyFileSync(join(productOut, f), join(stepDir, dest));
+          (row.steps as string[]).push(dest);
+        }
+        row.ran = (row.steps as string[]).length > 0;
+        if (!row.ran) row.runError = 'cliRun ok but wrote no STEP terminal';
+      }
+    } catch (e) {
+      row.runError = `THREW: ${String((e as Error)?.message ?? e)}`;
+    }
+  }
+} catch (e) {
+  row.error = `THREW: ${String((e as Error)?.message ?? e).slice(0, 300)}`;
+}
+console.log('__BENCH_ROW__' + JSON.stringify(row));
+void existsSync;

@@ -19,12 +19,12 @@ import type { EdgeOrdinalRemap } from './edge-remap.js';
 import {
   translateObject, isJsExpr, jsExpr, BODY_CHAIN_BASE,
   LINK_INPUT_PROPS, LINK_LIST_INPUT_PROPS, prepareContoursForEmission,
-  collectLinkValues,
+  collectLinkValues, isSubtractiveFeatureType,
 } from './feature-translate.js';
 import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { LeafParam } from './params.js';
 import type { Contour, SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
-import { hasConstraintClosedLoop, openChainIsContinuous } from './sketch-loop-topology.js';
+import { hasConstraintClosedLoop, openChainIsContinuous, orientSplinesForClosure } from './sketch-loop-topology.js';
 import { type Placement, isIdentityPlacement, invertApplyPlacement, placementOf, planeBasis } from './placement.js';
 import { isNonModelingType } from './structural-types.js';
 import type { DraftDrawing } from './draft-draw.js';
@@ -40,22 +40,10 @@ import type { PartFeatureRebuild } from './rebuild/brep-analytic.js';
  *  - `Part::Common` / `Part::Section` 是交集语义、由自身布尔 op 发射，不在集合内；
  *  - `PartDesign::Boolean` 按 op 分流（Cut/Fuse/Common），其减性由 verdict.calls 里的
  *    `cad.subtract` 在 line 901 分支接管，无需在此按 type 预判。
+ *
+ * 权威定义在 feature-translate.ts（`isSubtractiveFeatureType`）——阵列原件的
+ * 刀具体判定必须与链折叠同口径，两处各写一份必然漂移。
  */
-function isSubtractiveFeature(type: string): boolean {
-  switch (type) {
-    case 'PartDesign::Pocket':
-    case 'PartDesign::Hole':
-    case 'PartDesign::Groove':
-    case 'PartDesign::Slot':
-    case 'PartDesign::Thread':
-    case 'PartDesign::SubtractiveLoft':
-    case 'PartDesign::SubtractivePipe':
-    case 'Part::Cut':
-      return true;
-    default:
-      return false;
-  }
-}
 
 /** Per-object codegen outcome: what was emitted for one FCStd object. */
 export interface GenObjectResult {
@@ -452,8 +440,13 @@ export function generateModel(
         // would be mis-read as degrees and scaled by ~57 — collapsing the contour.
         // We do NOT mutate `inputs`: the `provablyOpen` check above still needs the
         // raw numbers, and `inputs` is also read by downstream consumers.
+        // GOTCHA (2026-12-20, bench 805633/65b5cf6dcd): 运行期 `reverseSeg`
+        // 反转样条时只换端点、不反转曲线数据，闭轮廓里被反向的 bspline 一定
+        // 在放置管线重放时断开（E_PROFILE_OPEN）。这里按 extractContours 的
+        // DFS 语义预先把会被反向的样条**精确**反转（极点/节点/权重），几何
+        // 集合不变、索引与约束引用不变。详见 sketch-loop-topology.ts。
         const { geoms: emitGeoms, constraints: emitConstraints } =
-          declareRadianDimensions(inputs.geoms, inputs.constraints);
+          declareRadianDimensions(orientSplinesForClosure(inputs.geoms), inputs.constraints);
         const sketchCall: CadCall = {
           out: v, op: 'cad.createSketch', source: name, inputs: [],
           params: {
@@ -672,7 +665,9 @@ export function generateModel(
       // accumulated chain head, not `variables` — the container name is
       // never registered there (its result lives in chainVar).
       return variables.get(dep) ?? chainVar.get(dep);
-    }, doc.objects, shapeCarriers, brokenShapeAssets, filletEdgesData, mirrorPlanes, edgeRemaps, frameCarriers, partFeatureRebuilds);
+    }, doc.objects, shapeCarriers, brokenShapeAssets, filletEdgesData, mirrorPlanes, edgeRemaps, frameCarriers, partFeatureRebuilds,
+      // 按原始 out 名查已登记变量：阵列特征借此取源特征的刀具体（`<源名>_cut`）。
+      (key) => variables.get(key));
     if (process.env.FAIJS_DEBUG_VAR && verdict.kind !== 'translated') {
       console.error(`[dbg] ${name} (${obj.type}) -> ${verdict.kind} ${verdict.reason ?? ''}`);
     }
@@ -770,7 +765,7 @@ export function generateModel(
       // then inherits that frame and must NOT be placed again (W2 type②,
       // Wall-Hung-Toilets: placing the subtract result left the cut local at the
       // origin, so the pocket missed and overran the fillet's edge ordinal).
-      const featureIsSubtractive = isSubtractiveFeature(obj.type);
+      const featureIsSubtractive = isSubtractiveFeatureType(obj.type);
       // Locate the cut/tool: it is the subtract's SECOND input (base is first).
       // GOTCHA (W2 type② regression, 2026-09-28): the verdict's `out` values
       // were already rename-remapped at line ~369, so matching `c.out` against
@@ -815,9 +810,37 @@ export function generateModel(
         for (const c of calls.slice(-verdict.calls.length)) {
           if (c.op !== 'cad.extrude') continue;
           const vec = c.literals?.[0];
-          // Object-form calls (up-to) carry no direction vector; their plane
-          // target is already emitted in the same frame as the profile.
-          if (!Array.isArray(vec)) continue;
+          if (!Array.isArray(vec)) {
+            // C3-D3 (2026-12-20, bench up-to)：object 形态的拉伸是 up-to（长度由
+            // 终止面决定），没有方向字面量。内核缺省方向 `resolveHandleNormal`
+            // 对 sketch 面拿不到法向、回退 +Z，与轮廓面法向无关——轮廓面在自己的
+            // 平面里沿 +Z 拉伸出零厚度/错位棱柱，最终 E_UP_TO_NO_INTERSECTION
+            // （bench 9a876c182b / ba7b2958b8 / ea59801f26）。旧注释断言「up-to
+            // 目标与轮廓同帧」已被实测证伪：A3 之后轮廓面在世界系，链头却被
+            // __invplace 反变换进草图局部系，两帧并存。
+            // 修法：静态发射世界系拉伸方向。方向取存储的 `Direction`（FreeCAD
+            // Pad/Pocket 的 authored extrusion 方向，恒为单位向量），`Reversed`
+            // 翻转（有效方向 = Reversed ? -Direction : Direction）。
+            // GOTCHA：只在轮廓面本身处于世界系（sketchCarriesFrame）时发世界
+            // 方向——否则拉伸在草图局部系进行，发世界方向会把棱柱拉出轮廓平面。
+            if ((c.params as { upTo?: unknown } | undefined)?.upTo === undefined) continue;
+            const da = obj.properties.get('Direction')?.children[0]?.attributes;
+            const dx = da ? Number(da['valueX']) : NaN;
+            const dy = da ? Number(da['valueY']) : NaN;
+            const dz = da ? Number(da['valueZ']) : NaN;
+            const revSign = reversed ? -1 : 1;
+            let dir: [number, number, number];
+            if ([dx, dy, dz].every(Number.isFinite)) {
+              dir = [dx! * revSign, dy! * revSign, dz! * revSign];
+            } else {
+              // Direction 缺失（本语料 613/613 都存在）：退回按特征类型的 Length
+              // 同约定（Pad 沿 +n、Pocket 沿 -n，Reversed 各自翻转）。不猜测其它值。
+              const s = isSubtractiveFeatureType(obj.type) === reversed ? 1 : -1;
+              dir = [n[0] * s, n[1] * s, n[2] * s];
+            }
+            c.params = { ...(c.params ?? {}), normal: dir };
+            continue;
+          }
           const len = vec[2];
           if (len === undefined) continue;
           let length: number | JsExpr = len as number | JsExpr;
@@ -924,7 +947,7 @@ export function generateModel(
       // was applied to a separate, unused variable → the exported body spanned
       // both the local and the placed copies (~2× bboxDiag, ~5× volume).
       const body = memberToBody.get(name);
-      const isSubtractive = isSubtractiveFeature(obj.type);
+      const isSubtractive = isSubtractiveFeatureType(obj.type);
       if (body) {
         const prev = chainVar.get(body);
         // UpToLast/UpToFirst: FreeCAD's "up to" support is the Body's ACCUMULATED
@@ -970,8 +993,12 @@ export function generateModel(
               // first: local = R^-1(global - p). Feeding the placed chain var
               // directly silently truncates at the wrong face (Pad002 truth
               // AddShape 48199 vs rebuilt deficit ~9108 mm^3 → 3.2% total).
+                // C3-D3 (2026-12-20)：sketchCarriesFrame 时轮廓面已处于世界系
+                // （A3），链头 prev 也是世界系——旧口径假设「up-to 棱柱建在草图
+                // 局部系」在 A3 之前成立，现在会把支撑体反变换到另一帧，与轮廓
+                // 面错位。此时 baseFeature 直接保持世界系链头。
                 const needsInverse =
-                  pl !== undefined && !isIdentityPlacement(pl);
+                  !sketchCarriesFrame && pl !== undefined && !isIdentityPlacement(pl);
                 if (needsInverse && pl) {
                   // 逆向刚性放置（单点发射，方案 §4.7）：rotation 取共轭四元数、
                   // position 取 invertApplyPlacement(pl, 0) = -(invQ·p)，合成为
@@ -1006,6 +1033,26 @@ export function generateModel(
           // profile，它本身是 face（非 solid）——union(face, 该面的挤出体) 在
           // OCCT 布尔下必然失败（fuse "operation failed"，内核直测实证）。
           if (verdict.calls[0]?.op === 'cad.import_brep') chainBaseAsset.add(body);
+        } else if (verdict.chainComplete) {
+          // Transformed 特征（PolarPattern/LinearPattern）：calls 已把基体
+          // （BODY_CHAIN_BASE → prev）与逐原件的阵列副本布尔成新链头，且多原件
+          // 混排加性/减性时「最后一条调用」的 op 无法表达整体语义——直接采信。
+          chainVar.set(body, featureVar);
+        } else if (
+          // C3-D5 (2026-12-20, bench)：PartDesign 特征的 `.Shape` 是**累积体**
+          // （FreeCAD 语义：每个 PartDesign 特征的 Shape 都是当时整个 Body 的
+          // 结果，Hole 亦然）。因此当某特征的唯一发射是 `import_brep(<自身>.Shape)`
+          // 时，这个 import 就是新链头本身——再 union/subtract 都是错的：
+          // subtract(prev, 累积体) = prev ∩ 刀具体，会把实体悄悄切没
+          // （实测 066c381c7c：Sweep6.Shape=737.12 → Body__chain_4=10.75，
+          // 且后续 up-to 因支撑体退化而 E_UP_TO_NEXT_NOT_FOUND；9a876c182b
+          // 的 Hole4 同类，多切一刀只剩 6039.66）。
+          obj.type.startsWith('PartDesign::') &&
+          verdict.calls.length === 1 &&
+          verdict.calls[0]!.op === 'cad.import_brep' &&
+          (verdict.calls[0]!.params as { asset?: unknown } | undefined)?.asset === `${obj.name}.Shape`
+        ) {
+          chainVar.set(body, featureVar);
         } else if (isSubtractive && verdict.calls.at(-1)!.op === 'cad.subtract' && verdict.calls.at(-1)!.inputs.includes(prev)) {
           // Pocket already subtracted from the chain var itself (BaseFeature
           // resolved to the chain) — its output IS the new chain head; no

@@ -61,6 +61,36 @@ describe('parseGeometryList: GeomPoint / ArcOfEllipse（unsupported-geometry 修
     expect(g.kind).toBe('ellipse');
     if (g.kind === 'ellipse') expect(Number.isFinite(g.fx1)).toBe(true);
   });
+
+  // GOTCHA (2026-12-20, eb444124c9 Sketch001): FC stores an arc's parameter
+  // range relative to its local frame rotated by AngleXU — three arcs can
+  // share center/radius/StartAngle/EndAngle and differ only in AngleXU
+  // (0 / ±2π/3). The canonical record carries ABSOLUTE polar angles, so the
+  // parser must fold AngleXU in. Before the fix all three collapsed onto one
+  // and the profile lost ~136 mm² (candidate area 37.7 vs truth 173.76).
+  it('GOTCHA: ArcOfCircle 的 StartAngle/EndAngle 需叠加 AngleXU（局部帧 → 绝对极角）', () => {
+    const prop = mkChild('Property', {}, [
+      mkChild('GeometryList', {}, [
+        mkChild('Geometry', { type: 'Part::GeomArcOfCircle' }, [
+          mkChild('ArcOfCircle', {
+            CenterX: '0', CenterY: '0', CenterZ: '0',
+            Radius: '6.5', AngleXU: String(2 * Math.PI / 3),
+            StartAngle: '2.372744595768332', EndAngle: '3.9104407114112543',
+          }),
+        ]),
+      ]),
+    ]) as unknown as FcstdProperty;
+    const g = parseGeometryList(prop)[0]!;
+    expect(g.kind).toBe('arc');
+    if (g.kind !== 'arc') return;
+    const axu = (2 * Math.PI) / 3;
+    expect(g.startAngle).toBeCloseTo(2.372744595768332 + axu, 12);
+    expect(g.endAngle).toBeCloseTo(3.9104407114112543 + axu, 12);
+    expect(g.x1).toBeCloseTo(g.cx! + g.radius! * Math.cos(g.startAngle), 12);
+    expect(g.y1).toBeCloseTo(g.cy! + g.radius! * Math.sin(g.startAngle), 12);
+    expect(g.x2).toBeCloseTo(g.cx! + g.radius! * Math.cos(g.endAngle), 12);
+    expect(g.y2).toBeCloseTo(g.cy! + g.radius! * Math.sin(g.endAngle), 12);
+  });
 });
 
 // ── FC-6 / FC-7: virtual space + geometry/constraint id ───────────────────
@@ -163,6 +193,36 @@ describe('FC-6: virtual space (IsInVirtualSpace)', () => {
     // "0" is explicitly not virtual — but we use undefined to mean "not virtual"
     // consistent with the optional field semantics (absent ≡ not virtual).
     expect(cons[0]!.virtual).toBeUndefined();
+  });
+
+  it('constraint: ElementIds 里的 -2000 是未使用槽位，不是几何 ref', () => {
+    // 真值：freecad-0280cda4fc_reference_base Sketch001。FreeCAD 把线长存成
+    // `Distance` + Second=GeoUndef，ElementIds="0 -2000 -2000"。若照单全收，
+    // core 会发射 distance(a=line, b={index:-2000})，运行期必抛
+    // E_SKETCHC_BAD_REF（转换期却判 L0 ⇒ 违反「禁止运行期尝试」）。
+    const prop = mkChild('Property', {}, [
+      mkChild('ConstraintList', { count: '1' }, [
+        mkChild('Constrain', {
+          Type: '6', Value: '6', IsDriving: '1',
+          ElementIds: '0 -2000 -2000', ElementPositions: '0 0 0',
+        }),
+      ]),
+    ]) as unknown as FcstdProperty;
+    const cons = parseConstraintList(prop);
+    expect(cons[0]!.refs).toEqual([{ geoId: 0, pos: 0 }]);
+  });
+
+  it('constraint: ElementIds 中间夹 -2000 时保留两侧真实 ref', () => {
+    const prop = mkChild('Property', {}, [
+      mkChild('ConstraintList', { count: '1' }, [
+        mkChild('Constrain', {
+          Type: '1', Value: '0', IsDriving: '1',
+          ElementIds: '0 7 -2000', ElementPositions: '1 2 0',
+        }),
+      ]),
+    ]) as unknown as FcstdProperty;
+    const cons = parseConstraintList(prop);
+    expect(cons[0]!.refs).toEqual([{ geoId: 0, pos: 1 }, { geoId: 7, pos: 2 }]);
   });
 });
 
