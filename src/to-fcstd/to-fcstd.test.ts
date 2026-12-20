@@ -1230,7 +1230,7 @@ const u = cad.unifySameDomain(b)
     expect(problems).toEqual([]);
   });
 
-  it('Phase 2 参考宏几何对拍：copy / reverseShape / unifySameDomain 的 faijs 结果与 FreeCAD 参考实现不变量一致', async () => {
+  it('Phase 2 参考宏几何对拍：copy / reverseShape / unifySameDomain / wireFromEdges / faceFromWire 的 faijs 结果与 FreeCAD 参考实现不变量一致', async () => {
     const { existsSync } = await import('node:fs');
     const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
     const os = await import('node:os');
@@ -1251,26 +1251,40 @@ const f = cad.union(b, b2)
 const c = cad.copy(b)
 const r = cad.reverseShape(b)
 const u = cad.unifySameDomain(f)
+const e1 = cad.edge([0, 0, 0], [10, 0, 0])
+const e2 = cad.edge([10, 0, 0], [10, 10, 0])
+const w = cad.wireFromEdges([e1, e2])
+const w0 = cad.wire([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], { closed: true })
+const face = cad.faceFromWire(w0)
 `;
     const facts = await rehearse(code);
-    const cases: { op: string; inputVar: string; outVar: string }[] = [
-      { op: 'copy', inputVar: 'b', outVar: 'c' },
-      { op: 'reverseShape', inputVar: 'b', outVar: 'r' },
-      { op: 'unifySameDomain', inputVar: 'f', outVar: 'u' },
+    const cases: { op: string; inputVars: string[]; outVar: string }[] = [
+      { op: 'copy', inputVars: ['b'], outVar: 'c' },
+      { op: 'reverseShape', inputVars: ['b'], outVar: 'r' },
+      { op: 'unifySameDomain', inputVars: ['f'], outVar: 'u' },
+      { op: 'wireFromEdges', inputVars: ['e1', 'e2'], outVar: 'w' },
+      { op: 'faceFromWire', inputVars: ['w0'], outVar: 'face' },
     ];
     const dir = await mkdtemp(path.join(os.tmpdir(), 'faijs-op-ref-'));
     try {
-      const job: { op: string; input: string }[] = [];
+      const job: { op: string; input?: string; inputs?: string[] }[] = [];
       for (const c of cases) {
-        const inBrep = facts.shapes.get(c.inputVar)?.brep;
+        const inPaths: string[] = [];
+        for (const iv of c.inputVars) {
+          const inBrep = facts.shapes.get(iv)?.brep;
+          expect(inBrep, `missing input brep ${iv}`).toBeTruthy();
+          const inPath = path.join(dir, `${iv}.brep`);
+          await writeFile(inPath, inBrep!, 'utf8');
+          inPaths.push(inPath);
+        }
         const outBrep = facts.shapes.get(c.outVar)?.brep;
-        expect(inBrep, `missing input brep ${c.inputVar}`).toBeTruthy();
         expect(outBrep, `missing output brep ${c.outVar}`).toBeTruthy();
-        const inPath = path.join(dir, `${c.inputVar}.brep`);
         const outPath = path.join(dir, `${c.outVar}.brep`);
-        await writeFile(inPath, inBrep!, 'utf8');
         await writeFile(outPath, outBrep!, 'utf8');
-        job.push({ op: c.op, input: inPath }, { op: '__measure', input: outPath });
+        job.push(
+          inPaths.length === 1 ? { op: c.op, input: inPaths[0] } : { op: c.op, inputs: inPaths },
+          { op: '__measure', input: outPath },
+        );
       }
       const jobPath = path.join(dir, 'job.json');
       await writeFile(jobPath, JSON.stringify(job), 'utf8');
@@ -1288,7 +1302,7 @@ const u = cad.unifySameDomain(f)
       for (let i = 0; i < metrics.length; i += 2) {
         const ref = metrics[i]!;
         const got = metrics[i + 1]!;
-        expect(ref.volume).toBeGreaterThan(0);
+        expect(ref.volume).toBeGreaterThanOrEqual(0);
         expect(got.volume).toBeCloseTo(ref.volume, 3);
         expect(got.area).toBeCloseTo(ref.area, 2);
         for (let k = 0; k < 3; k++) {

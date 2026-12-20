@@ -67,6 +67,25 @@ def ref_halfSpace(shape, args=None):
                         FreeCAD.Vector(bb.XMin - m, bb.YMin - m, bb.ZMin - m))
 
 
+def ref_wireFromEdges(shape, args=None):
+    """边列表 → wire（顺序敏感）。"""
+    items = shape if isinstance(shape, list) else [shape]
+    edges = []
+    for s in items:
+        if s.ShapeType == "Edge":
+            edges.append(s)
+        else:
+            edges.extend(s.Edges)
+    return Part.Wire(edges)
+
+
+def ref_faceFromWire(shape, args=None):
+    """闭合平面 wire → face。"""
+    sh = shape if not isinstance(shape, list) else shape[0]
+    wire = sh if sh.ShapeType == "Wire" else (sh.Wires[0] if len(sh.Wires) > 0 else sh)
+    return Part.Face(wire)
+
+
 REF_OPS = {
     "copy": (ref_copy, {}),
     "reverseShape": (ref_reverseShape, {}),
@@ -75,6 +94,8 @@ REF_OPS = {
     "sew": (ref_sew, {}),
     "sewAndSolidify": (ref_sewAndSolidify, {}),
     "halfSpace": (ref_halfSpace, {}),
+    "wireFromEdges": (ref_wireFromEdges, {}),
+    "faceFromWire": (ref_faceFromWire, {}),
 }
 
 
@@ -101,15 +122,19 @@ def _run_job(job_path):
     results = []
     for item in job:
         op = item["op"]
-        sh = Part.Shape()
-        sh.importBrep(item["input"])
+        paths = item.get("inputs") or [item["input"]]
+        shapes = []
+        for p in paths:
+            sh = Part.Shape()
+            sh.importBrep(p)
+            shapes.append(sh)
         if op == "__measure":
-            res = sh
+            res = shapes[0]
         else:
             if op not in REF_OPS:
                 raise RuntimeError("unknown ref op: %s" % op)
             fn, args = REF_OPS[op]
-            res = fn(sh, args)
+            res = fn(shapes[0] if len(shapes) == 1 else shapes, args)
         if res is None or res.isNull():
             raise RuntimeError("null result for %s" % op)
         m = _metrics(res)
@@ -128,7 +153,17 @@ def main():
     for name in sorted(REF_OPS):
         fn, args = REF_OPS[name]
         try:
-            res = fn(box, args)
+            if name == "wireFromEdges":
+                e1 = Part.makeLine(FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0))
+                e2 = Part.makeLine(FreeCAD.Vector(10, 0, 0), FreeCAD.Vector(10, 10, 0))
+                res = fn([e1, e2], args)
+            elif name == "faceFromWire":
+                w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
+                                      FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),
+                                      FreeCAD.Vector(0, 0, 0)])
+                res = fn(w, args)
+            else:
+                res = fn(box, args)
             if res.isNull():
                 raise RuntimeError("null shape")
             vol = getattr(res, "Volume", 0.0)
