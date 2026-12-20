@@ -1,0 +1,4202 @@
+{
+  "project": "faijs-freecad",
+  "faijsVersion": "0.51.2",
+  "generatedAt": "2026-12-20T11:53:16.017Z",
+  "conformanceDir": "C:\\my\\Faicad\\faijs\\packages\\tests\\conformance",
+  "filter": null,
+  "environment": {
+    "assetsDir": "C:\\my\\Faicad\\faijs\\packages\\tests\\conformance\\assets",
+    "assetsKeys": [
+      "boss-solid.brp",
+      "box_boss.step",
+      "cube-10x5x5.stl",
+      "logo.dxf",
+      "logo.svg"
+    ],
+    "font": "C:\\my\\Faicad\\faijs\\packages\\core\\src\\assets\\fonts\\OpenSans-Regular.ttf",
+    "cwd": "C:\\my\\Faicad\\faijs"
+  },
+  "summary": {
+    "total": {
+      "total": 289,
+      "passed": 108,
+      "failed": 16,
+      "gap": 165
+    },
+    "ops": {
+      "total": 204,
+      "passed": 63,
+      "failed": 0,
+      "gap": 141
+    },
+    "syntax": {
+      "total": 85,
+      "passed": 45,
+      "failed": 16,
+      "gap": 24
+    },
+    "degradedOps": 16
+  },
+  "ops": {
+    "summary": {
+      "total": 204,
+      "passed": 63,
+      "failed": 0,
+      "gap": 141
+    },
+    "degraded": 16,
+    "items": [
+      {
+        "id": "ops/box",
+        "name": "box",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 580
+      },
+      {
+        "id": "ops/sphere",
+        "name": "sphere",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 335
+      },
+      {
+        "id": "ops/cylinder",
+        "name": "cylinder",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 77
+      },
+      {
+        "id": "ops/cone",
+        "name": "cone",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 192
+      },
+      {
+        "id": "ops/wedge",
+        "name": "wedge",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "composed": 1,
+          "non-modeling": 1
+        },
+        "ms": 125
+      },
+      {
+        "id": "ops/screw",
+        "name": "screw",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "computed": 1,
+          "non-modeling": 1
+        },
+        "ms": 15164
+      },
+      {
+        "id": "ops/profile",
+        "name": "profile",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 46
+      },
+      {
+        "id": "ops/sketchOnPlane",
+        "name": "sketchOnPlane",
+        "status": "gap",
+        "detail": "sketchOnPlane:unresolved-ref:loop[0].contours",
+        "gaps": [
+          {
+            "statementId": "s5",
+            "callee": "sketchOnPlane",
+            "reason": "unresolved-ref:loop[0].contours"
+          }
+        ],
+        "ms": 35
+      },
+      {
+        "id": "ops/sketchOnFace",
+        "name": "sketchOnFace",
+        "status": "gap",
+        "detail": "sketchOnFace:unresolved-ref:loop[0].contours",
+        "gaps": [
+          {
+            "statementId": "s6",
+            "callee": "sketchOnFace",
+            "reason": "unresolved-ref:loop[0].contours"
+          }
+        ],
+        "ms": 79
+      },
+      {
+        "id": "ops/sketchOnSurface",
+        "name": "sketchOnSurface",
+        "status": "gap",
+        "detail": "sketchOnSurface:unresolved-ref:loop[0].contours",
+        "gaps": [
+          {
+            "statementId": "s6",
+            "callee": "sketchOnSurface",
+            "reason": "unresolved-ref:loop[0].contours"
+          }
+        ],
+        "ms": 89
+      },
+      {
+        "id": "ops/punchHole",
+        "name": "punchHole",
+        "status": "gap",
+        "detail": "punchHole:unresolved-ref:loop[0].contours",
+        "gaps": [
+          {
+            "statementId": "s6",
+            "callee": "punchHole",
+            "reason": "unresolved-ref:loop[0].contours"
+          }
+        ],
+        "ms": 193
+      },
+      {
+        "id": "ops/wire",
+        "name": "wire",
+        "status": "gap",
+        "detail": "length:unknown-op:length",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "length",
+            "reason": "unknown-op:length"
+          }
+        ],
+        "ms": 23
+      },
+      {
+        "id": "ops/wireFromEdges",
+        "name": "wireFromEdges",
+        "status": "gap",
+        "detail": "length:unknown-op:length",
+        "gaps": [
+          {
+            "statementId": "s4",
+            "callee": "length",
+            "reason": "unknown-op:length"
+          }
+        ],
+        "ms": 27
+      },
+      {
+        "id": "ops/faceFromWire",
+        "name": "faceFromWire",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "native": 1,
+          "computed": 1,
+          "non-modeling": 1
+        },
+        "ms": 31
+      },
+      {
+        "id": "ops/helix",
+        "name": "helix",
+        "status": "gap",
+        "detail": "length:unknown-op:length",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "length",
+            "reason": "unknown-op:length"
+          }
+        ],
+        "ms": 29
+      },
+      {
+        "id": "ops/validateSolid",
+        "name": "validateSolid",
+        "status": "gap",
+        "detail": "validateSolid:unknown-op:validateSolid",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "validateSolid",
+            "reason": "unknown-op:validateSolid"
+          }
+        ],
+        "ms": 48
+      },
+      {
+        "id": "ops/checkShape",
+        "name": "checkShape",
+        "status": "gap",
+        "detail": "checkShape:unknown-op:checkShape",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "checkShape",
+            "reason": "unknown-op:checkShape"
+          }
+        ],
+        "ms": 29
+      },
+      {
+        "id": "ops/evolution",
+        "name": "evolution",
+        "status": "gap",
+        "detail": "evolution:unknown-op:evolution",
+        "gaps": [
+          {
+            "statementId": "s3",
+            "callee": "evolution",
+            "reason": "unknown-op:evolution"
+          }
+        ],
+        "ms": 39
+      },
+      {
+        "id": "ops/history",
+        "name": "history",
+        "status": "gap",
+        "detail": "history:unknown-op:history",
+        "gaps": [
+          {
+            "statementId": "s3",
+            "callee": "history",
+            "reason": "unknown-op:history"
+          }
+        ],
+        "ms": 36
+      },
+      {
+        "id": "ops/lineage",
+        "name": "lineage",
+        "status": "gap",
+        "detail": "lineage:unknown-op:lineage",
+        "gaps": [
+          {
+            "statementId": "s3",
+            "callee": "lineage",
+            "reason": "unknown-op:lineage"
+          }
+        ],
+        "ms": 30
+      },
+      {
+        "id": "ops/setUnits",
+        "name": "setUnits",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 35
+      },
+      {
+        "id": "ops/sections",
+        "name": "sections",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 54
+      },
+      {
+        "id": "ops/profileFromRings",
+        "name": "profileFromRings",
+        "status": "gap",
+        "detail": "profileFromRings:unresolved-ref:sec",
+        "gaps": [
+          {
+            "statementId": "s3",
+            "callee": "profileFromRings",
+            "reason": "unresolved-ref:sec"
+          }
+        ],
+        "ms": 48
+      },
+      {
+        "id": "ops/sectionsToJson",
+        "name": "sectionsToJson",
+        "status": "gap",
+        "detail": "sectionsToJson:unresolved-ref:sec",
+        "gaps": [
+          {
+            "statementId": "s3",
+            "callee": "sectionsToJson",
+            "reason": "unresolved-ref:sec"
+          }
+        ],
+        "ms": 37
+      },
+      {
+        "id": "ops/compareSections",
+        "name": "compareSections",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 60
+      },
+      {
+        "id": "ops/bandProfiles",
+        "name": "bandProfiles",
+        "status": "gap",
+        "detail": "bandProfiles:unknown-op:bandProfiles",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "bandProfiles",
+            "reason": "unknown-op:bandProfiles"
+          }
+        ],
+        "ms": 46
+      },
+      {
+        "id": "ops/sliceBandProfiles",
+        "name": "sliceBandProfiles",
+        "status": "gap",
+        "detail": "bandProfiles:unknown-op:bandProfiles; sliceBandProfiles:unresolved-ref:bp",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "bandProfiles",
+            "reason": "unknown-op:bandProfiles"
+          },
+          {
+            "statementId": "s3",
+            "callee": "sliceBandProfiles",
+            "reason": "unresolved-ref:bp"
+          }
+        ],
+        "ms": 40
+      },
+      {
+        "id": "ops/formatBandProfilesSummary",
+        "name": "formatBandProfilesSummary",
+        "status": "gap",
+        "detail": "bandProfiles:unknown-op:bandProfiles; formatBandProfilesSummary:unresolved-ref:bp",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "bandProfiles",
+            "reason": "unknown-op:bandProfiles"
+          },
+          {
+            "statementId": "s3",
+            "callee": "formatBandProfilesSummary",
+            "reason": "unresolved-ref:bp"
+          }
+        ],
+        "ms": 40
+      },
+      {
+        "id": "ops/translate",
+        "name": "translate",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 2,
+          "non-modeling": 1
+        },
+        "ms": 64
+      },
+      {
+        "id": "ops/rotate_euler",
+        "name": "rotate_euler",
+        "status": "gap",
+        "detail": "bounds3D:unknown-op:bounds3D",
+        "gaps": [
+          {
+            "statementId": "s3",
+            "callee": "bounds3D",
+            "reason": "unknown-op:bounds3D"
+          }
+        ],
+        "ms": 33
+      },
+      {
+        "id": "ops/scale",
+        "name": "scale",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 2,
+          "non-modeling": 1
+        },
+        "ms": 32
+      },
+      {
+        "id": "ops/scale3d",
+        "name": "scale3d",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 2,
+          "non-modeling": 1
+        },
+        "ms": 50
+      },
+      {
+        "id": "ops/chamfer",
+        "name": "chamfer",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 2,
+          "non-modeling": 1
+        },
+        "ms": 108
+      },
+      {
+        "id": "ops/fillet",
+        "name": "fillet",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 2,
+          "non-modeling": 1
+        },
+        "ms": 64
+      },
+      {
+        "id": "ops/shell",
+        "name": "shell",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 2,
+          "non-modeling": 1
+        },
+        "ms": 114
+      },
+      {
+        "id": "ops/draft",
+        "name": "draft",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "native": 1,
+          "computed": 1,
+          "non-modeling": 1
+        },
+        "ms": 62
+      },
+      {
+        "id": "ops/thicken",
+        "name": "thicken",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 2,
+          "non-modeling": 1
+        },
+        "ms": 44
+      },
+      {
+        "id": "ops/filletVariable",
+        "name": "filletVariable",
+        "status": "gap",
+        "detail": "edgeRef:unknown-op:edgeRef; filletVariable:unresolved-ref:e",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "edgeRef",
+            "reason": "unknown-op:edgeRef"
+          },
+          {
+            "statementId": "s3",
+            "callee": "filletVariable",
+            "reason": "unresolved-ref:e"
+          }
+        ],
+        "ms": 127
+      },
+      {
+        "id": "ops/splitByPlane",
+        "name": "splitByPlane",
+        "status": "gap",
+        "detail": "splitByPlane:unmapped-op:splitByPlane",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "splitByPlane",
+            "reason": "unmapped-op:splitByPlane"
+          }
+        ],
+        "ms": 41
+      },
+      {
+        "id": "ops/sectionByPlane",
+        "name": "sectionByPlane",
+        "status": "gap",
+        "detail": "length:unknown-op:length",
+        "gaps": [
+          {
+            "statementId": "s3",
+            "callee": "length",
+            "reason": "unknown-op:length"
+          }
+        ],
+        "ms": 29
+      },
+      {
+        "id": "ops/defeature",
+        "name": "defeature",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "native": 1,
+          "computed": 1,
+          "non-modeling": 1
+        },
+        "ms": 87
+      },
+      {
+        "id": "ops/reverseShape",
+        "name": "reverseShape",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "native": 1,
+          "computed": 1,
+          "non-modeling": 1
+        },
+        "ms": 23
+      },
+      {
+        "id": "ops/unifySameDomain",
+        "name": "unifySameDomain",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "native": 1,
+          "computed": 1,
+          "non-modeling": 1
+        },
+        "ms": 47
+      },
+      {
+        "id": "ops/sew",
+        "name": "sew",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "computed": 3,
+          "non-modeling": 1
+        },
+        "ms": 52
+      },
+      {
+        "id": "ops/sewAndSolidify",
+        "name": "sewAndSolidify",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "computed": 7,
+          "non-modeling": 1
+        },
+        "ms": 64
+      },
+      {
+        "id": "ops/removeHolesFromFace",
+        "name": "removeHolesFromFace",
+        "status": "gap",
+        "detail": "removeHolesFromFace:unmapped-op:removeHolesFromFace",
+        "gaps": [
+          {
+            "statementId": "s4",
+            "callee": "removeHolesFromFace",
+            "reason": "unmapped-op:removeHolesFromFace"
+          }
+        ],
+        "ms": 55
+      },
+      {
+        "id": "ops/union",
+        "name": "union",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 3,
+          "non-modeling": 1
+        },
+        "ms": 212
+      },
+      {
+        "id": "ops/subtract",
+        "name": "subtract",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 3,
+          "non-modeling": 1
+        },
+        "ms": 156
+      },
+      {
+        "id": "ops/intersect",
+        "name": "intersect",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 3,
+          "non-modeling": 1
+        },
+        "ms": 127
+      },
+      {
+        "id": "ops/extrude",
+        "name": "extrude",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 2,
+          "non-modeling": 1
+        },
+        "ms": 53
+      },
+      {
+        "id": "ops/revolve",
+        "name": "revolve",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 2,
+          "non-modeling": 1
+        },
+        "ms": 84
+      },
+      {
+        "id": "ops/sweep",
+        "name": "sweep",
+        "status": "gap",
+        "detail": "wire:wire-nonzero-z-unsupported; sweep:unresolved-ref:spine",
+        "gaps": [
+          {
+            "statementId": "s4",
+            "callee": "wire",
+            "reason": "wire-nonzero-z-unsupported"
+          },
+          {
+            "statementId": "s5",
+            "callee": "sweep",
+            "reason": "unresolved-ref:spine"
+          }
+        ],
+        "ms": 135
+      },
+      {
+        "id": "ops/sweepRaw",
+        "name": "sweepRaw",
+        "status": "gap",
+        "detail": "wire:wire-nonzero-z-unsupported",
+        "gaps": [
+          {
+            "statementId": "s4",
+            "callee": "wire",
+            "reason": "wire-nonzero-z-unsupported"
+          }
+        ],
+        "ms": 70
+      },
+      {
+        "id": "ops/loft",
+        "name": "loft",
+        "status": "gap",
+        "detail": "translate:unresolved-expr:cad.beginSketch('XY').circle(3).build(); loft:unresolved-ref:c2[1]",
+        "gaps": [
+          {
+            "statementId": "s4",
+            "callee": "translate",
+            "reason": "unresolved-expr:cad.beginSketch('XY').circle(3).build()"
+          },
+          {
+            "statementId": "s5",
+            "callee": "loft",
+            "reason": "unresolved-ref:c2[1]"
+          }
+        ],
+        "ms": 164
+      },
+      {
+        "id": "ops/loftAdvanced",
+        "name": "loftAdvanced",
+        "status": "gap",
+        "detail": "translate:unresolved-expr:cad.beginSketch('XY').circle(3).build()",
+        "gaps": [
+          {
+            "statementId": "s4",
+            "callee": "translate",
+            "reason": "unresolved-expr:cad.beginSketch('XY').circle(3).build()"
+          }
+        ],
+        "ms": 188
+      },
+      {
+        "id": "ops/surface",
+        "name": "surface",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "computed": 1,
+          "non-modeling": 1
+        },
+        "ms": 47
+      },
+      {
+        "id": "ops/offset2d",
+        "name": "offset2d",
+        "status": "gap",
+        "detail": "length:unknown-op:length",
+        "gaps": [
+          {
+            "statementId": "s3",
+            "callee": "length",
+            "reason": "unknown-op:length"
+          }
+        ],
+        "ms": 67
+      },
+      {
+        "id": "ops/solidFromFaces",
+        "name": "solidFromFaces",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "computed": 7,
+          "non-modeling": 1
+        },
+        "ms": 93
+      },
+      {
+        "id": "ops/halfSpace",
+        "name": "halfSpace",
+        "status": "gap",
+        "detail": "halfSpace:unmapped-op:halfSpace; cut:unresolved-ref:half",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "halfSpace",
+            "reason": "unmapped-op:halfSpace"
+          },
+          {
+            "statementId": "s3",
+            "callee": "cut",
+            "reason": "unresolved-ref:half"
+          }
+        ],
+        "ms": 68
+      },
+      {
+        "id": "ops/exportStl",
+        "name": "exportStl",
+        "status": "gap",
+        "detail": "exportStl:unknown-op:exportStl; exportStl:unknown-op:exportStl",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "exportStl",
+            "reason": "unknown-op:exportStl"
+          },
+          {
+            "statementId": "s3",
+            "callee": "exportStl",
+            "reason": "unknown-op:exportStl"
+          }
+        ],
+        "ms": 29
+      },
+      {
+        "id": "ops/exportBrep",
+        "name": "exportBrep",
+        "status": "gap",
+        "detail": "exportBrep:unknown-op:exportBrep",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "exportBrep",
+            "reason": "unknown-op:exportBrep"
+          }
+        ],
+        "ms": 24
+      },
+      {
+        "id": "ops/exportStep",
+        "name": "exportStep",
+        "status": "gap",
+        "detail": "exportStep:unknown-op:exportStep",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "exportStep",
+            "reason": "unknown-op:exportStep"
+          }
+        ],
+        "ms": 193
+      },
+      {
+        "id": "ops/exportStepInfo",
+        "name": "exportStepInfo",
+        "status": "gap",
+        "detail": "exportStepInfo:unknown-op:exportStepInfo",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "exportStepInfo",
+            "reason": "unknown-op:exportStepInfo"
+          }
+        ],
+        "ms": 41
+      },
+      {
+        "id": "ops/export3mf",
+        "name": "export3mf",
+        "status": "gap",
+        "detail": "export3mf:unknown-op:export3mf",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "export3mf",
+            "reason": "unknown-op:export3mf"
+          }
+        ],
+        "ms": 35
+      },
+      {
+        "id": "ops/isEdge",
+        "name": "isEdge",
+        "status": "gap",
+        "detail": "isEdge:unknown-op:isEdge",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "isEdge",
+            "reason": "unknown-op:isEdge"
+          }
+        ],
+        "ms": 20
+      },
+      {
+        "id": "ops/isFace",
+        "name": "isFace",
+        "status": "gap",
+        "detail": "isFace:unknown-op:isFace",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "isFace",
+            "reason": "unknown-op:isFace"
+          }
+        ],
+        "ms": 33
+      },
+      {
+        "id": "ops/isShell",
+        "name": "isShell",
+        "status": "gap",
+        "detail": "isShell:unknown-op:isShell",
+        "gaps": [
+          {
+            "statementId": "s4",
+            "callee": "isShell",
+            "reason": "unknown-op:isShell"
+          }
+        ],
+        "ms": 34
+      },
+      {
+        "id": "ops/isVertex",
+        "name": "isVertex",
+        "status": "gap",
+        "detail": "iterShapes:unknown-op:iterShapes; isVertex:unresolved-expr:subs[0]",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "iterShapes",
+            "reason": "unknown-op:iterShapes"
+          },
+          {
+            "statementId": "s3",
+            "callee": "isVertex",
+            "reason": "unresolved-expr:subs[0]"
+          }
+        ],
+        "ms": 23
+      },
+      {
+        "id": "ops/isWire",
+        "name": "isWire",
+        "status": "gap",
+        "detail": "isWire:unknown-op:isWire",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "isWire",
+            "reason": "unknown-op:isWire"
+          }
+        ],
+        "ms": 28
+      },
+      {
+        "id": "ops/isCompound",
+        "name": "isCompound",
+        "status": "gap",
+        "detail": "isCompound:unknown-op:isCompound",
+        "gaps": [
+          {
+            "statementId": "s4",
+            "callee": "isCompound",
+            "reason": "unknown-op:isCompound"
+          }
+        ],
+        "ms": 53
+      },
+      {
+        "id": "ops/isCompSolid",
+        "name": "isCompSolid",
+        "status": "gap",
+        "detail": "isCompSolid:unknown-op:isCompSolid",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "isCompSolid",
+            "reason": "unknown-op:isCompSolid"
+          }
+        ],
+        "ms": 32
+      },
+      {
+        "id": "ops/isEqual",
+        "name": "isEqual",
+        "status": "gap",
+        "detail": "isEqual:unknown-op:isEqual",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "isEqual",
+            "reason": "unknown-op:isEqual"
+          }
+        ],
+        "ms": 40
+      },
+      {
+        "id": "ops/toSVG",
+        "name": "toSVG",
+        "status": "gap",
+        "detail": "toSVG:unknown-op:toSVG",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "toSVG",
+            "reason": "unknown-op:toSVG"
+          }
+        ],
+        "ms": 68
+      },
+      {
+        "id": "ops/toMultiviewSVG",
+        "name": "toMultiviewSVG",
+        "status": "gap",
+        "detail": "toMultiviewSVG:unknown-op:toMultiviewSVG",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "toMultiviewSVG",
+            "reason": "unknown-op:toMultiviewSVG"
+          }
+        ],
+        "ms": 48
+      },
+      {
+        "id": "ops/toPNG",
+        "name": "toPNG",
+        "status": "gap",
+        "detail": "toPNG:unknown-op:toPNG",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "toPNG",
+            "reason": "unknown-op:toPNG"
+          }
+        ],
+        "ms": 953
+      },
+      {
+        "id": "ops/toMultiviewPNG",
+        "name": "toMultiviewPNG",
+        "status": "gap",
+        "detail": "toMultiviewPNG:unknown-op:toMultiviewPNG",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "toMultiviewPNG",
+            "reason": "unknown-op:toMultiviewPNG"
+          }
+        ],
+        "ms": 100
+      },
+      {
+        "id": "ops/edge",
+        "name": "edge",
+        "status": "gap",
+        "detail": "length:unknown-op:length",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "length",
+            "reason": "unknown-op:length"
+          }
+        ],
+        "ms": 16
+      },
+      {
+        "id": "ops/circleArc",
+        "name": "circleArc",
+        "status": "gap",
+        "detail": "length:unknown-op:length",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "length",
+            "reason": "unknown-op:length"
+          }
+        ],
+        "ms": 16
+      },
+      {
+        "id": "ops/ellipseEdge",
+        "name": "ellipseEdge",
+        "status": "gap",
+        "detail": "length:unknown-op:length",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "length",
+            "reason": "unknown-op:length"
+          }
+        ],
+        "ms": 20
+      },
+      {
+        "id": "ops/ellipseArc",
+        "name": "ellipseArc",
+        "status": "gap",
+        "detail": "length:unknown-op:length",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "length",
+            "reason": "unknown-op:length"
+          }
+        ],
+        "ms": 24
+      },
+      {
+        "id": "ops/tangentArc",
+        "name": "tangentArc",
+        "status": "gap",
+        "detail": "length:unknown-op:length",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "length",
+            "reason": "unknown-op:length"
+          }
+        ],
+        "ms": 19
+      },
+      {
+        "id": "ops/approximatePoints",
+        "name": "approximatePoints",
+        "status": "gap",
+        "detail": "approximatePoints:unmapped-op:approximatePoints; length:unresolved-ref:c",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "approximatePoints",
+            "reason": "unmapped-op:approximatePoints"
+          },
+          {
+            "statementId": "s2",
+            "callee": "length",
+            "reason": "unresolved-ref:c"
+          }
+        ],
+        "ms": 22
+      },
+      {
+        "id": "ops/interpolateWithTangents",
+        "name": "interpolateWithTangents",
+        "status": "gap",
+        "detail": "interpolateWithTangents:unmapped-op:interpolateWithTangents; length:unresolved-ref:c",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "interpolateWithTangents",
+            "reason": "unmapped-op:interpolateWithTangents"
+          },
+          {
+            "statementId": "s2",
+            "callee": "length",
+            "reason": "unresolved-ref:c"
+          }
+        ],
+        "ms": 20
+      },
+      {
+        "id": "ops/curveDegreeElevate",
+        "name": "curveDegreeElevate",
+        "status": "gap",
+        "detail": "approximatePoints:unmapped-op:approximatePoints; curveDegreeElevate:unresolved-ref:c; length:unresolved-ref:up",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "approximatePoints",
+            "reason": "unmapped-op:approximatePoints"
+          },
+          {
+            "statementId": "s2",
+            "callee": "curveDegreeElevate",
+            "reason": "unresolved-ref:c"
+          },
+          {
+            "statementId": "s3",
+            "callee": "length",
+            "reason": "unresolved-ref:up"
+          }
+        ],
+        "ms": 22
+      },
+      {
+        "id": "ops/curveKnotInsert",
+        "name": "curveKnotInsert",
+        "status": "gap",
+        "detail": "approximatePoints:unmapped-op:approximatePoints; curveKnotInsert:unresolved-ref:c; length:unresolved-ref:refined",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "approximatePoints",
+            "reason": "unmapped-op:approximatePoints"
+          },
+          {
+            "statementId": "s2",
+            "callee": "curveKnotInsert",
+            "reason": "unresolved-ref:c"
+          },
+          {
+            "statementId": "s3",
+            "callee": "length",
+            "reason": "unresolved-ref:refined"
+          }
+        ],
+        "ms": 23
+      },
+      {
+        "id": "ops/curveKnotRemove",
+        "name": "curveKnotRemove",
+        "status": "gap",
+        "detail": "approximatePoints:unmapped-op:approximatePoints; curveKnotInsert:unresolved-ref:c; curveKnotRemove:unresolved-ref:c2; length:unresolved-ref:lean",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "approximatePoints",
+            "reason": "unmapped-op:approximatePoints"
+          },
+          {
+            "statementId": "s2",
+            "callee": "curveKnotInsert",
+            "reason": "unresolved-ref:c"
+          },
+          {
+            "statementId": "s3",
+            "callee": "curveKnotRemove",
+            "reason": "unresolved-ref:c2"
+          },
+          {
+            "statementId": "s4",
+            "callee": "length",
+            "reason": "unresolved-ref:lean"
+          }
+        ],
+        "ms": 22
+      },
+      {
+        "id": "ops/curveIsPeriodic",
+        "name": "curveIsPeriodic",
+        "status": "gap",
+        "detail": "curveIsPeriodic:unknown-op:curveIsPeriodic",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "curveIsPeriodic",
+            "reason": "unknown-op:curveIsPeriodic"
+          }
+        ],
+        "ms": 16
+      },
+      {
+        "id": "ops/faceOnSurface",
+        "name": "faceOnSurface",
+        "status": "gap",
+        "detail": "outerWire:unknown-op:outerWire; faceOnSurface:unresolved-ref:boundary",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "outerWire",
+            "reason": "unknown-op:outerWire"
+          },
+          {
+            "statementId": "s3",
+            "callee": "faceOnSurface",
+            "reason": "unresolved-ref:boundary"
+          }
+        ],
+        "ms": 72
+      },
+      {
+        "id": "ops/nonPlanarFace",
+        "name": "nonPlanarFace",
+        "status": "gap",
+        "detail": "wire:wire-nonzero-z-unsupported; nonPlanarFace:unresolved-ref:w",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "wire",
+            "reason": "wire-nonzero-z-unsupported"
+          },
+          {
+            "statementId": "s2",
+            "callee": "nonPlanarFace",
+            "reason": "unresolved-ref:w"
+          }
+        ],
+        "ms": 73
+      },
+      {
+        "id": "ops/makeSolid",
+        "name": "makeSolid",
+        "status": "gap",
+        "detail": "makeSolid:unknown-op:makeSolid",
+        "gaps": [
+          {
+            "statementId": "s9",
+            "callee": "makeSolid",
+            "reason": "unknown-op:makeSolid"
+          }
+        ],
+        "ms": 55
+      },
+      {
+        "id": "ops/reverseSurfaceU",
+        "name": "reverseSurfaceU",
+        "status": "gap",
+        "detail": "reverseSurfaceU:unknown-op:reverseSurfaceU",
+        "gaps": [
+          {
+            "statementId": "s5",
+            "callee": "reverseSurfaceU",
+            "reason": "unknown-op:reverseSurfaceU"
+          }
+        ],
+        "ms": 20
+      },
+      {
+        "id": "ops/outerWire",
+        "name": "outerWire",
+        "status": "gap",
+        "detail": "outerWire:unknown-op:outerWire; length:unresolved-ref:ow",
+        "gaps": [
+          {
+            "statementId": "s5",
+            "callee": "outerWire",
+            "reason": "unknown-op:outerWire"
+          },
+          {
+            "statementId": "s6",
+            "callee": "length",
+            "reason": "unresolved-ref:ow"
+          }
+        ],
+        "ms": 24
+      },
+      {
+        "id": "ops/draftPrism",
+        "name": "draftPrism",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "native": 1,
+          "computed": 1,
+          "non-modeling": 1
+        },
+        "ms": 40
+      },
+      {
+        "id": "ops/containsPoint",
+        "name": "containsPoint",
+        "status": "gap",
+        "detail": "containsPoint:unknown-op:containsPoint",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "containsPoint",
+            "reason": "unknown-op:containsPoint"
+          }
+        ],
+        "ms": 22
+      },
+      {
+        "id": "ops/isInside",
+        "name": "isInside",
+        "status": "gap",
+        "detail": "isInside:unknown-op:isInside",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "isInside",
+            "reason": "unknown-op:isInside"
+          }
+        ],
+        "ms": 25
+      },
+      {
+        "id": "ops/distanceBetween",
+        "name": "distanceBetween",
+        "status": "gap",
+        "detail": "distanceBetween:unknown-op:distanceBetween",
+        "gaps": [
+          {
+            "statementId": "s3",
+            "callee": "distanceBetween",
+            "reason": "unknown-op:distanceBetween"
+          }
+        ],
+        "ms": 45
+      },
+      {
+        "id": "ops/inertia",
+        "name": "inertia",
+        "status": "gap",
+        "detail": "inertia:unknown-op:inertia",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "inertia",
+            "reason": "unknown-op:inertia"
+          }
+        ],
+        "ms": 21
+      },
+      {
+        "id": "ops/linearCenterOfMass",
+        "name": "linearCenterOfMass",
+        "status": "gap",
+        "detail": "linearCenterOfMass:unknown-op:linearCenterOfMass",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "linearCenterOfMass",
+            "reason": "unknown-op:linearCenterOfMass"
+          }
+        ],
+        "ms": 25
+      },
+      {
+        "id": "ops/volumeCenterOfMass",
+        "name": "volumeCenterOfMass",
+        "status": "gap",
+        "detail": "volumeCenterOfMass:unknown-op:volumeCenterOfMass",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "volumeCenterOfMass",
+            "reason": "unknown-op:volumeCenterOfMass"
+          }
+        ],
+        "ms": 22
+      },
+      {
+        "id": "ops/shapeInfo",
+        "name": "shapeInfo",
+        "status": "gap",
+        "detail": "shapeInfo:unknown-op:shapeInfo",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "shapeInfo",
+            "reason": "unknown-op:shapeInfo"
+          }
+        ],
+        "ms": 22
+      },
+      {
+        "id": "ops/faceDetails",
+        "name": "faceDetails",
+        "status": "gap",
+        "detail": "faceDetails:unknown-op:faceDetails",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "faceDetails",
+            "reason": "unknown-op:faceDetails"
+          }
+        ],
+        "ms": 24
+      },
+      {
+        "id": "ops/edgeDetails",
+        "name": "edgeDetails",
+        "status": "gap",
+        "detail": "edgeDetails:unknown-op:edgeDetails",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "edgeDetails",
+            "reason": "unknown-op:edgeDetails"
+          }
+        ],
+        "ms": 22
+      },
+      {
+        "id": "ops/projectPointOnEdge",
+        "name": "projectPointOnEdge",
+        "status": "gap",
+        "detail": "projectPointOnEdge:unknown-op:projectPointOnEdge",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "projectPointOnEdge",
+            "reason": "unknown-op:projectPointOnEdge"
+          }
+        ],
+        "ms": 20
+      },
+      {
+        "id": "ops/projectPointOnFace",
+        "name": "projectPointOnFace",
+        "status": "gap",
+        "detail": "projectPointOnFace:unknown-op:projectPointOnFace",
+        "gaps": [
+          {
+            "statementId": "s5",
+            "callee": "projectPointOnFace",
+            "reason": "unknown-op:projectPointOnFace"
+          }
+        ],
+        "ms": 28
+      },
+      {
+        "id": "ops/classifyPointOnFace",
+        "name": "classifyPointOnFace",
+        "status": "gap",
+        "detail": "classifyPointOnFace:unknown-op:classifyPointOnFace",
+        "gaps": [
+          {
+            "statementId": "s5",
+            "callee": "classifyPointOnFace",
+            "reason": "unknown-op:classifyPointOnFace"
+          }
+        ],
+        "ms": 23
+      },
+      {
+        "id": "ops/uvFromPoint",
+        "name": "uvFromPoint",
+        "status": "gap",
+        "detail": "uvFromPoint:unknown-op:uvFromPoint",
+        "gaps": [
+          {
+            "statementId": "s5",
+            "callee": "uvFromPoint",
+            "reason": "unknown-op:uvFromPoint"
+          }
+        ],
+        "ms": 31
+      },
+      {
+        "id": "ops/vertexPosition",
+        "name": "vertexPosition",
+        "status": "gap",
+        "detail": "iterShapes:unknown-op:iterShapes; vertexPosition:unresolved-expr:subs[0]",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "iterShapes",
+            "reason": "unknown-op:iterShapes"
+          },
+          {
+            "statementId": "s3",
+            "callee": "vertexPosition",
+            "reason": "unresolved-expr:subs[0]"
+          }
+        ],
+        "ms": 24
+      },
+      {
+        "id": "ops/subShapeCount",
+        "name": "subShapeCount",
+        "status": "gap",
+        "detail": "subShapeCount:unknown-op:subShapeCount",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "subShapeCount",
+            "reason": "unknown-op:subShapeCount"
+          }
+        ],
+        "ms": 23
+      },
+      {
+        "id": "ops/iterShapes",
+        "name": "iterShapes",
+        "status": "gap",
+        "detail": "iterShapes:unknown-op:iterShapes",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "iterShapes",
+            "reason": "unknown-op:iterShapes"
+          }
+        ],
+        "ms": 29
+      },
+      {
+        "id": "ops/liftCurve2d",
+        "name": "liftCurve2d",
+        "status": "gap",
+        "detail": "liftCurve2d:unknown-op:liftCurve2d; length:unresolved-ref:w",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "liftCurve2d",
+            "reason": "unknown-op:liftCurve2d"
+          },
+          {
+            "statementId": "s2",
+            "callee": "length",
+            "reason": "unresolved-ref:w"
+          }
+        ],
+        "ms": 28
+      },
+      {
+        "id": "ops/commonCells",
+        "name": "commonCells",
+        "status": "gap",
+        "detail": "commonCells:unknown-op:commonCells",
+        "gaps": [
+          {
+            "statementId": "s4",
+            "callee": "commonCells",
+            "reason": "unknown-op:commonCells"
+          }
+        ],
+        "ms": 78
+      },
+      {
+        "id": "ops/boolean",
+        "name": "boolean",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 3,
+          "non-modeling": 1
+        },
+        "ms": 143
+      },
+      {
+        "id": "ops/alignTo",
+        "name": "alignTo",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 2,
+          "non-modeling": 1
+        },
+        "ms": 64
+      },
+      {
+        "id": "ops/faceNormal",
+        "name": "faceNormal",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 27
+      },
+      {
+        "id": "ops/bboxCenter",
+        "name": "bboxCenter",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 27
+      },
+      {
+        "id": "ops/bboxMin",
+        "name": "bboxMin",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 21
+      },
+      {
+        "id": "ops/bboxMax",
+        "name": "bboxMax",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 24
+      },
+      {
+        "id": "ops/edgeRef",
+        "name": "edgeRef",
+        "status": "gap",
+        "detail": "edgeRef:unknown-op:edgeRef",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "edgeRef",
+            "reason": "unknown-op:edgeRef"
+          }
+        ],
+        "ms": 22
+      },
+      {
+        "id": "ops/faceRef",
+        "name": "faceRef",
+        "status": "gap",
+        "detail": "faceRef:unknown-op:faceRef",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "faceRef",
+            "reason": "unknown-op:faceRef"
+          }
+        ],
+        "ms": 31
+      },
+      {
+        "id": "ops/jointTrajectory",
+        "name": "jointTrajectory",
+        "status": "gap",
+        "detail": "jointTrajectory:unresolved-ref:joints.joints",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "jointTrajectory",
+            "reason": "unresolved-ref:joints.joints"
+          }
+        ],
+        "ms": 17
+      },
+      {
+        "id": "ops/inverseKinematics",
+        "name": "inverseKinematics",
+        "status": "gap",
+        "detail": "inverseKinematics:unresolved-ref:joints.joints",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "inverseKinematics",
+            "reason": "unresolved-ref:joints.joints"
+          }
+        ],
+        "ms": 25
+      },
+      {
+        "id": "ops/mechanismDOF",
+        "name": "mechanismDOF",
+        "status": "gap",
+        "detail": "mechanismDOF:unresolved-ref:joints.joints",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "mechanismDOF",
+            "reason": "unresolved-ref:joints.joints"
+          }
+        ],
+        "ms": 12
+      },
+      {
+        "id": "ops/asset",
+        "name": "asset",
+        "status": "gap",
+        "detail": "asset:unknown-op:asset",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "asset",
+            "reason": "unknown-op:asset"
+          }
+        ],
+        "ms": 12
+      },
+      {
+        "id": "ops/import_brep",
+        "name": "import_brep",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "imported": 1,
+          "non-modeling": 1
+        },
+        "ms": 30
+      },
+      {
+        "id": "ops/import_step",
+        "name": "import_step",
+        "status": "gap",
+        "detail": "faijs execution failed at import_step (line 1): [faijs/op] import_step: E_OP_FAILED: asset file resolution unsupported in converter: packages/tests/conformance/assets/box_boss.step",
+        "gaps": [
+          {
+            "callee": "rehearse",
+            "reason": "asset-file-resolver-unsupported"
+          }
+        ],
+        "ms": 15
+      },
+      {
+        "id": "ops/importStep",
+        "name": "importStep",
+        "status": "gap",
+        "detail": "faijs execution failed at importStep (line 1): [faijs/op] import_step: E_OP_FAILED: asset file resolution unsupported in converter: packages/tests/conformance/assets/box_boss.step",
+        "gaps": [
+          {
+            "callee": "rehearse",
+            "reason": "asset-file-resolver-unsupported"
+          }
+        ],
+        "ms": 16
+      },
+      {
+        "id": "ops/fromMesh",
+        "name": "fromMesh",
+        "status": "gap",
+        "detail": "[parser] line 1: [security] SEC_FREE_IDENT line 1: unknown identifier \"cad_mesh\" (not declared, not a known namespace)",
+        "gaps": [
+          {
+            "callee": "rehearse",
+            "reason": "mesh-namespace-not-wired"
+          }
+        ],
+        "ms": 13
+      },
+      {
+        "id": "ops/compound",
+        "name": "compound",
+        "status": "gap",
+        "detail": "bounds3D:unknown-op:bounds3D",
+        "gaps": [
+          {
+            "statementId": "s4",
+            "callee": "bounds3D",
+            "reason": "unknown-op:bounds3D"
+          }
+        ],
+        "ms": 32
+      },
+      {
+        "id": "ops/place",
+        "name": "place",
+        "status": "gap",
+        "detail": "place:unresolved-expr:Math.sin(Math.PI / 4)[2].rotation",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "place",
+            "reason": "unresolved-expr:Math.sin(Math.PI / 4)[2].rotation"
+          }
+        ],
+        "ms": 27
+      },
+      {
+        "id": "ops/createSketch",
+        "name": "createSketch",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 25
+      },
+      {
+        "id": "ops/sketch",
+        "name": "sketch",
+        "status": "gap",
+        "detail": "sketch:unmapped-op:sketch",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "sketch",
+            "reason": "unmapped-op:sketch"
+          }
+        ],
+        "ms": 17
+      },
+      {
+        "id": "ops/beginSketch",
+        "name": "beginSketch",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "datum": 2,
+          "composed": 1,
+          "non-modeling": 1
+        },
+        "ms": 78
+      },
+      {
+        "id": "ops/fai_drill",
+        "name": "fai_drill",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "native": 1,
+          "computed": 1,
+          "non-modeling": 1
+        },
+        "ms": 69
+      },
+      {
+        "id": "ops/fai_drill_tapper",
+        "name": "fai_drill_tapper",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "composed": 1,
+          "non-modeling": 1
+        },
+        "ms": 73
+      },
+      {
+        "id": "ops/fai_extrude",
+        "name": "fai_extrude",
+        "status": "gap",
+        "detail": "fai_extrude:unmapped-op:fai_extrude",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "fai_extrude",
+            "reason": "unmapped-op:fai_extrude"
+          }
+        ],
+        "ms": 61
+      },
+      {
+        "id": "ops/fai_split",
+        "name": "fai_split",
+        "status": "gap",
+        "detail": "fai_split:unmapped-op:fai_split",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "fai_split",
+            "reason": "unmapped-op:fai_split"
+          }
+        ],
+        "ms": 45
+      },
+      {
+        "id": "ops/group",
+        "name": "group",
+        "status": "gap",
+        "detail": "group:expected-single-output:0",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "group",
+            "reason": "expected-single-output:0"
+          }
+        ],
+        "ms": 20
+      },
+      {
+        "id": "ops/assembly",
+        "name": "assembly",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 2,
+          "composed": 1,
+          "non-modeling": 1
+        },
+        "ms": 76
+      },
+      {
+        "id": "ops/copy",
+        "name": "copy",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "native": 1,
+          "computed": 1,
+          "non-modeling": 1
+        },
+        "ms": 42
+      },
+      {
+        "id": "ops/load",
+        "name": "load",
+        "status": "gap",
+        "detail": "load:unknown-op:load",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "load",
+            "reason": "unknown-op:load"
+          }
+        ],
+        "ms": 231
+      },
+      {
+        "id": "ops/text",
+        "name": "text",
+        "status": "gap",
+        "detail": "text:unmapped-op:text",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "text",
+            "reason": "unmapped-op:text"
+          }
+        ],
+        "ms": 219
+      },
+      {
+        "id": "ops/svgExtrude",
+        "name": "svgExtrude",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "computed": 1,
+          "non-modeling": 1
+        },
+        "ms": 34
+      },
+      {
+        "id": "ops/dxfExtrude",
+        "name": "dxfExtrude",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "computed": 1,
+          "non-modeling": 1
+        },
+        "ms": 32
+      },
+      {
+        "id": "ops/cut",
+        "name": "cut",
+        "status": "gap",
+        "detail": "cut:unknown-op:cut",
+        "gaps": [
+          {
+            "statementId": "s3",
+            "callee": "cut",
+            "reason": "unknown-op:cut"
+          }
+        ],
+        "ms": 62
+      },
+      {
+        "id": "ops/fuse",
+        "name": "fuse",
+        "status": "gap",
+        "detail": "fuse:unknown-op:fuse",
+        "gaps": [
+          {
+            "statementId": "s3",
+            "callee": "fuse",
+            "reason": "unknown-op:fuse"
+          }
+        ],
+        "ms": 101
+      },
+      {
+        "id": "ops/split",
+        "name": "split",
+        "status": "passed",
+        "detail": "",
+        "degraded": true,
+        "dispositions": {
+          "native": 2,
+          "computed": 1,
+          "non-modeling": 1
+        },
+        "ms": 126
+      },
+      {
+        "id": "ops/linearPattern",
+        "name": "linearPattern",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "composed": 1,
+          "non-modeling": 1
+        },
+        "ms": 52
+      },
+      {
+        "id": "ops/circularPattern",
+        "name": "circularPattern",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "composed": 1,
+          "non-modeling": 1
+        },
+        "ms": 154
+      },
+      {
+        "id": "ops/gridPattern",
+        "name": "gridPattern",
+        "status": "gap",
+        "detail": "gridPattern:unknown-op:gridPattern",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "gridPattern",
+            "reason": "unknown-op:gridPattern"
+          }
+        ],
+        "ms": 64
+      },
+      {
+        "id": "ops/rectangularPattern",
+        "name": "rectangularPattern",
+        "status": "gap",
+        "detail": "rectangularPattern:unknown-op:rectangularPattern",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "rectangularPattern",
+            "reason": "unknown-op:rectangularPattern"
+          }
+        ],
+        "ms": 62
+      },
+      {
+        "id": "ops/pattern",
+        "name": "pattern",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "composed": 1,
+          "non-modeling": 1
+        },
+        "ms": 49
+      },
+      {
+        "id": "ops/mirrorJoin",
+        "name": "mirrorJoin",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "composed": 1,
+          "non-modeling": 1
+        },
+        "ms": 53
+      },
+      {
+        "id": "ops/mirror",
+        "name": "mirror",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 2,
+          "non-modeling": 1
+        },
+        "ms": 85
+      },
+      {
+        "id": "ops/clone",
+        "name": "clone",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "composed": 1,
+          "non-modeling": 1
+        },
+        "ms": 37
+      },
+      {
+        "id": "ops/setBooleanOperandValidation",
+        "name": "setBooleanOperandValidation",
+        "status": "gap",
+        "detail": "setBooleanOperandValidation:unknown-op:setBooleanOperandValidation",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "setBooleanOperandValidation",
+            "reason": "unknown-op:setBooleanOperandValidation"
+          }
+        ],
+        "ms": 56
+      },
+      {
+        "id": "ops/pmiItems",
+        "name": "pmiItems",
+        "status": "gap",
+        "detail": "addDatum:receiver-method-unmapped:addDatum; pmiItems:unknown-op:pmiItems",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "addDatum",
+            "reason": "receiver-method-unmapped:addDatum"
+          },
+          {
+            "statementId": "s3",
+            "callee": "pmiItems",
+            "reason": "unknown-op:pmiItems"
+          }
+        ],
+        "ms": 29
+      },
+      {
+        "id": "ops/pmiOn",
+        "name": "pmiOn",
+        "status": "gap",
+        "detail": "faceBySelector:unknown-op:faceBySelector; addDatum:receiver-method-unmapped:addDatum; pmiOn:unresolved-ref:ref",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "faceBySelector",
+            "reason": "unknown-op:faceBySelector"
+          },
+          {
+            "statementId": "s3",
+            "callee": "addDatum",
+            "reason": "receiver-method-unmapped:addDatum"
+          },
+          {
+            "statementId": "s4",
+            "callee": "pmiOn",
+            "reason": "unresolved-ref:ref"
+          }
+        ],
+        "ms": 33
+      },
+      {
+        "id": "ops/pmiDatums",
+        "name": "pmiDatums",
+        "status": "gap",
+        "detail": "addDatum:receiver-method-unmapped:addDatum; pmiDatums:unknown-op:pmiDatums",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "addDatum",
+            "reason": "receiver-method-unmapped:addDatum"
+          },
+          {
+            "statementId": "s3",
+            "callee": "pmiDatums",
+            "reason": "unknown-op:pmiDatums"
+          }
+        ],
+        "ms": 25
+      },
+      {
+        "id": "ops/pmiThreads",
+        "name": "pmiThreads",
+        "status": "gap",
+        "detail": "pmiThreads:unknown-op:pmiThreads",
+        "gaps": [
+          {
+            "statementId": "s3",
+            "callee": "pmiThreads",
+            "reason": "unknown-op:pmiThreads"
+          }
+        ],
+        "ms": 54
+      },
+      {
+        "id": "ops/pmiGeneralNotes",
+        "name": "pmiGeneralNotes",
+        "status": "gap",
+        "detail": "addGeneralNote:receiver-method-unmapped:addGeneralNote; pmiGeneralNotes:unknown-op:pmiGeneralNotes",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "addGeneralNote",
+            "reason": "receiver-method-unmapped:addGeneralNote"
+          },
+          {
+            "statementId": "s3",
+            "callee": "pmiGeneralNotes",
+            "reason": "unknown-op:pmiGeneralNotes"
+          }
+        ],
+        "ms": 24
+      },
+      {
+        "id": "ops/pmiGeneralSurfaceTextures",
+        "name": "pmiGeneralSurfaceTextures",
+        "status": "gap",
+        "detail": "addGeneralSurfaceTexture:receiver-method-unmapped:addGeneralSurfaceTexture; pmiGeneralSurfaceTextures:unknown-op:pmiGeneralSurfaceTextures",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "addGeneralSurfaceTexture",
+            "reason": "receiver-method-unmapped:addGeneralSurfaceTexture"
+          },
+          {
+            "statementId": "s3",
+            "callee": "pmiGeneralSurfaceTextures",
+            "reason": "unknown-op:pmiGeneralSurfaceTextures"
+          }
+        ],
+        "ms": 25
+      },
+      {
+        "id": "ops/pmiLocalSurfaceTextures",
+        "name": "pmiLocalSurfaceTextures",
+        "status": "gap",
+        "detail": "addLocalSurfaceTexture:receiver-method-unmapped:addLocalSurfaceTexture; pmiLocalSurfaceTextures:unknown-op:pmiLocalSurfaceTextures",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "addLocalSurfaceTexture",
+            "reason": "receiver-method-unmapped:addLocalSurfaceTexture"
+          },
+          {
+            "statementId": "s3",
+            "callee": "pmiLocalSurfaceTextures",
+            "reason": "unknown-op:pmiLocalSurfaceTextures"
+          }
+        ],
+        "ms": 31
+      },
+      {
+        "id": "ops/formatThreadHole",
+        "name": "formatThreadHole",
+        "status": "gap",
+        "detail": "pmiThreads:unknown-op:pmiThreads; formatThreadHole:unresolved-expr:taps[0]",
+        "gaps": [
+          {
+            "statementId": "s3",
+            "callee": "pmiThreads",
+            "reason": "unknown-op:pmiThreads"
+          },
+          {
+            "statementId": "s4",
+            "callee": "formatThreadHole",
+            "reason": "unresolved-expr:taps[0]"
+          }
+        ],
+        "ms": 63
+      },
+      {
+        "id": "ops/formatGeneralNote",
+        "name": "formatGeneralNote",
+        "status": "gap",
+        "detail": "addGeneralNote:receiver-method-unmapped:addGeneralNote; formatGeneralNote:unresolved-expr:cad.pmiGeneralNotes(part0)[0]",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "addGeneralNote",
+            "reason": "receiver-method-unmapped:addGeneralNote"
+          },
+          {
+            "statementId": "s3",
+            "callee": "formatGeneralNote",
+            "reason": "unresolved-expr:cad.pmiGeneralNotes(part0)[0]"
+          }
+        ],
+        "ms": 30
+      },
+      {
+        "id": "ops/faceBySelector",
+        "name": "faceBySelector",
+        "status": "gap",
+        "detail": "faceBySelector:unknown-op:faceBySelector; addDatum:receiver-method-unmapped:addDatum",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "faceBySelector",
+            "reason": "unknown-op:faceBySelector"
+          },
+          {
+            "statementId": "s3",
+            "callee": "addDatum",
+            "reason": "receiver-method-unmapped:addDatum"
+          }
+        ],
+        "ms": 25
+      },
+      {
+        "id": "ops/faceFrame",
+        "name": "faceFrame",
+        "status": "gap",
+        "detail": "faceFrame:unknown-op:faceFrame; beginSketch:unresolved-ref:frame; circle:receiver-method-unmapped:circle; extrude:receiver-method-unmapped:extrude",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "faceFrame",
+            "reason": "unknown-op:faceFrame"
+          },
+          {
+            "statementId": "s3",
+            "callee": "beginSketch",
+            "reason": "unresolved-ref:frame"
+          },
+          {
+            "statementId": "s4",
+            "callee": "circle",
+            "reason": "receiver-method-unmapped:circle"
+          },
+          {
+            "statementId": "s5",
+            "callee": "extrude",
+            "reason": "receiver-method-unmapped:extrude"
+          }
+        ],
+        "ms": 80
+      },
+      {
+        "id": "ops/planeFrame",
+        "name": "planeFrame",
+        "status": "gap",
+        "detail": "planeFrame:unknown-op:planeFrame; beginSketch:unresolved-ref:f; rect:receiver-method-unmapped:rect; build:receiver-method-unmapped:build",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "planeFrame",
+            "reason": "unknown-op:planeFrame"
+          },
+          {
+            "statementId": "s2",
+            "callee": "beginSketch",
+            "reason": "unresolved-ref:f"
+          },
+          {
+            "statementId": "s3",
+            "callee": "rect",
+            "reason": "receiver-method-unmapped:rect"
+          },
+          {
+            "statementId": "s4",
+            "callee": "build",
+            "reason": "receiver-method-unmapped:build"
+          }
+        ],
+        "ms": 28
+      },
+      {
+        "id": "ops/torus",
+        "name": "torus",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 332
+      },
+      {
+        "id": "ops/inspectMassProps",
+        "name": "inspectMassProps",
+        "status": "gap",
+        "detail": "inspectMassProps:unknown-op:inspectMassProps",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "inspectMassProps",
+            "reason": "unknown-op:inspectMassProps"
+          }
+        ],
+        "ms": 35
+      },
+      {
+        "id": "ops/area",
+        "name": "area",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 39
+      },
+      {
+        "id": "ops/length",
+        "name": "length",
+        "status": "gap",
+        "detail": "length:unknown-op:length",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "length",
+            "reason": "unknown-op:length"
+          }
+        ],
+        "ms": 26
+      },
+      {
+        "id": "ops/volume",
+        "name": "volume",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 44
+      },
+      {
+        "id": "ops/centerOfMass",
+        "name": "centerOfMass",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 36
+      },
+      {
+        "id": "ops/bounds3D",
+        "name": "bounds3D",
+        "status": "gap",
+        "detail": "bounds3D:unknown-op:bounds3D",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "bounds3D",
+            "reason": "unknown-op:bounds3D"
+          }
+        ],
+        "ms": 30
+      },
+      {
+        "id": "ops/faceCount",
+        "name": "faceCount",
+        "status": "gap",
+        "detail": "faceCount:unknown-op:faceCount",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "faceCount",
+            "reason": "unknown-op:faceCount"
+          }
+        ],
+        "ms": 35
+      },
+      {
+        "id": "ops/edgeCount",
+        "name": "edgeCount",
+        "status": "gap",
+        "detail": "edgeCount:unknown-op:edgeCount",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "edgeCount",
+            "reason": "unknown-op:edgeCount"
+          }
+        ],
+        "ms": 34
+      },
+      {
+        "id": "ops/vertexCount",
+        "name": "vertexCount",
+        "status": "gap",
+        "detail": "vertexCount:unknown-op:vertexCount",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "vertexCount",
+            "reason": "unknown-op:vertexCount"
+          }
+        ],
+        "ms": 33
+      },
+      {
+        "id": "ops/isSolid",
+        "name": "isSolid",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 30
+      },
+      {
+        "id": "ops/shapeType",
+        "name": "shapeType",
+        "status": "gap",
+        "detail": "shapeType:unknown-op:shapeType",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "shapeType",
+            "reason": "unknown-op:shapeType"
+          }
+        ],
+        "ms": 28
+      },
+      {
+        "id": "ops/viewCamera",
+        "name": "viewCamera",
+        "status": "gap",
+        "detail": "viewCamera:unknown-op:viewCamera",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "viewCamera",
+            "reason": "unknown-op:viewCamera"
+          }
+        ],
+        "ms": 17
+      },
+      {
+        "id": "ops/projectView",
+        "name": "projectView",
+        "status": "gap",
+        "detail": "projectView:unknown-op:projectView",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "projectView",
+            "reason": "unknown-op:projectView"
+          }
+        ],
+        "ms": 47
+      },
+      {
+        "id": "ops/projectSheet",
+        "name": "projectSheet",
+        "status": "gap",
+        "detail": "projectSheet:unknown-op:projectSheet",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "projectSheet",
+            "reason": "unknown-op:projectSheet"
+          }
+        ],
+        "ms": 141
+      },
+      {
+        "id": "ops/complexExtrude",
+        "name": "complexExtrude",
+        "status": "gap",
+        "detail": "complexExtrude:unknown-op:complexExtrude",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "complexExtrude",
+            "reason": "unknown-op:complexExtrude"
+          }
+        ],
+        "ms": 47
+      },
+      {
+        "id": "ops/twistExtrude",
+        "name": "twistExtrude",
+        "status": "gap",
+        "detail": "twistExtrude:unknown-op:twistExtrude",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "twistExtrude",
+            "reason": "unknown-op:twistExtrude"
+          }
+        ],
+        "ms": 46
+      },
+      {
+        "id": "ops/roof",
+        "name": "roof",
+        "status": "gap",
+        "detail": "roof:unknown-op:roof",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "roof",
+            "reason": "unknown-op:roof"
+          }
+        ],
+        "ms": 75
+      },
+      {
+        "id": "ops/drill",
+        "name": "drill",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "composed": 1,
+          "non-modeling": 1
+        },
+        "ms": 84
+      },
+      {
+        "id": "ops/pocket",
+        "name": "pocket",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 2,
+          "composed": 1,
+          "non-modeling": 1
+        },
+        "ms": 140
+      },
+      {
+        "id": "ops/boss",
+        "name": "boss",
+        "status": "gap",
+        "detail": "boss:unknown-op:boss",
+        "gaps": [
+          {
+            "statementId": "s3",
+            "callee": "boss",
+            "reason": "unknown-op:boss"
+          }
+        ],
+        "ms": 58
+      },
+      {
+        "id": "ops/thread",
+        "name": "thread",
+        "status": "gap",
+        "detail": "thread:unknown-op:thread",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "thread",
+            "reason": "unknown-op:thread"
+          }
+        ],
+        "ms": 281
+      },
+      {
+        "id": "ops/convexHull",
+        "name": "convexHull",
+        "status": "gap",
+        "detail": "convexHull:unknown-op:convexHull",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "convexHull",
+            "reason": "unknown-op:convexHull"
+          }
+        ],
+        "ms": 36
+      },
+      {
+        "id": "ops/makeBaseBox",
+        "name": "makeBaseBox",
+        "status": "gap",
+        "detail": "makeBaseBox:unknown-op:makeBaseBox",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "makeBaseBox",
+            "reason": "unknown-op:makeBaseBox"
+          }
+        ],
+        "ms": 37
+      },
+      {
+        "id": "ops/ellipsoid",
+        "name": "ellipsoid",
+        "status": "gap",
+        "detail": "ellipsoid:unknown-op:ellipsoid",
+        "gaps": [
+          {
+            "statementId": "s1",
+            "callee": "ellipsoid",
+            "reason": "unknown-op:ellipsoid"
+          }
+        ],
+        "ms": 90
+      },
+      {
+        "id": "ops/rotate",
+        "name": "rotate",
+        "status": "gap",
+        "detail": "rotate:unmapped-op:rotate; bounds3D:unresolved-ref:q",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "rotate",
+            "reason": "unmapped-op:rotate"
+          },
+          {
+            "statementId": "s3",
+            "callee": "bounds3D",
+            "reason": "unresolved-ref:q"
+          }
+        ],
+        "ms": 40
+      },
+      {
+        "id": "ops/applyMatrix",
+        "name": "applyMatrix",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 2,
+          "non-modeling": 1
+        },
+        "ms": 79
+      },
+      {
+        "id": "ops/locate",
+        "name": "locate",
+        "status": "gap",
+        "detail": "locate:unknown-op:locate",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "locate",
+            "reason": "unknown-op:locate"
+          }
+        ],
+        "ms": 35
+      },
+      {
+        "id": "ops/offset",
+        "name": "offset",
+        "status": "gap",
+        "detail": "offset:unknown-op:offset",
+        "gaps": [
+          {
+            "statementId": "s5",
+            "callee": "offset",
+            "reason": "unknown-op:offset"
+          }
+        ],
+        "ms": 28
+      },
+      {
+        "id": "ops/heal",
+        "name": "heal",
+        "status": "gap",
+        "detail": "heal:unknown-op:heal",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "heal",
+            "reason": "unknown-op:heal"
+          }
+        ],
+        "ms": 47
+      },
+      {
+        "id": "ops/simplify",
+        "name": "simplify",
+        "status": "gap",
+        "detail": "simplify:unknown-op:simplify",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "simplify",
+            "reason": "unknown-op:simplify"
+          }
+        ],
+        "ms": 32
+      },
+      {
+        "id": "ops/isValid",
+        "name": "isValid",
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "native": 1,
+          "non-modeling": 1
+        },
+        "ms": 38
+      },
+      {
+        "id": "ops/isSameShape",
+        "name": "isSameShape",
+        "status": "gap",
+        "detail": "isSameShape:unknown-op:isSameShape",
+        "gaps": [
+          {
+            "statementId": "s3",
+            "callee": "isSameShape",
+            "reason": "unknown-op:isSameShape"
+          }
+        ],
+        "ms": 55
+      },
+      {
+        "id": "ops/autoHeal",
+        "name": "autoHeal",
+        "status": "gap",
+        "detail": "autoHeal:unknown-op:autoHeal",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "autoHeal",
+            "reason": "unknown-op:autoHeal"
+          }
+        ],
+        "ms": 34
+      },
+      {
+        "id": "ops/fixShape",
+        "name": "fixShape",
+        "status": "gap",
+        "detail": "fixShape:unknown-op:fixShape",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "fixShape",
+            "reason": "unknown-op:fixShape"
+          }
+        ],
+        "ms": 36
+      },
+      {
+        "id": "ops/healSolid",
+        "name": "healSolid",
+        "status": "gap",
+        "detail": "healSolid:unknown-op:healSolid",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "healSolid",
+            "reason": "unknown-op:healSolid"
+          }
+        ],
+        "ms": 44
+      },
+      {
+        "id": "ops/fixSelfIntersection",
+        "name": "fixSelfIntersection",
+        "status": "gap",
+        "detail": "fixSelfIntersection:unknown-op:fixSelfIntersection; length:unresolved-ref:q",
+        "gaps": [
+          {
+            "statementId": "s2",
+            "callee": "fixSelfIntersection",
+            "reason": "unknown-op:fixSelfIntersection"
+          },
+          {
+            "statementId": "s3",
+            "callee": "length",
+            "reason": "unresolved-ref:q"
+          }
+        ],
+        "ms": 20
+      }
+    ]
+  },
+  "syntax": {
+    "summary": {
+      "total": 85,
+      "passed": 45,
+      "failed": 16,
+      "gap": 24
+    },
+    "items": [
+      {
+        "id": "syntax/neg-alias-conflict",
+        "id0": "neg-alias-conflict",
+        "feature": "conflicting pattern mode aliases rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.5 (E_ARGS_CONFLICT)",
+        "status": "failed",
+        "detail": "expected E_ARGS_CONFLICT but got E_PATTERN_MODE — faijs execution failed at pattern (line 2): [faijs/op] pattern: E_PATTERN_MODE: E_PATTERN_MODE: pattern mode alias conflict: linear vs circular — use one of mode/kind/type only",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_ARGS_CONFLICT"
+          ]
+        },
+        "ms": 20
+      },
+      {
+        "id": "syntax/neg-alias-unknown-value",
+        "id0": "neg-alias-unknown-value",
+        "feature": "unknown pattern mode value rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.5 (unknown value is an error naming the legal set)",
+        "status": "passed",
+        "detail": "E_PATTERN_MODE",
+        "expect": {
+          "rejected": true
+        },
+        "ms": 18
+      },
+      {
+        "id": "syntax/neg-break-stmt",
+        "id0": "neg-break-stmt",
+        "feature": "break rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW)",
+        "status": "failed",
+        "detail": "expected E_CONTROL_FLOW but got E_SYNTAX — [parser] line 1: SyntaxError: Unsyntactic break",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_CONTROL_FLOW"
+          ]
+        },
+        "ms": 3
+      },
+      {
+        "id": "syntax/neg-call-local-fn-in-body",
+        "id0": "neg-call-local-fn-in-body",
+        "feature": "calling a local function inside a function body rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_STATEMENT)",
+        "status": "failed",
+        "detail": "expected rejection (E_STATEMENT) but script was converted",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_STATEMENT"
+          ]
+        },
+        "ms": 39
+      },
+      {
+        "id": "syntax/neg-class-declaration",
+        "id0": "neg-class-declaration",
+        "feature": "class declaration rejected (security red line)",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.3",
+        "status": "passed",
+        "detail": "E_STATEMENT",
+        "expect": {
+          "rejected": true
+        },
+        "ms": 3
+      },
+      {
+        "id": "syntax/neg-const-reassign",
+        "id0": "neg-const-reassign",
+        "feature": "re-assignment must be a cad.op() call",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.3",
+        "status": "passed",
+        "detail": "E_STATEMENT",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_STATEMENT"
+          ]
+        },
+        "ms": 2
+      },
+      {
+        "id": "syntax/neg-continue-stmt",
+        "id0": "neg-continue-stmt",
+        "feature": "continue rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW)",
+        "status": "failed",
+        "detail": "expected E_CONTROL_FLOW but got E_SYNTAX — [parser] line 1: SyntaxError: Unsyntactic continue",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_CONTROL_FLOW"
+          ]
+        },
+        "ms": 3
+      },
+      {
+        "id": "syntax/neg-do-while",
+        "id0": "neg-do-while",
+        "feature": "do-while loop rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW)",
+        "status": "passed",
+        "detail": "E_CONTROL_FLOW",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_CONTROL_FLOW"
+          ]
+        },
+        "ms": 4
+      },
+      {
+        "id": "syntax/neg-duplicate-function-name",
+        "id0": "neg-duplicate-function-name",
+        "feature": "duplicate function names rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_STATEMENT)",
+        "status": "failed",
+        "detail": "expected rejection (E_STATEMENT) but script was converted",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_STATEMENT"
+          ]
+        },
+        "ms": 30
+      },
+      {
+        "id": "syntax/neg-dynamic-import",
+        "id0": "neg-dynamic-import",
+        "feature": "dynamic import() rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_IMPORT)",
+        "status": "failed",
+        "detail": "expected E_IMPORT but got E_SECURITY|SEC_SYNTAX — [parser] line 1: [security] dangerous syntax: ImportExpression",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_IMPORT"
+          ]
+        },
+        "ms": 2
+      },
+      {
+        "id": "syntax/neg-eval-call",
+        "id0": "neg-eval-call",
+        "feature": "eval rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_SYNTAX)",
+        "status": "failed",
+        "detail": "expected E_SYNTAX but got E_SECURITY|SEC_IDENT — [parser] line 1: [security] SEC_IDENT line 1: \"eval\" is not allowed",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_SYNTAX"
+          ]
+        },
+        "ms": 1
+      },
+      {
+        "id": "syntax/neg-export-declaration",
+        "id0": "neg-export-declaration",
+        "feature": "export declaration rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_SYNTAX)",
+        "status": "passed",
+        "detail": "E_SYNTAX",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_SYNTAX"
+          ]
+        },
+        "ms": 2
+      },
+      {
+        "id": "syntax/neg-export-default-non-fn",
+        "id0": "neg-export-default-non-fn",
+        "feature": "export default non-function rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_SYNTAX)",
+        "status": "passed",
+        "detail": "E_SYNTAX",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_SYNTAX"
+          ]
+        },
+        "ms": 1
+      },
+      {
+        "id": "syntax/neg-for-in",
+        "id0": "neg-for-in",
+        "feature": "for-in loop rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW)",
+        "status": "passed",
+        "detail": "E_CONTROL_FLOW",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_CONTROL_FLOW"
+          ]
+        },
+        "ms": 3
+      },
+      {
+        "id": "syntax/neg-for-loop",
+        "id0": "neg-for-loop",
+        "feature": "for loop rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW)",
+        "status": "passed",
+        "detail": "E_CONTROL_FLOW",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_CONTROL_FLOW"
+          ]
+        },
+        "ms": 4
+      },
+      {
+        "id": "syntax/neg-for-of",
+        "id0": "neg-for-of",
+        "feature": "for-of loop rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW)",
+        "status": "passed",
+        "detail": "E_CONTROL_FLOW",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_CONTROL_FLOW"
+          ]
+        },
+        "ms": 1
+      },
+      {
+        "id": "syntax/neg-free-ident",
+        "id0": "neg-free-ident",
+        "feature": "undeclared identifier outside safe globals rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.7 (SEC_FREE_IDENT)",
+        "status": "passed",
+        "detail": "E_SECURITY|SEC_FREE_IDENT",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "SEC_FREE_IDENT"
+          ]
+        },
+        "ms": 1
+      },
+      {
+        "id": "syntax/neg-function-destructure-params",
+        "id0": "neg-function-destructure-params",
+        "feature": "destructured function params rejected (plain identifiers only)",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.3",
+        "status": "passed",
+        "detail": "E_STATEMENT",
+        "expect": {
+          "rejected": true
+        },
+        "ms": 3
+      },
+      {
+        "id": "syntax/neg-import-in-function",
+        "id0": "neg-import-in-function",
+        "feature": "import inside function body rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_IMPORT)",
+        "status": "failed",
+        "detail": "expected E_IMPORT but got E_SYNTAX — [parser] line 2: SyntaxError: 'import' and 'export' may only appear at the top level (2:2)",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_IMPORT"
+          ]
+        },
+        "ms": 1
+      },
+      {
+        "id": "syntax/neg-import-non-contiguous",
+        "id0": "neg-import-non-contiguous",
+        "feature": "non-contiguous top-level imports rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_IMPORT)",
+        "status": "passed",
+        "detail": "E_IMPORT",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_IMPORT"
+          ]
+        },
+        "ms": 3
+      },
+      {
+        "id": "syntax/neg-import-unregistered-module",
+        "id0": "neg-import-unregistered-module",
+        "feature": "import of an unregistered namespace rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 (namespace must be registered)",
+        "status": "failed",
+        "detail": "expected rejection (any diagnostic) but script was converted",
+        "expect": {
+          "rejected": true
+        },
+        "ms": 42
+      },
+      {
+        "id": "syntax/neg-labeled-stmt",
+        "id0": "neg-labeled-stmt",
+        "feature": "labeled statement rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW)",
+        "status": "passed",
+        "detail": "E_CONTROL_FLOW",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_CONTROL_FLOW"
+          ]
+        },
+        "ms": 2
+      },
+      {
+        "id": "syntax/neg-new-expr",
+        "id0": "neg-new-expr",
+        "feature": "new expression rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_SYNTAX)",
+        "status": "failed",
+        "detail": "expected rejection (E_SYNTAX) but script was converted",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_SYNTAX"
+          ]
+        },
+        "ms": 29
+      },
+      {
+        "id": "syntax/neg-new-function",
+        "id0": "neg-new-function",
+        "feature": "new Function rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_SYNTAX)",
+        "status": "failed",
+        "detail": "expected E_SYNTAX but got E_SECURITY|SEC_IDENT — [parser] line 1: [security] SEC_IDENT line 1: \"Function\" is not allowed",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_SYNTAX"
+          ]
+        },
+        "ms": 2
+      },
+      {
+        "id": "syntax/neg-reserved-assign",
+        "id0": "neg-reserved-assign",
+        "feature": "assignment to reserved unit name rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.7 (SEC_RESERVED_ASSIGN)",
+        "status": "passed",
+        "detail": "E_SECURITY|SEC_RESERVED_ASSIGN",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "SEC_RESERVED_ASSIGN"
+          ]
+        },
+        "ms": 1
+      },
+      {
+        "id": "syntax/neg-reserved-declare",
+        "id0": "neg-reserved-declare",
+        "feature": "declaration shadowing reserved unit name rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.7 (SEC_RESERVED_ASSIGN)",
+        "status": "passed",
+        "detail": "E_SECURITY|SEC_RESERVED_ASSIGN",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "SEC_RESERVED_ASSIGN"
+          ]
+        },
+        "ms": 1
+      },
+      {
+        "id": "syntax/neg-switch",
+        "id0": "neg-switch",
+        "feature": "switch statement rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW)",
+        "status": "passed",
+        "detail": "E_CONTROL_FLOW",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_CONTROL_FLOW"
+          ]
+        },
+        "ms": 1
+      },
+      {
+        "id": "syntax/neg-throw",
+        "id0": "neg-throw",
+        "feature": "throw statement rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW)",
+        "status": "passed",
+        "detail": "E_CONTROL_FLOW",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_CONTROL_FLOW"
+          ]
+        },
+        "ms": 1
+      },
+      {
+        "id": "syntax/neg-try-catch",
+        "id0": "neg-try-catch",
+        "feature": "try/catch rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW)",
+        "status": "passed",
+        "detail": "E_CONTROL_FLOW",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_CONTROL_FLOW"
+          ]
+        },
+        "ms": 3
+      },
+      {
+        "id": "syntax/neg-try-finally",
+        "id0": "neg-try-finally",
+        "feature": "try/finally rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW)",
+        "status": "passed",
+        "detail": "E_CONTROL_FLOW",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_CONTROL_FLOW"
+          ]
+        },
+        "ms": 3
+      },
+      {
+        "id": "syntax/neg-unknown-arg-key-box",
+        "id0": "neg-unknown-arg-key-box",
+        "feature": "undeclared option key on cad.box rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.5 (E_ARGS_UNKNOWN_KEY)",
+        "status": "failed",
+        "detail": "expected rejection (E_ARGS_UNKNOWN_KEY) but script was converted",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_ARGS_UNKNOWN_KEY"
+          ]
+        },
+        "ms": 32
+      },
+      {
+        "id": "syntax/neg-unknown-arg-key-pattern",
+        "id0": "neg-unknown-arg-key-pattern",
+        "feature": "undeclared option key on linear pattern rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.5 (E_ARGS_UNKNOWN_KEY)",
+        "status": "failed",
+        "detail": "expected rejection (E_ARGS_UNKNOWN_KEY) but script was converted",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_ARGS_UNKNOWN_KEY"
+          ]
+        },
+        "ms": 65
+      },
+      {
+        "id": "syntax/neg-unknown-local-fn",
+        "id0": "neg-unknown-local-fn",
+        "feature": "unknown local function name rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_REFERENCE)",
+        "status": "failed",
+        "detail": "expected E_REFERENCE but got E_SECURITY|SEC_FREE_IDENT — [parser] line 1: [security] SEC_FREE_IDENT line 1: unknown identifier \"noSuchFn\" (not declared, not a known namespace)",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_REFERENCE"
+          ]
+        },
+        "ms": 1
+      },
+      {
+        "id": "syntax/neg-while",
+        "id0": "neg-while",
+        "feature": "while loop rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW)",
+        "status": "passed",
+        "detail": "E_CONTROL_FLOW",
+        "expect": {
+          "rejected": true,
+          "codes": [
+            "E_CONTROL_FLOW"
+          ]
+        },
+        "ms": 2
+      },
+      {
+        "id": "syntax/neg-with-statement",
+        "id0": "neg-with-statement",
+        "feature": "with statement rejected",
+        "kind": "negative",
+        "doc": "docs/language-design.md §2.3",
+        "status": "passed",
+        "detail": "E_SYNTAX",
+        "expect": {
+          "rejected": true
+        },
+        "ms": 1
+      },
+      {
+        "id": "syntax/pos-alias-pattern-kind",
+        "id0": "pos-alias-pattern-kind",
+        "feature": "pattern alias kind accepted",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.5",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 71
+      },
+      {
+        "id": "syntax/pos-alias-pattern-type",
+        "id0": "pos-alias-pattern-type",
+        "feature": "pattern alias type accepted",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.5",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 54
+      },
+      {
+        "id": "syntax/pos-arg-fold-expr",
+        "id0": "pos-arg-fold-expr",
+        "feature": "foldable binary expressions in positional args",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.1 / §2.5",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 29
+      },
+      {
+        "id": "syntax/pos-array-index-read",
+        "id0": "pos-array-index-read",
+        "feature": "array literal with index access in args",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.4",
+        "status": "gap",
+        "detail": "box:unresolved-expr:dims[0]",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 24
+      },
+      {
+        "id": "syntax/pos-assigned-member-call",
+        "id0": "pos-assigned-member-call",
+        "feature": "assigned member method call on shape",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.1 / §2.3",
+        "status": "gap",
+        "detail": "fillet:receiver-method-unmapped:fillet",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 54
+      },
+      {
+        "id": "syntax/pos-await-in-export-default",
+        "id0": "pos-await-in-export-default",
+        "feature": "await inside export default async container",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.1 / §2.2",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 24
+      },
+      {
+        "id": "syntax/pos-await-stripped",
+        "id0": "pos-await-stripped",
+        "feature": "optional await on statement call is stripped",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.1",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 23
+      },
+      {
+        "id": "syntax/pos-builtin-degree-converter",
+        "id0": "pos-builtin-degree-converter",
+        "feature": "DEGREE built-in converts degrees to radians",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.7",
+        "status": "gap",
+        "detail": "length:unknown-op:length",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 15
+      },
+      {
+        "id": "syntax/pos-chained-shape-method",
+        "id0": "pos-chained-shape-method",
+        "feature": "chained shape method: cad.box().fillet()",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.3",
+        "status": "gap",
+        "detail": "fillet:receiver-method-unmapped:fillet",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 48
+      },
+      {
+        "id": "syntax/pos-chained-sketch-builder",
+        "id0": "pos-chained-sketch-builder",
+        "feature": "chained sketch builder: beginSketch().rect().extrude()",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.3",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 68
+      },
+      {
+        "id": "syntax/pos-comments",
+        "id0": "pos-comments",
+        "feature": "line and block comments",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.2 / §2.3",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 23
+      },
+      {
+        "id": "syntax/pos-const-destructure-op",
+        "id0": "pos-const-destructure-op",
+        "feature": "const { k } = cad.op() destructuring",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.3",
+        "status": "gap",
+        "detail": "fai_split:unmapped-op:fai_split",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 39
+      },
+      {
+        "id": "syntax/pos-container-api-version-header",
+        "id0": "pos-container-api-version-header",
+        "feature": "// apiVersion: 1 header",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.2",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 25
+      },
+      {
+        "id": "syntax/pos-container-export-default",
+        "id0": "pos-container-export-default",
+        "feature": "export default async (cad) => { … } container",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.2",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 26
+      },
+      {
+        "id": "syntax/pos-data-arrow-in-args",
+        "id0": "pos-data-arrow-in-args",
+        "feature": "pure data arrow inside comprehension expression",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.1 (map/filter/flatMap)",
+        "status": "gap",
+        "detail": "box:unresolved-ref:n",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 25
+      },
+      {
+        "id": "syntax/pos-function-def-call",
+        "id0": "pos-function-def-call",
+        "feature": "top-level function definition called from top level",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.1 / §2.3",
+        "status": "gap",
+        "detail": "makeBox:unknown-op:makeBox",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 27
+      },
+      {
+        "id": "syntax/pos-function-destructure-return",
+        "id0": "pos-function-destructure-return",
+        "feature": "destructuring const from local function return object",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.3",
+        "status": "gap",
+        "detail": "mk:unknown-op:mk",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 29
+      },
+      {
+        "id": "syntax/pos-function-if-else-body",
+        "id0": "pos-function-if-else-body",
+        "feature": "if/else inside function body",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.1 / §2.3",
+        "status": "gap",
+        "detail": "pick:unknown-op:pick",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 23
+      },
+      {
+        "id": "syntax/pos-function-local-let-const-var",
+        "id0": "pos-function-local-let-const-var",
+        "feature": "local let/const/var inside function body",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.3",
+        "status": "gap",
+        "detail": "mk:unknown-op:mk",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 24
+      },
+      {
+        "id": "syntax/pos-function-multi-positional",
+        "id0": "pos-function-multi-positional",
+        "feature": "local function with several positional parameters",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.3",
+        "status": "gap",
+        "detail": "mk:unknown-op:mk",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 23
+      },
+      {
+        "id": "syntax/pos-function-nested-def",
+        "id0": "pos-function-nested-def",
+        "feature": "nested function definition inside function body",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.3",
+        "status": "gap",
+        "detail": "outer:unknown-op:outer",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 20
+      },
+      {
+        "id": "syntax/pos-function-options-by-name",
+        "id0": "pos-function-options-by-name",
+        "feature": "local fn call: trailing object keys bind remaining params by name",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.1 / §2.3",
+        "status": "gap",
+        "detail": "mk:unknown-op:mk",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 23
+      },
+      {
+        "id": "syntax/pos-function-reassign-call",
+        "id0": "pos-function-reassign-call",
+        "feature": "re-assignment with local function call",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.3",
+        "status": "gap",
+        "detail": "mk:unknown-op:mk",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 33
+      },
+      {
+        "id": "syntax/pos-function-return-array",
+        "id0": "pos-function-return-array",
+        "feature": "local function returning an array",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.3",
+        "status": "gap",
+        "detail": "mk:unknown-op:mk",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 21
+      },
+      {
+        "id": "syntax/pos-function-side-effect-call",
+        "id0": "pos-function-side-effect-call",
+        "feature": "bare side-effect call to local function",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.3",
+        "status": "gap",
+        "detail": "mk:unknown-op:mk",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 22
+      },
+      {
+        "id": "syntax/pos-global-date-now",
+        "id0": "pos-global-date-now",
+        "feature": "JS global Date (Date.now)",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.7",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 22
+      },
+      {
+        "id": "syntax/pos-global-json",
+        "id0": "pos-global-json",
+        "feature": "JS global JSON",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.7",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 21
+      },
+      {
+        "id": "syntax/pos-global-math",
+        "id0": "pos-global-math",
+        "feature": "JS global Math usable in args",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.7",
+        "status": "gap",
+        "detail": "box:unresolved-ref:r",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 18
+      },
+      {
+        "id": "syntax/pos-global-number-string-boolean",
+        "id0": "pos-global-number-string-boolean",
+        "feature": "JS globals Number / String / Boolean",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.7",
+        "status": "gap",
+        "detail": "box:unresolved-ref:n",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 28
+      },
+      {
+        "id": "syntax/pos-global-object-array",
+        "id0": "pos-global-object-array",
+        "feature": "JS globals Object / Array",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.7",
+        "status": "gap",
+        "detail": "box:unresolved-expr:arr.length * 5",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 24
+      },
+      {
+        "id": "syntax/pos-global-parseint",
+        "id0": "pos-global-parseint",
+        "feature": "JS global parseInt",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.7",
+        "status": "gap",
+        "detail": "box:unresolved-ref:n",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 19
+      },
+      {
+        "id": "syntax/pos-if-in-export-default",
+        "id0": "pos-if-in-export-default",
+        "feature": "if/else block inside export default container",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.1",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 34
+      },
+      {
+        "id": "syntax/pos-import-registered-namespace",
+        "id0": "pos-import-registered-namespace",
+        "feature": "top-level import of a registered namespace",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.1",
+        "status": "gap",
+        "detail": "requires registered-lib: faijs-freecad rehearsal runtime has no custom-lib registration",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 0
+      },
+      {
+        "id": "syntax/pos-let-reassign-op",
+        "id0": "pos-let-reassign-op",
+        "feature": "let declaration + reassignment via cad op",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.3",
+        "status": "failed",
+        "detail": "Cannot read properties of undefined (reading 'replace')",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 205
+      },
+      {
+        "id": "syntax/pos-logical-unary-expr",
+        "id0": "pos-logical-unary-expr",
+        "feature": "logical and unary expressions in if condition / args",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.1 / §2.4",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 26
+      },
+      {
+        "id": "syntax/pos-negative-literal-expr",
+        "id0": "pos-negative-literal-expr",
+        "feature": "unary minus fold on literals",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.4",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 22
+      },
+      {
+        "id": "syntax/pos-nested-call-arg",
+        "id0": "pos-nested-call-arg",
+        "feature": "nested namespace call as argument (query ref)",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.4 / §2.5",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 17
+      },
+      {
+        "id": "syntax/pos-param-const-fold",
+        "id0": "pos-param-const-fold",
+        "feature": "const parameter folded from literal expression",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.3 / §2.4",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 23
+      },
+      {
+        "id": "syntax/pos-runtime-expression-member",
+        "id0": "pos-runtime-expression-member",
+        "feature": "member-access chain on statement variable at runtime",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.4",
+        "status": "gap",
+        "detail": "box:unresolved-ref:m",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 29
+      },
+      {
+        "id": "syntax/pos-runtime-expression-var",
+        "id0": "pos-runtime-expression-var",
+        "feature": "statement-variable expression kept as ExprIR (ternary)",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.4",
+        "status": "gap",
+        "detail": "box:unresolved-ref:w",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 35
+      },
+      {
+        "id": "syntax/pos-shadow-js-global",
+        "id0": "pos-shadow-js-global",
+        "feature": "script declaration may shadow a JS global",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.7",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 25
+      },
+      {
+        "id": "syntax/pos-spread-array-literal-args",
+        "id0": "pos-spread-array-literal-args",
+        "feature": "spread of array literal in positional args folds",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.4",
+        "status": "failed",
+        "detail": "[parser] line 1: cannot statically evaluate spread in arguments (must reference an array param or literal)",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 2
+      },
+      {
+        "id": "syntax/pos-template-literal-fold",
+        "id0": "pos-template-literal-fold",
+        "feature": "template literal folds",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.4",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 31
+      },
+      {
+        "id": "syntax/pos-ternary-fold",
+        "id0": "pos-ternary-fold",
+        "feature": "ternary over literals folds",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.4",
+        "status": "gap",
+        "detail": "box:unresolved-ref:big",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 22
+      },
+      {
+        "id": "syntax/pos-top-level-if-else",
+        "id0": "pos-top-level-if-else",
+        "feature": "top-level if/else block (condition node)",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.1 / §2.3",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 27
+      },
+      {
+        "id": "syntax/pos-top-level-if-no-else",
+        "id0": "pos-top-level-if-no-else",
+        "feature": "top-level if without else",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.1",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 27
+      },
+      {
+        "id": "syntax/pos-top-return-array",
+        "id0": "pos-top-return-array",
+        "feature": "top-level return [ { shape } ]",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.1 / §2.3",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 43
+      },
+      {
+        "id": "syntax/pos-top-return-object",
+        "id0": "pos-top-return-object",
+        "feature": "top-level return { shape: … }",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.1 / §2.3",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 29
+      },
+      {
+        "id": "syntax/pos-unicode-identifier",
+        "id0": "pos-unicode-identifier",
+        "feature": "hand-written code may use any legal JS identifier",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.6",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 26
+      },
+      {
+        "id": "syntax/pos-unit-constants-fold",
+        "id0": "pos-unit-constants-fold",
+        "feature": "built-in unit constants MM / CM / INCH fold statically",
+        "kind": "positive",
+        "doc": "docs/language-design.md §2.7",
+        "status": "passed",
+        "detail": "",
+        "expect": {
+          "rejected": false
+        },
+        "ms": 30
+      }
+    ]
+  }
+}

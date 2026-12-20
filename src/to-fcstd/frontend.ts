@@ -190,7 +190,10 @@ function specializeParamLines(code: string, params: string[], overrides?: Record
  */
 export function analyzeFaijs(code: string, opts: FrontendOptions = {}): FrontendResult {
   const expandedCode = expandChains(code).code;
-  const md = extractMetadata(expandedCode);
+  // 与核心运行时 extractMetadata 的 knownNames 对齐：内置 cad、网格面 cad_mesh
+  // 以及 fai/occt/smlib。遗漏 cad 会让合法表达式（如 cad.pmiGeneralNotes(x)[0]）
+  // 被误判为 unknown identifier "cad" in expression。
+  const md = extractMetadata(expandedCode, { namespaces: ['cad', 'cad_mesh', 'fai', 'occt', 'smlib'] });
   const rhs = extractParamRhs(expandedCode);
 
   // 参数环境：先按声明顺序解析字面量，再叠加 --params 覆盖，最后对计算型参数求值（迭代到不动点）。
