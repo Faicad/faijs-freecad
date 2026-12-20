@@ -74,6 +74,14 @@ def ref_ellipseEdge(shape, args=None):
     return Part.Edge(el)
 
 
+def ref_ellipseArc(shape, args=None):
+    """椭圆弧（中心 + 法向 + 长短半轴 + 起止参数角弧度）。"""
+    a = args or {}
+    c = a["center"]
+    el = Part.Ellipse(FreeCAD.Vector(c[0], c[1], c[2]), a["major"], a["minor"])
+    return Part.ArcOfEllipse(el, a["start"], a["end"]).toShape()
+
+
 def _as_faces(shape):
     items = shape if isinstance(shape, list) else [shape]
     faces = []
@@ -153,6 +161,7 @@ REF_OPS = {
     "edge": (ref_edge, {}),
     "circleArc": (ref_circleArc, {}),
     "ellipseEdge": (ref_ellipseEdge, {}),
+    "ellipseArc": (ref_ellipseArc, {}),
 }
 
 
@@ -227,6 +236,8 @@ def main():
                 res = fn(None, {"center": [0, 0, 0], "normal": [0, 0, 1], "radius": 5, "start": 0, "end": 1.5707963267948966})
             elif name == "ellipseEdge":
                 res = fn(None, {"center": [0, 0, 0], "normal": [0, 0, 1], "major": 10, "minor": 5})
+            elif name == "ellipseArc":
+                res = fn(None, {"center": [0, 0, 0], "normal": [0, 0, 1], "major": 10, "minor": 5, "start": 0, "end": 1.5707963267948966})
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),

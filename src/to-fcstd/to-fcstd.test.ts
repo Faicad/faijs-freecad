@@ -1459,6 +1459,14 @@ const p = cad.removeHolesFromFace(f)
     expect(res.got.length).toBeLessThan(49);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：ellipseArc（椭圆弧）', async () => {
+    const args = { center: [0, 0, 0], normal: [0, 0, 1], major: 10, minor: 5, start: 0, end: Math.PI / 2 };
+    const res = await runOpRefParity('ellipseArc', 'const a = cad.ellipseArc([0, 0, 0], [0, 0, 1], 10, 5, 0, DEGREE(90))\n', [], 'a', args);
+    if (!res) return;
+    const bbox = [0, 0, 0, 10, 5, 0];
+    for (let k = 0; k < 6; k++) expect(Math.abs(res.got.bbox[k]! - bbox[k]!)).toBeLessThan(0.01);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');
