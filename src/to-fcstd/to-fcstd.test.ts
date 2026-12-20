@@ -2116,3 +2116,34 @@ const s = cad.thicken(f, 2)
     expect(out.stdout).toContain('REF_OK:unifySameDomain');
   }, 90000);
 });
+describe('let 重赋值链（ShapeRef 节点名/变量名分离 + 逐语句快照）', () => {
+  it('let b 重赋值 translate → fillet：Base 指向上一节点，逐语句 BREP/期望独立，FreeCAD 重算一致', async () => {
+    const code = `let b = cad.box(10, 10, 10)
+b = cad.translate(b, { offset: [5, 0, 0] })
+b = cad.fillet(b, { edges: '|Z', radius: 1 })
+const v = cad.volume(b)
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'reassign-chain', created: '2026-12-20T00:00:00.000Z' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => [n.name, n.type])).toEqual([
+      ['b', 'Part::Box'],
+      ['b_2', 'Part::Compound'],
+      ['b_3', 'Part::Fillet'],
+    ]);
+    const fillet = res.model.nodes[2]!;
+    expect(fillet.props.get('Base')).toMatchObject({ tag: 'link', value: 'b_2' });
+    expect(fillet.props.get('EdgeLinks')).toMatchObject({ tag: 'linkSub', base: 'b_2' });
+    // 中间节点不能拿最终输出（fillet 后）的 BREP 顶替：三段缓存互不相同。
+    expect(res.model.nodes[0]!.brep).toBeTruthy();
+    expect(res.model.nodes[2]!.brep).toBeTruthy();
+    expect(res.model.nodes[0]!.brep).not.toBe(res.model.nodes[2]!.brep);
+    // 重赋值的中间 Compound 带非单位 Placement：不写 Shape 缓存，交 FreeCAD 重算。
+    expect(res.model.nodes[1]!.brep).toBeUndefined();
+    expect(res.expected['b']?.volume).toBeCloseTo(1000, 1);
+    expect(res.expected['b_2']?.volume).toBeCloseTo(1000, 1);
+    expect(res.expected['b_3']?.volume).toBeCloseTo(1000 - 4 * (1 - Math.PI / 4) * 10, 1);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+  }, 180000);
+});

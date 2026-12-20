@@ -31,7 +31,7 @@ import {
 } from './ir.js';
 import type { FrontendLine, FrontendResult } from './frontend.js';
 import { evalScalarExpr, isHostRef } from './frontend.js';
-import type { AssemblyTransformFact, RehearsalFacts } from './rehearse.js';
+import type { AssemblyTransformFact, RehearsalFacts, ShapeFacts } from './rehearse.js';
 import { fprops, isFreeCadConstraintType } from './xml.js';
 
 /** 建模语句的已知 op（用于账本/非建模分类，未列出的 callee 一律 gap）。 */
@@ -83,7 +83,12 @@ const RECEIVER_QUERY_METHODS = new Set([
 
 const APPEARANCE_METHODS = new Set(['setColor', 'setOpacity', 'setAppearance', 'setMaterial']);
 
-interface ShapeRef { $shape: string }
+/**
+ * 已解析的形状实参：`$shape` 是当前节点名（link/Base 等 FreeCAD 引用用），
+ * `$var` 是脚本侧源变量名（facts / 选择器基准比对用）。两者在变量被重赋值
+ * （节点改名 `b` → `b_2`）后不再相等，不得混用。
+ */
+interface ShapeRef { $shape: string; $var: string }
 function isShapeRef(v: unknown): v is ShapeRef {
   return !!v && typeof v === 'object' && '$shape' in (v as object) && typeof (v as ShapeRef).$shape === 'string';
 }
@@ -235,6 +240,12 @@ function applyAssemblyTransform(p0: FcPlacement, t: AssemblyTransformFact): FcPl
 function shapeRef(v: unknown, what: string): string {
   if (!isShapeRef(v)) fail(`expected-shape-ref:${what}`);
   return v.$shape;
+}
+
+/** 已解析形状实参对应的脚本源变量名（转换期 facts / edgeRef 基准都用这个名字）。 */
+function shapeVar(v: unknown, what: string): string {
+  if (!isShapeRef(v)) fail(`expected-shape-ref:${what}`);
+  return typeof v.$var === 'string' ? v.$var : v.$shape;
 }
 
 function norm(v: Vec3): Vec3 {
@@ -919,7 +930,14 @@ export function planFcstd(ctx: PlanContext): FcModel {
     return name;
   };
 
-  const cacheBrep = (varName: string): string | undefined => facts.shapes.get(varName)?.brep;
+  /** 当前语句执行前的实时变量事实（按语句快照推进，重赋值后取的是上一版本）。 */
+  const liveFacts = new Map<string, ShapeFacts>();
+  let currentStmtId: string | undefined;
+  const cacheBrep = (varName: string): string | undefined =>
+    (currentStmtId ? facts.statementShapes?.get(currentStmtId)?.get(varName) : undefined)?.brep
+    ?? facts.shapes.get(varName)?.brep;
+  /** 输入变量在当前语句执行前的几何事实（bbox 等）；缺语句快照时回退到最终输出事实。 */
+  const liveFactOf = (varName: string): ShapeFacts | undefined => liveFacts.get(varName) ?? facts.shapes.get(varName);
 
   const resolveLine = (line: FrontendLine): { positional: unknown[]; named: Record<string, unknown> } => {
     // 形状变量在 resolver 里通过 name 判定
@@ -927,7 +945,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
       if (isHostRef(raw)) {
         const name = raw.name ?? '';
         if ((raw.kind === 'var-ref' || raw.kind === 'param-ref') && varToNode.has(name)) {
-          return { ok: true, value: { $shape: varToNode.get(name)! } };
+          return { ok: true, value: { $shape: varToNode.get(name)!, $var: name } };
         }
         if (raw.kind === 'expr-ref') {
           const text = (raw as { text?: unknown }).text;
@@ -1365,9 +1383,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
 
   const resolveExtrudeBase = (opts: Record<string, unknown>): { baseVar: string; baseNode: string } | undefined => {
     if (opts.baseFeature === undefined) return undefined;
-    const baseVar = shapeRef(opts.baseFeature, 'extrude.baseFeature');
-    const baseNode = varToNode.get(baseVar);
-    if (!baseNode) fail(`extrude-baseFeature-unmapped:${baseVar}`);
+    const baseVar = shapeVar(opts.baseFeature, 'extrude.baseFeature');
+    const baseNode = shapeRef(opts.baseFeature, 'extrude.baseFeature');
     return { baseVar, baseNode };
   };
 
@@ -1383,7 +1400,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
       if (primitiveKinds.get(base.baseNode) !== 'Part::Box') {
         fail(`extrude-upTo-${String(target)}-requires-axis-aligned-box-base`);
       }
-      const bbox = facts.shapes.get(base.baseVar)?.bbox;
+      const bbox = liveFactOf(base.baseVar)?.bbox;
       if (!bbox) fail(`extrude-upTo-base-bbox-missing:${base.baseVar}`);
       let tMin = Infinity;
       let tMax = -Infinity;
@@ -1461,7 +1478,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
       }
       if (!['forward', 'backward', 'both'].includes(direction)) fail(`extrude-through-direction:${direction}`);
       if (margin < 0) fail('extrude-through-negative-margin');
-      const bbox = facts.shapes.get(base.baseVar)?.bbox;
+      const bbox = liveFactOf(base.baseVar)?.bbox;
       if (!bbox) fail(`extrude-through-base-bbox-missing:${base.baseVar}`);
       let tMin = Infinity;
       let tMax = -Infinity;
@@ -1541,12 +1558,11 @@ export function planFcstd(ctx: PlanContext): FcModel {
     return { extName, finalName: name };
   };
 
-  const boxTopFace = (baseVar: string, faceSpec: unknown, requireWorldPlane: boolean) => {
-    const baseNode = varToNode.get(baseVar)!;
-    if (primitiveKinds.get(baseNode) !== 'Part::Box') fail('box-face-requires-part-box-primitive');
+  const boxTopFace = (baseVarName: string, baseNodeName: string, faceSpec: unknown, requireWorldPlane: boolean) => {
+    if (primitiveKinds.get(baseNodeName) !== 'Part::Box') fail('box-face-requires-part-box-primitive');
     if (faceSpec !== undefined && faceSpec !== '>Z') fail(`box-face-unsupported:${String(faceSpec)}`);
-    const bbox = facts.shapes.get(baseVar)?.bbox;
-    if (!bbox) fail(`box-face-bbox-missing:${baseVar}`);
+    const bbox = liveFactOf(baseVarName)?.bbox;
+    if (!bbox) fail(`box-face-bbox-missing:${baseVarName}`);
     if (requireWorldPlane && (Math.abs(bbox[0]) > 1e-9 || Math.abs(bbox[1]) > 1e-9)) {
       fail('punchHole-original-scale-requires-world-origin-face');
     }
@@ -1645,7 +1661,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
       height = depthRaw;
       start = pos;
     } else {
-      const bbox = facts.shapes.get(baseVar)?.bbox;
+      const bbox = liveFactOf(baseVar)?.bbox;
       if (!bbox) fail(`${callee}-through-missing-bbox`);
       const [xmin, ymin, zmin, xmax, ymax, zmax] = bbox;
       const corners: Vec3[] = [
@@ -1878,6 +1894,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
   };
 
   for (const line of frontend.lines) {
+    currentStmtId = line.id;
+    try {
     const outVar = line.outputs.length === 1 ? line.outputs[0]! : undefined;
     const callee = line.callee;
     const nodeStart = nodes.length;
@@ -2168,7 +2186,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const planRaw = positional[1] ?? named;
           if (!isPlainObject(planRaw)) fail('alignTo-bad-plan');
           const plan = { ...(planRaw as Record<string, unknown>), ...named };
-          const bbox = facts.shapes.get(baseVar)?.bbox;
+          const bbox = liveFactOf(baseVar)?.bbox;
           if (!bbox) fail('alignTo-missing-bbox');
           let dx = 0, dy = 0, dz = 0;
           let any = false;
@@ -2290,7 +2308,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           if (!Array.isArray(membersRaw) || membersRaw.length === 0) fail(`${callee}-missing-members`);
           const refs = (membersRaw as unknown[]).map((m) => shapeRef(m, `${callee}-member`));
           const v = singleOut(line);
-          const memberNodes = refs.map((r) => varToNode.get(r) ?? fail(`missing-var:${r}`));
+          const memberNodes = refs;
           assemblyMemberNodes.set(v, memberNodes);
           let assemblyBaked = false;
           if (solveSpec) {
@@ -2302,7 +2320,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
             for (const t of fact.transforms) {
               const ref = refs[t.index];
               if (!ref) fail(`assembly-transform-index-out-of-range:${t.index}`);
-              const nodeName = varToNode.get(ref);
+              const nodeName = ref;
               const node = nodeName ? nodes.find((n) => n.name === nodeName) : undefined;
               if (!node) fail(`assembly-member-node-missing:${ref}`);
               const plProp = node.props.get('Placement');
@@ -2384,8 +2402,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           break;
         }
         case 'extrude': {
-          const baseVar = shapeRef(positional[0], 'extrude-base');
-          const baseName = varToNode.get(baseVar)!;
+          const baseName = shapeRef(positional[0], 'extrude-base');
           const second = positional[1];
           let opts: Record<string, unknown>;
           let lengthPaths: string[] | undefined;
@@ -2417,8 +2434,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           break;
         }
         case 'revolve': {
-          const baseVar = shapeRef(positional[0], 'revolve-base');
-          const baseName = varToNode.get(baseVar)!;
+          const baseName = shapeRef(positional[0], 'revolve-base');
           let opts: Record<string, unknown>;
           if (typeof positional[1] === 'number') {
             opts = { ...optionsFrom(positional, 2, named), angle: positional[1] };
@@ -2467,17 +2483,16 @@ export function planFcstd(ctx: PlanContext): FcModel {
           continue;
         }
         case 'pocket': {
-          const baseVar = shapeRef(positional[0], 'pocket-base');
+          const baseNode = shapeRef(positional[0], 'pocket-base');
+          const baseVarName = shapeVar(positional[0], 'pocket-base');
           const opts = optionsFrom(positional, 1, named);
           if (opts.upTo !== undefined) fail('pocket-upTo-unsupported');
           if (opts.offset !== undefined && opts.offset !== 0) fail('pocket-offset-unsupported');
           if (opts.baseFeature !== undefined) fail('pocket-baseFeature-unsupported');
-          const face = boxTopFace(baseVar, opts.face, false);
+          const face = boxTopFace(baseVarName, baseNode, opts.face, false);
           const depth = num(opts.depth, 'pocket.depth');
           if (!(depth > 0)) fail('pocket-depth-nonpositive');
-          const profVar = shapeRef(opts.profile, 'pocket.profile');
-          const profNode = varToNode.get(profVar);
-          if (!profNode) fail(`pocket-profile-unmapped:${profVar}`);
+          const profNode = shapeRef(opts.profile, 'pocket.profile');
           const geoms = sketchGeoms.get(profNode);
           if (!geoms) fail('pocket-profile-geometry-unsupported');
           const v = singleOut(line);
@@ -2487,7 +2502,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           sprops.set('Geometry', fprops.geometryList(geoms));
           sprops.set('Constraints', fprops.constraintList([]));
           pushNode({ name: sketchName, type: 'Sketcher::SketchObject', statementId: line.id, fidelity: 'native', props: sprops });
-          emitCutWithToolSketch(line, v, baseVar, sketchName, depth, {
+          emitCutWithToolSketch(line, v, baseNode, sketchName, depth, {
             px: face.cx, py: face.cy, pz: face.zmax, q0: 0, q1: 0, q2: 0, q3: 1,
           });
           break;
@@ -2501,8 +2516,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
           if (draft !== 0) fail('punchHole-draftAngle-unsupported');
           const scaleMode = opts.scaleMode === undefined ? 'original' : String(opts.scaleMode);
           if (scaleMode !== 'original') fail(`punchHole-scaleMode-unsupported:${scaleMode}`);
-          const onVar = shapeRef(opts.on, 'punchHole.on');
-          const face = boxTopFace(onVar, opts.face, true);
+          const onNode = shapeRef(opts.on, 'punchHole.on');
+          const face = boxTopFace(shapeVar(opts.on, 'punchHole.on'), onNode, opts.face, true);
           let depth: number;
           if (opts.height === undefined || opts.height === null) depth = face.diag + 10;
           else {
@@ -2524,16 +2539,14 @@ export function planFcstd(ctx: PlanContext): FcModel {
           sprops.set('Geometry', fprops.geometryList(fcGeoms));
           sprops.set('Constraints', fprops.constraintList([]));
           pushNode({ name: sketchName, type: 'Sketcher::SketchObject', statementId: line.id, fidelity: 'native', props: sprops });
-          emitCutWithToolSketch(line, v, onVar, sketchName, depth, {
+          emitCutWithToolSketch(line, v, onNode, sketchName, depth, {
             px: 0, py: 0, pz: face.zmax, q0: 0, q1: 0, q2: 0, q3: 1,
           });
           break;
         }
         case 'scale':
         case 'scale3d': {
-          const ref = shapeRef(positional[0], `${callee}-input`);
-          const baseNode = varToNode.get(ref);
-          if (!baseNode) fail(`${callee}-base-unmapped:${ref}`);
+          const baseNode = shapeRef(positional[0], `${callee}-input`);
           let factor: Vec3;
           let centerRaw: unknown;
           if (callee === 'scale') {
@@ -2640,8 +2653,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
           break;
         }
         case 'drill': {
-          const baseVar = shapeRef(positional[0], 'drill-base');
-          const baseName = varToNode.get(baseVar)!;
+          const baseName = shapeRef(positional[0], 'drill-base');
+          const baseVar = shapeVar(positional[0], 'drill-base');
           const opts = optionsFrom(positional, 1, named);
           if (opts.upTo !== undefined) fail('drill-upTo-unsupported');
           if (opts.baseFeature !== undefined) fail('drill-baseFeature-unsupported');
@@ -2664,7 +2677,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
             if (!(height > 0)) fail('drill-depth-nonpositive');
             start = pos;
           } else {
-            const bbox = facts.shapes.get(baseVar)?.bbox;
+            const bbox = liveFactOf(baseVar)?.bbox;
             if (!bbox) fail('drill-throughall-missing-bbox');
             const [xmin, ymin, zmin, xmax, ymax, zmax] = bbox;
             const corners: Vec3[] = [
@@ -2710,9 +2723,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
         case 'fai_drill': {
           // Phase 1：简单光孔（simple、无 upTo/face/thread/tolerance）→ Part::Cylinder + Part::Cut（composed）。
           // 复杂孔型（screw/tapped/face 引用/upTo）保持 LineFail → 走已登记的 computed 兜底。
-          const baseVar = shapeRef(positional[0], 'fai_drill-base');
-          const baseName = varToNode.get(baseVar);
-          if (!baseName) fail(`fai_drill-base-unmapped:${baseVar}`);
+          const baseVar = shapeVar(positional[0], 'fai_drill-base');
+          const baseName = shapeRef(positional[0], 'fai_drill-base');
           const opts = optionsFrom(positional, 1, named);
           const holeType = opts.holeType === undefined ? 'simple' : String(opts.holeType);
           if (holeType !== 'simple') fail(`fai_drill-holeType-unsupported:${holeType}`);
@@ -2746,9 +2758,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
         }
         case 'fai_drill_tapper': {
           // Phase 1：攻丝孔几何只切底孔（螺纹进 PMI，不改变 BREP）→ 可解析 drill 串时同样走 Cylinder+Cut。
-          const baseVar = shapeRef(positional[0], 'fai_drill_tapper-base');
-          const baseName = varToNode.get(baseVar);
-          if (!baseName) fail(`fai_drill_tapper-base-unmapped:${baseVar}`);
+          const baseVar = shapeVar(positional[0], 'fai_drill_tapper-base');
+          const baseName = shapeRef(positional[0], 'fai_drill_tapper-base');
           const opts = optionsFrom(positional, 1, named);
           if (opts.face !== undefined) fail('fai_drill_tapper-face-ref-unsupported');
           if (opts.partIndex !== undefined) fail('fai_drill_tapper-partIndex-unsupported');
@@ -2781,7 +2792,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const secRaw = positional[0] ?? named.sections;
           if (!Array.isArray(secRaw)) fail('loft-sections-invalid');
           const sections = secRaw.map((x, i) => shapeRef(x, `loft.sections[${i}]`));
-          for (const s of sections) if (!varToNode.has(s)) fail(`loft-section-not-node:${s}`);
+          for (const s of sections) if (!usedNames.has(s)) fail(`loft-section-not-node:${s}`);
           const opts = optionsFrom(positional, 1, named);
           if (opts.endPoint !== undefined) fail('loft-endPoint-unsupported');
           if (opts.ruled !== undefined && typeof opts.ruled !== 'boolean') fail('loft-ruled-invalid');
@@ -2803,8 +2814,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
         case 'sweep': {
           const section = shapeRef(positional[0], 'sweep-section');
           const spine = shapeRef(positional[1], 'sweep-spine');
-          if (!varToNode.has(section)) fail(`sweep-section-not-node:${section}`);
-          if (!varToNode.has(spine)) fail(`sweep-spine-not-node:${spine}`);
+          if (!usedNames.has(section)) fail(`sweep-section-not-node:${section}`);
+          if (!usedNames.has(spine)) fail(`sweep-spine-not-node:${spine}`);
           const opts = optionsFrom(positional, 2, named);
           if (opts.strategy !== undefined && opts.strategy !== 'auto' && opts.strategy !== 'single' && opts.strategy !== 'closed') {
             fail(`sweep-strategy-unsupported:${String(opts.strategy)}`);
@@ -2815,8 +2826,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
           let sectionNode = section;
           if (autoPlace) {
             // faijs 默认 autoPlace：把截面中心搬到脊柱起点、法向对齐起点切向。
-            const meta = helixMeta.get(varToNode.get(spine)!);
-            const secBBox = facts.shapes.get(section)?.bbox;
+            const meta = helixMeta.get(spine);
+            const secBBox = liveFactOf(shapeVar(positional[0], 'sweep-section'))?.bbox;
             if (!meta || !secBBox) fail(`sweep-autoPlace-unsupported-spine:${spine}`);
             const center: Vec3 = [
               (secBBox[0] + secBBox[3]) / 2,
@@ -2874,8 +2885,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
           break;
         }
         case 'fillet': {
-          const baseVar = shapeRef(positional[0], 'fillet-base');
-          const baseName = varToNode.get(baseVar)!;
+          const baseName = shapeRef(positional[0], 'fillet-base');
+          const baseVar = shapeVar(positional[0], 'fillet-base');
           const opts = optionsFrom(positional, 1, named);
           const edges = resolveEdgeNumbers(line, baseVar, opts.edges);
           const radius = num(opts.radius, 'fillet.radius');
@@ -2895,9 +2906,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
         }
         case 'filletVariable': {
           // §4.4：faijs 仅单边线性 r1→r2；Part::Fillet.Edges 原生支持 (edge, r1, r2)（§2.2 实测）。
-          const baseVar = shapeRef(positional[0], 'filletVariable-base');
-          const baseName = varToNode.get(baseVar);
-          if (!baseName) fail(`filletVariable-base-unmapped:${baseVar}`);
+          const baseName = shapeRef(positional[0], 'filletVariable-base');
+          const baseVar = shapeVar(positional[0], 'filletVariable-base');
           const edgeArg = positional[1] ?? named.edge ?? named.edges;
           const r1Raw = positional[2] ?? named.startRadius ?? named.r1 ?? named.radius1;
           const r2Raw = positional[3] ?? named.endRadius ?? named.r2 ?? named.radius2;
@@ -2917,8 +2927,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
           break;
         }
         case 'chamfer': {
-          const baseVar = shapeRef(positional[0], 'chamfer-base');
-          const baseName = varToNode.get(baseVar)!;
+          const baseName = shapeRef(positional[0], 'chamfer-base');
+          const baseVar = shapeVar(positional[0], 'chamfer-base');
           const opts = optionsFrom(positional, 1, named);
           const ctype = opts.type === undefined ? 'equal' : String(opts.type);
           if (ctype !== 'equal' && ctype !== 'twoDistances' && ctype !== 'distanceAngle') {
@@ -2955,8 +2965,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
           break;
         }
         case 'shell': {
-          const baseVar = shapeRef(positional[0], 'shell-base');
-          const baseName = varToNode.get(baseVar)!;
+          const baseName = shapeRef(positional[0], 'shell-base');
+          const baseVar = shapeVar(positional[0], 'shell-base');
           const opts = optionsFrom(positional, 1, named);
           if (opts.openFaces === undefined) fail('shell-missing-openFaces');
           if (Array.isArray(opts.openFaces) && opts.openFaces.length === 0) fail('shell-openFaces-empty-unsupported');
@@ -2980,9 +2990,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
         case 'offset2d': {
           // Phase 1：单闭合轮廓草图 → 原生 Part::Offset2D（Mode=Pipe 得闭合偏移 Wire，Join 0/1/2）。
           // 其它源（computed 面/多环草图等）走 LineFail → REGISTERED_COMPUTED_CALLEES 的 computed 兜底。
-          const baseVar = shapeRef(positional[0], 'offset2d-profile');
-          const baseName = varToNode.get(baseVar);
-          if (!baseName) fail(`offset2d-profile-unmapped:${baseVar}`);
+          const baseName = shapeRef(positional[0], 'offset2d-profile');
           const delta = num(positional[1] ?? named.delta, 'offset2d.delta');
           if (!Number.isFinite(delta)) fail('offset2d-delta-invalid');
           const opts = optionsFrom(positional, 2, named);
@@ -3010,9 +3018,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
         case 'thicken': {
           // 平面草图面（cad.profile / sketchOnPlane(as:'face')）沿法向加厚 == 原生 Part::Extrusion。
           // 非平面草图面（computed 载体等）走 LineFail → REGISTERED_COMPUTED_CALLEES 的 computed 兜底。
-          const baseVar = shapeRef(positional[0], 'thicken-base');
-          const baseName = varToNode.get(baseVar);
-          if (!baseName) fail(`thicken-base-unmapped:${baseVar}`);
+          const baseName = shapeRef(positional[0], 'thicken-base');
           const thicknessRaw = positional[1] ?? named.thickness;
           const thickness = num(thicknessRaw, 'thicken.thickness');
           if (!Number.isFinite(thickness) || thickness === 0) fail('thicken-thickness-invalid');
@@ -3235,9 +3241,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
         case 'clone': {
           // Phase 1：clone → App::Link（composed 结构引用，不复制几何；§3.2）。
           const v = singleOut(line);
-          const baseVar = shapeRef(positional[0], 'clone-base');
-          const baseName = varToNode.get(baseVar);
-          if (!baseName) fail(`clone-base-unmapped:${baseVar}`);
+          const baseName = shapeRef(positional[0], 'clone-base');
           const name = allocName(v);
           const props = baseProps(name);
           props.set('LinkedObject', fprops.xlink(baseName));
@@ -3268,9 +3272,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
         case 'draft': {
           // Phase 1：单面拔模 → PartDesign::Body 岛（FeatureBase + Part::Plane 中性面 + PartDesign::Draft）composed。
           // 多面/角度数组/复杂 face 选择器/非平行 pull-neutral 走 LineFail → computed 兜底。
-          const baseVar = shapeRef(positional[0], 'draft-base');
-          const baseName = varToNode.get(baseVar);
-          if (!baseName) fail(`draft-base-unmapped:${baseVar}`);
+          const baseName = shapeRef(positional[0], 'draft-base');
+          const baseVar = shapeVar(positional[0], 'draft-base');
           const opts = optionsFrom(positional, 1, named);
           const faceNums = resolveFaceNumbers(line, baseVar, opts.faces, false);
           if (faceNums.length !== 1) fail(`draft-multi-face-unsupported:${faceNums.length}`);
@@ -3292,7 +3295,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const neutralNormal = neutralObj.normal === undefined ? pull : norm(vec3(neutralObj.normal, 'draft.neutral.normal'));
           const pnDot = pull[0] * neutralNormal[0] + pull[1] * neutralNormal[1] + pull[2] * neutralNormal[2];
           if (pnDot < 1 - 1e-9) fail('draft-pull-neutral-not-parallel');
-          const bbox = facts.shapes.get(baseVar)?.bbox;
+          const bbox = liveFactOf(baseVar)?.bbox;
           let planeSize = 2000;
           if (bbox) {
             const diag = Math.hypot(bbox[3] - bbox[0], bbox[4] - bbox[1], bbox[5] - bbox[2]);
@@ -3449,6 +3452,11 @@ export function planFcstd(ctx: PlanContext): FcModel {
         gaps.push({ statementId: line.id, callee, reason: e.reason });
         entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'gap', objects: [], reason: e.reason });
       }
+    }
+    } finally {
+      const snap = facts.statementShapes?.get(line.id);
+      if (snap) for (const [k, f] of snap) liveFacts.set(k, f);
+      currentStmtId = undefined;
     }
   }
 

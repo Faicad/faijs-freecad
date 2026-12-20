@@ -112,7 +112,27 @@ function toObjectXml(n: FcNode): FcObjectXml {
  */
 export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOptions = {}): Promise<ConvertToFcstdResult> {
   const frontend = analyzeFaijs(code, { params: opts.params });
-  const facts = await rehearse(frontend.specializedCode, opts.params, collectEdgeSelectorJobs(frontend), opts.assets, collectAssemblySolveJobs(frontend));
+  // 静态命名空间门禁：rehearsal 运行时宿主只装配了 cad 命名空间；cad_mesh 等其它
+  // 命名空间尚无端口注入 → 转换期直接判显式 gap，不把运行期 SEC_FREE_IDENT 当普通失败。
+  const foreignNsLine = frontend.lines.find((l) => l.namespace !== undefined && l.namespace !== 'cad');
+  if (foreignNsLine) {
+    throw new FcGapError([{
+      statementId: foreignNsLine.id,
+      callee: foreignNsLine.callee,
+      reason: `namespace-not-wired:${foreignNsLine.namespace}`,
+    }]);
+  }
+  // 逐语句快照只作用于被重赋值（多次产出）的变量：非重赋值变量的最终输出事实保持原口径，
+// 避免中间导出 BREP 与最终导出在字节上存在非实质性差异（如标志位），不扰动既有 golden。
+  const outputCounts = new Map<string, number>();
+  for (const l of frontend.lines) for (const v of l.outputs) outputCounts.set(v, (outputCounts.get(v) ?? 0) + 1);
+  const reassignedVars = new Set([...outputCounts.entries()].filter(([, c]) => c > 1).map(([v]) => v));
+  const statementOutputs = new Map<string, string[]>();
+  for (const l of frontend.lines) {
+    const outs = l.outputs.filter((v) => reassignedVars.has(v));
+    if (outs.length > 0) statementOutputs.set(l.id, outs);
+  }
+  const facts = await rehearse(frontend.specializedCode, opts.params, collectEdgeSelectorJobs(frontend), opts.assets, collectAssemblySolveJobs(frontend), statementOutputs);
   if (facts.failedAt) {
     const f = facts.failedAt;
     if (f.callee === 'import_brep') {
@@ -182,6 +202,11 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
   // 带非单位 Placement 且带 Shape 缓存的节点：缓存必须写成「局部分 + BREP 顶层 Location=Placement」
   // （FreeCAD 读盘会用 Shape 缓存的 Location 覆盖 Placement；世界系烘焙会让 Placement 丢）。
   const toLocalize: { node: FcNode; varName: string; placement: { px: number; py: number; pz: number; q0: number; q1: number; q2: number; q3: number } }[] = [];
+  // 重赋值变量的中间节点无法再用脚本变量名定位（二次执行只能拿到同名变量的最终值）。
+  // 对这类带非单位 Placement 的原生可重算节点，不写 Shape 缓存，交给 FreeCAD 按参数重算。
+  const producerCount = new Map<string, number>();
+  for (const n of model.nodes) if (n.outputVar) producerCount.set(n.outputVar, (producerCount.get(n.outputVar) ?? 0) + 1);
+  const reassigned = new Set<string>([...producerCount.entries()].filter(([, c]) => c > 1).map(([v]) => v));
   for (const n of model.nodes) {
     if (!n.outputVar || !n.brep) continue;
     const pl = n.props.get('Placement');
@@ -190,7 +215,14 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
     const nonIdentity =
       p.px !== IDENTITY_PLACEMENT.px || p.py !== IDENTITY_PLACEMENT.py || p.pz !== IDENTITY_PLACEMENT.pz ||
       p.q0 !== IDENTITY_PLACEMENT.q0 || p.q1 !== IDENTITY_PLACEMENT.q1 || p.q2 !== IDENTITY_PLACEMENT.q2 || p.q3 !== IDENTITY_PLACEMENT.q3;
-    if (nonIdentity) toLocalize.push({ node: n, varName: n.outputVar, placement: p });
+    if (nonIdentity) {
+      if (reassigned.has(n.outputVar) && n.fidelity === 'native') {
+        n.brep = undefined;
+        n.props.delete('Shape');
+        continue;
+      }
+      toLocalize.push({ node: n, varName: n.outputVar, placement: p });
+    }
   }
   if (toLocalize.length > 0) {
     const localBreps = await exportLocalizedBreps(
@@ -266,7 +298,7 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
   }
   for (const n of model.nodes) {
     if (!n.outputVar || n.fidelity === 'datum') continue;
-    const f = facts.shapes.get(n.outputVar);
+    const f = facts.statementShapes.get(n.statementId ?? '')?.get(n.outputVar) ?? facts.shapes.get(n.outputVar);
     if (f) {
       // SketchObject.Shape 是平面线框/面，FreeCAD 报 Volume=0；只比 bbox（及后续几何）。
       const volume = n.type === 'Sketcher::SketchObject' ? 0 : f.volume;

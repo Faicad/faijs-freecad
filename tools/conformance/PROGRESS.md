@@ -1,7 +1,7 @@
 # faijs-freecad conformance 进度表
 
-- 生成时间: 2026-12-20T11:53:16.017Z
-- 对应用例集: `C:\my\Faicad\faijs\packages\tests\conformance`（faijs 0.51.2 conformance suite）
+- 生成时间: 2026-12-20T16:21:50.178Z
+- 对应用例集: `faijs/packages/tests/conformance`（faijs 0.51.2 conformance suite，faijs commit `0de98e9dc1eeba7590f5bf2bb0d58c44a71fa802`）
 - 管线: faijs-freecad `src/to-fcstd`（analyzeFaijs → rehearse → planFcstd → convertFaijsToFcstd）
 - 口径: **通过** = 转换成功产出 FCStd；**失败** = 任一阶段抛错；**暂时 gap** = 显式 `FcGapError`（plan 未登记 callee）。gap 只是暂时状态，必须解决，不能当作合法终态。
 - 另注: 通过但账本含 `computed`（Part::Feature 载体 + Shape 缓存，非原生参数化对象）降级的 ops 共 16 个，单列在「降级待升级」一节——同样需要逐步升级为原生/组合对象。
@@ -10,15 +10,17 @@
 
 | 集合 | 总数 | 已通过 | 失败 | 暂时 gap |
 | --- | --- | --- | --- | --- |
-| ops (204 API 最小案例) | 204 | 63 | 0 | 141 |
-| syntax (语法特性正/负向) | 85 | 45 | 16 | 24 |
-| 合计 | 289 | 108 | 16 | 165 |
+| ops (204 API 最小案例) | 204 | 63 | 1 | 140 |
+| syntax (语法特性正/负向) | 85 | 46 | 15 | 24 |
+| 合计 | 289 | 109 | 16 | 164 |
 
-## ops 失败（0）
+## ops 失败（1）
 
-无。
+| 用例 | 诊断 |
+| --- | --- |
+| ops/wedge | faijs execution failed at wedge (line 1): [faijs/op] wedge: E_OP_FAILED: [api] wedge.angle must be a finite number, got undefined |
 
-## ops 暂时 gap（141，必须解决）
+## ops 暂时 gap（140，必须解决）
 
 | 用例 | FcGapError（callee:reason） |
 | --- | --- |
@@ -107,9 +109,8 @@
 | ops/inverseKinematics | inverseKinematics:unresolved-ref:joints.joints |
 | ops/mechanismDOF | mechanismDOF:unresolved-ref:joints.joints |
 | ops/asset | asset:unknown-op:asset |
-| ops/import_step | faijs execution failed at import_step (line 1): [faijs/op] import_step: E_OP_FAILED: asset file resolution unsupported in converter: packages/tests/conformance/assets/box_boss.step |
-| ops/importStep | faijs execution failed at importStep (line 1): [faijs/op] import_step: E_OP_FAILED: asset file resolution unsupported in converter: packages/tests/conformance/assets/box_boss.step |
-| ops/fromMesh | [parser] line 1: [security] SEC_FREE_IDENT line 1: unknown identifier "cad_mesh" (not declared, not a known namespace) |
+| ops/importStep | importStep:unknown-op:importStep |
+| ops/fromMesh | load:namespace-not-wired:cad_mesh |
 | ops/compound | bounds3D:unknown-op:bounds3D |
 | ops/place | place:unresolved-expr:Math.sin(Math.PI / 4)[2].rotation |
 | ops/sketch | sketch:unmapped-op:sketch |
@@ -172,7 +173,6 @@
 | sphere | 通过 | {"native":1,"non-modeling":1} |  |
 | cylinder | 通过 | {"native":1,"non-modeling":1} |  |
 | cone | 通过 | {"native":1,"non-modeling":1} |  |
-| wedge | 通过 | {"composed":1,"non-modeling":1} |  |
 | screw | 通过 | {"computed":1,"non-modeling":1} | 降级：computed，待升级 |
 | profile | 通过 | {"native":1,"non-modeling":1} |  |
 | faceFromWire | 通过 | {"native":1,"computed":1,"non-modeling":1} | 降级：computed，待升级 |
@@ -207,6 +207,7 @@
 | bboxMin | 通过 | {"native":1,"non-modeling":1} |  |
 | bboxMax | 通过 | {"native":1,"non-modeling":1} |  |
 | import_brep | 通过 | {"imported":1,"non-modeling":1} |  |
+| import_step | 通过 | {"imported":1,"non-modeling":1} |  |
 | createSketch | 通过 | {"native":1,"non-modeling":1} |  |
 | beginSketch | 通过 | {"datum":2,"composed":1,"non-modeling":1} |  |
 | fai_drill | 通过 | {"native":1,"computed":1,"non-modeling":1} | 降级：computed，待升级 |
@@ -253,7 +254,7 @@
 | dxfExtrude | {"computed":1,"non-modeling":1} |
 | split | {"native":2,"computed":1,"non-modeling":1} |
 
-## syntax 失败（16）
+## syntax 失败（15）
 
 | 用例 | 特性 | 期望 | 诊断 |
 | --- | --- | --- | --- |
@@ -271,7 +272,6 @@
 | syntax/neg-unknown-arg-key-box | undeclared option key on cad.box rejected | 拒绝 E_ARGS_UNKNOWN_KEY | expected rejection (E_ARGS_UNKNOWN_KEY) but script was converted |
 | syntax/neg-unknown-arg-key-pattern | undeclared option key on linear pattern rejected | 拒绝 E_ARGS_UNKNOWN_KEY | expected rejection (E_ARGS_UNKNOWN_KEY) but script was converted |
 | syntax/neg-unknown-local-fn | unknown local function name rejected | 拒绝 E_REFERENCE | expected E_REFERENCE but got E_SECURITY\|SEC_FREE_IDENT — [parser] line 1: [security] SEC_FREE_IDENT line 1: unknown identifier "noSuchFn" (not declared, not a known namespace) |
-| syntax/pos-let-reassign-op | let declaration + reassignment via cad op | 接受并执行 | Cannot read properties of undefined (reading 'replace') |
 | syntax/pos-spread-array-literal-args | spread of array literal in positional args folds | 接受并执行 | [parser] line 1: cannot statically evaluate spread in arguments (must reference an array param or literal) |
 
 ## syntax 暂时 gap（24，必须解决）
@@ -303,7 +303,7 @@
 | syntax/pos-runtime-expression-var | statement-variable expression kept as ExprIR (ternary) | box:unresolved-ref:w |
 | syntax/pos-ternary-fold | ternary over literals folds | box:unresolved-ref:big |
 
-## syntax 已通过（45）
+## syntax 已通过（46）
 
 | 用例 | 类型 | 特性 | 契约出处 | 备注 |
 | --- | --- | --- | --- | --- |
@@ -340,6 +340,7 @@
 | syntax/pos-global-date-now | 正向 | JS global Date (Date.now) | docs/language-design.md §2.7 |  |
 | syntax/pos-global-json | 正向 | JS global JSON | docs/language-design.md §2.7 |  |
 | syntax/pos-if-in-export-default | 正向 | if/else block inside export default container | docs/language-design.md §2.1 |  |
+| syntax/pos-let-reassign-op | 正向 | let declaration + reassignment via cad op | docs/language-design.md §2.3 |  |
 | syntax/pos-logical-unary-expr | 正向 | logical and unary expressions in if condition / args | docs/language-design.md §2.1 / §2.4 |  |
 | syntax/pos-negative-literal-expr | 正向 | unary minus fold on literals | docs/language-design.md §2.4 |  |
 | syntax/pos-nested-call-arg | 正向 | nested namespace call as argument (query ref) | docs/language-design.md §2.4 / §2.5 |  |

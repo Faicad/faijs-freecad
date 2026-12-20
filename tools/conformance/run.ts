@@ -21,14 +21,33 @@
  *        [--out tools/conformance/report.json] [--progress tools/conformance/PROGRESS.md]
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { execFileSync } from 'node:child_process'
 import { convertFaijsToFcstd } from '../../src/to-fcstd/convert.js'
-import { analyzeFaijs } from '../../src/to-fcstd/frontend.js'
 import { FcGapError } from '../../src/to-fcstd/ir.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const REPO = resolve(HERE, '..', '..')
+
+/** 机器无关的相对路径：仓内相对 REPO；仓外相对父目录（如 faijs/packages/tests/conformance），不写盘符。 */
+function portablePath(p: string): string {
+  const rel = relative(REPO, p)
+  if (rel === '' || rel.startsWith('..')) {
+    const sibling = relative(dirname(REPO), p)
+    if (sibling && !sibling.startsWith('..')) return sibling.split(sep).join('/')
+    return `<external>/${basename(p)}`
+  }
+  return rel.split(sep).join('/')
+}
+function gitHead(dir: string): string | null {
+  try {
+    const out = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    return /^[0-9a-f]{40}$/.test(out) ? out : null
+  } catch {
+    return null
+  }
+}
 
 function parseArgs(argv: string[]) {
   const out: Record<string, string | boolean> = {}
@@ -107,15 +126,8 @@ async function runConvert(code: string): Promise<Outcome> {
       return { ok: false, isGap: true, gaps, detail: gaps.map((g: any) => `${g.callee ?? '?'}:${g.reason ?? '?'}`).join('; ') || brief(e), codes: [] }
     }
     const msg = brief(e)
-    // Converter-capability gaps in the rehearsal host (not conversion bugs):
-    // the asset resolver only knows in-memory BREP bytes and the runtime has no
-    // mesh namespace port wired, so file-based assets / mesh scripts cannot run yet.
-    if (/asset file resolution unsupported in converter/.test(msg)) {
-      return { ok: false, isGap: true, gaps: [{ callee: 'rehearse', reason: 'asset-file-resolver-unsupported' }], detail: msg, codes: [] }
-    }
-    if (/unknown identifier "cad_mesh"/.test(msg)) {
-      return { ok: false, isGap: true, gaps: [{ callee: 'rehearse', reason: 'mesh-namespace-not-wired' }], detail: msg, codes: [] }
-    }
+    // 只认结构化判定：显式 FcGapError（含 convert 在静态阶段判定的命名空间/资产 gap）。
+    // 不再对报错英文文案做正则匹配——文案一改分类就失效，也会把真 bug 洗成 gap。
     return { ok: false, isGap: false, detail: msg, codes: collectCodes(e) }
   }
 }
@@ -210,13 +222,23 @@ const totalSummary = {
   gap: opsSummary.gap + syntaxSummary.gap,
 }
 const degradedOps = opsItems.filter((i) => i.status === 'passed' && i.degraded)
+const conformanceRef = {
+  dir: portablePath(CONF),
+  faijsVersion: manifest.faijsVersion,
+  // 用例集来自仓外 faijs 仓库：锁到具体 commit，避免兄弟仓漂移导致报告静默失真。
+  faijsCommit: gitHead(FAIJS_ROOT),
+}
 const report = {
   project: 'faijs-freecad',
   faijsVersion: manifest.faijsVersion,
   generatedAt: new Date().toISOString(),
-  conformanceDir: CONF,
+  conformance: conformanceRef,
   filter,
-  environment: { assetsDir: ASSETS, assetsKeys: Object.keys(assetsBytes), font: process.env.FAIJS_DEFAULT_FONT ?? null, cwd: process.cwd() },
+  environment: {
+    assetsKeys: Object.keys(assetsBytes),
+    font: process.env.FAIJS_DEFAULT_FONT ? basename(process.env.FAIJS_DEFAULT_FONT) : null,
+    cwdPolicy: 'faijs-repo-root',
+  },
   summary: { total: totalSummary, ops: opsSummary, syntax: syntaxSummary, degradedOps: degradedOps.length },
   ops: { summary: opsSummary, degraded: degradedOps.length, items: opsItems },
   syntax: { summary: syntaxSummary, items: syntaxItems },
@@ -237,7 +259,7 @@ const lines: string[] = []
 lines.push(`# faijs-freecad conformance 进度表`)
 lines.push('')
 lines.push(`- 生成时间: ${report.generatedAt}`)
-lines.push(`- 对应用例集: \`${CONF}\`（faijs ${manifest.faijsVersion} conformance suite）`)
+lines.push(`- 对应用例集: \`${conformanceRef.dir}\`（faijs ${conformanceRef.faijsVersion} conformance suite，faijs commit \`${conformanceRef.faijsCommit ?? 'unknown'}\`）`)
 lines.push(`- 管线: faijs-freecad \`src/to-fcstd\`（analyzeFaijs → rehearse → planFcstd → convertFaijsToFcstd）`)
 lines.push(`- 口径: **通过** = 转换成功产出 FCStd；**失败** = 任一阶段抛错；**暂时 gap** = 显式 \`FcGapError\`（plan 未登记 callee）。gap 只是暂时状态，必须解决，不能当作合法终态。`)
 lines.push(`- 另注: 通过但账本含 \`computed\`（Part::Feature 载体 + Shape 缓存，非原生参数化对象）降级的 ops 共 ${degradedOps.length} 个，单列在「降级待升级」一节——同样需要逐步升级为原生/组合对象。`)

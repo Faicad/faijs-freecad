@@ -1,11 +1,14 @@
 {
   "project": "faijs-freecad",
   "faijsVersion": "0.51.2",
-  "generatedAt": "2026-12-20T11:53:16.017Z",
-  "conformanceDir": "C:\\my\\Faicad\\faijs\\packages\\tests\\conformance",
+  "generatedAt": "2026-12-20T16:21:50.178Z",
+  "conformance": {
+    "dir": "faijs/packages/tests/conformance",
+    "faijsVersion": "0.51.2",
+    "faijsCommit": "0de98e9dc1eeba7590f5bf2bb0d58c44a71fa802"
+  },
   "filter": null,
   "environment": {
-    "assetsDir": "C:\\my\\Faicad\\faijs\\packages\\tests\\conformance\\assets",
     "assetsKeys": [
       "boss-solid.brp",
       "box_boss.step",
@@ -13,26 +16,26 @@
       "logo.dxf",
       "logo.svg"
     ],
-    "font": "C:\\my\\Faicad\\faijs\\packages\\core\\src\\assets\\fonts\\OpenSans-Regular.ttf",
-    "cwd": "C:\\my\\Faicad\\faijs"
+    "font": "OpenSans-Regular.ttf",
+    "cwdPolicy": "faijs-repo-root"
   },
   "summary": {
     "total": {
       "total": 289,
-      "passed": 108,
+      "passed": 109,
       "failed": 16,
-      "gap": 165
+      "gap": 164
     },
     "ops": {
       "total": 204,
       "passed": 63,
-      "failed": 0,
-      "gap": 141
+      "failed": 1,
+      "gap": 140
     },
     "syntax": {
       "total": 85,
-      "passed": 45,
-      "failed": 16,
+      "passed": 46,
+      "failed": 15,
       "gap": 24
     },
     "degradedOps": 16
@@ -41,8 +44,8 @@
     "summary": {
       "total": 204,
       "passed": 63,
-      "failed": 0,
-      "gap": 141
+      "failed": 1,
+      "gap": 140
     },
     "degraded": 16,
     "items": [
@@ -56,7 +59,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 580
+        "ms": 598
       },
       {
         "id": "ops/sphere",
@@ -68,7 +71,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 335
+        "ms": 374
       },
       {
         "id": "ops/cylinder",
@@ -80,7 +83,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 77
+        "ms": 83
       },
       {
         "id": "ops/cone",
@@ -92,19 +95,17 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 192
+        "ms": 89
       },
       {
         "id": "ops/wedge",
         "name": "wedge",
-        "status": "passed",
-        "detail": "",
-        "degraded": false,
-        "dispositions": {
-          "composed": 1,
-          "non-modeling": 1
-        },
-        "ms": 125
+        "status": "failed",
+        "detail": "faijs execution failed at wedge (line 1): [faijs/op] wedge: E_OP_FAILED: [api] wedge.angle must be a finite number, got undefined",
+        "codes": [
+          "E_OP_FAILED"
+        ],
+        "ms": 21
       },
       {
         "id": "ops/screw",
@@ -116,7 +117,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 15164
+        "ms": 14342
       },
       {
         "id": "ops/profile",
@@ -128,7 +129,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 46
+        "ms": 45
       },
       {
         "id": "ops/sketchOnPlane",
@@ -142,7 +143,7 @@
             "reason": "unresolved-ref:loop[0].contours"
           }
         ],
-        "ms": 35
+        "ms": 18
       },
       {
         "id": "ops/sketchOnFace",
@@ -156,7 +157,7 @@
             "reason": "unresolved-ref:loop[0].contours"
           }
         ],
-        "ms": 79
+        "ms": 50
       },
       {
         "id": "ops/sketchOnSurface",
@@ -170,7 +171,7 @@
             "reason": "unresolved-ref:loop[0].contours"
           }
         ],
-        "ms": 89
+        "ms": 56
       },
       {
         "id": "ops/punchHole",
@@ -184,7 +185,7 @@
             "reason": "unresolved-ref:loop[0].contours"
           }
         ],
-        "ms": 193
+        "ms": 161
       },
       {
         "id": "ops/wire",
@@ -198,7 +199,7 @@
             "reason": "unknown-op:length"
           }
         ],
-        "ms": 23
+        "ms": 15
       },
       {
         "id": "ops/wireFromEdges",
@@ -212,7 +213,7 @@
             "reason": "unknown-op:length"
           }
         ],
-        "ms": 27
+        "ms": 20
       },
       {
         "id": "ops/faceFromWire",
@@ -225,7 +226,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 31
+        "ms": 23
       },
       {
         "id": "ops/helix",
@@ -253,7 +254,7 @@
             "reason": "unknown-op:validateSolid"
           }
         ],
-        "ms": 48
+        "ms": 33
       },
       {
         "id": "ops/checkShape",
@@ -267,7 +268,7 @@
             "reason": "unknown-op:checkShape"
           }
         ],
-        "ms": 29
+        "ms": 31
       },
       {
         "id": "ops/evolution",
@@ -281,7 +282,7 @@
             "reason": "unknown-op:evolution"
           }
         ],
-        "ms": 39
+        "ms": 28
       },
       {
         "id": "ops/history",
@@ -295,7 +296,7 @@
             "reason": "unknown-op:history"
           }
         ],
-        "ms": 36
+        "ms": 31
       },
       {
         "id": "ops/lineage",
@@ -321,7 +322,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 35
+        "ms": 26
       },
       {
         "id": "ops/sections",
@@ -333,7 +334,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 54
+        "ms": 50
       },
       {
         "id": "ops/profileFromRings",
@@ -347,7 +348,7 @@
             "reason": "unresolved-ref:sec"
           }
         ],
-        "ms": 48
+        "ms": 45
       },
       {
         "id": "ops/sectionsToJson",
@@ -361,7 +362,7 @@
             "reason": "unresolved-ref:sec"
           }
         ],
-        "ms": 37
+        "ms": 33
       },
       {
         "id": "ops/compareSections",
@@ -373,7 +374,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 60
+        "ms": 54
       },
       {
         "id": "ops/bandProfiles",
@@ -387,7 +388,7 @@
             "reason": "unknown-op:bandProfiles"
           }
         ],
-        "ms": 46
+        "ms": 36
       },
       {
         "id": "ops/sliceBandProfiles",
@@ -406,7 +407,7 @@
             "reason": "unresolved-ref:bp"
           }
         ],
-        "ms": 40
+        "ms": 32
       },
       {
         "id": "ops/formatBandProfilesSummary",
@@ -425,7 +426,7 @@
             "reason": "unresolved-ref:bp"
           }
         ],
-        "ms": 40
+        "ms": 54
       },
       {
         "id": "ops/translate",
@@ -437,7 +438,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 64
+        "ms": 65
       },
       {
         "id": "ops/rotate_euler",
@@ -451,7 +452,7 @@
             "reason": "unknown-op:bounds3D"
           }
         ],
-        "ms": 33
+        "ms": 27
       },
       {
         "id": "ops/scale",
@@ -463,7 +464,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 32
+        "ms": 26
       },
       {
         "id": "ops/scale3d",
@@ -475,7 +476,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 50
+        "ms": 41
       },
       {
         "id": "ops/chamfer",
@@ -487,7 +488,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 108
+        "ms": 73
       },
       {
         "id": "ops/fillet",
@@ -499,7 +500,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 64
+        "ms": 45
       },
       {
         "id": "ops/shell",
@@ -511,7 +512,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 114
+        "ms": 81
       },
       {
         "id": "ops/draft",
@@ -524,7 +525,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 62
+        "ms": 42
       },
       {
         "id": "ops/thicken",
@@ -536,7 +537,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 44
+        "ms": 36
       },
       {
         "id": "ops/filletVariable",
@@ -555,7 +556,7 @@
             "reason": "unresolved-ref:e"
           }
         ],
-        "ms": 127
+        "ms": 113
       },
       {
         "id": "ops/splitByPlane",
@@ -569,7 +570,7 @@
             "reason": "unmapped-op:splitByPlane"
           }
         ],
-        "ms": 41
+        "ms": 40
       },
       {
         "id": "ops/sectionByPlane",
@@ -583,7 +584,7 @@
             "reason": "unknown-op:length"
           }
         ],
-        "ms": 29
+        "ms": 20
       },
       {
         "id": "ops/defeature",
@@ -596,7 +597,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 87
+        "ms": 75
       },
       {
         "id": "ops/reverseShape",
@@ -622,7 +623,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 47
+        "ms": 52
       },
       {
         "id": "ops/sew",
@@ -634,7 +635,7 @@
           "computed": 3,
           "non-modeling": 1
         },
-        "ms": 52
+        "ms": 34
       },
       {
         "id": "ops/sewAndSolidify",
@@ -646,7 +647,7 @@
           "computed": 7,
           "non-modeling": 1
         },
-        "ms": 64
+        "ms": 55
       },
       {
         "id": "ops/removeHolesFromFace",
@@ -660,7 +661,7 @@
             "reason": "unmapped-op:removeHolesFromFace"
           }
         ],
-        "ms": 55
+        "ms": 45
       },
       {
         "id": "ops/union",
@@ -672,7 +673,7 @@
           "native": 3,
           "non-modeling": 1
         },
-        "ms": 212
+        "ms": 154
       },
       {
         "id": "ops/subtract",
@@ -684,7 +685,7 @@
           "native": 3,
           "non-modeling": 1
         },
-        "ms": 156
+        "ms": 105
       },
       {
         "id": "ops/intersect",
@@ -696,7 +697,7 @@
           "native": 3,
           "non-modeling": 1
         },
-        "ms": 127
+        "ms": 83
       },
       {
         "id": "ops/extrude",
@@ -708,7 +709,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 53
+        "ms": 37
       },
       {
         "id": "ops/revolve",
@@ -720,7 +721,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 84
+        "ms": 60
       },
       {
         "id": "ops/sweep",
@@ -739,7 +740,7 @@
             "reason": "unresolved-ref:spine"
           }
         ],
-        "ms": 135
+        "ms": 86
       },
       {
         "id": "ops/sweepRaw",
@@ -753,7 +754,7 @@
             "reason": "wire-nonzero-z-unsupported"
           }
         ],
-        "ms": 70
+        "ms": 51
       },
       {
         "id": "ops/loft",
@@ -772,7 +773,7 @@
             "reason": "unresolved-ref:c2[1]"
           }
         ],
-        "ms": 164
+        "ms": 98
       },
       {
         "id": "ops/loftAdvanced",
@@ -786,7 +787,7 @@
             "reason": "unresolved-expr:cad.beginSketch('XY').circle(3).build()"
           }
         ],
-        "ms": 188
+        "ms": 121
       },
       {
         "id": "ops/surface",
@@ -798,7 +799,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 47
+        "ms": 16
       },
       {
         "id": "ops/offset2d",
@@ -812,7 +813,7 @@
             "reason": "unknown-op:length"
           }
         ],
-        "ms": 67
+        "ms": 37
       },
       {
         "id": "ops/solidFromFaces",
@@ -824,7 +825,7 @@
           "computed": 7,
           "non-modeling": 1
         },
-        "ms": 93
+        "ms": 48
       },
       {
         "id": "ops/halfSpace",
@@ -843,7 +844,7 @@
             "reason": "unresolved-ref:half"
           }
         ],
-        "ms": 68
+        "ms": 44
       },
       {
         "id": "ops/exportStl",
@@ -862,7 +863,7 @@
             "reason": "unknown-op:exportStl"
           }
         ],
-        "ms": 29
+        "ms": 35
       },
       {
         "id": "ops/exportBrep",
@@ -876,7 +877,7 @@
             "reason": "unknown-op:exportBrep"
           }
         ],
-        "ms": 24
+        "ms": 19
       },
       {
         "id": "ops/exportStep",
@@ -890,7 +891,7 @@
             "reason": "unknown-op:exportStep"
           }
         ],
-        "ms": 193
+        "ms": 186
       },
       {
         "id": "ops/exportStepInfo",
@@ -904,7 +905,7 @@
             "reason": "unknown-op:exportStepInfo"
           }
         ],
-        "ms": 41
+        "ms": 46
       },
       {
         "id": "ops/export3mf",
@@ -918,7 +919,7 @@
             "reason": "unknown-op:export3mf"
           }
         ],
-        "ms": 35
+        "ms": 29
       },
       {
         "id": "ops/isEdge",
@@ -932,7 +933,7 @@
             "reason": "unknown-op:isEdge"
           }
         ],
-        "ms": 20
+        "ms": 19
       },
       {
         "id": "ops/isFace",
@@ -946,7 +947,7 @@
             "reason": "unknown-op:isFace"
           }
         ],
-        "ms": 33
+        "ms": 23
       },
       {
         "id": "ops/isShell",
@@ -960,7 +961,7 @@
             "reason": "unknown-op:isShell"
           }
         ],
-        "ms": 34
+        "ms": 33
       },
       {
         "id": "ops/isVertex",
@@ -979,7 +980,7 @@
             "reason": "unresolved-expr:subs[0]"
           }
         ],
-        "ms": 23
+        "ms": 21
       },
       {
         "id": "ops/isWire",
@@ -993,7 +994,7 @@
             "reason": "unknown-op:isWire"
           }
         ],
-        "ms": 28
+        "ms": 26
       },
       {
         "id": "ops/isCompound",
@@ -1007,7 +1008,7 @@
             "reason": "unknown-op:isCompound"
           }
         ],
-        "ms": 53
+        "ms": 55
       },
       {
         "id": "ops/isCompSolid",
@@ -1021,7 +1022,7 @@
             "reason": "unknown-op:isCompSolid"
           }
         ],
-        "ms": 32
+        "ms": 31
       },
       {
         "id": "ops/isEqual",
@@ -1035,7 +1036,7 @@
             "reason": "unknown-op:isEqual"
           }
         ],
-        "ms": 40
+        "ms": 22
       },
       {
         "id": "ops/toSVG",
@@ -1049,7 +1050,7 @@
             "reason": "unknown-op:toSVG"
           }
         ],
-        "ms": 68
+        "ms": 55
       },
       {
         "id": "ops/toMultiviewSVG",
@@ -1063,7 +1064,7 @@
             "reason": "unknown-op:toMultiviewSVG"
           }
         ],
-        "ms": 48
+        "ms": 43
       },
       {
         "id": "ops/toPNG",
@@ -1077,7 +1078,7 @@
             "reason": "unknown-op:toPNG"
           }
         ],
-        "ms": 953
+        "ms": 130
       },
       {
         "id": "ops/toMultiviewPNG",
@@ -1091,7 +1092,7 @@
             "reason": "unknown-op:toMultiviewPNG"
           }
         ],
-        "ms": 100
+        "ms": 106
       },
       {
         "id": "ops/edge",
@@ -1119,7 +1120,7 @@
             "reason": "unknown-op:length"
           }
         ],
-        "ms": 16
+        "ms": 21
       },
       {
         "id": "ops/ellipseEdge",
@@ -1133,7 +1134,7 @@
             "reason": "unknown-op:length"
           }
         ],
-        "ms": 20
+        "ms": 18
       },
       {
         "id": "ops/ellipseArc",
@@ -1147,7 +1148,7 @@
             "reason": "unknown-op:length"
           }
         ],
-        "ms": 24
+        "ms": 18
       },
       {
         "id": "ops/tangentArc",
@@ -1161,7 +1162,7 @@
             "reason": "unknown-op:length"
           }
         ],
-        "ms": 19
+        "ms": 13
       },
       {
         "id": "ops/approximatePoints",
@@ -1180,7 +1181,7 @@
             "reason": "unresolved-ref:c"
           }
         ],
-        "ms": 22
+        "ms": 18
       },
       {
         "id": "ops/interpolateWithTangents",
@@ -1199,7 +1200,7 @@
             "reason": "unresolved-ref:c"
           }
         ],
-        "ms": 20
+        "ms": 14
       },
       {
         "id": "ops/curveDegreeElevate",
@@ -1223,7 +1224,7 @@
             "reason": "unresolved-ref:up"
           }
         ],
-        "ms": 22
+        "ms": 15
       },
       {
         "id": "ops/curveKnotInsert",
@@ -1276,7 +1277,7 @@
             "reason": "unresolved-ref:lean"
           }
         ],
-        "ms": 22
+        "ms": 21
       },
       {
         "id": "ops/curveIsPeriodic",
@@ -1290,7 +1291,7 @@
             "reason": "unknown-op:curveIsPeriodic"
           }
         ],
-        "ms": 16
+        "ms": 13
       },
       {
         "id": "ops/faceOnSurface",
@@ -1309,7 +1310,7 @@
             "reason": "unresolved-ref:boundary"
           }
         ],
-        "ms": 72
+        "ms": 83
       },
       {
         "id": "ops/nonPlanarFace",
@@ -1328,7 +1329,7 @@
             "reason": "unresolved-ref:w"
           }
         ],
-        "ms": 73
+        "ms": 109
       },
       {
         "id": "ops/makeSolid",
@@ -1342,7 +1343,7 @@
             "reason": "unknown-op:makeSolid"
           }
         ],
-        "ms": 55
+        "ms": 40
       },
       {
         "id": "ops/reverseSurfaceU",
@@ -1356,7 +1357,7 @@
             "reason": "unknown-op:reverseSurfaceU"
           }
         ],
-        "ms": 20
+        "ms": 14
       },
       {
         "id": "ops/outerWire",
@@ -1375,7 +1376,7 @@
             "reason": "unresolved-ref:ow"
           }
         ],
-        "ms": 24
+        "ms": 14
       },
       {
         "id": "ops/draftPrism",
@@ -1388,7 +1389,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 40
+        "ms": 23
       },
       {
         "id": "ops/containsPoint",
@@ -1402,7 +1403,7 @@
             "reason": "unknown-op:containsPoint"
           }
         ],
-        "ms": 22
+        "ms": 18
       },
       {
         "id": "ops/isInside",
@@ -1416,7 +1417,7 @@
             "reason": "unknown-op:isInside"
           }
         ],
-        "ms": 25
+        "ms": 16
       },
       {
         "id": "ops/distanceBetween",
@@ -1430,7 +1431,7 @@
             "reason": "unknown-op:distanceBetween"
           }
         ],
-        "ms": 45
+        "ms": 32
       },
       {
         "id": "ops/inertia",
@@ -1444,7 +1445,7 @@
             "reason": "unknown-op:inertia"
           }
         ],
-        "ms": 21
+        "ms": 16
       },
       {
         "id": "ops/linearCenterOfMass",
@@ -1458,7 +1459,7 @@
             "reason": "unknown-op:linearCenterOfMass"
           }
         ],
-        "ms": 25
+        "ms": 30
       },
       {
         "id": "ops/volumeCenterOfMass",
@@ -1472,7 +1473,7 @@
             "reason": "unknown-op:volumeCenterOfMass"
           }
         ],
-        "ms": 22
+        "ms": 18
       },
       {
         "id": "ops/shapeInfo",
@@ -1486,7 +1487,7 @@
             "reason": "unknown-op:shapeInfo"
           }
         ],
-        "ms": 22
+        "ms": 18
       },
       {
         "id": "ops/faceDetails",
@@ -1500,7 +1501,7 @@
             "reason": "unknown-op:faceDetails"
           }
         ],
-        "ms": 24
+        "ms": 15
       },
       {
         "id": "ops/edgeDetails",
@@ -1514,7 +1515,7 @@
             "reason": "unknown-op:edgeDetails"
           }
         ],
-        "ms": 22
+        "ms": 19
       },
       {
         "id": "ops/projectPointOnEdge",
@@ -1528,7 +1529,7 @@
             "reason": "unknown-op:projectPointOnEdge"
           }
         ],
-        "ms": 20
+        "ms": 11
       },
       {
         "id": "ops/projectPointOnFace",
@@ -1542,7 +1543,7 @@
             "reason": "unknown-op:projectPointOnFace"
           }
         ],
-        "ms": 28
+        "ms": 12
       },
       {
         "id": "ops/classifyPointOnFace",
@@ -1556,7 +1557,7 @@
             "reason": "unknown-op:classifyPointOnFace"
           }
         ],
-        "ms": 23
+        "ms": 12
       },
       {
         "id": "ops/uvFromPoint",
@@ -1570,7 +1571,7 @@
             "reason": "unknown-op:uvFromPoint"
           }
         ],
-        "ms": 31
+        "ms": 12
       },
       {
         "id": "ops/vertexPosition",
@@ -1589,7 +1590,7 @@
             "reason": "unresolved-expr:subs[0]"
           }
         ],
-        "ms": 24
+        "ms": 12
       },
       {
         "id": "ops/subShapeCount",
@@ -1603,7 +1604,7 @@
             "reason": "unknown-op:subShapeCount"
           }
         ],
-        "ms": 23
+        "ms": 13
       },
       {
         "id": "ops/iterShapes",
@@ -1617,7 +1618,7 @@
             "reason": "unknown-op:iterShapes"
           }
         ],
-        "ms": 29
+        "ms": 13
       },
       {
         "id": "ops/liftCurve2d",
@@ -1636,7 +1637,7 @@
             "reason": "unresolved-ref:w"
           }
         ],
-        "ms": 28
+        "ms": 11
       },
       {
         "id": "ops/commonCells",
@@ -1650,7 +1651,7 @@
             "reason": "unknown-op:commonCells"
           }
         ],
-        "ms": 78
+        "ms": 53
       },
       {
         "id": "ops/boolean",
@@ -1662,7 +1663,7 @@
           "native": 3,
           "non-modeling": 1
         },
-        "ms": 143
+        "ms": 85
       },
       {
         "id": "ops/alignTo",
@@ -1674,7 +1675,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 64
+        "ms": 45
       },
       {
         "id": "ops/faceNormal",
@@ -1686,7 +1687,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 27
+        "ms": 16
       },
       {
         "id": "ops/bboxCenter",
@@ -1698,7 +1699,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 27
+        "ms": 19
       },
       {
         "id": "ops/bboxMin",
@@ -1710,7 +1711,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 21
+        "ms": 20
       },
       {
         "id": "ops/bboxMax",
@@ -1722,7 +1723,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 24
+        "ms": 16
       },
       {
         "id": "ops/edgeRef",
@@ -1736,7 +1737,7 @@
             "reason": "unknown-op:edgeRef"
           }
         ],
-        "ms": 22
+        "ms": 14
       },
       {
         "id": "ops/faceRef",
@@ -1750,7 +1751,7 @@
             "reason": "unknown-op:faceRef"
           }
         ],
-        "ms": 31
+        "ms": 18
       },
       {
         "id": "ops/jointTrajectory",
@@ -1764,7 +1765,7 @@
             "reason": "unresolved-ref:joints.joints"
           }
         ],
-        "ms": 17
+        "ms": 10
       },
       {
         "id": "ops/inverseKinematics",
@@ -1778,7 +1779,7 @@
             "reason": "unresolved-ref:joints.joints"
           }
         ],
-        "ms": 25
+        "ms": 16
       },
       {
         "id": "ops/mechanismDOF",
@@ -1792,7 +1793,7 @@
             "reason": "unresolved-ref:joints.joints"
           }
         ],
-        "ms": 12
+        "ms": 9
       },
       {
         "id": "ops/asset",
@@ -1806,7 +1807,7 @@
             "reason": "unknown-op:asset"
           }
         ],
-        "ms": 12
+        "ms": 27
       },
       {
         "id": "ops/import_brep",
@@ -1823,41 +1824,42 @@
       {
         "id": "ops/import_step",
         "name": "import_step",
-        "status": "gap",
-        "detail": "faijs execution failed at import_step (line 1): [faijs/op] import_step: E_OP_FAILED: asset file resolution unsupported in converter: packages/tests/conformance/assets/box_boss.step",
-        "gaps": [
-          {
-            "callee": "rehearse",
-            "reason": "asset-file-resolver-unsupported"
-          }
-        ],
-        "ms": 15
+        "status": "passed",
+        "detail": "",
+        "degraded": false,
+        "dispositions": {
+          "imported": 1,
+          "non-modeling": 1
+        },
+        "ms": 242
       },
       {
         "id": "ops/importStep",
         "name": "importStep",
         "status": "gap",
-        "detail": "faijs execution failed at importStep (line 1): [faijs/op] import_step: E_OP_FAILED: asset file resolution unsupported in converter: packages/tests/conformance/assets/box_boss.step",
+        "detail": "importStep:unknown-op:importStep",
         "gaps": [
           {
-            "callee": "rehearse",
-            "reason": "asset-file-resolver-unsupported"
+            "statementId": "s1",
+            "callee": "importStep",
+            "reason": "unknown-op:importStep"
           }
         ],
-        "ms": 16
+        "ms": 103
       },
       {
         "id": "ops/fromMesh",
         "name": "fromMesh",
         "status": "gap",
-        "detail": "[parser] line 1: [security] SEC_FREE_IDENT line 1: unknown identifier \"cad_mesh\" (not declared, not a known namespace)",
+        "detail": "load:namespace-not-wired:cad_mesh",
         "gaps": [
           {
-            "callee": "rehearse",
-            "reason": "mesh-namespace-not-wired"
+            "statementId": "s1",
+            "callee": "load",
+            "reason": "namespace-not-wired:cad_mesh"
           }
         ],
-        "ms": 13
+        "ms": 2
       },
       {
         "id": "ops/compound",
@@ -1871,7 +1873,7 @@
             "reason": "unknown-op:bounds3D"
           }
         ],
-        "ms": 32
+        "ms": 51
       },
       {
         "id": "ops/place",
@@ -1885,7 +1887,7 @@
             "reason": "unresolved-expr:Math.sin(Math.PI / 4)[2].rotation"
           }
         ],
-        "ms": 27
+        "ms": 26
       },
       {
         "id": "ops/createSketch",
@@ -1911,7 +1913,7 @@
             "reason": "unmapped-op:sketch"
           }
         ],
-        "ms": 17
+        "ms": 12
       },
       {
         "id": "ops/beginSketch",
@@ -1924,7 +1926,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 78
+        "ms": 60
       },
       {
         "id": "ops/fai_drill",
@@ -1937,7 +1939,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 69
+        "ms": 59
       },
       {
         "id": "ops/fai_drill_tapper",
@@ -1950,7 +1952,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 73
+        "ms": 63
       },
       {
         "id": "ops/fai_extrude",
@@ -1964,7 +1966,7 @@
             "reason": "unmapped-op:fai_extrude"
           }
         ],
-        "ms": 61
+        "ms": 48
       },
       {
         "id": "ops/fai_split",
@@ -1978,7 +1980,7 @@
             "reason": "unmapped-op:fai_split"
           }
         ],
-        "ms": 45
+        "ms": 56
       },
       {
         "id": "ops/group",
@@ -1992,7 +1994,7 @@
             "reason": "expected-single-output:0"
           }
         ],
-        "ms": 20
+        "ms": 26
       },
       {
         "id": "ops/assembly",
@@ -2005,7 +2007,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 76
+        "ms": 72
       },
       {
         "id": "ops/copy",
@@ -2018,7 +2020,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 42
+        "ms": 27
       },
       {
         "id": "ops/load",
@@ -2032,7 +2034,7 @@
             "reason": "unknown-op:load"
           }
         ],
-        "ms": 231
+        "ms": 158
       },
       {
         "id": "ops/text",
@@ -2046,7 +2048,7 @@
             "reason": "unmapped-op:text"
           }
         ],
-        "ms": 219
+        "ms": 323
       },
       {
         "id": "ops/svgExtrude",
@@ -2058,7 +2060,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 34
+        "ms": 37
       },
       {
         "id": "ops/dxfExtrude",
@@ -2070,7 +2072,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 32
+        "ms": 35
       },
       {
         "id": "ops/cut",
@@ -2084,7 +2086,7 @@
             "reason": "unknown-op:cut"
           }
         ],
-        "ms": 62
+        "ms": 71
       },
       {
         "id": "ops/fuse",
@@ -2098,7 +2100,7 @@
             "reason": "unknown-op:fuse"
           }
         ],
-        "ms": 101
+        "ms": 106
       },
       {
         "id": "ops/split",
@@ -2111,7 +2113,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 126
+        "ms": 164
       },
       {
         "id": "ops/linearPattern",
@@ -2124,7 +2126,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 52
+        "ms": 55
       },
       {
         "id": "ops/circularPattern",
@@ -2137,7 +2139,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 154
+        "ms": 141
       },
       {
         "id": "ops/gridPattern",
@@ -2151,7 +2153,7 @@
             "reason": "unknown-op:gridPattern"
           }
         ],
-        "ms": 64
+        "ms": 55
       },
       {
         "id": "ops/rectangularPattern",
@@ -2165,7 +2167,7 @@
             "reason": "unknown-op:rectangularPattern"
           }
         ],
-        "ms": 62
+        "ms": 72
       },
       {
         "id": "ops/pattern",
@@ -2178,7 +2180,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 49
+        "ms": 70
       },
       {
         "id": "ops/mirrorJoin",
@@ -2191,7 +2193,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 53
+        "ms": 46
       },
       {
         "id": "ops/mirror",
@@ -2203,7 +2205,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 85
+        "ms": 64
       },
       {
         "id": "ops/clone",
@@ -2216,7 +2218,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 37
+        "ms": 26
       },
       {
         "id": "ops/setBooleanOperandValidation",
@@ -2230,7 +2232,7 @@
             "reason": "unknown-op:setBooleanOperandValidation"
           }
         ],
-        "ms": 56
+        "ms": 54
       },
       {
         "id": "ops/pmiItems",
@@ -2273,7 +2275,7 @@
             "reason": "unresolved-ref:ref"
           }
         ],
-        "ms": 33
+        "ms": 22
       },
       {
         "id": "ops/pmiDatums",
@@ -2292,7 +2294,7 @@
             "reason": "unknown-op:pmiDatums"
           }
         ],
-        "ms": 25
+        "ms": 23
       },
       {
         "id": "ops/pmiThreads",
@@ -2306,7 +2308,7 @@
             "reason": "unknown-op:pmiThreads"
           }
         ],
-        "ms": 54
+        "ms": 43
       },
       {
         "id": "ops/pmiGeneralNotes",
@@ -2325,7 +2327,7 @@
             "reason": "unknown-op:pmiGeneralNotes"
           }
         ],
-        "ms": 24
+        "ms": 18
       },
       {
         "id": "ops/pmiGeneralSurfaceTextures",
@@ -2344,7 +2346,7 @@
             "reason": "unknown-op:pmiGeneralSurfaceTextures"
           }
         ],
-        "ms": 25
+        "ms": 17
       },
       {
         "id": "ops/pmiLocalSurfaceTextures",
@@ -2363,7 +2365,7 @@
             "reason": "unknown-op:pmiLocalSurfaceTextures"
           }
         ],
-        "ms": 31
+        "ms": 24
       },
       {
         "id": "ops/formatThreadHole",
@@ -2382,7 +2384,7 @@
             "reason": "unresolved-expr:taps[0]"
           }
         ],
-        "ms": 63
+        "ms": 47
       },
       {
         "id": "ops/formatGeneralNote",
@@ -2401,7 +2403,7 @@
             "reason": "unresolved-expr:cad.pmiGeneralNotes(part0)[0]"
           }
         ],
-        "ms": 30
+        "ms": 18
       },
       {
         "id": "ops/faceBySelector",
@@ -2420,7 +2422,7 @@
             "reason": "receiver-method-unmapped:addDatum"
           }
         ],
-        "ms": 25
+        "ms": 24
       },
       {
         "id": "ops/faceFrame",
@@ -2449,7 +2451,7 @@
             "reason": "receiver-method-unmapped:extrude"
           }
         ],
-        "ms": 80
+        "ms": 62
       },
       {
         "id": "ops/planeFrame",
@@ -2478,7 +2480,7 @@
             "reason": "receiver-method-unmapped:build"
           }
         ],
-        "ms": 28
+        "ms": 15
       },
       {
         "id": "ops/torus",
@@ -2490,7 +2492,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 332
+        "ms": 297
       },
       {
         "id": "ops/inspectMassProps",
@@ -2504,7 +2506,7 @@
             "reason": "unknown-op:inspectMassProps"
           }
         ],
-        "ms": 35
+        "ms": 19
       },
       {
         "id": "ops/area",
@@ -2516,7 +2518,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 39
+        "ms": 23
       },
       {
         "id": "ops/length",
@@ -2530,7 +2532,7 @@
             "reason": "unknown-op:length"
           }
         ],
-        "ms": 26
+        "ms": 11
       },
       {
         "id": "ops/volume",
@@ -2542,7 +2544,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 44
+        "ms": 31
       },
       {
         "id": "ops/centerOfMass",
@@ -2554,7 +2556,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 36
+        "ms": 21
       },
       {
         "id": "ops/bounds3D",
@@ -2568,7 +2570,7 @@
             "reason": "unknown-op:bounds3D"
           }
         ],
-        "ms": 30
+        "ms": 20
       },
       {
         "id": "ops/faceCount",
@@ -2582,7 +2584,7 @@
             "reason": "unknown-op:faceCount"
           }
         ],
-        "ms": 35
+        "ms": 24
       },
       {
         "id": "ops/edgeCount",
@@ -2596,7 +2598,7 @@
             "reason": "unknown-op:edgeCount"
           }
         ],
-        "ms": 34
+        "ms": 27
       },
       {
         "id": "ops/vertexCount",
@@ -2610,7 +2612,7 @@
             "reason": "unknown-op:vertexCount"
           }
         ],
-        "ms": 33
+        "ms": 21
       },
       {
         "id": "ops/isSolid",
@@ -2622,7 +2624,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 30
+        "ms": 18
       },
       {
         "id": "ops/shapeType",
@@ -2636,7 +2638,7 @@
             "reason": "unknown-op:shapeType"
           }
         ],
-        "ms": 28
+        "ms": 21
       },
       {
         "id": "ops/viewCamera",
@@ -2650,7 +2652,7 @@
             "reason": "unknown-op:viewCamera"
           }
         ],
-        "ms": 17
+        "ms": 13
       },
       {
         "id": "ops/projectView",
@@ -2664,7 +2666,7 @@
             "reason": "unknown-op:projectView"
           }
         ],
-        "ms": 47
+        "ms": 24
       },
       {
         "id": "ops/projectSheet",
@@ -2678,7 +2680,7 @@
             "reason": "unknown-op:projectSheet"
           }
         ],
-        "ms": 141
+        "ms": 35
       },
       {
         "id": "ops/complexExtrude",
@@ -2692,7 +2694,7 @@
             "reason": "unknown-op:complexExtrude"
           }
         ],
-        "ms": 47
+        "ms": 22
       },
       {
         "id": "ops/twistExtrude",
@@ -2706,7 +2708,7 @@
             "reason": "unknown-op:twistExtrude"
           }
         ],
-        "ms": 46
+        "ms": 22
       },
       {
         "id": "ops/roof",
@@ -2720,7 +2722,7 @@
             "reason": "unknown-op:roof"
           }
         ],
-        "ms": 75
+        "ms": 31
       },
       {
         "id": "ops/drill",
@@ -2733,7 +2735,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 84
+        "ms": 40
       },
       {
         "id": "ops/pocket",
@@ -2746,7 +2748,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 140
+        "ms": 76
       },
       {
         "id": "ops/boss",
@@ -2760,7 +2762,7 @@
             "reason": "unknown-op:boss"
           }
         ],
-        "ms": 58
+        "ms": 33
       },
       {
         "id": "ops/thread",
@@ -2774,7 +2776,7 @@
             "reason": "unknown-op:thread"
           }
         ],
-        "ms": 281
+        "ms": 267
       },
       {
         "id": "ops/convexHull",
@@ -2788,7 +2790,7 @@
             "reason": "unknown-op:convexHull"
           }
         ],
-        "ms": 36
+        "ms": 17
       },
       {
         "id": "ops/makeBaseBox",
@@ -2802,7 +2804,7 @@
             "reason": "unknown-op:makeBaseBox"
           }
         ],
-        "ms": 37
+        "ms": 17
       },
       {
         "id": "ops/ellipsoid",
@@ -2816,7 +2818,7 @@
             "reason": "unknown-op:ellipsoid"
           }
         ],
-        "ms": 90
+        "ms": 59
       },
       {
         "id": "ops/rotate",
@@ -2835,7 +2837,7 @@
             "reason": "unresolved-ref:q"
           }
         ],
-        "ms": 40
+        "ms": 22
       },
       {
         "id": "ops/applyMatrix",
@@ -2847,7 +2849,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 79
+        "ms": 44
       },
       {
         "id": "ops/locate",
@@ -2861,7 +2863,7 @@
             "reason": "unknown-op:locate"
           }
         ],
-        "ms": 35
+        "ms": 17
       },
       {
         "id": "ops/offset",
@@ -2875,7 +2877,7 @@
             "reason": "unknown-op:offset"
           }
         ],
-        "ms": 28
+        "ms": 14
       },
       {
         "id": "ops/heal",
@@ -2889,7 +2891,7 @@
             "reason": "unknown-op:heal"
           }
         ],
-        "ms": 47
+        "ms": 26
       },
       {
         "id": "ops/simplify",
@@ -2903,7 +2905,7 @@
             "reason": "unknown-op:simplify"
           }
         ],
-        "ms": 32
+        "ms": 18
       },
       {
         "id": "ops/isValid",
@@ -2915,7 +2917,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 38
+        "ms": 16
       },
       {
         "id": "ops/isSameShape",
@@ -2929,7 +2931,7 @@
             "reason": "unknown-op:isSameShape"
           }
         ],
-        "ms": 55
+        "ms": 25
       },
       {
         "id": "ops/autoHeal",
@@ -2943,7 +2945,7 @@
             "reason": "unknown-op:autoHeal"
           }
         ],
-        "ms": 34
+        "ms": 17
       },
       {
         "id": "ops/fixShape",
@@ -2957,7 +2959,7 @@
             "reason": "unknown-op:fixShape"
           }
         ],
-        "ms": 36
+        "ms": 23
       },
       {
         "id": "ops/healSolid",
@@ -2971,7 +2973,7 @@
             "reason": "unknown-op:healSolid"
           }
         ],
-        "ms": 44
+        "ms": 28
       },
       {
         "id": "ops/fixSelfIntersection",
@@ -2990,15 +2992,15 @@
             "reason": "unresolved-ref:q"
           }
         ],
-        "ms": 20
+        "ms": 11
       }
     ]
   },
   "syntax": {
     "summary": {
       "total": 85,
-      "passed": 45,
-      "failed": 16,
+      "passed": 46,
+      "failed": 15,
       "gap": 24
     },
     "items": [
@@ -3016,7 +3018,7 @@
             "E_ARGS_CONFLICT"
           ]
         },
-        "ms": 20
+        "ms": 14
       },
       {
         "id": "syntax/neg-alias-unknown-value",
@@ -3029,7 +3031,7 @@
         "expect": {
           "rejected": true
         },
-        "ms": 18
+        "ms": 14
       },
       {
         "id": "syntax/neg-break-stmt",
@@ -3045,7 +3047,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 3
+        "ms": 1
       },
       {
         "id": "syntax/neg-call-local-fn-in-body",
@@ -3061,7 +3063,7 @@
             "E_STATEMENT"
           ]
         },
-        "ms": 39
+        "ms": 21
       },
       {
         "id": "syntax/neg-class-declaration",
@@ -3090,7 +3092,7 @@
             "E_STATEMENT"
           ]
         },
-        "ms": 2
+        "ms": 1
       },
       {
         "id": "syntax/neg-continue-stmt",
@@ -3106,7 +3108,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 3
+        "ms": 1
       },
       {
         "id": "syntax/neg-do-while",
@@ -3122,7 +3124,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 4
+        "ms": 1
       },
       {
         "id": "syntax/neg-duplicate-function-name",
@@ -3138,7 +3140,7 @@
             "E_STATEMENT"
           ]
         },
-        "ms": 30
+        "ms": 19
       },
       {
         "id": "syntax/neg-dynamic-import",
@@ -3154,7 +3156,7 @@
             "E_IMPORT"
           ]
         },
-        "ms": 2
+        "ms": 1
       },
       {
         "id": "syntax/neg-eval-call",
@@ -3186,7 +3188,7 @@
             "E_SYNTAX"
           ]
         },
-        "ms": 2
+        "ms": 1
       },
       {
         "id": "syntax/neg-export-default-non-fn",
@@ -3218,7 +3220,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 3
+        "ms": 1
       },
       {
         "id": "syntax/neg-for-loop",
@@ -3234,7 +3236,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 4
+        "ms": 1
       },
       {
         "id": "syntax/neg-for-of",
@@ -3266,7 +3268,7 @@
             "SEC_FREE_IDENT"
           ]
         },
-        "ms": 1
+        "ms": 2
       },
       {
         "id": "syntax/neg-function-destructure-params",
@@ -3279,7 +3281,7 @@
         "expect": {
           "rejected": true
         },
-        "ms": 3
+        "ms": 1
       },
       {
         "id": "syntax/neg-import-in-function",
@@ -3311,7 +3313,7 @@
             "E_IMPORT"
           ]
         },
-        "ms": 3
+        "ms": 1
       },
       {
         "id": "syntax/neg-import-unregistered-module",
@@ -3324,7 +3326,7 @@
         "expect": {
           "rejected": true
         },
-        "ms": 42
+        "ms": 20
       },
       {
         "id": "syntax/neg-labeled-stmt",
@@ -3340,7 +3342,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 2
+        "ms": 1
       },
       {
         "id": "syntax/neg-new-expr",
@@ -3356,7 +3358,7 @@
             "E_SYNTAX"
           ]
         },
-        "ms": 29
+        "ms": 22
       },
       {
         "id": "syntax/neg-new-function",
@@ -3404,7 +3406,7 @@
             "SEC_RESERVED_ASSIGN"
           ]
         },
-        "ms": 1
+        "ms": 0
       },
       {
         "id": "syntax/neg-switch",
@@ -3452,7 +3454,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 3
+        "ms": 1
       },
       {
         "id": "syntax/neg-try-finally",
@@ -3468,7 +3470,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 3
+        "ms": 0
       },
       {
         "id": "syntax/neg-unknown-arg-key-box",
@@ -3484,7 +3486,7 @@
             "E_ARGS_UNKNOWN_KEY"
           ]
         },
-        "ms": 32
+        "ms": 41
       },
       {
         "id": "syntax/neg-unknown-arg-key-pattern",
@@ -3500,7 +3502,7 @@
             "E_ARGS_UNKNOWN_KEY"
           ]
         },
-        "ms": 65
+        "ms": 45
       },
       {
         "id": "syntax/neg-unknown-local-fn",
@@ -3516,7 +3518,7 @@
             "E_REFERENCE"
           ]
         },
-        "ms": 1
+        "ms": 0
       },
       {
         "id": "syntax/neg-while",
@@ -3532,7 +3534,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 2
+        "ms": 0
       },
       {
         "id": "syntax/neg-with-statement",
@@ -3558,7 +3560,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 71
+        "ms": 38
       },
       {
         "id": "syntax/pos-alias-pattern-type",
@@ -3571,7 +3573,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 54
+        "ms": 38
       },
       {
         "id": "syntax/pos-arg-fold-expr",
@@ -3584,7 +3586,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 29
+        "ms": 18
       },
       {
         "id": "syntax/pos-array-index-read",
@@ -3597,7 +3599,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 24
+        "ms": 17
       },
       {
         "id": "syntax/pos-assigned-member-call",
@@ -3610,7 +3612,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 54
+        "ms": 59
       },
       {
         "id": "syntax/pos-await-in-export-default",
@@ -3623,7 +3625,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 24
+        "ms": 20
       },
       {
         "id": "syntax/pos-await-stripped",
@@ -3636,7 +3638,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 23
+        "ms": 19
       },
       {
         "id": "syntax/pos-builtin-degree-converter",
@@ -3649,7 +3651,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 15
+        "ms": 16
       },
       {
         "id": "syntax/pos-chained-shape-method",
@@ -3662,7 +3664,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 48
+        "ms": 43
       },
       {
         "id": "syntax/pos-chained-sketch-builder",
@@ -3675,7 +3677,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 68
+        "ms": 59
       },
       {
         "id": "syntax/pos-comments",
@@ -3688,7 +3690,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 23
+        "ms": 16
       },
       {
         "id": "syntax/pos-const-destructure-op",
@@ -3701,7 +3703,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 39
+        "ms": 38
       },
       {
         "id": "syntax/pos-container-api-version-header",
@@ -3714,7 +3716,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 25
+        "ms": 21
       },
       {
         "id": "syntax/pos-container-export-default",
@@ -3727,7 +3729,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 26
+        "ms": 19
       },
       {
         "id": "syntax/pos-data-arrow-in-args",
@@ -3740,7 +3742,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 25
+        "ms": 21
       },
       {
         "id": "syntax/pos-function-def-call",
@@ -3753,7 +3755,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 27
+        "ms": 15
       },
       {
         "id": "syntax/pos-function-destructure-return",
@@ -3766,7 +3768,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 29
+        "ms": 20
       },
       {
         "id": "syntax/pos-function-if-else-body",
@@ -3779,7 +3781,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 23
+        "ms": 21
       },
       {
         "id": "syntax/pos-function-local-let-const-var",
@@ -3792,7 +3794,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 24
+        "ms": 34
       },
       {
         "id": "syntax/pos-function-multi-positional",
@@ -3805,7 +3807,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 23
+        "ms": 21
       },
       {
         "id": "syntax/pos-function-nested-def",
@@ -3818,7 +3820,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 20
+        "ms": 22
       },
       {
         "id": "syntax/pos-function-options-by-name",
@@ -3831,7 +3833,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 23
+        "ms": 18
       },
       {
         "id": "syntax/pos-function-reassign-call",
@@ -3844,7 +3846,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 33
+        "ms": 23
       },
       {
         "id": "syntax/pos-function-return-array",
@@ -3857,7 +3859,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 21
+        "ms": 16
       },
       {
         "id": "syntax/pos-function-side-effect-call",
@@ -3870,7 +3872,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 22
+        "ms": 19
       },
       {
         "id": "syntax/pos-global-date-now",
@@ -3883,7 +3885,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 22
+        "ms": 17
       },
       {
         "id": "syntax/pos-global-json",
@@ -3896,7 +3898,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 21
+        "ms": 19
       },
       {
         "id": "syntax/pos-global-math",
@@ -3909,7 +3911,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 18
+        "ms": 16
       },
       {
         "id": "syntax/pos-global-number-string-boolean",
@@ -3922,7 +3924,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 28
+        "ms": 18
       },
       {
         "id": "syntax/pos-global-object-array",
@@ -3935,7 +3937,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 24
+        "ms": 18
       },
       {
         "id": "syntax/pos-global-parseint",
@@ -3948,7 +3950,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 19
+        "ms": 20
       },
       {
         "id": "syntax/pos-if-in-export-default",
@@ -3961,7 +3963,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 34
+        "ms": 21
       },
       {
         "id": "syntax/pos-import-registered-namespace",
@@ -3982,12 +3984,12 @@
         "feature": "let declaration + reassignment via cad op",
         "kind": "positive",
         "doc": "docs/language-design.md §2.3",
-        "status": "failed",
-        "detail": "Cannot read properties of undefined (reading 'replace')",
+        "status": "passed",
+        "detail": "",
         "expect": {
           "rejected": false
         },
-        "ms": 205
+        "ms": 89
       },
       {
         "id": "syntax/pos-logical-unary-expr",
@@ -4000,7 +4002,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 26
+        "ms": 19
       },
       {
         "id": "syntax/pos-negative-literal-expr",
@@ -4013,7 +4015,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 22
+        "ms": 16
       },
       {
         "id": "syntax/pos-nested-call-arg",
@@ -4026,7 +4028,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 17
+        "ms": 12
       },
       {
         "id": "syntax/pos-param-const-fold",
@@ -4039,7 +4041,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 23
+        "ms": 19
       },
       {
         "id": "syntax/pos-runtime-expression-member",
@@ -4052,7 +4054,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 29
+        "ms": 20
       },
       {
         "id": "syntax/pos-runtime-expression-var",
@@ -4065,7 +4067,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 35
+        "ms": 19
       },
       {
         "id": "syntax/pos-shadow-js-global",
@@ -4078,7 +4080,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 25
+        "ms": 19
       },
       {
         "id": "syntax/pos-spread-array-literal-args",
@@ -4091,7 +4093,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 2
+        "ms": 1
       },
       {
         "id": "syntax/pos-template-literal-fold",
@@ -4104,7 +4106,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 31
+        "ms": 21
       },
       {
         "id": "syntax/pos-ternary-fold",
@@ -4117,7 +4119,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 22
+        "ms": 23
       },
       {
         "id": "syntax/pos-top-level-if-else",
@@ -4130,7 +4132,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 27
+        "ms": 44
       },
       {
         "id": "syntax/pos-top-level-if-no-else",
@@ -4143,7 +4145,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 27
+        "ms": 24
       },
       {
         "id": "syntax/pos-top-return-array",
@@ -4156,7 +4158,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 43
+        "ms": 41
       },
       {
         "id": "syntax/pos-top-return-object",
@@ -4169,7 +4171,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 29
+        "ms": 24
       },
       {
         "id": "syntax/pos-unicode-identifier",
@@ -4182,7 +4184,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 26
+        "ms": 23
       },
       {
         "id": "syntax/pos-unit-constants-fold",
@@ -4195,7 +4197,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 30
+        "ms": 25
       }
     ]
   }

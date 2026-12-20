@@ -46,8 +46,14 @@ export interface ShapeFacts {
 }
 
 export interface RehearsalFacts {
-  /** 变量名 → 形状事实（仅 Shape 输出）。 */
+  /** 变量名 → 形状事实（最终输出，仅 Shape 输出）。 */
   shapes: Map<string, ShapeFacts>;
+  /**
+   * 逐语句输出快照：stmtId → (变量名 → 形状事实)。
+   * 变量被重赋值时同一变量名会对应多个节点，必须按产生该值的语句取事实与 BREP，
+   * 不能拿最终输出顶替中间版本。
+   */
+  statementShapes: Map<string, Map<string, ShapeFacts>>;
   /** 输出变量名集合。 */
   outputs: string[];
   /** 执行失败信息（如有）。 */
@@ -234,11 +240,44 @@ function shapeMetrics(s: Shape): { volume: number; bbox: [number, number, number
   };
 }
 
+/** 形状事实构造：精确度量 + BREP 文本 + BRepCheck 拦截（open wire 不判 invalid）。 */
+function shapeFactsOf(shape: Shape, label: string): ShapeFacts {
+  const m = shapeMetrics(shape);
+  const fact: ShapeFacts = { volume: m.volume, bbox: m.bbox };
+  const handle = brepOf(shape) as never;
+  if (handle !== undefined && handle !== null) {
+    try {
+      const kernel = getBrepApi();
+      // 只对含 solid 的 3D 结果做 BRepCheck 拦截；开放线框/草图 wire 的
+      // isValid=false 是正常拓扑状态（例：sketchOnPlane as:'wire' 样条裁剪）。
+      if (kernel.getSubShapes(handle, 'solid').length > 0 && !kernel.isValid(handle)) fact.invalid = true;
+    } catch { /* 无法判定不算无效，保留既有路径 */ }
+  }
+  // 纯结构 compound（group/assembly）没有自己的 BREP 句柄，跳过 exportBrep；
+  // 中间快照也可能是 mesh-only 视图（builder 中间态），同样不强行 exportBrep。
+  if (shape.positions && shape.indices && handle !== undefined && handle !== null) {
+    const brep = exportBrep(shape);
+    if (typeof brep !== 'string' || brep.length === 0) {
+      throw new Error(`exportBrep returned no BREP text for shape '${label}'`);
+    }
+    fact.brep = brep;
+  }
+  return fact;
+}
+
+function isShapeLike(v: unknown): v is Shape {
+  return !!v && typeof v === 'object' && (
+    typeof (v as { positions?: unknown }).positions !== 'undefined'
+    || Array.isArray((v as { children?: unknown }).children)
+  );
+}
+
 /**
  * 执行 faijs 源码，采集全部变量的形状事实与 BREP 文本。
  *
  * @param code faijs 源码
  * @param params 参数覆盖（参数特化）
+ * @param statementOutputs 语句 id → 输出变量名（用于逐语句快照与执行前选择器解析；重赋值场景必需）
  */
 export async function rehearse(
   code: string,
@@ -246,79 +285,126 @@ export async function rehearse(
   selectorJobs?: EdgeSelectorJob[],
   assets?: AssetBytesMap,
   assemblySolveJobs?: AssemblySolveJob[],
+  statementOutputs?: Map<string, string[]>,
 ): Promise<RehearsalFacts> {
   await ensureOcct();
   const out: RehearsalFacts = {
-    shapes: new Map(), outputs: [], scalars: new Map(),
+    shapes: new Map(), statementShapes: new Map(), outputs: [], scalars: new Map(),
     edgeSelections: new Map(), faceSelections: new Map(), assemblySolves: new Map(),
+  };
+  type LiveReader = { directExecutor?: { getCtxVar?: (name: string) => unknown } };
+  const readerOf = (rt: unknown): ((name: string) => unknown) | undefined =>
+    (rt as LiveReader).directExecutor?.getCtxVar?.bind((rt as LiveReader).directExecutor);
+
+  // 选择器字符串解析（fillet/chamfer/shell 拓扑对齐）：基体子形状枚举序 = faijs/FreeCAD 的 TopExp 序，
+  // 解析出实际选中 edge 句柄后回查 `getSubShapes(edge)` 序号（1 起）。
+  const settleSelectorJob = (job: EdgeSelectorJob, shape: Shape): void => {
+    const fact: EdgeSelectionFact = { selections: [] };
+    const kind = job.kind ?? 'edge';
+    try {
+      const kernel = getBrepApi();
+      const owner = brepOf(shape) as never;
+      const allSub = subShapeHandles(owner, kind);
+      for (const sel of job.selectors) {
+        const chosen = (kind === 'face'
+          ? resolveStepHandles(owner, 'face', sel)
+          : resolveEdgeSelection(shape, sel)) as unknown[];
+        const indices: number[] = [];
+        for (const h of chosen) {
+          const idx = allSub.findIndex((e) => kernel.isSame(e, h as never));
+          if (idx >= 0 && !indices.includes(idx + 1)) indices.push(idx + 1);
+        }
+        fact.selections.push(indices);
+      }
+    } catch (e) {
+      fact.error = e instanceof Error ? e.message : String(e);
+    }
+    (kind === 'face' ? out.faceSelections : out.edgeSelections).set(job.stmtId, fact);
   };
 
   // 第 1 趟：原样执行，得知哪些输出变量是 Shape（outputs）。
   const rt1 = createRuntime(ports(assets));
+  const readLive = readerOf(rt1);
   const solveJobs = new Map((assemblySolveJobs ?? []).map((j) => [j.stmtId, j]));
-  const beforeStatement = solveJobs.size > 0
+  const selectorJobsByStmt = new Map<string, EdgeSelectorJob[]>();
+  for (const job of selectorJobs ?? []) {
+    const list = selectorJobsByStmt.get(job.stmtId) ?? [];
+    list.push(job);
+    selectorJobsByStmt.set(job.stmtId, list);
+  }
+  let snapshotError: unknown;
+  const needBefore = solveJobs.size > 0 || selectorJobsByStmt.size > 0;
+  const beforeStatement = needBefore
     ? (stmtId: string) => {
       const job = solveJobs.get(stmtId);
-      if (!job) return;
-      const fact: AssemblySolveFact = { assemblyVar: job.receiver, memberNames: [], transforms: [] };
-      try {
-        const de = (rt1 as unknown as { directExecutor?: { getCtxVar?: (name: string) => unknown } }).directExecutor;
-        const live = de?.getCtxVar?.(job.receiver);
-        const slot = live ? getSlot(live as never) : undefined;
-        const behavior = (slot as unknown as { behavior?: {
-          memberNames?: string[];
-          solveDetailed?: () => { transforms?: AssemblyTransformFact[]; kinematics?: unknown };
-        } } | undefined)?.behavior;
-        if (!behavior || typeof behavior.solveDetailed !== 'function') {
-          fact.error = 'assembly-behavior-missing';
-        } else {
-          const solved = behavior.solveDetailed();
-          fact.memberNames = [...(behavior.memberNames ?? [])];
-          fact.transforms = solved.transforms ?? [];
-          fact.kinematics = solved.kinematics;
+      if (job) {
+        const fact: AssemblySolveFact = { assemblyVar: job.receiver, memberNames: [], transforms: [] };
+        try {
+          const live = readLive?.(job.receiver);
+          const slot = live ? getSlot(live as never) : undefined;
+          const behavior = (slot as unknown as { behavior?: {
+            memberNames?: string[];
+            solveDetailed?: () => { transforms?: AssemblyTransformFact[]; kinematics?: unknown };
+          } } | undefined)?.behavior;
+          if (!behavior || typeof behavior.solveDetailed !== 'function') {
+            fact.error = 'assembly-behavior-missing';
+          } else {
+            const solved = behavior.solveDetailed();
+            fact.memberNames = [...(behavior.memberNames ?? [])];
+            fact.transforms = solved.transforms ?? [];
+            fact.kinematics = solved.kinematics;
+          }
+        } catch (e) {
+          fact.error = e instanceof Error ? e.message : String(e);
         }
-      } catch (e) {
-        fact.error = e instanceof Error ? e.message : String(e);
+        out.assemblySolves.set(stmtId, fact);
       }
-      out.assemblySolves.set(stmtId, fact);
+      const selectorList = selectorJobsByStmt.get(stmtId);
+      if (selectorList) {
+        for (const sj of selectorList) {
+          const live = readLive?.(sj.baseVar);
+          // 关键：取语句执行前的 live 值（重赋值时同名变量此前是上一版本），不再对最终输出取值。
+          if (isShapeLike(live)) settleSelectorJob(sj, live);
+        }
+      }
+    }
+    : undefined;
+  const afterStatement = statementOutputs
+    ? (stmtId: string) => {
+      if (snapshotError !== undefined) return;
+      const vars = statementOutputs.get(stmtId);
+      if (!vars || vars.length === 0) return;
+      const snap = new Map<string, ShapeFacts>();
+      for (const v of vars) {
+        const live = readLive?.(v);
+        if (!isShapeLike(live)) continue;
+        try {
+          snap.set(v, shapeFactsOf(live, `${v}@${stmtId}`));
+        } catch (e) {
+          snapshotError = e;
+          return;
+        }
+      }
+      if (snap.size > 0) out.statementShapes.set(stmtId, snap);
     }
     : undefined;
   const execOpts: Record<string, unknown> = {};
   if (params) execOpts.params = params;
   if (beforeStatement) execOpts.beforeStatement = beforeStatement;
+  if (afterStatement) execOpts.afterStatement = afterStatement;
   const res1 = await rt1.execute(code, (Object.keys(execOpts).length > 0 ? execOpts : undefined) as Parameters<typeof rt1.execute>[1]);
   if (res1.failedAt) {
     out.failedAt = res1.failedAt;
     return out;
   }
+  if (snapshotError !== undefined) throw snapshotError;
   const shapeNames: string[] = [];
   for (const key of res1.outputs.keys()) {
     const name = String(key);
     const shape = res1.outputs.get(asPartName(name)) as Shape;
-    const m = shapeMetrics(shape);
-    const fact: ShapeFacts = { volume: m.volume, bbox: m.bbox };
-    const handle = brepOf(shape) as never;
-    if (handle !== undefined && handle !== null) {
-      try {
-        const kernel = getBrepApi();
-        // 只对含 solid 的 3D 结果做 BRepCheck 拦截；开放线框/草图 wire 的
-        // isValid=false 是正常拓扑状态（例：sketchOnPlane as:'wire' 样条裁剪）。
-        if (kernel.getSubShapes(handle, 'solid').length > 0 && !kernel.isValid(handle)) fact.invalid = true;
-      } catch { /* 无法判定不算无效，保留既有路径 */ }
-    }
-    out.shapes.set(name, fact);
+    out.shapes.set(name, shapeFactsOf(shape, name));
     out.outputs.push(name);
     shapeNames.push(name);
-    // 纯结构 compound（group/assembly）没有自己的 BREP 句柄，跳过 exportBrep。
-    // faijs 0.51.x 提供可直调的 exportBrep：直接对第 1 趟的 live Shape 导出，
-    // 不再追加脚本二次执行整段源码（避免重复几何求值与潜在的不确定性）。
-    if (shape.positions && shape.indices) {
-      const brep = exportBrep(shape);
-      if (typeof brep !== 'string' || brep.length === 0) {
-        throw new Error(`exportBrep returned no BREP text for shape '${name}'`);
-      }
-      fact.brep = brep;
-    }
   }
   if (res1.activeValues) {
     for (const [k, v] of res1.activeValues as Map<string, unknown>) {
@@ -326,33 +412,15 @@ export async function rehearse(
     }
   }
 
-  // 选择器字符串解析（fillet/chamfer 拓扑对齐）：基体子形状枚举序 = faijs/FreeCAD 的 TopExp 序，
-  // 解析出实际选中 edge 句柄后回查 `getSubShapes(edge)` 序号（1 起）。
+  // 兜底：未提供 statementOutputs（或 hook 未触发）时，仍按最终输出解析选择器。
   if (selectorJobs && selectorJobs.length > 0) {
-    const kernel = getBrepApi();
     for (const job of selectorJobs) {
+      const kind = job.kind ?? 'edge';
+      const settled = (kind === 'face' ? out.faceSelections : out.edgeSelections).has(job.stmtId);
+      if (settled) continue;
       const shape = res1.outputs.get(asPartName(job.baseVar)) as Shape | undefined;
       if (!shape) continue;
-      const fact: EdgeSelectionFact = { selections: [] };
-      const kind = job.kind ?? 'edge';
-      try {
-        const owner = brepOf(shape) as never;
-        const allSub = subShapeHandles(owner, kind);
-        for (const sel of job.selectors) {
-          const chosen = (kind === 'face'
-            ? resolveStepHandles(owner, 'face', sel)
-            : resolveEdgeSelection(shape, sel)) as unknown[];
-          const indices: number[] = [];
-          for (const h of chosen) {
-            const idx = allSub.findIndex((e) => kernel.isSame(e, h as never));
-            if (idx >= 0 && !indices.includes(idx + 1)) indices.push(idx + 1);
-          }
-          fact.selections.push(indices);
-        }
-      } catch (e) {
-        fact.error = e instanceof Error ? e.message : String(e);
-      }
-      (kind === 'face' ? out.faceSelections : out.edgeSelections).set(job.stmtId, fact);
+      settleSelectorJob(job, shape);
     }
   }
 
