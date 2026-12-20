@@ -164,6 +164,21 @@ def ref_split(shape, args=None):
     return Part.makeCompound(pieces)
 
 
+def ref_drill(shape, args=None):
+    """钻孔：FreeCAD 圆柱布尔差集（直径 / 深度 / 起点 / 方向）。"""
+    a = args or {}
+    d = a.get("direction", [0, 0, -1])
+    pos = a.get("position", [0, 0, 0])
+    depth = float(a.get("depth", 20))
+    r = float(a["diameter"]) / 2.0
+    cyl = Part.makeCylinder(
+        r, depth,
+        FreeCAD.Vector(pos[0], pos[1], pos[2]),
+        FreeCAD.Vector(d[0], d[1], d[2]),
+    )
+    return shape.cut(cyl)
+
+
 def ref_sweepRaw(shape, args=None):
     """内核扫掠：FreeCAD Part.BRepOffsetAPI.MakePipeShell（截面 wire 沿脊柱 wire 扫成实体）。"""
     a = args or {}
@@ -366,6 +381,8 @@ REF_OPS = {
     "draftPrism": (ref_draftPrism, {}),
     "loftAdvanced": (ref_loftAdvanced, {}),
     "sweepRaw": (ref_sweepRaw, {}),
+    "fai_drill": (ref_drill, {}),
+    "fai_drill_tapper": (ref_drill, {}),
 }
 
 
@@ -493,6 +510,13 @@ def main():
                 ])
                 sp = Part.Wire([Part.makeLine(FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(0, 0, 50))])
                 res = fn([Part.Face(Part.Wire(sqp)), sp], {})
+            elif name in ("fai_drill", "fai_drill_tapper"):
+                res = fn(Part.makeBox(40, 40, 20, FreeCAD.Vector(-20, -20, -10)), {
+                    "diameter": 2.5,
+                    "depth": 20,
+                    "position": [0, 0, 10],
+                    "direction": [0, 0, -1],
+                })
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),
