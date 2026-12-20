@@ -1538,6 +1538,20 @@ const d = cad.defeature(b, [cad.faceRef(b, 1)])
     expect(res.got.volume).toBeCloseTo(1000, 2);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：draft（单面拔模 3°）', async () => {
+    const code = `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
+const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
+`;
+    const res = await runOpRefParity('draft', code, ['p0'], 'p1', {
+      face: 1,
+      angleRad: (3 * Math.PI) / 180,
+      neutralPoint: [0, 0, 0],
+      neutralNormal: [0, 0, 1],
+    });
+    if (!res) return;
+    expect(res.got.volume).toBeCloseTo(3947.5922, 2);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');

@@ -10,6 +10,7 @@
 （freecadcmd 会拦截 --list 之类未知选项，参考宏清单见 REF_OPS 或 --list 直接跑 python）
 """
 import json
+import math
 import os
 import sys
 
@@ -163,6 +164,34 @@ def ref_split(shape, args=None):
     return Part.makeCompound(pieces)
 
 
+def ref_draft(shape, args=None):
+    """拔模：FreeCAD PartDesign::Draft（单中性面 + 单面拔模）。"""
+    a = args or {}
+    doc = FreeCAD.newDocument("ref_draft")
+    try:
+        base = doc.addObject("Part::Feature", "Base")
+        base.Shape = shape.copy()
+        pt = a.get("neutralPoint", [0, 0, 0])
+        nl = a.get("neutralNormal", [0, 0, 1])
+        plane = doc.addObject("Part::Feature", "Plane")
+        plane.Shape = Part.Plane(
+            FreeCAD.Vector(pt[0], pt[1], pt[2]),
+            FreeCAD.Vector(nl[0], nl[1], nl[2]),
+        ).toShape(-1000, 1000, -1000, 1000)
+        body = doc.addObject("PartDesign::Body", "Body")
+        body.BaseFeature = base
+        draft = doc.addObject("PartDesign::Draft", "Draft")
+        body.addObject(draft)
+        face_idx = int(a.get("face", 1))
+        draft.Base = (base, ["Face%d" % (face_idx + 1)])
+        draft.Angle = math.degrees(float(a.get("angleRad", 0.05)))
+        draft.NeutralPlane = (plane, ["Face1"])
+        doc.recompute()
+        return draft.Shape.copy()
+    finally:
+        FreeCAD.closeDocument(doc.Name)
+
+
 def ref_defeature(shape, args=None):
     """按面索引移除特征面并填补（FreeCAD Shape.defeaturing）。"""
     idx = (args or {}).get("face", 1)
@@ -278,6 +307,7 @@ REF_OPS = {
     "split": (ref_split, {}),
     "surface": (ref_surface, {}),
     "defeature": (ref_defeature, {}),
+    "draft": (ref_draft, {}),
 }
 
 
@@ -372,6 +402,13 @@ def main():
                 })
             elif name == "defeature":
                 res = fn(box, {"face": 1})
+            elif name == "draft":
+                res = fn(Part.makeBox(20, 20, 10), {
+                    "face": 1,
+                    "angleRad": math.radians(3.0),
+                    "neutralPoint": [0, 0, 0],
+                    "neutralNormal": [0, 0, 1],
+                })
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),
