@@ -164,6 +164,22 @@ def ref_split(shape, args=None):
     return Part.makeCompound(pieces)
 
 
+def ref_sweepRaw(shape, args=None):
+    """内核扫掠：FreeCAD Part.BRepOffsetAPI.MakePipeShell（截面 wire 沿脊柱 wire 扫成实体）。"""
+    a = args or {}
+    items = shape if isinstance(shape, list) else [shape]
+    profile, spine = items[0], items[1]
+    sec = profile if profile.ShapeType == "Wire" else profile.Wires[0]
+    sp = spine if spine.ShapeType == "Wire" else Part.Wire([spine])
+    ps = Part.BRepOffsetAPI.MakePipeShell(sp)
+    if a.get("orientation") == "frenet":
+        ps.setFrenetMode(True)
+    ps.add(sec, False, False)
+    ps.build()
+    ps.makeSolid()
+    return ps.shape()
+
+
 def ref_loftAdvanced(shape, args=None):
     """完整放样：FreeCAD Part.makeLoft(sections, solid=True, ruled=ruled)。"""
     a = args or {}
@@ -349,6 +365,7 @@ REF_OPS = {
     "draft": (ref_draft, {}),
     "draftPrism": (ref_draftPrism, {}),
     "loftAdvanced": (ref_loftAdvanced, {}),
+    "sweepRaw": (ref_sweepRaw, {}),
 }
 
 
@@ -468,6 +485,14 @@ def main():
                         FreeCAD.Vector(-half, -half, z),
                     ])
                 res = fn([Part.Face(sq(5, 0)), Part.Face(sq(3, 20))], {"ruled": True})
+            elif name == "sweepRaw":
+                sqp = Part.makePolygon([
+                    FreeCAD.Vector(-4, -4, 0), FreeCAD.Vector(4, -4, 0),
+                    FreeCAD.Vector(4, 4, 0), FreeCAD.Vector(-4, 4, 0),
+                    FreeCAD.Vector(-4, -4, 0),
+                ])
+                sp = Part.Wire([Part.makeLine(FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(0, 0, 50))])
+                res = fn([Part.Face(Part.Wire(sqp)), sp], {})
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),

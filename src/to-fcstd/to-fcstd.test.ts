@@ -1590,6 +1590,21 @@ const body = cad.loftAdvanced([bottom, topSec], { ruled: true })
     expect(res.got.volume).toBeGreaterThan(0);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：sweepRaw（方截面沿直线脊柱扫掠）', async () => {
+    const code = `const part0 = cad.profile({ contours: [{ segments: [
+  { kind: 'line', x1: -4, y1: -4, x2: 4, y2: -4 },
+  { kind: 'line', x1: 4, y1: -4, x2: 4, y2: 4 },
+  { kind: 'line', x1: 4, y1: 4, x2: -4, y2: 4 },
+  { kind: 'line', x1: -4, y1: 4, x2: -4, y2: -4 },
+] }] })
+const part1 = cad.wire([[0, 0, 0], [0, 0, 50]])
+const part2 = cad.sweepRaw(part0, part1)
+`;
+    const res = await runOpRefParity('sweepRaw', code, ['part0', 'part1'], 'part2');
+    if (!res) return;
+    expect(res.got.volume).toBeCloseTo(3200, 2);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');
