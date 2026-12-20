@@ -2216,7 +2216,11 @@ export function planFcstd(ctx: PlanContext): FcModel {
           }
           const width = num(opts.width, 'wedge.width');
           const height = num(opts.height, 'wedge.height');
-          const angle = num(opts.angle, 'wedge.angle');
+          // 新契约：angleRad（弧度）/ angleDeg（度）互斥；旧 angle 仅兼容仍使用旧 dist 的宿主。
+          const angle = num(
+            opts.angleRad ?? (opts.angleDeg !== undefined ? num(opts.angleDeg, 'wedge.angleDeg') * Math.PI / 180 : undefined) ?? opts.angle,
+            'wedge.angleRad',
+          );
           const length = num(opts.length, 'wedge.length');
           if (!(width > 0) || !(height > 0) || !(angle > 0) || !(length > 0)) fail('wedge-params-nonpositive');
           const center = opts.center === undefined ? ([0, 0, 0] as Vec3) : vec3(opts.center, 'wedge.center');

@@ -1311,11 +1311,245 @@ function specializeParamLines(code: string, params: string[], overrides?: Record
   }).join('\n');
 }
 
+function langError(code: string, message: string, extraCodes: string[] = []): never {
+  const suffix = extraCodes.length > 0 ? ` (${extraCodes.join('|')})` : '';
+  const err = new Error(`${code}${suffix}: ${message}`) as Error & { code?: string };
+  err.code = code;
+  throw err;
+}
+
+/** 把调用实参里的 `...[literal, literal]` 静态展平为普通位置实参（不改变行数）。 */
+function foldSpreadArrayLiterals(code: string): string {
+  const ast = parseScriptAstFull(code);
+  if (!ast) return code;
+  const edits: { start: number; end: number; text: string }[] = [];
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { for (const x of node) walk(x); return; }
+    const n = node as AstNode;
+    if (n.type === 'CallExpression' && Array.isArray(n.arguments)) {
+      for (const arg of n.arguments as AstNode[]) {
+        if (arg.type !== 'SpreadElement' || arg.argument?.type !== 'ArrayExpression') continue;
+        const els = (arg.argument.elements ?? []) as (AstNode | null)[];
+        if (els.some((el) => !el || el.type === 'SpreadElement')) continue;
+        const text = els.map((el) => code.slice(Number(el!.start), Number(el!.end))).join(', ');
+        const raw = code.slice(Number(arg.start), Number(arg.end));
+        const pad = '\n'.repeat((raw.match(/\n/g) ?? []).length);
+        edits.push({ start: Number(arg.start), end: Number(arg.end), text: `${text}${pad}` });
+      }
+    }
+    for (const [k, v] of Object.entries(n)) {
+      if (k === 'type' || k === 'start' || k === 'end' || k === 'loc' || k === 'range') continue;
+      if (v && typeof v === 'object') walk(v);
+    }
+  };
+  walk(ast);
+  if (edits.length === 0) return code;
+  let out = code;
+  for (const e of edits.sort((a, b) => b.start - a.start)) {
+    out = out.slice(0, e.start) + e.text + out.slice(e.end);
+  }
+  return out;
+}
+
+function parseScriptAstFull(code: string): AstNode | null {
+  for (const sourceType of ['module', 'script'] as const) {
+    try {
+      return acornParse(code, { ecmaVersion: 'latest', sourceType, allowAwaitOutsideFunction: true, allowReturnOutsideFunction: true }) as unknown as AstNode;
+    } catch { /* try next */ }
+  }
+  return null;
+}
+
+/**
+ * faijs 语言级静态校验（在 extractMetadata / rehearsal 之前）：
+ * 把属于语言语义拒绝、但 JS 引擎/metadata 层会放行或给出不同错误码的负向语法用例
+ * 在转换期以规范错误码显式判掉；不引入运行期尝试。
+ */
+function validateFaijsLanguage(code: string, opts: FrontendOptions): void {
+  let ast: AstNode;
+  try {
+    ast = acornParse(code, {
+      ecmaVersion: 'latest', sourceType: 'module', locations: true,
+      allowAwaitOutsideFunction: true, allowReturnOutsideFunction: true,
+    }) as unknown as AstNode;
+  } catch (e) {
+    const err = e as Error & { loc?: { line?: number } };
+    const msg = String(err.message ?? '');
+    if (/Unsyntactic (break|continue)/i.test(msg)) {
+      langError('E_CONTROL_FLOW', msg);
+    }
+    if (/may only appear at the top level/i.test(msg)) {
+      const lineNo = err.loc?.line ?? 1;
+      const srcLine = code.split(/\r?\n/)[lineNo - 1] ?? '';
+      if (/\bimport\b/.test(srcLine)) langError('E_IMPORT', 'import is only allowed at top level');
+      langError('E_SYNTAX', msg);
+    }
+    if (/has already been declared/i.test(msg)) {
+      langError('E_STATEMENT', msg);
+    }
+    langError('E_SYNTAX', msg);
+  }
+  const body = (ast.body ?? []) as AstNode[];
+
+  // ── 顶层 import 规则：只能连续出现在最前面；仅支持 import * as <ns> from 'lib'，且库已注册 ──
+  const libs = opts.libs ?? {};
+  let seenNonImport = false;
+  for (const stmt of body) {
+    if (stmt.type === 'ImportDeclaration') {
+      if (seenNonImport) langError('E_IMPORT', 'imports must be contiguous at the top of the script');
+      const specs = (stmt.specifiers ?? []) as AstNode[];
+      const local = specs.length === 1 && specs[0]!.type === 'ImportNamespaceSpecifier'
+        ? String(specs[0]!.local?.name ?? '')
+        : '';
+      const source = typeof stmt.source?.value === 'string' ? String(stmt.source.value) : '';
+      if (!local || !(Object.prototype.hasOwnProperty.call(libs, local) || Object.prototype.hasOwnProperty.call(libs, source))) {
+        langError('E_IMPORT', `module import is not a registered library: ${source || local || '?'}`);
+      }
+    } else {
+      seenNonImport = true;
+    }
+  }
+
+  // ── 顶层本地函数名表 + 重名检查 ──
+  const topFnNames = new Map<string, number>();
+  for (const stmt of body) {
+    if (stmt.type !== 'FunctionDeclaration') continue;
+    const nm = stmt.id?.type === 'Identifier' ? String(stmt.id.name) : '';
+    if (!nm) continue;
+    if (topFnNames.has(nm)) langError('E_STATEMENT', `duplicate function declaration "${nm}"`);
+    topFnNames.set(nm, 1);
+  }
+  const allFnNames = new Set<string>([...topFnNames.keys()]);
+  const collectFnNames = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { for (const x of node) collectFnNames(x); return; }
+    const n = node as AstNode;
+    if (n.type === 'FunctionDeclaration' && n.id?.type === 'Identifier') allFnNames.add(String(n.id.name));
+    for (const [k, v] of Object.entries(n)) {
+      if (k === 'type' || k === 'start' || k === 'end' || k === 'loc' || k === 'range') continue;
+      if (v && typeof v === 'object') collectFnNames(v);
+    }
+  };
+  collectFnNames(ast);
+
+  const declaredNames = new Set<string>([...allFnNames]);
+  for (const stmt of body) {
+    if (stmt.type === 'VariableDeclaration') {
+      for (const decl of (stmt.declarations ?? []) as AstNode[]) {
+        if (decl.id?.type === 'Identifier') declaredNames.add(String(decl.id.name));
+      }
+    } else if (stmt.type === 'ImportDeclaration') {
+      for (const sp of (stmt.specifiers ?? []) as AstNode[]) {
+        if (sp.local?.name) declaredNames.add(String(sp.local.name));
+      }
+    }
+  }
+  const SAFE_GLOBALS = new Set([
+    'DEGREE', 'RADIAN', 'toRadians', 'toDegrees',
+    'Number', 'String', 'Boolean', 'parseInt', 'parseFloat',
+    'Object', 'Array', 'Math', 'JSON', 'isNaN', 'isFinite', 'Date',
+  ]);
+  const PATTERN_TAG_KEYS = ['mode', 'kind', 'type'];
+  const PATTERN_MODE_KEYS: Record<string, string[]> = {
+    linear: ['dir', 'count', 'spacing'],
+    grid: ['x', 'y'],
+    polar: ['center', 'count', 'step', 'rotate'],
+  };
+  const BOX_OPTION_KEYS = new Set(['width', 'depth', 'height', 'size', 'pnt', 'segments', 'at', 'center']);
+  const CONTROL_FLOW_NODES = new Set([
+    'BreakStatement', 'ContinueStatement', 'ThrowStatement',
+    'ForStatement', 'ForInStatement', 'ForOfStatement',
+    'WhileStatement', 'DoWhileStatement', 'SwitchStatement',
+    'TryStatement', 'LabeledStatement', 'WithStatement',
+  ]);
+  const objectProps = (node: AstNode | undefined): { key: string; valueNode: AstNode }[] | null => {
+    if (!node || node.type !== 'ObjectExpression') return null;
+    const out: { key: string; valueNode: AstNode }[] = [];
+    for (const prop of (node.properties ?? []) as AstNode[]) {
+      if (prop.type !== 'Property' || prop.computed) return null;
+      const key = prop.key?.type === 'Identifier' ? String(prop.key.name)
+        : prop.key?.type === 'Literal' ? String(prop.key.value) : '';
+      if (!key) return null;
+      out.push({ key, valueNode: prop.value });
+    }
+    return out;
+  };
+
+  const walk = (node: unknown, fnDepth: number): void => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { for (const x of node) walk(x, fnDepth); return; }
+    const n = node as AstNode;
+    if (CONTROL_FLOW_NODES.has(n.type)) langError('E_CONTROL_FLOW', `${n.type} is not allowed in faijs scripts`);
+    if (n.type === 'ImportExpression') langError('E_IMPORT', 'dynamic import() is not allowed');
+    if (n.type === 'NewExpression') langError('E_SYNTAX', 'new expressions are not allowed in faijs scripts');
+
+    let nextDepth = fnDepth;
+    if (n.type === 'FunctionDeclaration' || n.type === 'FunctionExpression' || n.type === 'ArrowFunctionExpression') {
+      nextDepth = fnDepth + 1;
+    }
+
+    if (n.type === 'CallExpression') {
+      const callee = n.callee as AstNode | undefined;
+      const args = (n.arguments ?? []) as AstNode[];
+      if (callee?.type === 'Identifier') {
+        const name = String(callee.name);
+        if (name === 'eval') langError('E_SYNTAX', 'eval() is not allowed');
+        if (fnDepth > 0 && allFnNames.has(name)) {
+          langError('E_STATEMENT', `calling local function "${name}" inside another function body is not allowed`);
+        }
+        if (fnDepth === 0 && !declaredNames.has(name) && !SAFE_GLOBALS.has(name)) {
+          // 未知本地函数名 / 未声明裸标识符：同时保留 E_REFERENCE 与 SEC_FREE_IDENT 两类判定码。
+          langError('E_REFERENCE', `unknown local function or identifier "${name}"`, ['SEC_FREE_IDENT']);
+        }
+      }
+      if (callee?.type === 'MemberExpression' && callee.object?.type === 'Identifier' && String(callee.object.name) === 'cad'
+        && callee.property?.type === 'Identifier' && !callee.computed) {
+        const op = String(callee.property.name);
+        if (op === 'box') {
+          for (const arg of args) {
+            const props = objectProps(arg);
+            if (!props) continue;
+            const unknown = props.map((p) => p.key).filter((k) => !BOX_OPTION_KEYS.has(k));
+            if (unknown.length > 0) langError('E_ARGS_UNKNOWN_KEY', `box has unknown option key(s): ${unknown.join(', ')}`);
+          }
+        }
+        if (op === 'pattern') {
+          const props = objectProps(args[1]);
+          if (props) {
+            const tags = props.filter((p) => PATTERN_TAG_KEYS.includes(p.key)
+              && p.valueNode.type === 'Literal' && typeof p.valueNode.value === 'string');
+            const distinct = new Set(tags.map((p) => String(p.valueNode.value).toLowerCase()));
+            if (distinct.size > 1) {
+              langError('E_ARGS_CONFLICT', 'pattern: mode / kind / type disagree — give only one tag');
+            }
+            const modeRaw = tags[0] ? String(tags[0].valueNode.value).toLowerCase() : undefined;
+            if (modeRaw !== undefined) {
+              const modeKeys = PATTERN_MODE_KEYS[modeRaw];
+              if (!modeKeys) langError('E_SKETCH_PATTERN_MODE', `unknown pattern mode "${modeRaw}"`);
+              const allowed = new Set([...PATTERN_TAG_KEYS, ...modeKeys]);
+              const unknown = props.map((p) => p.key).filter((k) => !allowed.has(k));
+              if (unknown.length > 0) langError('E_ARGS_UNKNOWN_KEY', `pattern.${unknown.join(', pattern.')} is not a valid key for ${modeRaw}`);
+            }
+          }
+        }
+      }
+    }
+
+    for (const [k, v] of Object.entries(n)) {
+      if (k === 'type' || k === 'start' || k === 'end' || k === 'loc' || k === 'range') continue;
+      if (v && typeof v === 'object') walk(v, nextDepth);
+    }
+  };
+  walk(ast, 0);
+}
+
 /**
  * 解析 faijs 源码为转换前端结果。
  */
 export function analyzeFaijs(code: string, opts: FrontendOptions = {}): FrontendResult {
-  const expandedCode = expandChains(hoistNestedCadChains(inlineLocalFunctions(code))).code;
+  validateFaijsLanguage(code, opts);
+  const expandedCode = expandChains(hoistNestedCadChains(inlineLocalFunctions(foldSpreadArrayLiterals(code)))).code;
   // 与核心运行时 extractMetadata 的 knownNames 对齐：内置 cad、网格面 cad_mesh
   // 以及 fai/occt/smlib。遗漏 cad 会让合法表达式（如 cad.pmiGeneralNotes(x)[0]）
   // 被误判为 unknown identifier "cad" in expression。

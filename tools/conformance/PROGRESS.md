@@ -1,6 +1,6 @@
 # faijs-freecad conformance 进度表
 
-- 生成时间: 2026-12-20T16:55:15.649Z
+- 生成时间: 2026-12-20T17:21:07.309Z
 - 对应用例集: `faijs/packages/tests/conformance`（faijs 0.51.2 conformance suite，faijs commit `0de98e9dc1eeba7590f5bf2bb0d58c44a71fa802`）
 - 管线: faijs-freecad `src/to-fcstd`（analyzeFaijs → rehearse → planFcstd → convertFaijsToFcstd）
 - 口径: **通过** = 转换成功产出 FCStd；**失败** = 任一阶段抛错；**暂时 gap** = 显式 `FcGapError`（plan 未登记 callee）。gap 只是暂时状态，必须解决，不能当作合法终态。
@@ -11,8 +11,8 @@
 | 集合 | 总数 | 已通过 | 失败 | 暂时 gap |
 | --- | --- | --- | --- | --- |
 | ops (204 API 最小案例) | 204 | 203 | 1 | 0 |
-| syntax (语法特性正/负向) | 85 | 70 | 15 | 0 |
-| 合计 | 289 | 273 | 16 | 0 |
+| syntax (语法特性正/负向) | 85 | 85 | 0 | 0 |
+| 合计 | 289 | 288 | 1 | 0 |
 
 ## ops 失败（1）
 
@@ -311,53 +311,51 @@
 | healSolid | {"native":1,"computed":1,"non-modeling":1} |
 | fixSelfIntersection | {"native":1,"computed":1,"non-modeling":1} |
 
-## syntax 失败（15）
+## syntax 失败（0）
 
-| 用例 | 特性 | 期望 | 诊断 |
-| --- | --- | --- | --- |
-| syntax/neg-alias-conflict | conflicting pattern mode aliases rejected | 拒绝 E_ARGS_CONFLICT | expected E_ARGS_CONFLICT but got E_PATTERN_MODE — faijs execution failed at pattern (line 2): [faijs/op] pattern: E_PATTERN_MODE: E_PATTERN_MODE: pattern mode alias conflict: linear vs circular — use one of mode/kind/type only |
-| syntax/neg-break-stmt | break rejected | 拒绝 E_CONTROL_FLOW | expected E_CONTROL_FLOW but got E_SYNTAX — [parser] line 1: SyntaxError: Unsyntactic break |
-| syntax/neg-call-local-fn-in-body | calling a local function inside a function body rejected | 拒绝 E_STATEMENT | expected rejection (E_STATEMENT) but script was converted |
-| syntax/neg-continue-stmt | continue rejected | 拒绝 E_CONTROL_FLOW | expected E_CONTROL_FLOW but got E_SYNTAX — [parser] line 1: SyntaxError: Unsyntactic continue |
-| syntax/neg-duplicate-function-name | duplicate function names rejected | 拒绝 E_STATEMENT | expected rejection (E_STATEMENT) but script was converted |
-| syntax/neg-dynamic-import | dynamic import() rejected | 拒绝 E_IMPORT | expected E_IMPORT but got E_SECURITY\|SEC_SYNTAX — [parser] line 1: [security] dangerous syntax: ImportExpression |
-| syntax/neg-eval-call | eval rejected | 拒绝 E_SYNTAX | expected E_SYNTAX but got E_SECURITY\|SEC_IDENT — [parser] line 1: [security] SEC_IDENT line 1: "eval" is not allowed |
-| syntax/neg-import-in-function | import inside function body rejected | 拒绝 E_IMPORT | expected E_IMPORT but got E_SYNTAX — [parser] line 2: SyntaxError: 'import' and 'export' may only appear at the top level (2:2) |
-| syntax/neg-import-unregistered-module | import of an unregistered namespace rejected | 拒绝 (任意诊断) | expected rejection (any diagnostic) but script was converted |
-| syntax/neg-new-expr | new expression rejected | 拒绝 E_SYNTAX | expected rejection (E_SYNTAX) but script was converted |
-| syntax/neg-new-function | new Function rejected | 拒绝 E_SYNTAX | expected E_SYNTAX but got E_SECURITY\|SEC_IDENT — [parser] line 1: [security] SEC_IDENT line 1: "Function" is not allowed |
-| syntax/neg-unknown-arg-key-box | undeclared option key on cad.box rejected | 拒绝 E_ARGS_UNKNOWN_KEY | expected rejection (E_ARGS_UNKNOWN_KEY) but script was converted |
-| syntax/neg-unknown-arg-key-pattern | undeclared option key on linear pattern rejected | 拒绝 E_ARGS_UNKNOWN_KEY | expected rejection (E_ARGS_UNKNOWN_KEY) but script was converted |
-| syntax/neg-unknown-local-fn | unknown local function name rejected | 拒绝 E_REFERENCE | expected E_REFERENCE but got E_SECURITY\|SEC_FREE_IDENT — [parser] line 1: [security] SEC_FREE_IDENT line 1: unknown identifier "noSuchFn" (not declared, not a known namespace) |
-| syntax/pos-spread-array-literal-args | spread of array literal in positional args folds | 接受并执行 | [parser] line 1: cannot statically evaluate spread in arguments (must reference an array param or literal) |
+无。
 
 ## syntax 暂时 gap（0，必须解决）
 
 无。
 
-## syntax 已通过（70）
+## syntax 已通过（85）
 
 | 用例 | 类型 | 特性 | 契约出处 | 备注 |
 | --- | --- | --- | --- | --- |
-| syntax/neg-alias-unknown-value | 负向 | unknown pattern mode value rejected | docs/language-design.md §2.5 (unknown value is an error naming the legal set) | E_PATTERN_MODE |
+| syntax/neg-alias-conflict | 负向 | conflicting pattern mode aliases rejected | docs/language-design.md §2.5 (E_ARGS_CONFLICT) | E_ARGS_CONFLICT |
+| syntax/neg-alias-unknown-value | 负向 | unknown pattern mode value rejected | docs/language-design.md §2.5 (unknown value is an error naming the legal set) | E_SKETCH_PATTERN_MODE |
+| syntax/neg-break-stmt | 负向 | break rejected | docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW) | E_CONTROL_FLOW |
+| syntax/neg-call-local-fn-in-body | 负向 | calling a local function inside a function body rejected | docs/language-design.md §2.1 forbidden (E_STATEMENT) | E_STATEMENT |
 | syntax/neg-class-declaration | 负向 | class declaration rejected (security red line) | docs/language-design.md §2.3 | E_STATEMENT |
 | syntax/neg-const-reassign | 负向 | re-assignment must be a cad.op() call | docs/language-design.md §2.3 | E_STATEMENT |
+| syntax/neg-continue-stmt | 负向 | continue rejected | docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW) | E_CONTROL_FLOW |
 | syntax/neg-do-while | 负向 | do-while loop rejected | docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW) | E_CONTROL_FLOW |
+| syntax/neg-duplicate-function-name | 负向 | duplicate function names rejected | docs/language-design.md §2.1 forbidden (E_STATEMENT) | E_STATEMENT |
+| syntax/neg-dynamic-import | 负向 | dynamic import() rejected | docs/language-design.md §2.1 forbidden (E_IMPORT) | E_IMPORT |
+| syntax/neg-eval-call | 负向 | eval rejected | docs/language-design.md §2.1 forbidden (E_SYNTAX) | E_SYNTAX |
 | syntax/neg-export-declaration | 负向 | export declaration rejected | docs/language-design.md §2.1 forbidden (E_SYNTAX) | E_SYNTAX |
 | syntax/neg-export-default-non-fn | 负向 | export default non-function rejected | docs/language-design.md §2.1 forbidden (E_SYNTAX) | E_SYNTAX |
 | syntax/neg-for-in | 负向 | for-in loop rejected | docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW) | E_CONTROL_FLOW |
 | syntax/neg-for-loop | 负向 | for loop rejected | docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW) | E_CONTROL_FLOW |
 | syntax/neg-for-of | 负向 | for-of loop rejected | docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW) | E_CONTROL_FLOW |
-| syntax/neg-free-ident | 负向 | undeclared identifier outside safe globals rejected | docs/language-design.md §2.7 (SEC_FREE_IDENT) | E_SECURITY\|SEC_FREE_IDENT |
+| syntax/neg-free-ident | 负向 | undeclared identifier outside safe globals rejected | docs/language-design.md §2.7 (SEC_FREE_IDENT) | E_REFERENCE\|SEC_FREE_IDENT |
 | syntax/neg-function-destructure-params | 负向 | destructured function params rejected (plain identifiers only) | docs/language-design.md §2.3 | E_STATEMENT |
+| syntax/neg-import-in-function | 负向 | import inside function body rejected | docs/language-design.md §2.1 forbidden (E_IMPORT) | E_IMPORT |
 | syntax/neg-import-non-contiguous | 负向 | non-contiguous top-level imports rejected | docs/language-design.md §2.1 forbidden (E_IMPORT) | E_IMPORT |
+| syntax/neg-import-unregistered-module | 负向 | import of an unregistered namespace rejected | docs/language-design.md §2.1 (namespace must be registered) | E_IMPORT |
 | syntax/neg-labeled-stmt | 负向 | labeled statement rejected | docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW) | E_CONTROL_FLOW |
+| syntax/neg-new-expr | 负向 | new expression rejected | docs/language-design.md §2.1 forbidden (E_SYNTAX) | E_SYNTAX |
+| syntax/neg-new-function | 负向 | new Function rejected | docs/language-design.md §2.1 forbidden (E_SYNTAX) | E_SYNTAX |
 | syntax/neg-reserved-assign | 负向 | assignment to reserved unit name rejected | docs/language-design.md §2.7 (SEC_RESERVED_ASSIGN) | E_SECURITY\|SEC_RESERVED_ASSIGN |
 | syntax/neg-reserved-declare | 负向 | declaration shadowing reserved unit name rejected | docs/language-design.md §2.7 (SEC_RESERVED_ASSIGN) | E_SECURITY\|SEC_RESERVED_ASSIGN |
 | syntax/neg-switch | 负向 | switch statement rejected | docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW) | E_CONTROL_FLOW |
 | syntax/neg-throw | 负向 | throw statement rejected | docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW) | E_CONTROL_FLOW |
 | syntax/neg-try-catch | 负向 | try/catch rejected | docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW) | E_CONTROL_FLOW |
 | syntax/neg-try-finally | 负向 | try/finally rejected | docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW) | E_CONTROL_FLOW |
+| syntax/neg-unknown-arg-key-box | 负向 | undeclared option key on cad.box rejected | docs/language-design.md §2.5 (E_ARGS_UNKNOWN_KEY) | E_ARGS_UNKNOWN_KEY |
+| syntax/neg-unknown-arg-key-pattern | 负向 | undeclared option key on linear pattern rejected | docs/language-design.md §2.5 (E_ARGS_UNKNOWN_KEY) | E_ARGS_UNKNOWN_KEY |
+| syntax/neg-unknown-local-fn | 负向 | unknown local function name rejected | docs/language-design.md §2.1 forbidden (E_REFERENCE) | E_REFERENCE\|SEC_FREE_IDENT |
 | syntax/neg-while | 负向 | while loop rejected | docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW) | E_CONTROL_FLOW |
 | syntax/neg-with-statement | 负向 | with statement rejected | docs/language-design.md §2.3 | E_SYNTAX |
 | syntax/pos-alias-pattern-kind | 正向 | pattern alias kind accepted | docs/language-design.md §2.5 |  |
@@ -401,6 +399,7 @@
 | syntax/pos-runtime-expression-member | 正向 | member-access chain on statement variable at runtime | docs/language-design.md §2.4 |  |
 | syntax/pos-runtime-expression-var | 正向 | statement-variable expression kept as ExprIR (ternary) | docs/language-design.md §2.4 |  |
 | syntax/pos-shadow-js-global | 正向 | script declaration may shadow a JS global | docs/language-design.md §2.7 |  |
+| syntax/pos-spread-array-literal-args | 正向 | spread of array literal in positional args folds | docs/language-design.md §2.4 |  |
 | syntax/pos-template-literal-fold | 正向 | template literal folds | docs/language-design.md §2.4 |  |
 | syntax/pos-ternary-fold | 正向 | ternary over literals folds | docs/language-design.md §2.4 |  |
 | syntax/pos-top-level-if-else | 正向 | top-level if/else block (condition node) | docs/language-design.md §2.1 / §2.3 |  |

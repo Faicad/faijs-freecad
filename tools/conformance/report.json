@@ -1,7 +1,7 @@
 {
   "project": "faijs-freecad",
   "faijsVersion": "0.51.2",
-  "generatedAt": "2026-12-20T16:55:15.649Z",
+  "generatedAt": "2026-12-20T17:21:07.309Z",
   "conformance": {
     "dir": "faijs/packages/tests/conformance",
     "faijsVersion": "0.51.2",
@@ -22,8 +22,8 @@
   "summary": {
     "total": {
       "total": 289,
-      "passed": 273,
-      "failed": 16,
+      "passed": 288,
+      "failed": 1,
       "gap": 0
     },
     "ops": {
@@ -34,8 +34,8 @@
     },
     "syntax": {
       "total": 85,
-      "passed": 70,
-      "failed": 15,
+      "passed": 85,
+      "failed": 0,
       "gap": 0
     },
     "degradedOps": 74
@@ -59,7 +59,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 573
+        "ms": 600
       },
       {
         "id": "ops/sphere",
@@ -71,7 +71,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 362
+        "ms": 334
       },
       {
         "id": "ops/cylinder",
@@ -83,7 +83,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 73
+        "ms": 64
       },
       {
         "id": "ops/cone",
@@ -95,7 +95,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 101
+        "ms": 94
       },
       {
         "id": "ops/wedge",
@@ -105,7 +105,7 @@
         "codes": [
           "E_OP_FAILED"
         ],
-        "ms": 19
+        "ms": 18
       },
       {
         "id": "ops/screw",
@@ -117,7 +117,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 14140
+        "ms": 14337
       },
       {
         "id": "ops/profile",
@@ -129,7 +129,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 35
+        "ms": 42
       },
       {
         "id": "ops/sketchOnPlane",
@@ -141,7 +141,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 26
+        "ms": 23
       },
       {
         "id": "ops/sketchOnFace",
@@ -154,7 +154,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 68
+        "ms": 54
       },
       {
         "id": "ops/sketchOnSurface",
@@ -167,7 +167,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 58
+        "ms": 54
       },
       {
         "id": "ops/punchHole",
@@ -180,7 +180,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 175
+        "ms": 168
       },
       {
         "id": "ops/wire",
@@ -192,7 +192,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 21
+        "ms": 20
       },
       {
         "id": "ops/wireFromEdges",
@@ -204,7 +204,7 @@
           "computed": 3,
           "non-modeling": 1
         },
-        "ms": 30
+        "ms": 18
       },
       {
         "id": "ops/faceFromWire",
@@ -217,7 +217,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 18
+        "ms": 19
       },
       {
         "id": "ops/helix",
@@ -229,7 +229,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 29
+        "ms": 25
       },
       {
         "id": "ops/validateSolid",
@@ -241,7 +241,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 27
+        "ms": 26
       },
       {
         "id": "ops/checkShape",
@@ -253,7 +253,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 30
+        "ms": 22
       },
       {
         "id": "ops/evolution",
@@ -265,7 +265,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 62
+        "ms": 59
       },
       {
         "id": "ops/history",
@@ -277,7 +277,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 53
+        "ms": 50
       },
       {
         "id": "ops/lineage",
@@ -289,7 +289,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 59
+        "ms": 72
       },
       {
         "id": "ops/setUnits",
@@ -301,7 +301,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 26
+        "ms": 23
       },
       {
         "id": "ops/sections",
@@ -313,7 +313,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 57
+        "ms": 34
       },
       {
         "id": "ops/profileFromRings",
@@ -325,7 +325,7 @@
           "native": 1,
           "non-modeling": 2
         },
-        "ms": 45
+        "ms": 42
       },
       {
         "id": "ops/sectionsToJson",
@@ -337,7 +337,7 @@
           "native": 1,
           "non-modeling": 2
         },
-        "ms": 32
+        "ms": 28
       },
       {
         "id": "ops/compareSections",
@@ -349,7 +349,7 @@
           "native": 1,
           "non-modeling": 3
         },
-        "ms": 54
+        "ms": 51
       },
       {
         "id": "ops/bandProfiles",
@@ -361,7 +361,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 35
+        "ms": 38
       },
       {
         "id": "ops/sliceBandProfiles",
@@ -373,7 +373,7 @@
           "native": 1,
           "non-modeling": 2
         },
-        "ms": 33
+        "ms": 32
       },
       {
         "id": "ops/formatBandProfilesSummary",
@@ -385,7 +385,7 @@
           "native": 1,
           "non-modeling": 2
         },
-        "ms": 33
+        "ms": 30
       },
       {
         "id": "ops/translate",
@@ -397,7 +397,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 45
+        "ms": 48
       },
       {
         "id": "ops/rotate_euler",
@@ -409,7 +409,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 44
+        "ms": 49
       },
       {
         "id": "ops/scale",
@@ -421,7 +421,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 24
+        "ms": 26
       },
       {
         "id": "ops/scale3d",
@@ -433,7 +433,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 38
+        "ms": 44
       },
       {
         "id": "ops/chamfer",
@@ -445,7 +445,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 80
+        "ms": 77
       },
       {
         "id": "ops/fillet",
@@ -457,7 +457,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 45
+        "ms": 74
       },
       {
         "id": "ops/shell",
@@ -469,7 +469,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 81
+        "ms": 102
       },
       {
         "id": "ops/draft",
@@ -482,7 +482,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 42
+        "ms": 52
       },
       {
         "id": "ops/thicken",
@@ -494,7 +494,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 48
+        "ms": 38
       },
       {
         "id": "ops/filletVariable",
@@ -506,7 +506,7 @@
           "native": 2,
           "non-modeling": 2
         },
-        "ms": 134
+        "ms": 164
       },
       {
         "id": "ops/splitByPlane",
@@ -519,7 +519,7 @@
           "computed": 1,
           "non-modeling": 2
         },
-        "ms": 44
+        "ms": 51
       },
       {
         "id": "ops/sectionByPlane",
@@ -532,7 +532,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 20
+        "ms": 26
       },
       {
         "id": "ops/defeature",
@@ -545,7 +545,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 70
+        "ms": 84
       },
       {
         "id": "ops/reverseShape",
@@ -558,7 +558,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 22
+        "ms": 25
       },
       {
         "id": "ops/unifySameDomain",
@@ -571,7 +571,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 41
+        "ms": 40
       },
       {
         "id": "ops/sew",
@@ -584,7 +584,7 @@
           "computed": 4,
           "non-modeling": 1
         },
-        "ms": 57
+        "ms": 52
       },
       {
         "id": "ops/sewAndSolidify",
@@ -597,7 +597,7 @@
           "computed": 12,
           "non-modeling": 1
         },
-        "ms": 73
+        "ms": 63
       },
       {
         "id": "ops/removeHolesFromFace",
@@ -610,7 +610,7 @@
           "computed": 2,
           "non-modeling": 1
         },
-        "ms": 67
+        "ms": 58
       },
       {
         "id": "ops/union",
@@ -622,7 +622,7 @@
           "native": 3,
           "non-modeling": 1
         },
-        "ms": 148
+        "ms": 166
       },
       {
         "id": "ops/subtract",
@@ -634,7 +634,7 @@
           "native": 3,
           "non-modeling": 1
         },
-        "ms": 124
+        "ms": 99
       },
       {
         "id": "ops/intersect",
@@ -646,7 +646,7 @@
           "native": 3,
           "non-modeling": 1
         },
-        "ms": 95
+        "ms": 79
       },
       {
         "id": "ops/extrude",
@@ -658,7 +658,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 42
+        "ms": 40
       },
       {
         "id": "ops/revolve",
@@ -670,7 +670,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 57
+        "ms": 81
       },
       {
         "id": "ops/sweep",
@@ -684,7 +684,7 @@
           "computed": 2,
           "non-modeling": 1
         },
-        "ms": 102
+        "ms": 123
       },
       {
         "id": "ops/sweepRaw",
@@ -698,7 +698,7 @@
           "computed": 2,
           "non-modeling": 1
         },
-        "ms": 56
+        "ms": 68
       },
       {
         "id": "ops/loft",
@@ -711,7 +711,7 @@
           "native": 4,
           "non-modeling": 1
         },
-        "ms": 216
+        "ms": 201
       },
       {
         "id": "ops/loftAdvanced",
@@ -725,7 +725,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 207
+        "ms": 205
       },
       {
         "id": "ops/surface",
@@ -737,7 +737,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 24
+        "ms": 16
       },
       {
         "id": "ops/offset2d",
@@ -749,7 +749,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 41
+        "ms": 38
       },
       {
         "id": "ops/solidFromFaces",
@@ -762,7 +762,7 @@
           "computed": 12,
           "non-modeling": 1
         },
-        "ms": 53
+        "ms": 55
       },
       {
         "id": "ops/halfSpace",
@@ -775,7 +775,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 55
+        "ms": 44
       },
       {
         "id": "ops/exportStl",
@@ -787,7 +787,7 @@
           "native": 1,
           "non-modeling": 2
         },
-        "ms": 21
+        "ms": 23
       },
       {
         "id": "ops/exportBrep",
@@ -799,7 +799,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 26
+        "ms": 18
       },
       {
         "id": "ops/exportStep",
@@ -811,7 +811,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 142
+        "ms": 133
       },
       {
         "id": "ops/exportStepInfo",
@@ -823,7 +823,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 59
+        "ms": 43
       },
       {
         "id": "ops/export3mf",
@@ -835,7 +835,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 39
+        "ms": 37
       },
       {
         "id": "ops/isEdge",
@@ -847,7 +847,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 32
+        "ms": 26
       },
       {
         "id": "ops/isFace",
@@ -860,7 +860,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 30
+        "ms": 39
       },
       {
         "id": "ops/isShell",
@@ -885,7 +885,7 @@
           "computed": 1,
           "non-modeling": 2
         },
-        "ms": 32
+        "ms": 24
       },
       {
         "id": "ops/isWire",
@@ -897,7 +897,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 21
+        "ms": 20
       },
       {
         "id": "ops/isCompound",
@@ -909,7 +909,7 @@
           "native": 3,
           "non-modeling": 1
         },
-        "ms": 112
+        "ms": 99
       },
       {
         "id": "ops/isCompSolid",
@@ -921,7 +921,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 26
+        "ms": 24
       },
       {
         "id": "ops/isEqual",
@@ -933,7 +933,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 23
+        "ms": 50
       },
       {
         "id": "ops/toSVG",
@@ -945,7 +945,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 43
+        "ms": 59
       },
       {
         "id": "ops/toMultiviewSVG",
@@ -957,7 +957,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 38
+        "ms": 47
       },
       {
         "id": "ops/toPNG",
@@ -969,7 +969,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 153
+        "ms": 109
       },
       {
         "id": "ops/toMultiviewPNG",
@@ -981,7 +981,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 92
+        "ms": 106
       },
       {
         "id": "ops/edge",
@@ -993,7 +993,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 14
+        "ms": 15
       },
       {
         "id": "ops/circleArc",
@@ -1005,7 +1005,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 14
+        "ms": 20
       },
       {
         "id": "ops/ellipseEdge",
@@ -1017,7 +1017,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 21
+        "ms": 20
       },
       {
         "id": "ops/ellipseArc",
@@ -1029,7 +1029,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 21
+        "ms": 22
       },
       {
         "id": "ops/tangentArc",
@@ -1041,7 +1041,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 17
+        "ms": 23
       },
       {
         "id": "ops/approximatePoints",
@@ -1053,7 +1053,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 21
+        "ms": 36
       },
       {
         "id": "ops/interpolateWithTangents",
@@ -1065,7 +1065,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 19
+        "ms": 22
       },
       {
         "id": "ops/curveDegreeElevate",
@@ -1077,7 +1077,7 @@
           "computed": 2,
           "non-modeling": 1
         },
-        "ms": 23
+        "ms": 24
       },
       {
         "id": "ops/curveKnotInsert",
@@ -1089,7 +1089,7 @@
           "computed": 2,
           "non-modeling": 1
         },
-        "ms": 21
+        "ms": 19
       },
       {
         "id": "ops/curveKnotRemove",
@@ -1101,7 +1101,7 @@
           "computed": 3,
           "non-modeling": 1
         },
-        "ms": 26
+        "ms": 19
       },
       {
         "id": "ops/curveIsPeriodic",
@@ -1113,7 +1113,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 15
+        "ms": 16
       },
       {
         "id": "ops/faceOnSurface",
@@ -1125,7 +1125,7 @@
           "computed": 3,
           "non-modeling": 1
         },
-        "ms": 69
+        "ms": 85
       },
       {
         "id": "ops/nonPlanarFace",
@@ -1137,7 +1137,7 @@
           "computed": 2,
           "non-modeling": 1
         },
-        "ms": 96
+        "ms": 107
       },
       {
         "id": "ops/makeSolid",
@@ -1150,7 +1150,7 @@
           "computed": 13,
           "non-modeling": 1
         },
-        "ms": 45
+        "ms": 52
       },
       {
         "id": "ops/reverseSurfaceU",
@@ -1163,7 +1163,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 19
+        "ms": 21
       },
       {
         "id": "ops/outerWire",
@@ -1176,7 +1176,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 28
+        "ms": 21
       },
       {
         "id": "ops/draftPrism",
@@ -1189,7 +1189,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 34
+        "ms": 33
       },
       {
         "id": "ops/containsPoint",
@@ -1213,7 +1213,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 18
+        "ms": 20
       },
       {
         "id": "ops/distanceBetween",
@@ -1225,7 +1225,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 68
+        "ms": 70
       },
       {
         "id": "ops/inertia",
@@ -1237,7 +1237,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 18
+        "ms": 19
       },
       {
         "id": "ops/linearCenterOfMass",
@@ -1249,7 +1249,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 13
+        "ms": 11
       },
       {
         "id": "ops/volumeCenterOfMass",
@@ -1261,7 +1261,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 19
+        "ms": 24
       },
       {
         "id": "ops/shapeInfo",
@@ -1273,7 +1273,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 19
+        "ms": 20
       },
       {
         "id": "ops/faceDetails",
@@ -1285,7 +1285,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 18
+        "ms": 20
       },
       {
         "id": "ops/edgeDetails",
@@ -1309,7 +1309,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 12
+        "ms": 18
       },
       {
         "id": "ops/projectPointOnFace",
@@ -1321,7 +1321,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 17
+        "ms": 21
       },
       {
         "id": "ops/classifyPointOnFace",
@@ -1333,7 +1333,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 16
+        "ms": 17
       },
       {
         "id": "ops/uvFromPoint",
@@ -1345,7 +1345,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 15
+        "ms": 32
       },
       {
         "id": "ops/vertexPosition",
@@ -1357,7 +1357,7 @@
           "computed": 1,
           "non-modeling": 2
         },
-        "ms": 15
+        "ms": 21
       },
       {
         "id": "ops/subShapeCount",
@@ -1369,7 +1369,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 24
+        "ms": 17
       },
       {
         "id": "ops/iterShapes",
@@ -1393,7 +1393,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 16
+        "ms": 15
       },
       {
         "id": "ops/commonCells",
@@ -1405,7 +1405,7 @@
           "native": 3,
           "non-modeling": 1
         },
-        "ms": 97
+        "ms": 96
       },
       {
         "id": "ops/boolean",
@@ -1417,7 +1417,7 @@
           "native": 3,
           "non-modeling": 1
         },
-        "ms": 109
+        "ms": 84
       },
       {
         "id": "ops/alignTo",
@@ -1429,7 +1429,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 47
+        "ms": 43
       },
       {
         "id": "ops/faceNormal",
@@ -1441,7 +1441,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 19
+        "ms": 17
       },
       {
         "id": "ops/bboxCenter",
@@ -1453,7 +1453,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 16
+        "ms": 15
       },
       {
         "id": "ops/bboxMin",
@@ -1465,7 +1465,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 16
+        "ms": 18
       },
       {
         "id": "ops/bboxMax",
@@ -1477,7 +1477,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 17
+        "ms": 16
       },
       {
         "id": "ops/edgeRef",
@@ -1489,7 +1489,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 18
+        "ms": 16
       },
       {
         "id": "ops/faceRef",
@@ -1501,7 +1501,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 18
+        "ms": 17
       },
       {
         "id": "ops/jointTrajectory",
@@ -1512,7 +1512,7 @@
         "dispositions": {
           "non-modeling": 1
         },
-        "ms": 11
+        "ms": 10
       },
       {
         "id": "ops/inverseKinematics",
@@ -1534,7 +1534,7 @@
         "dispositions": {
           "non-modeling": 1
         },
-        "ms": 12
+        "ms": 28
       },
       {
         "id": "ops/asset",
@@ -1545,7 +1545,7 @@
         "dispositions": {
           "non-modeling": 1
         },
-        "ms": 10
+        "ms": 9
       },
       {
         "id": "ops/import_brep",
@@ -1569,7 +1569,7 @@
           "imported": 1,
           "non-modeling": 1
         },
-        "ms": 259
+        "ms": 298
       },
       {
         "id": "ops/importStep",
@@ -1581,7 +1581,7 @@
           "imported": 1,
           "non-modeling": 1
         },
-        "ms": 119
+        "ms": 108
       },
       {
         "id": "ops/fromMesh",
@@ -1593,7 +1593,7 @@
           "non-modeling": 2,
           "computed": 1
         },
-        "ms": 154
+        "ms": 114
       },
       {
         "id": "ops/compound",
@@ -1605,7 +1605,7 @@
           "native": 3,
           "non-modeling": 1
         },
-        "ms": 93
+        "ms": 94
       },
       {
         "id": "ops/place",
@@ -1617,7 +1617,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 69
+        "ms": 45
       },
       {
         "id": "ops/createSketch",
@@ -1629,7 +1629,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 37
+        "ms": 24
       },
       {
         "id": "ops/sketch",
@@ -1641,7 +1641,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 30
+        "ms": 20
       },
       {
         "id": "ops/beginSketch",
@@ -1654,7 +1654,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 80
+        "ms": 71
       },
       {
         "id": "ops/fai_drill",
@@ -1667,7 +1667,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 93
+        "ms": 62
       },
       {
         "id": "ops/fai_drill_tapper",
@@ -1680,7 +1680,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 79
+        "ms": 73
       },
       {
         "id": "ops/fai_extrude",
@@ -1693,7 +1693,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 67
+        "ms": 56
       },
       {
         "id": "ops/fai_split",
@@ -1706,7 +1706,7 @@
           "computed": 1,
           "non-modeling": 2
         },
-        "ms": 52
+        "ms": 47
       },
       {
         "id": "ops/group",
@@ -1718,7 +1718,7 @@
           "native": 1,
           "composed": 1
         },
-        "ms": 22
+        "ms": 25
       },
       {
         "id": "ops/assembly",
@@ -1731,7 +1731,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 75
+        "ms": 86
       },
       {
         "id": "ops/copy",
@@ -1744,7 +1744,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 40
+        "ms": 38
       },
       {
         "id": "ops/load",
@@ -1756,7 +1756,7 @@
           "imported": 1,
           "non-modeling": 1
         },
-        "ms": 163
+        "ms": 153
       },
       {
         "id": "ops/text",
@@ -1768,7 +1768,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 305
+        "ms": 269
       },
       {
         "id": "ops/svgExtrude",
@@ -1780,7 +1780,7 @@
           "non-modeling": 2,
           "computed": 1
         },
-        "ms": 37
+        "ms": 40
       },
       {
         "id": "ops/dxfExtrude",
@@ -1792,7 +1792,7 @@
           "non-modeling": 2,
           "computed": 1
         },
-        "ms": 48
+        "ms": 32
       },
       {
         "id": "ops/cut",
@@ -1804,7 +1804,7 @@
           "native": 3,
           "non-modeling": 1
         },
-        "ms": 99
+        "ms": 113
       },
       {
         "id": "ops/fuse",
@@ -1816,7 +1816,7 @@
           "native": 3,
           "non-modeling": 1
         },
-        "ms": 148
+        "ms": 179
       },
       {
         "id": "ops/split",
@@ -1829,7 +1829,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 115
+        "ms": 144
       },
       {
         "id": "ops/linearPattern",
@@ -1842,7 +1842,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 45
+        "ms": 40
       },
       {
         "id": "ops/circularPattern",
@@ -1855,7 +1855,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 107
+        "ms": 154
       },
       {
         "id": "ops/gridPattern",
@@ -1881,7 +1881,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 75
+        "ms": 78
       },
       {
         "id": "ops/pattern",
@@ -1894,7 +1894,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 64
+        "ms": 48
       },
       {
         "id": "ops/mirrorJoin",
@@ -1907,7 +1907,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 50
+        "ms": 44
       },
       {
         "id": "ops/mirror",
@@ -1919,7 +1919,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 62
+        "ms": 71
       },
       {
         "id": "ops/clone",
@@ -1932,7 +1932,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 28
+        "ms": 36
       },
       {
         "id": "ops/setBooleanOperandValidation",
@@ -1944,7 +1944,7 @@
           "non-modeling": 2,
           "native": 3
         },
-        "ms": 112
+        "ms": 101
       },
       {
         "id": "ops/pmiItems",
@@ -1956,7 +1956,7 @@
           "native": 1,
           "non-modeling": 3
         },
-        "ms": 27
+        "ms": 28
       },
       {
         "id": "ops/pmiOn",
@@ -1968,7 +1968,7 @@
           "native": 1,
           "non-modeling": 3
         },
-        "ms": 21
+        "ms": 31
       },
       {
         "id": "ops/pmiDatums",
@@ -1980,7 +1980,7 @@
           "native": 1,
           "non-modeling": 3
         },
-        "ms": 28
+        "ms": 47
       },
       {
         "id": "ops/pmiThreads",
@@ -1993,7 +1993,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 61
+        "ms": 60
       },
       {
         "id": "ops/pmiGeneralNotes",
@@ -2005,7 +2005,7 @@
           "native": 1,
           "non-modeling": 2
         },
-        "ms": 26
+        "ms": 21
       },
       {
         "id": "ops/pmiGeneralSurfaceTextures",
@@ -2029,7 +2029,7 @@
           "native": 1,
           "non-modeling": 3
         },
-        "ms": 30
+        "ms": 25
       },
       {
         "id": "ops/formatThreadHole",
@@ -2042,7 +2042,7 @@
           "computed": 1,
           "non-modeling": 2
         },
-        "ms": 57
+        "ms": 60
       },
       {
         "id": "ops/formatGeneralNote",
@@ -2054,7 +2054,7 @@
           "native": 1,
           "non-modeling": 3
         },
-        "ms": 31
+        "ms": 29
       },
       {
         "id": "ops/faceBySelector",
@@ -2066,7 +2066,7 @@
           "native": 1,
           "non-modeling": 2
         },
-        "ms": 24
+        "ms": 32
       },
       {
         "id": "ops/faceFrame",
@@ -2080,7 +2080,7 @@
           "datum": 2,
           "composed": 1
         },
-        "ms": 187
+        "ms": 170
       },
       {
         "id": "ops/planeFrame",
@@ -2093,7 +2093,7 @@
           "datum": 2,
           "native": 1
         },
-        "ms": 42
+        "ms": 55
       },
       {
         "id": "ops/torus",
@@ -2105,7 +2105,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 251
+        "ms": 213
       },
       {
         "id": "ops/inspectMassProps",
@@ -2117,7 +2117,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 21
+        "ms": 22
       },
       {
         "id": "ops/area",
@@ -2129,7 +2129,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 20
+        "ms": 18
       },
       {
         "id": "ops/length",
@@ -2141,7 +2141,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 12
+        "ms": 11
       },
       {
         "id": "ops/volume",
@@ -2153,7 +2153,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 18
+        "ms": 33
       },
       {
         "id": "ops/centerOfMass",
@@ -2165,7 +2165,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 16
+        "ms": 13
       },
       {
         "id": "ops/bounds3D",
@@ -2177,7 +2177,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 19
+        "ms": 16
       },
       {
         "id": "ops/faceCount",
@@ -2189,7 +2189,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 18
+        "ms": 14
       },
       {
         "id": "ops/edgeCount",
@@ -2201,7 +2201,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 18
+        "ms": 16
       },
       {
         "id": "ops/vertexCount",
@@ -2213,7 +2213,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 18
+        "ms": 16
       },
       {
         "id": "ops/isSolid",
@@ -2225,7 +2225,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 23
+        "ms": 17
       },
       {
         "id": "ops/shapeType",
@@ -2237,7 +2237,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 16
+        "ms": 22
       },
       {
         "id": "ops/viewCamera",
@@ -2248,7 +2248,7 @@
         "dispositions": {
           "non-modeling": 1
         },
-        "ms": 13
+        "ms": 11
       },
       {
         "id": "ops/projectView",
@@ -2260,7 +2260,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 21
+        "ms": 19
       },
       {
         "id": "ops/projectSheet",
@@ -2272,7 +2272,7 @@
           "native": 1,
           "non-modeling": 1
         },
-        "ms": 54
+        "ms": 33
       },
       {
         "id": "ops/complexExtrude",
@@ -2285,7 +2285,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 26
+        "ms": 21
       },
       {
         "id": "ops/twistExtrude",
@@ -2298,7 +2298,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 28
+        "ms": 25
       },
       {
         "id": "ops/roof",
@@ -2311,7 +2311,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 51
+        "ms": 46
       },
       {
         "id": "ops/drill",
@@ -2324,7 +2324,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 58
+        "ms": 44
       },
       {
         "id": "ops/pocket",
@@ -2337,7 +2337,7 @@
           "composed": 1,
           "non-modeling": 1
         },
-        "ms": 89
+        "ms": 79
       },
       {
         "id": "ops/boss",
@@ -2350,7 +2350,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 36
+        "ms": 31
       },
       {
         "id": "ops/thread",
@@ -2362,7 +2362,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 260
+        "ms": 273
       },
       {
         "id": "ops/convexHull",
@@ -2374,7 +2374,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 23
+        "ms": 29
       },
       {
         "id": "ops/makeBaseBox",
@@ -2386,7 +2386,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 20
+        "ms": 26
       },
       {
         "id": "ops/ellipsoid",
@@ -2398,7 +2398,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 66
+        "ms": 71
       },
       {
         "id": "ops/rotate",
@@ -2411,7 +2411,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 23
+        "ms": 30
       },
       {
         "id": "ops/applyMatrix",
@@ -2423,7 +2423,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 46
+        "ms": 55
       },
       {
         "id": "ops/locate",
@@ -2436,7 +2436,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 23
+        "ms": 27
       },
       {
         "id": "ops/offset",
@@ -2449,7 +2449,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 37
+        "ms": 21
       },
       {
         "id": "ops/heal",
@@ -2462,7 +2462,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 36
+        "ms": 32
       },
       {
         "id": "ops/simplify",
@@ -2475,7 +2475,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 25
+        "ms": 26
       },
       {
         "id": "ops/isValid",
@@ -2499,7 +2499,7 @@
           "native": 2,
           "non-modeling": 1
         },
-        "ms": 24
+        "ms": 23
       },
       {
         "id": "ops/autoHeal",
@@ -2512,7 +2512,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 23
+        "ms": 24
       },
       {
         "id": "ops/fixShape",
@@ -2538,7 +2538,7 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 33
+        "ms": 36
       },
       {
         "id": "ops/fixSelfIntersection",
@@ -2551,15 +2551,15 @@
           "computed": 1,
           "non-modeling": 1
         },
-        "ms": 22
+        "ms": 21
       }
     ]
   },
   "syntax": {
     "summary": {
       "total": 85,
-      "passed": 70,
-      "failed": 15,
+      "passed": 85,
+      "failed": 0,
       "gap": 0
     },
     "items": [
@@ -2569,15 +2569,15 @@
         "feature": "conflicting pattern mode aliases rejected",
         "kind": "negative",
         "doc": "docs/language-design.md §2.5 (E_ARGS_CONFLICT)",
-        "status": "failed",
-        "detail": "expected E_ARGS_CONFLICT but got E_PATTERN_MODE — faijs execution failed at pattern (line 2): [faijs/op] pattern: E_PATTERN_MODE: E_PATTERN_MODE: pattern mode alias conflict: linear vs circular — use one of mode/kind/type only",
+        "status": "passed",
+        "detail": "E_ARGS_CONFLICT",
         "expect": {
           "rejected": true,
           "codes": [
             "E_ARGS_CONFLICT"
           ]
         },
-        "ms": 14
+        "ms": 3
       },
       {
         "id": "syntax/neg-alias-unknown-value",
@@ -2586,11 +2586,11 @@
         "kind": "negative",
         "doc": "docs/language-design.md §2.5 (unknown value is an error naming the legal set)",
         "status": "passed",
-        "detail": "E_PATTERN_MODE",
+        "detail": "E_SKETCH_PATTERN_MODE",
         "expect": {
           "rejected": true
         },
-        "ms": 11
+        "ms": 1
       },
       {
         "id": "syntax/neg-break-stmt",
@@ -2598,15 +2598,15 @@
         "feature": "break rejected",
         "kind": "negative",
         "doc": "docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW)",
-        "status": "failed",
-        "detail": "expected E_CONTROL_FLOW but got E_SYNTAX — [parser] line 1: SyntaxError: Unsyntactic break",
+        "status": "passed",
+        "detail": "E_CONTROL_FLOW",
         "expect": {
           "rejected": true,
           "codes": [
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 2
+        "ms": 1
       },
       {
         "id": "syntax/neg-call-local-fn-in-body",
@@ -2614,15 +2614,15 @@
         "feature": "calling a local function inside a function body rejected",
         "kind": "negative",
         "doc": "docs/language-design.md §2.1 forbidden (E_STATEMENT)",
-        "status": "failed",
-        "detail": "expected rejection (E_STATEMENT) but script was converted",
+        "status": "passed",
+        "detail": "E_STATEMENT",
         "expect": {
           "rejected": true,
           "codes": [
             "E_STATEMENT"
           ]
         },
-        "ms": 28
+        "ms": 1
       },
       {
         "id": "syntax/neg-class-declaration",
@@ -2659,15 +2659,15 @@
         "feature": "continue rejected",
         "kind": "negative",
         "doc": "docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW)",
-        "status": "failed",
-        "detail": "expected E_CONTROL_FLOW but got E_SYNTAX — [parser] line 1: SyntaxError: Unsyntactic continue",
+        "status": "passed",
+        "detail": "E_CONTROL_FLOW",
         "expect": {
           "rejected": true,
           "codes": [
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 1
+        "ms": 0
       },
       {
         "id": "syntax/neg-do-while",
@@ -2683,7 +2683,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 1
+        "ms": 0
       },
       {
         "id": "syntax/neg-duplicate-function-name",
@@ -2691,15 +2691,15 @@
         "feature": "duplicate function names rejected",
         "kind": "negative",
         "doc": "docs/language-design.md §2.1 forbidden (E_STATEMENT)",
-        "status": "failed",
-        "detail": "expected rejection (E_STATEMENT) but script was converted",
+        "status": "passed",
+        "detail": "E_STATEMENT",
         "expect": {
           "rejected": true,
           "codes": [
             "E_STATEMENT"
           ]
         },
-        "ms": 20
+        "ms": 0
       },
       {
         "id": "syntax/neg-dynamic-import",
@@ -2707,8 +2707,8 @@
         "feature": "dynamic import() rejected",
         "kind": "negative",
         "doc": "docs/language-design.md §2.1 forbidden (E_IMPORT)",
-        "status": "failed",
-        "detail": "expected E_IMPORT but got E_SECURITY|SEC_SYNTAX — [parser] line 1: [security] dangerous syntax: ImportExpression",
+        "status": "passed",
+        "detail": "E_IMPORT",
         "expect": {
           "rejected": true,
           "codes": [
@@ -2723,8 +2723,8 @@
         "feature": "eval rejected",
         "kind": "negative",
         "doc": "docs/language-design.md §2.1 forbidden (E_SYNTAX)",
-        "status": "failed",
-        "detail": "expected E_SYNTAX but got E_SECURITY|SEC_IDENT — [parser] line 1: [security] SEC_IDENT line 1: \"eval\" is not allowed",
+        "status": "passed",
+        "detail": "E_SYNTAX",
         "expect": {
           "rejected": true,
           "codes": [
@@ -2763,7 +2763,7 @@
             "E_SYNTAX"
           ]
         },
-        "ms": 1
+        "ms": 0
       },
       {
         "id": "syntax/neg-for-in",
@@ -2779,7 +2779,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 2
+        "ms": 1
       },
       {
         "id": "syntax/neg-for-loop",
@@ -2795,7 +2795,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 2
+        "ms": 1
       },
       {
         "id": "syntax/neg-for-of",
@@ -2820,7 +2820,7 @@
         "kind": "negative",
         "doc": "docs/language-design.md §2.7 (SEC_FREE_IDENT)",
         "status": "passed",
-        "detail": "E_SECURITY|SEC_FREE_IDENT",
+        "detail": "E_REFERENCE|SEC_FREE_IDENT",
         "expect": {
           "rejected": true,
           "codes": [
@@ -2840,7 +2840,7 @@
         "expect": {
           "rejected": true
         },
-        "ms": 2
+        "ms": 3
       },
       {
         "id": "syntax/neg-import-in-function",
@@ -2848,15 +2848,15 @@
         "feature": "import inside function body rejected",
         "kind": "negative",
         "doc": "docs/language-design.md §2.1 forbidden (E_IMPORT)",
-        "status": "failed",
-        "detail": "expected E_IMPORT but got E_SYNTAX — [parser] line 2: SyntaxError: 'import' and 'export' may only appear at the top level (2:2)",
+        "status": "passed",
+        "detail": "E_IMPORT",
         "expect": {
           "rejected": true,
           "codes": [
             "E_IMPORT"
           ]
         },
-        "ms": 1
+        "ms": 0
       },
       {
         "id": "syntax/neg-import-non-contiguous",
@@ -2872,7 +2872,7 @@
             "E_IMPORT"
           ]
         },
-        "ms": 2
+        "ms": 0
       },
       {
         "id": "syntax/neg-import-unregistered-module",
@@ -2880,12 +2880,12 @@
         "feature": "import of an unregistered namespace rejected",
         "kind": "negative",
         "doc": "docs/language-design.md §2.1 (namespace must be registered)",
-        "status": "failed",
-        "detail": "expected rejection (any diagnostic) but script was converted",
+        "status": "passed",
+        "detail": "E_IMPORT",
         "expect": {
           "rejected": true
         },
-        "ms": 23
+        "ms": 0
       },
       {
         "id": "syntax/neg-labeled-stmt",
@@ -2909,15 +2909,15 @@
         "feature": "new expression rejected",
         "kind": "negative",
         "doc": "docs/language-design.md §2.1 forbidden (E_SYNTAX)",
-        "status": "failed",
-        "detail": "expected rejection (E_SYNTAX) but script was converted",
+        "status": "passed",
+        "detail": "E_SYNTAX",
         "expect": {
           "rejected": true,
           "codes": [
             "E_SYNTAX"
           ]
         },
-        "ms": 25
+        "ms": 1
       },
       {
         "id": "syntax/neg-new-function",
@@ -2925,8 +2925,8 @@
         "feature": "new Function rejected",
         "kind": "negative",
         "doc": "docs/language-design.md §2.1 forbidden (E_SYNTAX)",
-        "status": "failed",
-        "detail": "expected E_SYNTAX but got E_SECURITY|SEC_IDENT — [parser] line 1: [security] SEC_IDENT line 1: \"Function\" is not allowed",
+        "status": "passed",
+        "detail": "E_SYNTAX",
         "expect": {
           "rejected": true,
           "codes": [
@@ -2949,7 +2949,7 @@
             "SEC_RESERVED_ASSIGN"
           ]
         },
-        "ms": 0
+        "ms": 1
       },
       {
         "id": "syntax/neg-reserved-declare",
@@ -2965,7 +2965,7 @@
             "SEC_RESERVED_ASSIGN"
           ]
         },
-        "ms": 0
+        "ms": 1
       },
       {
         "id": "syntax/neg-switch",
@@ -2997,7 +2997,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 1
+        "ms": 0
       },
       {
         "id": "syntax/neg-try-catch",
@@ -3013,7 +3013,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 2
+        "ms": 1
       },
       {
         "id": "syntax/neg-try-finally",
@@ -3029,7 +3029,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 1
+        "ms": 0
       },
       {
         "id": "syntax/neg-unknown-arg-key-box",
@@ -3037,15 +3037,15 @@
         "feature": "undeclared option key on cad.box rejected",
         "kind": "negative",
         "doc": "docs/language-design.md §2.5 (E_ARGS_UNKNOWN_KEY)",
-        "status": "failed",
-        "detail": "expected rejection (E_ARGS_UNKNOWN_KEY) but script was converted",
+        "status": "passed",
+        "detail": "E_ARGS_UNKNOWN_KEY",
         "expect": {
           "rejected": true,
           "codes": [
             "E_ARGS_UNKNOWN_KEY"
           ]
         },
-        "ms": 18
+        "ms": 1
       },
       {
         "id": "syntax/neg-unknown-arg-key-pattern",
@@ -3053,15 +3053,15 @@
         "feature": "undeclared option key on linear pattern rejected",
         "kind": "negative",
         "doc": "docs/language-design.md §2.5 (E_ARGS_UNKNOWN_KEY)",
-        "status": "failed",
-        "detail": "expected rejection (E_ARGS_UNKNOWN_KEY) but script was converted",
+        "status": "passed",
+        "detail": "E_ARGS_UNKNOWN_KEY",
         "expect": {
           "rejected": true,
           "codes": [
             "E_ARGS_UNKNOWN_KEY"
           ]
         },
-        "ms": 36
+        "ms": 1
       },
       {
         "id": "syntax/neg-unknown-local-fn",
@@ -3069,8 +3069,8 @@
         "feature": "unknown local function name rejected",
         "kind": "negative",
         "doc": "docs/language-design.md §2.1 forbidden (E_REFERENCE)",
-        "status": "failed",
-        "detail": "expected E_REFERENCE but got E_SECURITY|SEC_FREE_IDENT — [parser] line 1: [security] SEC_FREE_IDENT line 1: unknown identifier \"noSuchFn\" (not declared, not a known namespace)",
+        "status": "passed",
+        "detail": "E_REFERENCE|SEC_FREE_IDENT",
         "expect": {
           "rejected": true,
           "codes": [
@@ -3119,7 +3119,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 38
+        "ms": 57
       },
       {
         "id": "syntax/pos-alias-pattern-type",
@@ -3132,7 +3132,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 33
+        "ms": 44
       },
       {
         "id": "syntax/pos-arg-fold-expr",
@@ -3145,7 +3145,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 17
+        "ms": 20
       },
       {
         "id": "syntax/pos-array-index-read",
@@ -3158,7 +3158,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 35
+        "ms": 20
       },
       {
         "id": "syntax/pos-assigned-member-call",
@@ -3171,7 +3171,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 52
+        "ms": 55
       },
       {
         "id": "syntax/pos-await-in-export-default",
@@ -3184,7 +3184,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 20
+        "ms": 19
       },
       {
         "id": "syntax/pos-await-stripped",
@@ -3197,7 +3197,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 18
+        "ms": 22
       },
       {
         "id": "syntax/pos-builtin-degree-converter",
@@ -3210,7 +3210,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 13
+        "ms": 12
       },
       {
         "id": "syntax/pos-chained-shape-method",
@@ -3223,7 +3223,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 48
+        "ms": 47
       },
       {
         "id": "syntax/pos-chained-sketch-builder",
@@ -3236,7 +3236,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 43
+        "ms": 53
       },
       {
         "id": "syntax/pos-comments",
@@ -3249,7 +3249,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 17
+        "ms": 18
       },
       {
         "id": "syntax/pos-const-destructure-op",
@@ -3262,7 +3262,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 33
+        "ms": 38
       },
       {
         "id": "syntax/pos-container-api-version-header",
@@ -3275,7 +3275,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 15
+        "ms": 18
       },
       {
         "id": "syntax/pos-container-export-default",
@@ -3288,7 +3288,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 16
+        "ms": 17
       },
       {
         "id": "syntax/pos-data-arrow-in-args",
@@ -3301,7 +3301,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 23
+        "ms": 27
       },
       {
         "id": "syntax/pos-function-def-call",
@@ -3327,7 +3327,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 22
+        "ms": 25
       },
       {
         "id": "syntax/pos-function-if-else-body",
@@ -3340,7 +3340,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 16
+        "ms": 35
       },
       {
         "id": "syntax/pos-function-local-let-const-var",
@@ -3353,7 +3353,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 15
+        "ms": 18
       },
       {
         "id": "syntax/pos-function-multi-positional",
@@ -3366,7 +3366,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 17
+        "ms": 20
       },
       {
         "id": "syntax/pos-function-nested-def",
@@ -3379,7 +3379,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 16
+        "ms": 23
       },
       {
         "id": "syntax/pos-function-options-by-name",
@@ -3392,7 +3392,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 17
+        "ms": 19
       },
       {
         "id": "syntax/pos-function-reassign-call",
@@ -3405,7 +3405,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 43
+        "ms": 33
       },
       {
         "id": "syntax/pos-function-return-array",
@@ -3418,7 +3418,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 15
+        "ms": 18
       },
       {
         "id": "syntax/pos-function-side-effect-call",
@@ -3431,7 +3431,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 25
+        "ms": 26
       },
       {
         "id": "syntax/pos-global-date-now",
@@ -3444,7 +3444,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 16
+        "ms": 22
       },
       {
         "id": "syntax/pos-global-json",
@@ -3457,7 +3457,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 18
+        "ms": 20
       },
       {
         "id": "syntax/pos-global-math",
@@ -3470,7 +3470,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 15
+        "ms": 21
       },
       {
         "id": "syntax/pos-global-number-string-boolean",
@@ -3483,7 +3483,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 21
+        "ms": 22
       },
       {
         "id": "syntax/pos-global-object-array",
@@ -3496,7 +3496,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 16
+        "ms": 21
       },
       {
         "id": "syntax/pos-global-parseint",
@@ -3509,7 +3509,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 17
+        "ms": 24
       },
       {
         "id": "syntax/pos-if-in-export-default",
@@ -3522,7 +3522,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 20
+        "ms": 21
       },
       {
         "id": "syntax/pos-import-registered-namespace",
@@ -3535,7 +3535,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 18
+        "ms": 21
       },
       {
         "id": "syntax/pos-let-reassign-op",
@@ -3548,7 +3548,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 82
+        "ms": 77
       },
       {
         "id": "syntax/pos-logical-unary-expr",
@@ -3561,7 +3561,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 23
+        "ms": 18
       },
       {
         "id": "syntax/pos-negative-literal-expr",
@@ -3574,7 +3574,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 22
+        "ms": 17
       },
       {
         "id": "syntax/pos-nested-call-arg",
@@ -3587,7 +3587,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 21
+        "ms": 17
       },
       {
         "id": "syntax/pos-param-const-fold",
@@ -3600,7 +3600,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 28
+        "ms": 43
       },
       {
         "id": "syntax/pos-runtime-expression-member",
@@ -3613,7 +3613,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 36
+        "ms": 35
       },
       {
         "id": "syntax/pos-runtime-expression-var",
@@ -3626,7 +3626,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 38
+        "ms": 28
       },
       {
         "id": "syntax/pos-shadow-js-global",
@@ -3639,7 +3639,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 28
+        "ms": 20
       },
       {
         "id": "syntax/pos-spread-array-literal-args",
@@ -3647,12 +3647,12 @@
         "feature": "spread of array literal in positional args folds",
         "kind": "positive",
         "doc": "docs/language-design.md §2.4",
-        "status": "failed",
-        "detail": "[parser] line 1: cannot statically evaluate spread in arguments (must reference an array param or literal)",
+        "status": "passed",
+        "detail": "",
         "expect": {
           "rejected": false
         },
-        "ms": 1
+        "ms": 19
       },
       {
         "id": "syntax/pos-template-literal-fold",
@@ -3665,7 +3665,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 45
+        "ms": 25
       },
       {
         "id": "syntax/pos-ternary-fold",
@@ -3678,7 +3678,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 27
+        "ms": 19
       },
       {
         "id": "syntax/pos-top-level-if-else",
@@ -3704,7 +3704,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 22
+        "ms": 25
       },
       {
         "id": "syntax/pos-top-return-array",
@@ -3730,7 +3730,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 26
+        "ms": 19
       },
       {
         "id": "syntax/pos-unicode-identifier",
@@ -3743,7 +3743,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 36
+        "ms": 21
       },
       {
         "id": "syntax/pos-unit-constants-fold",
@@ -3756,7 +3756,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 26
+        "ms": 21
       }
     ]
   }
