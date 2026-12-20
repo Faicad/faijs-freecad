@@ -13,7 +13,7 @@ import { FC_ENUMS } from './templates/enums.generated.js';
 import { rehearse } from './rehearse.js';
 
 /** 用 freecadcmd 跑 faijs-op-ref.py 作业对拍单个 computed op；无 FreeCAD 返回 null。 */
-async function runOpRefParity(op: string, code: string, inputVars: string[], outVar: string) {
+async function runOpRefParity(op: string, code: string, inputVars: string[], outVar: string, args?: unknown) {
   const { existsSync } = await import('node:fs');
   const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
   const os = await import('node:os');
@@ -42,8 +42,12 @@ async function runOpRefParity(op: string, code: string, inputVars: string[], out
     expect(outBrep, `missing output brep ${outVar}`).toBeTruthy();
     const outPath = path.join(dir, `${outVar}.brep`);
     await writeFile(outPath, outBrep!, 'utf8');
-    const job = [
-      inPaths.length === 1 ? { op, input: inPaths[0] } : { op, inputs: inPaths },
+    const job: Record<string, unknown>[] = [
+      {
+        op,
+        ...(inPaths.length === 1 ? { input: inPaths[0] } : inPaths.length > 1 ? { inputs: inPaths } : {}),
+        ...(args === undefined ? {} : { args }),
+      },
       { op: '__measure', input: outPath },
     ];
     const jobPath = path.join(dir, 'job.json');
@@ -56,12 +60,13 @@ async function runOpRefParity(op: string, code: string, inputVars: string[], out
     const line = out.stdout.split(/\r?\n/).find((l) => l.startsWith('REF_JOB_JSON:'));
     expect(line, `REF_JOB_JSON missing; stdout=${out.stdout}; stderr=${out.stderr}`).toBeTruthy();
     const metrics = JSON.parse(line!.slice('REF_JOB_JSON:'.length)) as {
-      op: string; volume: number; area: number; bbox: number[];
+      op: string; volume: number; area: number; length: number; bbox: number[];
     }[];
     expect(metrics).toHaveLength(2);
     const [ref, got] = metrics as [typeof metrics[0], typeof metrics[0]];
     expect(got.volume).toBeCloseTo(ref.volume, 3);
     expect(got.area).toBeCloseTo(ref.area, 2);
+    expect(got.length).toBeCloseTo(ref.length, 1);
     for (let k = 0; k < 3; k++) {
       expect(got.bbox[k]!).toBeCloseTo(ref.bbox[k]!, 3);
       expect(got.bbox[k + 3]!).toBeCloseTo(ref.bbox[k + 3]!, 3);
@@ -1428,6 +1433,12 @@ const p = cad.removeHolesFromFace(f)
     expect(err).toBeInstanceOf(FcGapError);
     const gaps = (err as FcGapError).gaps;
     expect(gaps.some((g) => g.callee === 'removeHolesFromFace')).toBe(true);
+  }, 180000);
+
+  it('Phase 2 参考宏对拍：edge（两点连线）', async () => {
+    const res = await runOpRefParity('edge', 'const e = cad.edge([0, 0, 0], [10, 0, 0])\n', [], 'e', { v1: [0, 0, 0], v2: [10, 0, 0] });
+    if (!res) return;
+    expect(res.got.length).toBeCloseTo(10, 3);
   }, 180000);
 
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {

@@ -45,6 +45,13 @@ def ref_unifySameDomain(shape, args=None):
     return shape.removeSplitter()
 
 
+def ref_edge(shape, args=None):
+    """两点连线。"""
+    a = (args or {})["v1"]
+    b = (args or {})["v2"]
+    return Part.makeLine(FreeCAD.Vector(a[0], a[1], a[2]), FreeCAD.Vector(b[0], b[1], b[2]))
+
+
 def _as_faces(shape):
     items = shape if isinstance(shape, list) else [shape]
     faces = []
@@ -121,6 +128,7 @@ REF_OPS = {
     "wireFromEdges": (ref_wireFromEdges, {}),
     "faceFromWire": (ref_faceFromWire, {}),
     "removeHolesFromFace": (ref_removeHolesFromFace, {}),
+    "edge": (ref_edge, {}),
 }
 
 
@@ -135,6 +143,7 @@ def _metrics(shape):
     return {
         "volume": abs(float(getattr(shape, "Volume", 0.0))),
         "area": float(getattr(shape, "Area", 0.0)),
+        "length": float(getattr(shape, "Length", 0.0)),
         "bbox": [bb.XMin, bb.YMin, bb.ZMin, bb.XMax, bb.YMax, bb.ZMax],
         "centroid": centroid,
     }
@@ -147,7 +156,7 @@ def _run_job(job_path):
     results = []
     for item in job:
         op = item["op"]
-        paths = item.get("inputs") or [item["input"]]
+        paths = item.get("inputs") or ([item["input"]] if item.get("input") else [])
         shapes = []
         for p in paths:
             sh = Part.Shape()
@@ -158,8 +167,14 @@ def _run_job(job_path):
         else:
             if op not in REF_OPS:
                 raise RuntimeError("unknown ref op: %s" % op)
-            fn, args = REF_OPS[op]
-            res = fn(shapes[0] if len(shapes) == 1 else shapes, args)
+            fn, _ = REF_OPS[op]
+            args = item.get("args") or {}
+            if len(shapes) == 0:
+                res = fn(None, args)
+            elif len(shapes) == 1:
+                res = fn(shapes[0], args)
+            else:
+                res = fn(shapes, args)
         if res is None or res.isNull():
             raise RuntimeError("null result for %s" % op)
         m = _metrics(res)
@@ -182,6 +197,8 @@ def main():
                 e1 = Part.makeLine(FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0))
                 e2 = Part.makeLine(FreeCAD.Vector(10, 0, 0), FreeCAD.Vector(10, 10, 0))
                 res = fn([e1, e2], args)
+            elif name == "edge":
+                res = fn(None, {"v1": [0, 0, 0], "v2": [10, 0, 0]})
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),
