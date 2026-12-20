@@ -86,7 +86,11 @@ if (existsSync(ASSETS)) {
     try { assetsBytes[f] = new Uint8Array(readFileSync(p)) } catch { /* ignore dirs */ }
   }
 }
-const convertOpts = { params: {}, assets: assetsBytes, created: '2026-12-20T00:00:00.000Z' }
+const convertOpts = {
+  params: {}, assets: assetsBytes, created: '2026-12-20T00:00:00.000Z',
+  // 与 faijs core conformance runner 对齐的宿主注册自定义库表（registered-lib 用例）。
+  libs: { mylib: { inc: (x: number) => x + 1 } },
+}
 
 function collectCodes(err: any): string[] {
   const codes = new Set<string>()
@@ -166,9 +170,10 @@ for (const id of synIds) {
   const file = join(synDir, `${id}.fai.js`)
   const code = readFileSync(file, 'utf8')
   const t0 = Date.now()
-  const unsupportedReq = (meta.requires ?? []).find((r: string) => r === 'registered-lib')
+  const SUPPORTED_REQUIRES = new Set(['registered-lib'])
+  const unsupportedReq = (meta.requires ?? []).find((r: string) => !SUPPORTED_REQUIRES.has(r))
   if (unsupportedReq) {
-    syntaxItems.push({ id: `syntax/${id}`, id0: id, feature: meta.feature, kind: meta.kind, doc: meta.doc, status: 'gap', detail: `requires ${unsupportedReq}: faijs-freecad rehearsal runtime has no custom-lib registration`, expect: meta.expect, ms: Date.now() - t0 })
+    syntaxItems.push({ id: `syntax/${id}`, id0: id, feature: meta.feature, kind: meta.kind, doc: meta.doc, status: 'gap', detail: `requires ${unsupportedReq}`, expect: meta.expect, ms: Date.now() - t0 })
     if (!args.quiet) console.log(`GAP syntax/${id}`)
     continue
   }

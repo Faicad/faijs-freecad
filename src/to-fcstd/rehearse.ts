@@ -7,6 +7,8 @@
  */
 import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
+import type { LibNamespace } from '@faicad/faijs/runtime-state';
+import { createNodeMeshPorts } from '@faicad/faijs-mesh/node';
 import { asPartName } from '@faicad/faijs/identity';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { exportBrep } from '@faicad/faijs/api/export-brep';
@@ -159,12 +161,20 @@ function ports(assets?: AssetBytesMap): HostPorts {
     fontProvider = new NodeFontProvider(defaultFontPath ? { defaultFontPath } : undefined);
     setFontLoader(fontProvider);
   }
-  const base = { events: { emit: () => {} }, fonts: fontProvider, hostEnv: 'node' } as HostPorts & { assets?: unknown };
+  if (!meshPorts) meshPorts = createNodeMeshPorts();
+  const base = {
+    events: { emit: () => {} }, fonts: fontProvider, hostEnv: 'node',
+    ...meshPorts,
+  } as HostPorts & { assets?: unknown };
   if (assets) base.assets = buildAssetResolver(assets);
   return base;
 }
 
 let fontProvider: NodeFontProvider | null = null;
+let meshPorts: ReturnType<typeof createNodeMeshPorts> | null = null;
+
+/** 宿主注入口的自定义库表（faijs 第三方库注册通道；`mylib` 等由转换调用方提供）。 */
+export type HostLibs = Record<string, LibNamespace>;
 
 /** 三角网格体积（绝对值）与包围盒。 */
 function shapeMetrics(s: Shape): { volume: number; bbox: [number, number, number, number, number, number] } {
@@ -272,6 +282,21 @@ function isShapeLike(v: unknown): v is Shape {
   );
 }
 
+/** 递归判断值是否包含形状对象（用于避免把运行时 Shape 当成标量进 scalars）。 */
+function containsShapeLike(v: unknown, depth = 0, seen = new Set<object>()): boolean {
+  if (isShapeLike(v)) return true;
+  if (!v || typeof v !== 'object' || depth > 4) return false;
+  if (seen.has(v)) return false;
+  seen.add(v);
+  if (Array.isArray(v)) return v.some((x) => containsShapeLike(x, depth + 1, seen));
+  try {
+    for (const val of Object.values(v as object)) {
+      if (containsShapeLike(val, depth + 1, seen)) return true;
+    }
+  } catch { /* 不可枚举对象按无形状处理 */ }
+  return false;
+}
+
 /**
  * 执行 faijs 源码，采集全部变量的形状事实与 BREP 文本。
  *
@@ -286,13 +311,19 @@ export async function rehearse(
   assets?: AssetBytesMap,
   assemblySolveJobs?: AssemblySolveJob[],
   statementOutputs?: Map<string, string[]>,
+  libs?: HostLibs,
 ): Promise<RehearsalFacts> {
   await ensureOcct();
   const out: RehearsalFacts = {
     shapes: new Map(), statementShapes: new Map(), outputs: [], scalars: new Map(),
     edgeSelections: new Map(), faceSelections: new Map(), assemblySolves: new Map(),
   };
-  type LiveReader = { directExecutor?: { getCtxVar?: (name: string) => unknown } };
+  type LiveReader = {
+    directExecutor?: {
+      getCtxVar?: (name: string) => unknown;
+      ctx?: Record<string, unknown>;
+    };
+  };
   const readerOf = (rt: unknown): ((name: string) => unknown) | undefined =>
     (rt as LiveReader).directExecutor?.getCtxVar?.bind((rt as LiveReader).directExecutor);
 
@@ -323,7 +354,7 @@ export async function rehearse(
   };
 
   // 第 1 趟：原样执行，得知哪些输出变量是 Shape（outputs）。
-  const rt1 = createRuntime(ports(assets));
+  const rt1 = createRuntime(ports(assets), libs ? { ...libs } : undefined);
   const readLive = readerOf(rt1);
   const solveJobs = new Map((assemblySolveJobs ?? []).map((j) => [j.stmtId, j]));
   const selectorJobsByStmt = new Map<string, EdgeSelectorJob[]>();
@@ -411,6 +442,27 @@ export async function rehearse(
       if (!(v && typeof v === 'object' && 'positions' in (v as object))) out.scalars.set(String(k), v);
     }
   }
+  // 运行上下文保留全部顶层变量（含纯 JS 常量 / 派生数组对象）；这些值是转换期
+  // 已确定的标量，后续计划期解析参数时可直接使用。形状对象与含形状容器不进 scalars。
+  const liveCtx = (rt1 as unknown as LiveReader).directExecutor?.ctx;
+  if (liveCtx && typeof liveCtx === 'object') {
+    for (const [k, v] of Object.entries(liveCtx)) {
+      if (v === undefined || typeof v === 'function') continue;
+      if (containsShapeLike(v)) {
+        // autoHeal 等返回 { shape, report } 包装对象：把内层 shape 事实登记为 `<var>.shape`。
+        if (v && typeof v === 'object' && !Array.isArray(v)) {
+          const rec = v as Record<string, unknown>;
+          if (isShapeLike(rec.shape)) {
+            try {
+              out.shapes.set(`${k}.shape`, shapeFactsOf(rec.shape, `${k}.shape`));
+            } catch { /* 无法导出时交由计划期显式 gap */ }
+          }
+        }
+        continue;
+      }
+      out.scalars.set(String(k), v);
+    }
+  }
 
   // 兜底：未提供 statementOutputs（或 hook 未触发）时，仍按最终输出解析选择器。
   if (selectorJobs && selectorJobs.length > 0) {
@@ -440,6 +492,7 @@ export async function exportLocalizedBreps(
   params: Record<string, unknown> | undefined,
   specs: { varName: string; placement: { px: number; py: number; pz: number; q0: number; q1: number; q2: number; q3: number } }[],
   assets?: AssetBytesMap,
+  libs?: HostLibs,
 ): Promise<Map<string, string>> {
   await ensureOcct();
   const out = new Map<string, string>();
@@ -452,7 +505,7 @@ export async function exportLocalizedBreps(
     );
     lines.push(`const __fc_lbrep_${i} = cad.exportBrep(__fc_loc_${i})`);
   });
-  const rt = createRuntime(ports(assets));
+  const rt = createRuntime(ports(assets), libs ? { ...libs } : undefined);
   const res = await rt.execute(`${code}\n${lines.join('\n')}\n`, params ? { params } : undefined);
   if (res.failedAt) {
     throw new Error(`faijs localization pass failed at ${res.failedAt.callee}: ${res.failedAt.message}`);
@@ -475,6 +528,7 @@ export async function exportBuilderSketchBreps(
   params: Record<string, unknown> | undefined,
   specs: { builderVar: string; placement: { px: number; py: number; pz: number; q0: number; q1: number; q2: number; q3: number } }[],
   assets?: AssetBytesMap,
+  libs?: HostLibs,
 ): Promise<(string | undefined)[]> {
   await ensureOcct();
   if (specs.length === 0) return [];
@@ -487,7 +541,7 @@ export async function exportBuilderSketchBreps(
     );
     lines.push(`const __fc_bbrep_${i} = cad.exportBrep(__fc_bloc_${i})`);
   });
-  const rt = createRuntime(ports(assets));
+  const rt = createRuntime(ports(assets), libs ? { ...libs } : undefined);
   const res = await rt.execute(`${code}\n${lines.join('\n')}\n`, params ? { params } : undefined);
   if (res.failedAt) {
     throw new Error(`faijs implicit-sketch pass failed at ${res.failedAt.callee}: ${res.failedAt.message}`);

@@ -43,8 +43,10 @@
     "LICENSE"
   ],
   "dependencies": {
+    "@faicad/faijs-mesh": "^0.51.0",
     "@faicad/smlib-wasm": "^0.1.1",
     "@xmldom/xmldom": "^0.9.8",
+    "acorn": "^8.18.0",
     "fflate": "^0.8.3"
   },
   "peerDependencies": {
@@ -56,7 +58,6 @@
     "@faicad/faijs": "^0.51.2",
     "@types/node": "^26.2.0",
     "@types/three": "^0.184.1",
-    "acorn": "^8.18.0",
     "eslint": "^10.12.0",
     "globals": "^17.13.0",
     "occt-wasm": "^5.24.1",

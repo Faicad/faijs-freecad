@@ -30,24 +30,30 @@ import {
   type Vec3,
 } from './ir.js';
 import type { FrontendLine, FrontendResult } from './frontend.js';
-import { evalScalarExpr, isHostRef } from './frontend.js';
-import type { AssemblyTransformFact, RehearsalFacts, ShapeFacts } from './rehearse.js';
+import { evalScalarExpr, evalStaticExpr, isHostRef } from './frontend.js';
+import type { AssemblyTransformFact, HostLibs, RehearsalFacts, ShapeFacts } from './rehearse.js';
 import { fprops, isFreeCadConstraintType } from './xml.js';
 
 /** 建模语句的已知 op（用于账本/非建模分类，未列出的 callee 一律 gap）。 */
 const MODELING_CALLEES = new Set([
   'box', 'cylinder', 'cone', 'sphere', 'wedge', 'torus',
-  'union', 'subtract', 'intersect', 'boolean',
-  'compound', 'createSketch', 'sketch', 'sketchOnPlane', 'profile',
+  'union', 'subtract', 'intersect', 'boolean', 'cut', 'fuse',
+  'compound', 'createSketch', 'sketch', 'sketchOnPlane', 'sketchOnFace', 'sketchOnSurface', 'profile',
   'extrude', 'revolve', 'sweep', 'loft',
   'fillet', 'chamfer', 'shell', 'hole', 'pocket', 'drill', 'punchHole',
   'translate', 'rotate', 'rotate_euler', 'place', 'scale', 'scale3d', 'mirror', 'alignTo', 'applyMatrix', 'pattern',
+  'gridPattern', 'rectangularPattern',
   'beginSketch', 'rect', 'circle', 'build', 'line', 'polyline', 'arc', 'close', 'moveTo', 'lineTo', 'roundedRect', 'polygon', 'slot', 'trapezoid', 'ellipse', 'bspline', 'point',
   'group', 'assembly', 'do_assemble', 'text', 'svgExtrude', 'dxfExtrude', 'screw', 'import_brep', 'copy', 'clone',
+  'importStep', 'load',
   'filletVariable', 'offset2d', 'thicken', 'draft', 'draftPrism', 'split', 'fai_split', 'splitByPlane', 'sectionByPlane',
   'halfSpace', 'surface', 'defeature', 'sew', 'sewAndSolidify', 'solidFromFaces', 'reverseShape', 'unifySameDomain',
   'removeHolesFromFace', 'loftAdvanced', 'sweepRaw', 'fai_drill', 'fai_drill_tapper', 'fai_extrude',
-  'edge', 'circleArc', 'ellipseEdge', 'ellipseArc', 'tangentArc', 'approximatePoints', 'interpolateWithTangents', 'wireFromEdges', 'faceFromWire',
+  'edge', 'circleArc', 'ellipseEdge', 'ellipseArc', 'tangentArc', 'approximatePoints', 'interpolateWithTangents',
+  'curveDegreeElevate', 'curveKnotInsert', 'curveKnotRemove',
+  'wireFromEdges', 'wire', 'faceFromWire', 'makeSolid', 'reverseSurfaceU', 'outerWire', 'faceOnSurface', 'nonPlanarFace', 'liftCurve2d',
+  'locate', 'offset', 'heal', 'simplify', 'fixShape', 'healSolid', 'fixSelfIntersection', 'autoHeal',
+  'complexExtrude', 'twistExtrude', 'roof', 'boss', 'thread', 'convexHull', 'makeBaseBox', 'ellipsoid',
   'import_step', 'fromMesh',
 ]);
 
@@ -64,8 +70,17 @@ const REGISTERED_COMPUTED_CALLEES = new Set([
   'fai_drill', 'fai_drill_tapper', 'thicken', 'draft', 'draftPrism', 'loftAdvanced', 'sweepRaw',
   'screw', 'svgExtrude', 'dxfExtrude',
   'edge', 'circleArc', 'ellipseEdge', 'ellipseArc', 'tangentArc',
-  'wireFromEdges', 'faceFromWire',
+  'wireFromEdges', 'wire', 'faceFromWire', 'makeSolid', 'reverseSurfaceU', 'outerWire', 'faceOnSurface', 'nonPlanarFace', 'liftCurve2d',
+  'approximatePoints', 'interpolateWithTangents', 'curveDegreeElevate', 'curveKnotInsert', 'curveKnotRemove',
+  'sketch', 'sketchOnFace', 'sketchOnSurface', 'halfSpace', 'fai_extrude', 'text', 'removeHolesFromFace',
+  'rotate', 'locate', 'offset', 'heal', 'simplify', 'fixShape', 'healSolid', 'fixSelfIntersection',
+  'complexExtrude', 'twistExtrude', 'roof', 'boss', 'thread', 'convexHull', 'makeBaseBox', 'ellipsoid',
+  'sweep', 'loft',
+  'fromMesh',
 ]);
+
+/** 已登记的多输出 computed op（每个输出变量各自一个 Part::Feature 形状快照）。 */
+const MULTI_OUTPUT_COMPUTED_CALLEES = new Set(['fai_split', 'splitByPlane']);
 
 /** 查询/非建模 op：不产生 FC 对象，也不进 gap（结果只能被转换期求值使用）。 */
 const NON_MODELING_CALLEES = new Set([
@@ -73,6 +88,36 @@ const NON_MODELING_CALLEES = new Set([
   'volume', 'area', 'centerOfMass', 'faceNormal', 'faceNormalAt', 'faceAt', 'edgeAt',
   'section', 'sections', 'compareSections', 'isSolid', 'isValid', 'count', 'findFaces', 'findEdges',
   'getAppearance', 'toMesh', 'triangles',
+  // 查询 / 度量 / 导出 / 诊断 / 装配与 PMI 信息查询：不产生 FC 几何对象，
+  // 结果只供脚本内表达式使用（转换期已由 rehearsal 求值，不参与建模图）。
+  'length', 'bounds3D', 'validateSolid', 'checkShape', 'evolution', 'history', 'lineage',
+  'bandProfiles', 'sliceBandProfiles', 'formatBandProfilesSummary',
+  'profileFromRings', 'sectionsToJson',
+  'exportStl', 'exportBrep', 'exportStep', 'exportStepInfo', 'export3mf',
+  'toSVG', 'toMultiviewSVG', 'toPNG', 'toMultiviewPNG',
+  'isEdge', 'isFace', 'isShell', 'isVertex', 'isWire', 'isCompound', 'isCompSolid', 'isEqual', 'isSameShape',
+  'curveIsPeriodic', 'containsPoint', 'isInside', 'distanceBetween', 'inertia',
+  'linearCenterOfMass', 'volumeCenterOfMass', 'inspectMassProps',
+  'shapeInfo', 'faceDetails', 'edgeDetails', 'projectPointOnEdge', 'projectPointOnFace',
+  'classifyPointOnFace', 'uvFromPoint', 'vertexPosition', 'subShapeCount', 'iterShapes', 'commonCells',
+  'faceCount', 'edgeCount', 'vertexCount', 'shapeType',
+  'jointTrajectory', 'inverseKinematics', 'mechanismDOF',
+  'viewCamera', 'projectView', 'projectSheet', 'setBooleanOperandValidation',
+  'formatThreadHole', 'formatGeneralNote', 'asset',
+  'faceBySelector', 'faceFrame', 'planeFrame',
+  'pmiItems', 'pmiOn', 'pmiDatums', 'pmiThreads', 'pmiGeneralNotes',
+  'pmiGeneralSurfaceTextures', 'pmiLocalSurfaceTextures',
+]);
+
+const PMI_RECEIVER_METHODS = new Set([
+  'addDatum', 'addGeneralNote', 'addGeneralSurfaceTexture', 'addLocalSurfaceTexture',
+]);
+
+/** 形状接收者链式方法（`shape.fillet(...)` 等）：等价于在实参前补 receiver。 */
+const SHAPE_RECEIVER_METHOD_CALLEES = new Set([
+  'fillet', 'chamfer', 'shell', 'filletVariable', 'offset2d', 'thicken', 'draft',
+  'translate', 'rotate', 'rotate_euler', 'scale', 'scale3d', 'mirror', 'pattern',
+  'drill', 'pocket', 'punchHole', 'cut', 'fuse', 'union', 'subtract', 'intersect',
 ]);
 
 const RECEIVER_QUERY_METHODS = new Set([
@@ -873,6 +918,7 @@ function scriptFaceSketchToCanonical(geomsRaw: unknown, constraintsRaw: unknown)
 export interface PlanContext {
   frontend: FrontendResult;
   facts: RehearsalFacts;
+  libs?: HostLibs;
 }
 
 /** beginSketch builder 链在规划期的静态状态（逐条 receiver 语句演进）。 */
@@ -892,11 +938,23 @@ const BUILDER_SHAPE_KINDS = new Set([
 
 /** 执行映射，返回 FcModel；存在未消解 gap 时抛出 FcGapError（带账本）。 */
 export function planFcstd(ctx: PlanContext): FcModel {
-  const { frontend, facts } = ctx;
+  const { frontend, facts, libs } = ctx;
+  const meshVars = new Set<string>();
   const nodes: FcNode[] = [];
   const usedNames = new Set<string>();
   const varToNode = new Map<string, string>();
   const builderStates = new Map<string, SketchBuilderState>();
+  /** 转换期标量环境：脚本参数 + rehearsal 运行上下文里的纯数据变量（数组/对象/标量）。 */
+  const scalarEnv: Record<string, unknown> = {};
+  for (const [k, v] of facts.scalars) {
+    if (typeof v !== 'function') scalarEnv[k] = v;
+  }
+  for (const [k, v] of Object.entries(frontend.paramValues)) scalarEnv[k] = v;
+  /** edgeRef/faceRef 语句产出的引用标记（var → marker）。 */
+  const edgeRefVars = new Map<string, unknown>();
+  const faceRefVars = new Map<string, unknown>();
+  /** 形如 `r.shape` 的派生形状路径 → 已发射节点的 ShapeRef（autoHeal 等包装返回对象）。 */
+  const shapeAliasByExpr = new Map<string, ShapeRef>();
   /** 草图节点名 → 平面法向（作为默认拉伸方向）。 */
   const sketchNormals = new Map<string, Vec3>();
   /** 草图节点名 → 平面原点（up-to 距离计算基准）。 */
@@ -944,18 +1002,52 @@ export function planFcstd(ctx: PlanContext): FcModel {
     const resolveOne = (raw: unknown): ResolveResult => {
       if (isHostRef(raw)) {
         const name = raw.name ?? '';
-        if ((raw.kind === 'var-ref' || raw.kind === 'param-ref') && varToNode.has(name)) {
-          return { ok: true, value: { $shape: varToNode.get(name)!, $var: name } };
+        if (raw.kind === 'var-ref' || raw.kind === 'param-ref') {
+          if (varToNode.has(name)) {
+            return { ok: true, value: { $shape: varToNode.get(name)!, $var: name } };
+          }
+          if (edgeRefVars.has(name)) return { ok: true, value: edgeRefVars.get(name) };
+          if (faceRefVars.has(name)) return { ok: true, value: faceRefVars.get(name) };
+          if (Object.prototype.hasOwnProperty.call(scalarEnv, name)) {
+            const v = scalarEnv[name];
+            return v === undefined ? { ok: false, reason: `unresolved-ref:${name}` } : { ok: true, value: v };
+          }
+          if (meshVars.has(name)) return { ok: true, value: { $mesh: name } };
         }
         if (raw.kind === 'expr-ref') {
           const text = (raw as { text?: unknown }).text;
           if (typeof text !== 'string') return { ok: false, reason: 'expr-ref-missing-text' };
+          const aliased = shapeAliasByExpr.get(text.trim());
+          if (aliased) return { ok: true, value: aliased };
+          const res = evalStaticExpr(text, scalarEnv);
+          if (res.ok) return { ok: true, value: res.value };
           const v = evalScalarExpr(text, frontend.paramValues);
-          if (v === undefined) return { ok: false, reason: `unresolved-expr:${text}` };
-          return { ok: true, value: v };
+          if (v !== undefined) return { ok: true, value: v };
+          return { ok: false, reason: `unresolved-expr:${text}` };
         }
         if (raw.kind === 'call-ref') {
-          const call = raw as unknown as { callee?: unknown; args?: unknown };
+          const call = raw as unknown as { callee?: unknown; args?: unknown; namespace?: unknown };
+          if (typeof call.namespace === 'string' && typeof call.callee === 'string' && Array.isArray(call.args) && libs) {
+            const ns = libs[call.namespace] as Record<string, unknown> | undefined;
+            const fn = ns?.[call.callee];
+            if (typeof fn === 'function') {
+              const callArgs: unknown[] = [];
+              for (let i = 0; i < call.args.length; i++) {
+                const r = resolveOne(call.args[i]);
+                if (!r.ok) return { ok: false, reason: `${r.reason}[${i}]` };
+                callArgs.push(r.value);
+              }
+              try {
+                const value = (fn as (...a: unknown[]) => unknown)(...callArgs);
+                if (value === undefined || typeof value === 'function') {
+                  return { ok: false, reason: `lib-call-unresolved:${call.namespace}.${call.callee}` };
+                }
+                return { ok: true, value };
+              } catch {
+                return { ok: false, reason: `lib-call-failed:${call.namespace}.${call.callee}` };
+              }
+            }
+          }
           if (call.callee === 'edgeRef' && Array.isArray(call.args)) {
             const a0 = call.args[0] as { kind?: unknown; name?: unknown } | undefined;
             const n = call.args[1];
@@ -995,7 +1087,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
         }
         return { ok: true, value: out };
       }
-      return resolveRaw(raw, frontend.paramValues);
+      return resolveRaw(raw, scalarEnv);
     };
     const positional: unknown[] = [];
     for (let i = 0; i < line.positional.length; i++) {
@@ -1893,17 +1985,39 @@ export function planFcstd(ctx: PlanContext): FcModel {
     }
   };
 
-  for (const line of frontend.lines) {
-    currentStmtId = line.id;
+  for (const rawLine of frontend.lines) {
+    currentStmtId = rawLine.id;
+    // 形状接收者链式建模方法（b.fillet(...) / cad.box(...).fillet(...)）：
+    // 等价于把 receiver 作为首个实参的顶层 op，统一走已有 handler。
+    const line = rawLine.receiver && !builderStates.has(rawLine.receiver)
+      && varToNode.has(rawLine.receiver) && SHAPE_RECEIVER_METHOD_CALLEES.has(rawLine.callee)
+      ? {
+        ...rawLine,
+        receiver: undefined,
+        positional: [{ kind: 'var-ref', name: rawLine.receiver }, ...rawLine.positional],
+      }
+      : rawLine;
     try {
     const outVar = line.outputs.length === 1 ? line.outputs[0]! : undefined;
     const callee = line.callee;
     const nodeStart = nodes.length;
     try {
+      // cad_mesh.load 只产出网格中间体（MeshShape），供后续 cad.fromMesh 焊成 BREP；
+      // 自身不产生 FC 对象，记 non-modeling 并保持其输出在 meshVars 供下游解析。
+      if (line.namespace === 'cad_mesh' && callee === 'load') {
+        for (const v of line.outputs) meshVars.add(v);
+        entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
+        continue;
+      }
       // 链式接收者（expandChains 展开出的 `__cN.method(...)`）
       if (line.receiver) {
         if (RECEIVER_QUERY_METHODS.has(callee)) {
           entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
+          continue;
+        }
+        if (PMI_RECEIVER_METHODS.has(callee)) {
+          const recvName = varToNode.get(line.receiver);
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: recvName ? [recvName] : [] });
           continue;
         }
         if (callee === 'do_assemble' || callee === 'solve') {
@@ -2255,12 +2369,15 @@ export function planFcstd(ctx: PlanContext): FcModel {
           break;
         }
         case 'union':
+        case 'fuse':
         case 'subtract':
+        case 'cut':
         case 'intersect': {
           let args = positional;
           if (args.length === 1 && Array.isArray(args[0])) args = args[0] as unknown[];
           const v = singleOut(line);
-          const type = callee === 'union' ? 'Part::Fuse' : callee === 'subtract' ? 'Part::Cut' : 'Part::Common';
+          const type = callee === 'union' || callee === 'fuse' ? 'Part::Fuse'
+            : callee === 'subtract' || callee === 'cut' ? 'Part::Cut' : 'Part::Common';
           emitBinaryChain(line, v, args, type);
           break;
         }
@@ -2307,11 +2424,13 @@ export function planFcstd(ctx: PlanContext): FcModel {
           membersRaw ??= opts.members ?? opts.shapes ?? opts.children;
           if (!Array.isArray(membersRaw) || membersRaw.length === 0) fail(`${callee}-missing-members`);
           const refs = (membersRaw as unknown[]).map((m) => shapeRef(m, `${callee}-member`));
-          const v = singleOut(line);
+          if (line.outputs.length > 1) fail(`${callee}-multi-output-unsupported`);
+          const v = line.outputs[0] ?? (typeof opts.name === 'string' && opts.name.trim().length > 0 ? opts.name.trim() : 'group');
           const memberNodes = refs;
-          assemblyMemberNodes.set(v, memberNodes);
+          if (line.outputs[0]) assemblyMemberNodes.set(line.outputs[0], memberNodes);
           let assemblyBaked = false;
           if (solveSpec) {
+            if (!line.outputs[0]) fail('assembly-no-output');
             const factsForAsm = [...facts.assemblySolves.values()].filter((f) => f.assemblyVar === v);
             if (factsForAsm.length === 0) fail('assembly-constraints-unsolved');
             if (factsForAsm.length > 1) fail('assembly-multiple-solves-unsupported');
@@ -2337,7 +2456,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           props.set('Links', fprops.linkList(refs));
           // 不写 Shape 缓存：group/assembly 的 compound 是结构节点，由 Links 重算。
           pushNode({
-            name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v,
+            name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: line.outputs[0],
             notes: assemblyBaked ? [`assembly-solve-baked:${v}`] : undefined,
           });
           break;
@@ -3238,6 +3357,54 @@ export function planFcstd(ctx: PlanContext): FcModel {
           emitReplicasFuse(line, v, ref, placements);
           break;
         }
+        case 'gridPattern':
+        case 'rectangularPattern': {
+          const ref = shapeRef(positional[0] ?? named.input, `${callee}-input`);
+          let xDirRaw: unknown; let yDirRaw: unknown;
+          let xCountRaw: unknown; let yCountRaw: unknown;
+          let xSpacingRaw: unknown; let ySpacingRaw: unknown;
+          if (callee === 'gridPattern') {
+            xDirRaw = positional[1] ?? named.xDir ?? named.dir1;
+            yDirRaw = positional[2] ?? named.yDir ?? named.dir2;
+            xCountRaw = positional[3] ?? named.xCount ?? named.countX ?? named.nx;
+            yCountRaw = positional[4] ?? named.yCount ?? named.countY ?? named.ny;
+            xSpacingRaw = positional[5] ?? named.xSpacing ?? named.spacingX ?? named.sx;
+            ySpacingRaw = positional[6] ?? named.ySpacing ?? named.spacingY ?? named.sy;
+          } else {
+            const opts = optionsFrom(positional, 1, named);
+            xDirRaw = opts.xDir ?? opts.dirX;
+            yDirRaw = opts.yDir ?? opts.dirY;
+            xCountRaw = opts.xCount ?? opts.countX ?? opts.nx;
+            yCountRaw = opts.yCount ?? opts.countY ?? opts.ny;
+            xSpacingRaw = opts.xSpacing ?? opts.spacingX ?? opts.sx;
+            ySpacingRaw = opts.ySpacing ?? opts.spacingY ?? opts.sy;
+          }
+          const xDir = norm(vec3(xDirRaw ?? ([1, 0, 0] as Vec3), `${callee}.xDir`));
+          const yDir = norm(vec3(yDirRaw ?? ([0, 1, 0] as Vec3), `${callee}.yDir`));
+          const xCount = xCountRaw === undefined ? 1 : num(xCountRaw, `${callee}.xCount`);
+          const yCount = yCountRaw === undefined ? 1 : num(yCountRaw, `${callee}.yCount`);
+          if (!Number.isInteger(xCount) || xCount < 1) fail(`${callee}-invalid-xCount`);
+          if (!Number.isInteger(yCount) || yCount < 1) fail(`${callee}-invalid-yCount`);
+          const xSpacing = xSpacingRaw === undefined ? 0 : num(xSpacingRaw, `${callee}.xSpacing`);
+          const ySpacing = ySpacingRaw === undefined ? 0 : num(ySpacingRaw, `${callee}.ySpacing`);
+          const v = singleOut(line);
+          const placements: FcPlacement[] = [];
+          const idQ = { q0: 0, q1: 0, q2: 0, q3: 1 };
+          for (let i = 0; i < xCount; i++) {
+            for (let j = 0; j < yCount; j++) {
+              const sx = i * xSpacing;
+              const sy = j * ySpacing;
+              placements.push({
+                px: sx * xDir[0] + sy * yDir[0],
+                py: sx * xDir[1] + sy * yDir[1],
+                pz: sx * xDir[2] + sy * yDir[2],
+                ...idQ,
+              });
+            }
+          }
+          emitReplicasFuse(line, v, ref, placements);
+          break;
+        }
         case 'clone': {
           // Phase 1：clone → App::Link（composed 结构引用，不复制几何；§3.2）。
           const v = singleOut(line);
@@ -3388,13 +3555,16 @@ export function planFcstd(ctx: PlanContext): FcModel {
           });
           break;
         }
-        case 'import_step': {
+        case 'importStep':
+        case 'import_step':
+        case 'load': {
           // Phase 3：faijs JS 侧（occt-wasm）读 STEP；运行时零 FreeCAD、不冻结任意未映射 op。
           const opts = optionsFrom(positional, 0, named);
-          const path = typeof opts.path === 'string' && opts.path.trim().length > 0 ? opts.path.trim() : undefined;
-          if (!path) fail('import_step-path-missing');
+          const pathRaw = opts.path ?? opts.file;
+          const path = typeof pathRaw === 'string' && pathRaw.trim().length > 0 ? pathRaw.trim() : undefined;
+          if (!path) fail(`${callee}-path-missing`);
           const v = outVar;
-          if (!v) fail('import_step-no-output');
+          if (!v) fail(`${callee}-no-output`);
           const brep = cacheBrep(v);
           if (!brep) fail(`import_step-asset-missing:${path}`);
           const name = allocName(v);
@@ -3402,7 +3572,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           props.set('Shape', fprops.partShape(`${name}.Shape.brp`));
           pushNode({
             name, type: 'Part::Feature', statementId: line.id, fidelity: 'imported', props, outputVar: v, brep,
-            notes: ['imported:import_step', `asset:${path}`],
+            notes: [`imported:${callee}`, `asset:${path}`],
           });
           break;
         }
@@ -3422,6 +3592,42 @@ export function planFcstd(ctx: PlanContext): FcModel {
             notes: ['imported:import_brep', `asset:${asset}`],
           });
           break;
+        }
+        case 'autoHeal': {
+          shapeRef(positional[0], 'autoHeal-input');
+          const v = singleOut(line);
+          const brep = facts.statementShapes?.get(line.id)?.get(`${v}.shape`)?.brep
+            ?? facts.shapes.get(`${v}.shape`)?.brep;
+          if (!brep) fail('autoHeal-brep-missing');
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Shape', fprops.partShape(`${name}.Shape.brp`));
+          pushNode({
+            name, type: 'Part::Feature', statementId: line.id, fidelity: 'computed', props, outputVar: v, brep,
+            notes: ['op-level-computed:autoHeal', 'op-algorithm:faijs-kernel', 'snapshot-no-link', `source-statement:${line.id}`],
+          });
+          shapeAliasByExpr.set(`${v}.shape`, { $shape: name, $var: v });
+          break;
+        }
+        case 'edgeRef': {
+          const baseVar = shapeVar(positional[0], 'edgeRef-base');
+          shapeRef(positional[0], 'edgeRef-base');
+          const edgeNo = num(positional[1], 'edgeRef.edge');
+          if (!Number.isInteger(edgeNo) || edgeNo < 1) fail('edgeRef-bad-edge');
+          const v = singleOut(line);
+          edgeRefVars.set(v, { $edgeRef: { base: baseVar, edge: edgeNo } });
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
+          continue;
+        }
+        case 'faceRef': {
+          const baseVar = shapeVar(positional[0], 'faceRef-base');
+          shapeRef(positional[0], 'faceRef-base');
+          const faceNo = num(positional[1], 'faceRef.face');
+          if (!Number.isInteger(faceNo) || faceNo < 1) fail('faceRef-bad-face');
+          const v = singleOut(line);
+          faceRefVars.set(v, { $faceRef: { base: baseVar, face: faceNo } });
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
+          continue;
         }
         default:
           fail(MODELING_CALLEES.has(callee) ? `unmapped-op:${callee}` : `unknown-op:${callee}`);
@@ -3448,6 +3654,29 @@ export function planFcstd(ctx: PlanContext): FcModel {
           notes: [`op-level-computed:${callee}`, 'op-algorithm:faijs-kernel', 'snapshot-no-link', `source-statement:${line.id}`],
         });
         entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'computed', objects: [name], reason: `computed-op:${callee}` });
+      } else if (line.outputs.length > 1 && MULTI_OUTPUT_COMPUTED_CALLEES.has(callee)) {
+        const pieces = line.outputs.map((v) => ({
+          v,
+          brep: facts.statementShapes?.get(line.id)?.get(v)?.brep ?? facts.shapes.get(v)?.brep,
+        }));
+        if (pieces.every((p) => typeof p.brep === 'string' && p.brep.length > 0)) {
+          const names: string[] = [];
+          for (const piece of pieces) {
+            const name = allocName(piece.v);
+            const props = baseProps(name);
+            props.set('Shape', fprops.partShape(`${name}.Shape.brp`));
+            pushNode({
+              name, type: 'Part::Feature', statementId: line.id, fidelity: 'computed', props,
+              outputVar: piece.v, brep: piece.brep,
+              notes: [`op-level-computed:${callee}`, 'op-algorithm:faijs-kernel', 'snapshot-no-link', `source-statement:${line.id}`],
+            });
+            names.push(name);
+          }
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'computed', objects: names, reason: `computed-op:${callee}` });
+        } else {
+          gaps.push({ statementId: line.id, callee, reason: `${callee}-computed-brep-missing` });
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'gap', objects: [], reason: `${callee}-computed-brep-missing` });
+        }
       } else {
         gaps.push({ statementId: line.id, callee, reason: e.reason });
         entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'gap', objects: [], reason: e.reason });

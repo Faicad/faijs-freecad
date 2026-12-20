@@ -3,7 +3,7 @@
  */
 import { zipSync } from 'fflate';
 import { analyzeFaijs } from './frontend.js';
-import { rehearse, exportLocalizedBreps, exportBuilderSketchBreps, applyBrepLocation, type AssetBytesMap, type EdgeSelectorJob } from './rehearse.js';
+import { rehearse, exportLocalizedBreps, exportBuilderSketchBreps, applyBrepLocation, type AssetBytesMap, type EdgeSelectorJob, type HostLibs } from './rehearse.js';
 import { IDENTITY_PLACEMENT } from './ir.js';
 import { planFcstd } from './plan.js';
 import { liftToBodies } from './lift.js';
@@ -24,6 +24,8 @@ export interface ConvertToFcstdOptions {
   liftBody?: boolean;
   /** 外部资产表（`import_brep` 的 asset 名 → BREP 字节）；缺失时显式 gap。 */
   assets?: AssetBytesMap;
+  /** 宿主注册的自定义命名空间库（import 的库 binding，如 `{ mylib: { inc } }`）。 */
+  libs?: HostLibs;
 }
 
 export interface ConvertToFcstdResult {
@@ -42,15 +44,19 @@ function collectEdgeSelectorJobs(frontend: ReturnType<typeof analyzeFaijs>): Edg
   for (const line of frontend.lines) {
     if (line.callee !== 'fillet' && line.callee !== 'chamfer' && line.callee !== 'shell') continue;
     const baseRaw = line.positional[0] as { kind?: string; name?: string } | undefined;
-    if (!baseRaw || baseRaw.kind !== 'var-ref' || typeof baseRaw.name !== 'string') continue;
-    const optObj = line.positional[1];
+    let baseVar: string | undefined;
+    if (line.receiver) baseVar = line.receiver;
+    else if (baseRaw && baseRaw.kind === 'var-ref' && typeof baseRaw.name === 'string') baseVar = baseRaw.name;
+    if (!baseVar) continue;
+    const optIdx = line.receiver ? 0 : 1;
+    const optObj = line.positional[optIdx];
     const field = line.callee === 'shell' ? 'openFaces' : 'edges';
     let selRaw: unknown = line.args[field];
     if (selRaw === undefined && optObj && typeof optObj === 'object' && !Array.isArray(optObj)) {
       selRaw = (optObj as Record<string, unknown>)[field];
     }
     if (selRaw === undefined && line.callee === 'shell') {
-      const p1 = line.positional[1];
+      const p1 = line.positional[optIdx];
       if (typeof p1 === 'string' || Array.isArray(p1)) selRaw = p1;
     }
     if (selRaw === undefined) continue;
@@ -60,7 +66,7 @@ function collectEdgeSelectorJobs(frontend: ReturnType<typeof analyzeFaijs>): Edg
       for (const e of selRaw) if (typeof e === 'string') selectors.push(e);
     }
     if (selectors.length > 0) {
-      jobs.push({ stmtId: line.id, baseVar: baseRaw.name, kind: line.callee === 'shell' ? 'face' : 'edge', selectors });
+      jobs.push({ stmtId: line.id, baseVar, kind: line.callee === 'shell' ? 'face' : 'edge', selectors });
     }
   }
   return jobs;
@@ -111,10 +117,11 @@ function toObjectXml(n: FcNode): FcObjectXml {
  *   （Part::Feature 载体 + Shape 缓存 + op 语义 notes），未登记 op 显式 gap。
  */
 export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOptions = {}): Promise<ConvertToFcstdResult> {
-  const frontend = analyzeFaijs(code, { params: opts.params });
-  // 静态命名空间门禁：rehearsal 运行时宿主只装配了 cad 命名空间；cad_mesh 等其它
-  // 命名空间尚无端口注入 → 转换期直接判显式 gap，不把运行期 SEC_FREE_IDENT 当普通失败。
-  const foreignNsLine = frontend.lines.find((l) => l.namespace !== undefined && l.namespace !== 'cad');
+  const frontend = analyzeFaijs(code, { params: opts.params, libs: opts.libs });
+  // 静态命名空间门禁：rehearsal 运行时宿主内置 cad / cad_mesh（以及调用方注册的自定义库）；
+  // 其它尚未装配端口的命名空间 → 转换期直接判显式 gap，不把运行期 SEC_FREE_IDENT 当普通失败。
+  const wiredNamespaces = new Set(['cad', 'cad_mesh', ...Object.keys(opts.libs ?? {})]);
+  const foreignNsLine = frontend.lines.find((l) => l.namespace !== undefined && !wiredNamespaces.has(l.namespace));
   if (foreignNsLine) {
     throw new FcGapError([{
       statementId: foreignNsLine.id,
@@ -132,7 +139,7 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
     const outs = l.outputs.filter((v) => reassignedVars.has(v));
     if (outs.length > 0) statementOutputs.set(l.id, outs);
   }
-  const facts = await rehearse(frontend.specializedCode, opts.params, collectEdgeSelectorJobs(frontend), opts.assets, collectAssemblySolveJobs(frontend), statementOutputs);
+  const facts = await rehearse(frontend.specializedCode, opts.params, collectEdgeSelectorJobs(frontend), opts.assets, collectAssemblySolveJobs(frontend), statementOutputs, opts.libs);
   if (facts.failedAt) {
     const f = facts.failedAt;
     if (f.callee === 'import_brep') {
@@ -173,7 +180,7 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
     }]);
   }
 
-  let model = planFcstd({ frontend, facts });
+  let model = planFcstd({ frontend, facts, libs: opts.libs });
 
   // 运行时门禁 1：发射模板 schema 校验（未登记类型/属性/扩展 → 转换失败，不是 gap）。
   const schemaProblems = validateModelSchema(model);
@@ -190,7 +197,7 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
       if (!pl || pl.tag !== 'placement') throw new Error(`implicit sketch ${n.name} has no Placement`);
       return { builderVar: n.brepFromBuilder!, placement: pl.value };
     });
-    const breps = await exportBuilderSketchBreps(frontend.specializedCode, opts.params, specs, opts.assets);
+    const breps = await exportBuilderSketchBreps(frontend.specializedCode, opts.params, specs, opts.assets, opts.libs);
     hiddenSketches.forEach((n, i) => {
       const local = breps[i];
       if (!local) throw new Error(`faijs implicit-sketch pass produced no BREP for ${n.name}`);
@@ -230,6 +237,7 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
       opts.params,
       toLocalize.map((t) => ({ varName: t.varName, placement: t.placement })),
       opts.assets,
+      opts.libs,
     );
     for (const t of toLocalize) {
       const local = localBreps.get(t.varName);

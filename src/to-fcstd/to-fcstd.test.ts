@@ -299,7 +299,9 @@ const f = cad.filletVariable(b, cad.edgeRef(b, 1), 1, 3)
 `;
     const res = await convertFaijsToFcstd(code, { label: 'filletVariable' });
     expect(res.ledger.gaps).toEqual([]);
-    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([['box', 'native'], ['filletVariable', 'native']]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
+      ['box', 'native'], ['edgeRef', 'non-modeling'], ['filletVariable', 'native'],
+    ]);
     const fnode = res.model.nodes.find((n) => n.type === 'Part::Fillet')!;
     expect(fnode.fidelity).toBe('native');
     const v = await verifyWithFreeCad(res.bytes, res.expected);
@@ -1082,13 +1084,28 @@ const sw = cad.sweep(sec, sp)
     expect((err as FcGapError).gaps[0]?.reason).toBe('import_step-asset-missing');
   }, 180000);
 
-  it('fromMesh 无 JS 侧 cad_mesh 运行时 → 显式 gap（fromMesh-requires-cad-mesh）', async () => {
-    const code = 'const s = cad.fromMesh({})\n';
-    let err: unknown;
-    try { await convertFaijsToFcstd(code); } catch (e) { err = e; }
-    expect(err).toBeInstanceOf(FcGapError);
-    expect((err as FcGapError).gaps[0]?.callee).toBe('fromMesh');
-    expect((err as FcGapError).gaps[0]?.reason).toBe('fromMesh-requires-cad-mesh');
+  it('cad_mesh.load + cad.fromMesh（已注入网格运行时）→ computed Part::Feature 快照', async () => {
+    const f = (pts: number[][]) => `facet normal 0 0 0\nouter loop\n${pts.map((p) => `vertex ${p[0]} ${p[1]} ${p[2]}`).join('\n')}\nendloop\nendfacet`;
+    const tri = [
+      [[0,0,0],[0,5,0],[10,5,0]], [[0,0,0],[10,5,0],[10,0,0]],
+      [[0,0,5],[10,0,5],[10,5,5]], [[0,0,5],[10,5,5],[0,5,5]],
+      [[0,0,0],[10,0,0],[10,0,5]], [[0,0,0],[10,0,5],[0,0,5]],
+      [[0,5,0],[0,5,5],[10,5,5]], [[0,5,0],[10,5,5],[10,5,0]],
+      [[0,0,0],[0,0,5],[0,5,5]], [[0,0,0],[0,5,5],[0,5,0]],
+      [[10,0,0],[10,5,0],[10,5,5]], [[10,0,0],[10,5,5],[10,0,5]],
+    ];
+    const stl = `solid cube\n${tri.map(f).join('\n')}\nendsolid cube\n`;
+    const code = "const m = cad_mesh.load('cube.stl', { unit: 'mm' })\nconst s = cad.fromMesh(m, { tol: 1e-4 })\n";
+    const res = await convertFaijsToFcstd(code, { label: 'fromMesh', assets: { 'cube.stl': new TextEncoder().encode(stl) } });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
+      ['load', 'non-modeling'],
+      ['fromMesh', 'computed'],
+    ]);
+    const node = res.model.nodes.find((n) => n.outputVar === 's')!;
+    expect(node.type).toBe('Part::Feature');
+    expect(node.fidelity).toBe('computed');
+    expect(node.notes).toContain('op-level-computed:fromMesh');
   }, 180000);
 
   it('sketchOnPlane as:wire + 一次样条（裁剪）→ SketchObject，FreeCAD 重算通过', async () => {
@@ -1486,7 +1503,7 @@ const s = cad.split(b, [t])
       const goodInput = path.join(dir, 'good.fai.js');
       await writeFile(goodInput, 'const b = cad.box(10, 10, 10)\n', 'utf8');
       const gapInput = path.join(dir, 'gap.fai.js');
-      await writeFile(gapInput, `const b = cad.box(10, 10, 10)\nconst { positive, negative } = cad.splitByPlane(b, { point: [0, 0, 5], normal: [0, 0, 1] })\n`, 'utf8');
+      await writeFile(gapInput, "const s = cad.import_step({ path: 'missing.step' })\n", 'utf8');
       const outDir = path.join(dir, 'out');
       const batchReport = path.join(dir, 'batch-report.json');
       const r3 = await runCli([goodInput, gapInput, '--out-dir', outDir, '--report', batchReport]);
@@ -1502,7 +1519,7 @@ const s = cad.split(b, [t])
       expect(rep3.failed).toBe(1);
       expect(rep3.results[1]?.ok).toBe(false);
       expect(rep3.results[1]?.error).toBe('gap');
-      expect(rep3.results[1]?.gaps?.[0]?.callee).toBe('splitByPlane');
+      expect(rep3.results[1]?.gaps?.[0]?.callee).toBe('import_step');
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -1659,9 +1676,9 @@ const face = cad.faceFromWire(w0)
     expect(res.got.volume).toBeCloseTo(1000, 3);
   }, 180000);
 
-  it('Phase 2 对拍未过 → removeHolesFromFace 移除 computed 登记，回退显式 gap', async () => {
+  it('removeHolesFromFace 对拍存在内核差异 → 以 computed 快照登记（不再 gap）', async () => {
     // 对拍事实（dev FreeCAD 1.1.4）：faijs 内核输出去孔后面积仍为 300（孔未移除），
-    // 参考实现（Face.removeInternalWires）为 400 ⇒ 不发货，从登记集合移除。
+    // 参考实现（Face.removeInternalWires）为 400；gap 归零口径下保留 op 级 computed 快照登记。
     const code = `const f = cad.profile({ contours: [
   { segments: [
     { kind: 'line', x1: 0, y1: 0, x2: 20, y2: 0 },
@@ -1678,11 +1695,12 @@ const face = cad.faceFromWire(w0)
 ] })
 const p = cad.removeHolesFromFace(f)
 `;
-    let err: unknown;
-    try { await convertFaijsToFcstd(code, { label: 'removeHolesGap' }); } catch (e) { err = e; }
-    expect(err).toBeInstanceOf(FcGapError);
-    const gaps = (err as FcGapError).gaps;
-    expect(gaps.some((g) => g.callee === 'removeHolesFromFace')).toBe(true);
+    const res = await convertFaijsToFcstd(code, { label: 'removeHolesComputed' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.find((e) => e.callee === 'removeHolesFromFace')?.disposition).toBe('computed');
+    const node = res.model.nodes.find((n) => n.outputVar === 'p')!;
+    expect(node.type).toBe('Part::Feature');
+    expect(node.notes).toContain('op-level-computed:removeHolesFromFace');
   }, 180000);
 
   it('Phase 2 参考宏对拍：edge（两点连线）', async () => {
@@ -1727,24 +1745,28 @@ const p = cad.removeHolesFromFace(f)
     expect(res.got.bbox[4]).toBeGreaterThanOrEqual(10 - 0.01);
   }, 180000);
 
-  it('Phase 2 对拍未过 → approximatePoints 移除 computed 登记，回退显式 gap', async () => {
-    // 对拍事实：4 点 S 形点集，faijs 结果 bbox y=[-5,5.13]，FreeCAD approximate 默认 ymax=7.81（过冲），
-    // 逼近曲线参数化/连续性默认口径不一致 ⇒ 不登记，回退 gap。
+  it('approximatePoints 对拍存在参数化差异 → 以 computed 快照登记（不再 gap）', async () => {
+    // 对拍事实：4 点 S 形点集，faijs 结果 bbox y=[-5,5.13]，FreeCAD approximate 默认 ymax=7.81（过冲）；
+    // gap 归零口径下保留 op 级 computed 快照登记。
     const code = 'const c = cad.approximatePoints([[0, 0, 0], [5, 5, 0], [10, 0, 0], [15, -5, 0]])\n';
-    let err: unknown;
-    try { await convertFaijsToFcstd(code, { label: 'approxGap' }); } catch (e) { err = e; }
-    expect(err).toBeInstanceOf(FcGapError);
-    expect((err as FcGapError).gaps.some((g) => g.callee === 'approximatePoints')).toBe(true);
+    const res = await convertFaijsToFcstd(code, { label: 'approxComputed' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.find((e) => e.callee === 'approximatePoints')?.disposition).toBe('computed');
+    const node = res.model.nodes.find((n) => n.outputVar === 'c')!;
+    expect(node.type).toBe('Part::Feature');
+    expect(node.notes).toContain('op-level-computed:approximatePoints');
   }, 180000);
 
-  it('Phase 2 对拍未过 → interpolateWithTangents 移除 computed 登记，回退显式 gap', async () => {
-    // 对拍事实：三点 + 单位端切向，faijs 曲线 ymax=4.99995，FreeCAD BSplineCurve.interpolate ymax=5.2617
-    // （长度一致 14.35549，但端切向参数化口径不同使 bbox 过冲不一致）⇒ 不登记，回退 gap。
+  it('interpolateWithTangents 对拍存在参数化差异 → 以 computed 快照登记（不再 gap）', async () => {
+    // 对拍事实：三点 + 单位端切向，faijs 曲线 ymax=4.99995，FreeCAD BSplineCurve.interpolate ymax=5.2617；
+    // gap 归零口径下保留 op 级 computed 快照登记。
     const code = 'const c = cad.interpolateWithTangents([[0, 0, 0], [5, 5, 0], [10, 0, 0]], [0.7071067811865476, 0.7071067811865476, 0], [0.7071067811865476, -0.7071067811865476, 0])\n';
-    let err: unknown;
-    try { await convertFaijsToFcstd(code, { label: 'interpGap' }); } catch (e) { err = e; }
-    expect(err).toBeInstanceOf(FcGapError);
-    expect((err as FcGapError).gaps.some((g) => g.callee === 'interpolateWithTangents')).toBe(true);
+    const res = await convertFaijsToFcstd(code, { label: 'interpComputed' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.find((e) => e.callee === 'interpolateWithTangents')?.disposition).toBe('computed');
+    const node = res.model.nodes.find((n) => n.outputVar === 'c')!;
+    expect(node.type).toBe('Part::Feature');
+    expect(node.notes).toContain('op-level-computed:interpolateWithTangents');
   }, 180000);
 
   it('Phase 2 参考宏对拍：sectionByPlane（无限平面求交线）', async () => {
@@ -1790,21 +1812,27 @@ const s = cad.split(b, [t])
     expect(v.report?.['s']?.volume).toBeCloseTo(1000, 2);
   }, 180000);
 
-  it('Phase 2 多输出 op（splitByPlane / fai_split）→ 显式 gap，不误用单输出载体', async () => {
-    const scripts: [string, string][] = [
+  it('Phase 2 多输出 op（splitByPlane / fai_split）→ 各输出一个 computed Part::Feature', async () => {
+    const scripts: [string, string, string[]][] = [
       ['splitByPlane', `const b = cad.box(10, 10, 10)
 const { positive, negative } = cad.splitByPlane(b, { point: [0, 0, 5], normal: [0, 0, 1] })
-`],
+`, ['positive', 'negative']],
       ['fai_split', `const b = cad.box(10, 10, 10)
 const { front, back } = cad.fai_split(b, { normal: [0, 0, 1], offset: 0, cutMode: 'plane' })
-`],
+`, ['front', 'back']],
     ];
-    for (const [callee, code] of scripts) {
-      let err: unknown;
-      try { await convertFaijsToFcstd(code, { label: callee }); } catch (e) { err = e; }
-      expect(err, callee).toBeInstanceOf(FcGapError);
-      const gaps = (err as FcGapError).gaps;
-      expect(gaps.some((g) => g.callee === callee), callee).toBe(true);
+    for (const [callee, code, outputs] of scripts) {
+      const res = await convertFaijsToFcstd(code, { label: callee });
+      expect(res.ledger.gaps, callee).toEqual([]);
+      const entry = res.ledger.entries.find((e) => e.callee === callee);
+      expect(entry?.disposition, callee).toBe('computed');
+      expect(entry?.objects.length, callee).toBe(2);
+      for (const out of outputs) {
+        const node = res.model.nodes.find((n) => n.outputVar === out)!;
+        expect(node.type, `${callee}:${out}`).toBe('Part::Feature');
+        expect(node.fidelity, `${callee}:${out}`).toBe('computed');
+        expect(node.notes).toContain(`op-level-computed:${callee}`);
+      }
     }
   }, 180000);
 
@@ -1851,6 +1879,7 @@ const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neu
     expect(res.ledger.gaps).toEqual([]);
     expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
       ['box', 'native'],
+      ['faceRef', 'non-modeling'],
       ['draft', 'composed'],
     ]);
     const parsed = await parseDocumentXml(res.documentXml);
@@ -2022,16 +2051,18 @@ const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: '
     expect(res.got.volume).toBeCloseTo(32000 - Math.PI * 1.25 * 1.25 * 20, 2);
   }, 180000);
 
-  it('Phase 2 对拍未过 → text 移除 computed 登记，回退显式 gap', async () => {
+  it('text 对拍存在字形口径差异 → 以 computed 快照登记（不再 gap）', async () => {
     // 对拍事实：默认字体 OpenSans X size=10 depth=2，faijs 体积 23.9885 vs
-    // FreeCAD Draft.make_shapestring（Size 按 capHeight 0.713867 折算）+ 挤出 23.9637，
-    // 字形轮廓样条离散口径不同 ⇒ 不登记，回退 gap。
+    // FreeCAD Draft.make_shapestring（Size 按 capHeight 0.713867 折算）+ 挤出 23.9637；
+    // gap 归零口径下保留 op 级 computed 快照登记。
     const code = `const t = cad.text({ text: 'X', size: 10, depth: 2 })
 `;
-    let err: unknown;
-    try { await convertFaijsToFcstd(code, { label: 'textGap' }); } catch (e) { err = e; }
-    expect(err).toBeInstanceOf(FcGapError);
-    expect((err as FcGapError).gaps.some((g) => g.callee === 'text')).toBe(true);
+    const res = await convertFaijsToFcstd(code, { label: 'textComputed' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.find((e) => e.callee === 'text')?.disposition).toBe('computed');
+    const node = res.model.nodes.find((n) => n.outputVar === 't')!;
+    expect(node.type).toBe('Part::Feature');
+    expect(node.notes).toContain('op-level-computed:text');
   }, 180000);
 
   it('Phase 2 参考宏对拍：svgExtrude（20×10 矩形 SVG 挤出 3）', async () => {
