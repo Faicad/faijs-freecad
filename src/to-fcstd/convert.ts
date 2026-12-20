@@ -8,15 +8,14 @@ import { IDENTITY_PLACEMENT } from './ir.js';
 import { planFcstd } from './plan.js';
 import { liftToBodies } from './lift.js';
 import { buildDocumentXml, buildGuiDocumentXml, fprops, type FcObjectXml } from './xml.js';
-import { verifyFcstdDocument, verifyFcstdEntries } from './verify.js';
+import { validateModelSchema } from './schema.js';
+import { verifyFcstdDocument, verifyFcstdEntries } from './selfcheck.js';
 import type { FcLedger, FcModel, FcNode } from './ir.js';
 import { FcGapError } from './ir.js';
 
 export interface ConvertToFcstdOptions {
   /** 转换期参数覆盖（参数特化）。 */
   params?: Record<string, unknown>;
-  /** 未映射 op 是否允许降级为 frozen Part::Feature（D1 默认严格 false）。 */
-  allowFrozen?: boolean;
   /** 文档 Label（默认 'faijs'）。 */
   label?: string;
   /** 固定 CreationDate/Label 用于确定性测试。 */
@@ -107,8 +106,9 @@ function toObjectXml(n: FcNode): FcObjectXml {
 /**
  * 把一份 faijs 源码转换为 `.FCStd` 字节。
  *
- * - 静态映射表无法覆盖的语句默认抛 {@link FcGapError}（不产生半成品文件）；
- * - `allowFrozen: true` 时此类语句（单输出且有 BREP）降级为 `Part::Feature` 冻结形状并记账。
+ * - 静态映射表无法覆盖的语句一律抛 {@link FcGapError}（不产生半成品文件）；
+ * - S-A 定稿：已删除 `allowFrozen` 通用冻结兜底；无原生对象的已登记 op 走 `computed`
+ *   （Part::Feature 载体 + Shape 缓存 + op 语义 notes），未登记 op 显式 gap。
  */
 export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOptions = {}): Promise<ConvertToFcstdResult> {
   const frontend = analyzeFaijs(code, { params: opts.params });
@@ -121,7 +121,13 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
     throw new Error(`faijs execution failed at ${f.callee} (line ${f.lineNo ?? '?'}): ${f.message}`);
   }
 
-  let model = planFcstd({ frontend, facts, options: { allowFrozen: opts.allowFrozen === true } });
+  let model = planFcstd({ frontend, facts });
+
+  // 运行时门禁 1：发射模板 schema 校验（未登记类型/属性/扩展 → 转换失败，不是 gap）。
+  const schemaProblems = validateModelSchema(model);
+  if (schemaProblems.length > 0) {
+    throw new Error(`faijs → FCStd template schema check failed: ${schemaProblems.join('; ')}`);
+  }
 
   // 隐式草图（beginSketch 终端，无 JS 变量）没有现成 Shape 事实：转换期追加 `.build()` 导出局部 BREP 缓存。
   // SketchObject 无 Shape 缓存时 FreeCAD 读盘会丢弃 Placement（实测），所以缓存必须补齐。

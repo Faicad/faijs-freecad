@@ -4,14 +4,15 @@
  *
  * 用法：
  *   faijs-freecad-to-fcstd <input.fai.js> [more.fai.js ...] [-o <out.FCStd> | --out-dir <dir>]
- *     [--params k=v,k2=2.5] [--allow-frozen] [--verify-freecad] [--report report.json]
+ *     [--params k=v,k2=2.5] [--lift-body] [--verify-freecad] [--report report.json] [--assets <dir>]
  *
- * 严格模式下任何未映射/不可表达语句 → 打印 gap 明细、退出码 1、（`--allow-frozen` 例外）
- * 不产生输出文件。批量模式逐一转换，单个失败不阻断其它文件，最终有任一失败则 exit 1。
+ * 任何未映射/不可表达语句 → 打印 gap 明细、退出码 1、不产生输出文件（S-A：无 --allow-frozen 兜底）。
+ * 批量模式逐一转换，单个失败不阻断其它文件，最终有任一失败则 exit 1。
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { convertFaijsToFcstd, type ConvertToFcstdResult } from './convert.js';
+import { ledgerCoverage, formatCoverage, type DispositionCounts, type CoverageReport } from './coverage.js';
 import { FcGapError } from './ir.js';
 import type { AssetBytesMap } from './rehearse.js';
 import { verifyWithFreeCad } from './verify.js';
@@ -21,7 +22,6 @@ interface CliArgs {
   out?: string;
   outDir?: string;
   params: Record<string, number | string | boolean>;
-  allowFrozen: boolean;
   liftBody: boolean;
   verifyFreeCad: boolean;
   report?: string;
@@ -29,7 +29,7 @@ interface CliArgs {
 }
 
 function parseArgs(argv: string[]): CliArgs {
-  const args: CliArgs = { inputs: [], params: {}, allowFrozen: false, liftBody: false, verifyFreeCad: false };
+  const args: CliArgs = { inputs: [], params: {}, liftBody: false, verifyFreeCad: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === '-o' || a === '--out') {
@@ -46,8 +46,6 @@ function parseArgs(argv: string[]): CliArgs {
         const n = Number(vs);
         args.params[k] = vs !== '' && Number.isFinite(n) ? n : vs === 'true' ? true : vs === 'false' ? false : vs;
       }
-    } else if (a === '--allow-frozen') {
-      args.allowFrozen = true;
     } else if (a === '--lift-body') {
       args.liftBody = true;
     } else if (a === '--verify-freecad') {
@@ -57,7 +55,7 @@ function parseArgs(argv: string[]): CliArgs {
     } else if (a === '--assets') {
       args.assetsDir = argv[++i];
     } else if (a === '-h' || a === '--help') {
-      console.log('usage: faijs-freecad-to-fcstd <input.fai.js> [more...] [-o <out.FCStd> | --out-dir <dir>] [--params k=v,...] [--allow-frozen] [--lift-body] [--verify-freecad] [--report report.json] [--assets <dir>]');
+      console.log('usage: faijs-freecad-to-fcstd <input.fai.js> [more...] [-o <out.FCStd> | --out-dir <dir>] [--params k=v,...] [--lift-body] [--verify-freecad] [--report report.json] [--assets <dir>]');
       process.exit(0);
     } else if (!a.startsWith('-')) {
       args.inputs.push(a);
@@ -75,17 +73,15 @@ interface BatchEntry {
   input: string;
   out?: string;
   ok: boolean;
-  counts?: { native: number; rebuilt: number; frozen: number; datum: number; gap: number };
+  counts?: DispositionCounts;
+  coverage?: CoverageReport;
   gaps?: { statementId: string; callee: string; reason: string }[];
   error?: string;
 }
 
-function ledgerCounts(res: ConvertToFcstdResult): NonNullable<BatchEntry['counts']> {
-  const counts = { native: 0, rebuilt: 0, frozen: 0, datum: 0, gap: 0 };
-  for (const e of res.ledger.entries) {
-    if (e.disposition === 'native' || e.disposition === 'rebuilt' || e.disposition === 'frozen' || e.disposition === 'datum' || e.disposition === 'gap') counts[e.disposition]++;
-  }
-  return counts;
+function ledgerCounts(res: ConvertToFcstdResult): { counts: DispositionCounts; coverage: CoverageReport } {
+  const coverage = ledgerCoverage(res.ledger);
+  return { counts: coverage.counts, coverage };
 }
 
 async function main(): Promise<void> {
@@ -109,12 +105,11 @@ async function main(): Promise<void> {
       const code = readFileSync(input, 'utf8');
       const res = await convertFaijsToFcstd(code, {
         params: args.params,
-        allowFrozen: args.allowFrozen,
         liftBody: args.liftBody,
         label: base,
         assets,
       });
-      const counts = ledgerCounts(res);
+      const { counts, coverage } = ledgerCounts(res);
       if (args.verifyFreeCad) {
         const v = await verifyWithFreeCad(res.bytes, res.expected);
         if (v.ran && !v.ok) {
@@ -125,11 +120,11 @@ async function main(): Promise<void> {
       if (args.outDir && !existsSync(args.outDir)) mkdirSync(args.outDir, { recursive: true });
       writeFileSync(outPath, res.bytes);
       if (!batch) singleLedger = res.ledger;
-      results.push({ input, out: outPath, ok: true, counts });
-      console.log(`wrote ${outPath}: ${res.model.nodes.length} object(s) — native=${counts.native} rebuilt=${counts.rebuilt} frozen=${counts.frozen} gap=0`);
+      results.push({ input, out: outPath, ok: true, counts, coverage });
+      console.log(`wrote ${outPath}: ${res.model.nodes.length} object(s) — ${formatCoverage(coverage)}`);
     } catch (e) {
       if (e instanceof FcGapError) {
-        console.error(`conversion refused: ${e.gaps.length} gap(s) (strict mode; use --allow-frozen to freeze supported shapes)`);
+        console.error(`conversion refused: ${e.gaps.length} gap(s) (S-A strict mode; no allow-frozen fallback)`);
         for (const g of e.gaps) console.error(`  - ${g.statementId} ${g.callee}: ${g.reason}`);
         results.push({ input, ok: false, gaps: e.gaps.map((g) => ({ statementId: g.statementId, callee: g.callee, reason: g.reason })), error: 'gap' });
       } else {

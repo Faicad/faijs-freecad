@@ -1,0 +1,382 @@
+# faijs → FCStd 映射方案（v6 / S-A 定稿：运行时零 FreeCAD 依赖；原生对象优先 + 登记 computed；禁止 BREP 冻结）
+
+日期：2026-12-20 ｜ 方向：`.fai.js`（faijs 模型脚本）→ `.FCStd`（FreeCAD 文档）
+
+状态：方案 v6（2026-12-20 需求方拍板 S-A 并定稿：无 scripted、无 FCStd 内嵌 Python 执行、无 frozen 通用兜底；Phase 0 主体已实施）｜ 替代：本文件 v2–v5 稿与 `2026-12-19-faijs-to-fcstd-plan.md` 的兜底口径
+
+依赖：`@faicad/faijs` 0.51.2（转换运行时）；FreeCAD 1.1.4 `freecadcmd.exe`（**仅开发期验证、模板生成与参考计算**，直接执行宏，不需安装任何 Mod/add-on）
+
+---
+
+## 0. 最高需求（需求定义 · 用户原话）
+
+> 为什么需要这个add-on Mod，我很不喜欢它。
+>
+> 本项目需要能够在手机端/web端运行，只是开发的时候连接freecad做验证。
+>
+> 这和把faijs转换为fusion360格式完全不同。fusion360是闭源软件，只能在安装了该软件的电脑上运行转换程序。所以你需要实现的是运行时不依赖freecad的方案。
+
+补充口径（2026-12-20 第二轮，用户原话）：
+
+> 你可以用freecad的python宏，但不能是一个需要安装的mod。且禁止用所谓的brep冻结。
+>
+> 这是之前的要求：
+> 要尽量用freecad自己的api呀，而不是导出brep，那样不算解决呀。你什么都不做，也可以导出brep的呀。，你去参考装配的do_assemble，freecad如果不支持本项目的装配/拓扑或者其他特性，就把结果算出来给它。这才是合理的做法，不是给brep。 双方底层都是OCCT，所以op层面的问题，绝对都可以解决。
+
+更正（2026-12-20 第三轮，用户原话）：
+
+> 你理解不正确。fcstd本身可以嵌入python。你生成py代码是可以的。但是不能运行时依赖freecad。
+
+本节是**最高要求**，与本文其它任何原则或历史方案冲突时以本节为准。形式化为六条硬约束：
+
+- **R1 运行时零 FreeCAD 依赖**：转换器（`.fai.js` → `.FCStd` 字节）必须与 faijs 同环境运行——Node、浏览器/Web、手机端 JS 运行时（occt-wasm 等 JS 内核）。不得启动 `freecadcmd`/`FreeCADCmd` 进程，不得 `import FreeCAD`/`OCC`，不得读取本机 FreeCAD 安装，不得因「本机有 FreeCAD」改变输出。
+- **R2 FreeCAD 仅限开发期**：`freecadcmd` 只出现在开发/CI 的验证脚本、模板/夹具生成脚本与参考计算宏里。转换结果由转换期静态映射表与 JS 内核 OCCT 计算唯一决定。
+- **R3 产物是原生 FCStd**：输出能被 FreeCAD 直接打开；由 FreeCAD 自带对象组成，文件自包含（S-A 定稿：不生成 FCStd 内嵌 Python，见 §0.1）。
+- **R4 不装 Mod、不依赖外部预装模块**：**禁止**要求用户安装 `faijs_ops` 之类 add-on/Mod，禁止代码或依赖放在 FCStd 之外靠用户机器预装模块才能运行。S-A 定稿：本方案不生成/内嵌可执行 Python（FreeCAD 1.1.4 实测 FCStd 内 `.py` 不会被加载，见 §0.1）；若未来重启内嵌路线，必须先满足 §0.1 记录的可执行性证据。
+- **R5 禁止「BREP 冻结」**：不得把 faijs `exportBrep` 导出的 BREP 文本塞进通用 `Part::Feature` 当作未支持 op 的解决方案；旧的通用 `--allow-frozen` 降级与 v3 的 `baked` 处置废除。
+- **R6 op 层全量解决**：参考 `do_assemble`——faijs 求解出成员刚体变换，转换器把它写进**成员原生的 `Placement`**，成员对象类型与链接不变。FreeCAD 有原生对象的用 FreeCAD 原生对象表达；FreeCAD 没有原生对象或原生参数覆盖不了的，按该 op 的 OCCT 语义算出结果交给它：或写回对应原生对象的属性（`computed`），写回对应原生对象属性（`computed`）；无对应原生对象类型时，由转换期 faijs JS 内核按该 op 的 OCCT 语义算出结果写入已登记的 `Part::Feature` 载体（仍是 op 级 `computed`，不是未映射 op 的 BREP 兜底）。双方底层都是 OCCT，op 层面的问题都在 op 层解决。
+
+**历史方案处置：**
+
+| 设计 | 处置 | 原因 |
+| --- | --- | --- |
+| `scripts/fcstd-builder.py` / `freecadcmd` 作为**运行时**发射路径 | **否决** | R1：运行时不得依赖 FreeCAD 进程 |
+| FreeCAD Python 宏（`freecadcmd` 直接执行 `.py`） | **允许，仅开发期** | R2/R4：模板生成、参考实现、校验 |
+| `faijs_ops` add-on（需安装进 FreeCAD 的 Mod） | **否决** | R4：不得是需要安装的 Mod |
+| `scripted`（内嵌 Python 的脚本化特征） | **废除（S-A 拍板）**：FreeCAD 1.1.4 实测 FCStd 内 `.py` 不会被加载执行 | §0.1；改用登记的 `computed` 载体或 gap |
+| `computed`（do_assemble 模式：结果写回原生对象属性） | **保留**：运行时 JS 内核计算；dev 期 FreeCAD Python 宏参考对拍 | R1、R6 |
+| `baked`（v3：faijs BREP 写 `Part::Feature` 兜底） | **废除** | R5：brep 冻结 |
+
+v2 中仍然有效的部分（原生对象优先、文档结构不塌缩、静态映射表、几何签名选择器、账本诚实、dev 重算校验）全部继承。
+
+### 0.1 S-A 决策记录（2026-12-20 拍板）
+
+交接审查实测（FreeCAD 1.1.4，隔离用户配置、无任何用户宏/Mod）：把 `faijs_embedded_ops.py` 写进 FCStd zip 根、`Part::FeaturePython` 的 Proxy 指向它，打开即报 `ImportError: module not permitted: faijs_embedded_ops`；FreeCAD 官方文档也说明 FCStd 不保存可执行代码、`App::PropertyFileIncluded` 只还原文件不执行、`PropertyPythonObject::Restore` 只导入 `sys.modules` / FreeCAD `Mod` / `Macro` 目录里的模块。
+
+需求方在 2026-12-20 拍板 **S-A**：
+
+- **不装 Mod、不生成 FCStd 内嵌 Python、不启用 `scripted`**（S-B/S-C 落选；`Part::FeaturePython` 代理方案作废）。
+- op 的处置只允许：`native` / `composed` / `rebuilt` / `computed` / `imported` / `gap`（外加 `datum` / `non-modeling`）。
+- `computed` = 转换期由 faijs JS 内核按 op 语义算出结果：有对应 FreeCAD 原生对象/属性的写回其属性（`Placement` / `Shape` / 原生参数，如 `do_assemble`）；无对应对象类型的已登记 op 写入 `Part::Feature` 载体（带 Shape 缓存），账本 notes 记 `op-level-computed:<op>`、`op-algorithm:faijs-kernel`、`source-statement:<id>`。一次性静态快照，不声称可参数重算，**不属于** R5 禁止的「未映射 op 把 faijs 整段 `exportBrep` 塞进通用 `Part::Feature` 兜底」。
+- 代价：原计划走 `scripted` 的 op 不能在 FreeCAD 里改参数重算；能原生表达的仍走原生，其余由 faijs 内核算出结果交给 FreeCAD。
+- `frozen` / `--allow-frozen` / `baked` 全部废除；旧账本里的 `frozen` 仅读兼容（映射 `legacy-raw-frozen`，不进 `computed` 统计）。
+
+---
+
+## 1. 合法路径的界限
+
+### 1.1 三类合法表达（S-A）
+
+| 处置 | 何时用 | 几何从哪来 | FreeCAD 里是什么 | 改参数能否重算 | 计入原生覆盖 |
+| --- | --- | --- | --- | --- | --- |
+| `native` | FreeCAD 有等价原生对象且参数完整可表达 | 转换期只写参数，FreeCAD 重算 | 原生对象本身（`Part::Box`/`Part::Extrusion`/`Part::Fillet`/`Sketcher::SketchObject` …） | 是 | 是 |
+| `composed` | 需要多个原生对象 + 链接才能表达（Body 岛、草图+拉伸、组合特征、容器语句） | 同上；或多对象拆分 | 多个原生对象 + 链接 | 是 | 是 |
+| `rebuilt` | 原生对象能装下但只能重建语义（如 Sketch 丢约束、装配求解位姿写回 `Placement`） | 转换期写出重建结果/位姿 | 原生对象 | 部分/否 | 否 |
+| `computed` | 原生对象参数表达不了，或该 op 已在 §4 登记为 op 级 computed（无对应对象类型、由 faijs 内核按 op 语义算出结果） | 转换期 OCCT：运行时 `@faicad/faijs` JS 内核（occt-wasm）；dev 参考 FreeCAD Python 宏对拍 | 对应原生对象属性，或无对应类型时的 `Part::Feature` 载体（带 Shape 缓存 + op 语义 notes） | 否（一次性快照） | 否 |
+| `imported` | 外部资产原样读入（`import_brep`） | 资产字节 + JS 读入 | `Part::Feature` + Shape | 否 | 否 |
+| `gap` | 无法静态判定、未登记或表达不了 | — | 不发射；转换失败、不写 .FCStd | — | — |
+| **禁止：BREP 冻结** | 任意未映射 op 的通用兜底（旧 `frozen`） | faijs `exportBrep` 文本 | 通用 `Part::Feature`，丢失 op 语义 | 否 | —（已废除） |
+
+**处置判定顺序（唯一，§4 每行必须能由它推出单一结果）：**
+
+1. 外部资产原样读入 → `imported`；查询/外观方法 → `non-modeling`；`VarSet`/基准 → `datum`。
+2. FreeCAD 有等价原生对象或原生对象组合，且参数完整可表达 → `native`（单对象）/ `composed`（多对象 + 链接）。
+3. 原生对象存在但参数表达不了（结果由转换期 OCCT 按 op 语义算出写入该对象属性），或该 op 已在 §4 登记为 `computed`（如 `do_assemble` 的 `Placement`、`copy` 的独立快照、无对应对象类型的已登记 op 用 `Part::Feature` 载体）→ `computed`。
+4. 都不行 → `gap`（写明 reason code）。
+5. 容器语句 `group` / `assembly` 一律 `composed`。
+
+§4 表中同一行若列了两个处置，必须是「前面优先、只有『说明』列写明的静态条件成立才落到后面」；不满足该格式的行视为未登记。通用约定：`native / composed` = 单对象 `native`、多对象 + 链接 `composed`；`X / computed` = X 属性可完整表达则 X，否则登记 op 级 computed（依赖 faijs 内核事实 `brep`，缺失则 gap）。
+
+边界说明：`Part::Feature` 作为载体只用于已登记的、FreeCAD 确实没有参数化对象类型（或参数表达不了）的 op；承载的是 faijs 内核按 op 语义算出的结果 + Shape 缓存 + op 语义 notes，不保留输入链接（静态快照）——不是拿 faijs 导出 BREP 当答案的通用兜底。`import_brep` 的 `imported` 是外部资产本身没有参数化表达，不属 R5 禁止的冻结兜底。
+
+### 1.2 两类产物性质
+
+| 产物 | 谁生成 | 用途 |
+| --- | --- | --- |
+| `.FCStd` 字节 + 账本 + report | `convertFaijsToFcstd`（运行时：浏览器/Web/手机/Node，零 FreeCAD） | 交付物 |
+| 模板样板、参考几何、重算报告 | `scripts/dev/fcstd-fixtures.py`、`scripts/dev/faijs-op-ref.py`、`verifyWithFreeCad`（dev，调用本机 `freecadcmd`） | 开发期验证与模板锁定 |
+
+### 1.3 为什么不做内嵌 Python 特征（S-A 定稿）
+
+- 需求方不接受需安装的 Mod/add-on。
+- FreeCAD 1.1.4 实测及官方文档表明：FCStd 不保存可执行代码，Proxy 只按 `module`/`class` 名从允许目录（`sys.modules` / `Mod` / `Macro`）导入；把 `.py` 塞进 FCStd zip 不会自动加载（§0.1）。
+- 因此 S-A 下所有 op 必须在转换期静态决定为 `native`/`composed`/`computed`/`imported`/`gap`，转换器只产出 XML + Shape 缓存 + 二进制成员，产物中不含可执行代码。
+
+---
+
+## 2. 现状与实测事实
+
+### 2.1 现有能力（v1 F0–F4 已实现，42→46 项测试全过）
+
+- `frontend.ts`（Node 端 TS 转译 `@faicad/faijs` DTS + JS emit）；`rehearse.ts`（faijs 内核跑脚本 → facts：形状 BREP/bbox/volume、变量名）；`plan.ts`（静态映射表 → FcModel：nodes + ledger + gap 收集）；`xml.ts`（`Document.xml`/`GuiDocument.xml` 属性模板）；`lift.ts`（F4 `PartDesign::Body` 提升）；`convert.ts`（zip 打包、确定性 UUID/时间戳、Shape 缓存局部化、`App::VarSet` 表达式提升、`Part::PropertyFilletEdges` 二进制成员、静态门禁）；`verify.ts`（dev：`freecadcmd` 打开/touch/recompute 逐对象比对 volume/bbox）；`cli.ts`（单文件/批量/params/liftBody/verify-freecad/report/assets）。
+
+### 2.2 本机 FreeCAD 1.1.4 实测事实（`C:\Users\zhang\AppData\Local\Programs\FreeCAD 1.1\bin\freecadcmd.exe`）
+
+- 可直接 `addObject`：`Part::Box/Cylinder/Cone/Sphere/Torus/Wedge/Helix`、`Part::Extrusion/Revolution/Loft/Sweep`、`Part::Fillet/Chamfer/Thickness/Mirroring/Scale/Offset/Offset2D/Section`、`Part::Fuse/Cut/Common/MultiFuse/MultiCommon`、`Part::Compound`、`Part::Face/Plane`、`Part::DatumPlane/DatumLine`、`Part::Feature`、`Sketcher::SketchObject`、`PartDesign::Body/Pad/Pocket/Revolution/Groove/Loft/AdditiveLoft/SubtractiveLoft/AdditivePipe/SubtractivePipe/Fillet/Chamfer/Draft/Thickness/Hole/Mirrored/LinearPattern/PolarPattern/MultiTransform/Boolean/FeatureBase/SubShapeBinder`、`App::Part/App::Link/App::VariableSet/App::DocumentObjectGroup`、`Assembly::AssemblyObject`、`Surface::Filling/Sections/Extend`、`Mesh::Feature`、`Part::FeaturePython/CustomFeature/...`。
+- 不存在/不能直接 `addObject`：`Part::DraftAngle`、`Part::Draft`、`Part::Slice`、`Part::Split`、`Part::Shell`、`Part::Solid`、`Part::Wire`、`Part::ShapeFromMesh`、`PartDesign::Defeaturing`、`PartDesign::Scale`；`Draft::ShapeString` 需 Draft 模块 API 创建（dev 用；运行时按样板 XML 直接写）。
+- `Part::Fillet.Edges=(edge,r1,r2)` 与 `BRepFilletAPI_MakeFillet.Add(r1,r2,edge)` 本机实测 volume 990.5237（10×10×10 box）一致 → `filletVariable` 具备 native 资格（待 Phase 1 登记）。
+- `Part::Offset`/`Offset2D`/`Thickness` 默认 `Mode='Skin'`（Offset2D 默认 `'Pipe'`）、`Join='Arc'`、`Fill=False`、`Intersection=False`、`SelfIntersection=False`；`Part::Revolution.Angle` 实为 `App::PropertyFloatConstraint`。
+- `PartDesign::Draft` 需 `Base=(prevFeature,['FaceN'])`，`NeutralPlane`/`PullDirection` 为文档对象 LinkSub；`PartDesign::Hole` 含 `DepthType/DrillPoint/Tapered/Threaded/ThreadType/ThreadSize`。
+- FCStd 是 zip 容器：除 `Document.xml`/`GuiDocument.xml`/`*.brp` 外可带其它成员，但 `.py` 成员不会被执行（§0.1）；`Part::CustomFeature` 无 Proxy 属性；`Part::FeaturePython` 的 `PropertyPythonObject` 只存 `module`/`class` 名与状态。
+
+### 2.3 产物构成规则（S-A）
+
+- **原生节点**：不写几何属性；Shape 缓存规则「凡该节点有对应 faijs 输出形状，一律写局部化后的 `.brp` 缓存（现有 `cacheBrep` 行为）；结构/参数节点（Sketch、VarSet、datum、Body/Origin）不写缓存」；缓存存在性由 dev 重算校验保证。
+- **`computed` 节点**：转换期由 faijs 内核按 op 语义算出结果；无对应原生对象类型时写 `Part::Feature` 载体 + `Shape` 缓存 + `notes`（`op-level-computed:<op>`、`op-algorithm:faijs-kernel`、`source-statement:<id>`），不建链接指向源对象（`copy` 另记 `snapshot-no-link`）。
+- **`imported` 节点**：资产字节读入写 `Part::Feature.Shape`，notes 记资产名。
+- **不生成可执行代码**：FCStd 内不含 `.py` 或 Python 代理对象。
+
+---
+
+## 3. 架构
+
+### 3.1 运行时管线（纯 TS，零 FreeCAD）
+
+```
+.fai.js
+  → frontend.ts（TS DTS + emit；注释剥离）
+  → rehearse.ts（faijs 内核执行：facts.shapes：布雷普/bbox/体积；参数特化）
+  → plan.ts（静态映射表 → FcModel：nodes + ledger；判定 native/composed/rebuilt/computed/imported/gap）
+  → schema.ts（模板 schema 校验：节点 type / 属性名 / 属性形态 / 扩展类型）
+  → xml.ts + lift.ts（按锁定模板写 Document.xml / GuiDocument.xml）
+  → convert.ts（zip 打包 + Shape 缓存 + FilletEdges 成员；确定性 UUID/时间戳）
+  → selfcheck.ts（纯静态：XML↔模型一致、链接目标存在、Shape 缓存/二进制成员齐全）
+  → .FCStd 字节 + 账本 + report
+```
+
+运行时模块（`convert.ts` 依赖闭包）不得 import `node:child_process`/`node:fs`、不得出现 `freecadcmd`、不得引用 `verify.ts`（由测试扫描源码强制）。
+
+### 3.2 开发期宏（`freecadcmd` 直接跑 `.py`，不需安装 Mod）
+
+`scripts/dev/fcstd-fixtures.py`（生成真实对象样板 → `test/fixtures/fcstd/`）、`scripts/dev/faijs-op-ref.py`（每个 `computed` op 的 FreeCAD Python API 参考计算）、`verifyWithFreeCad`（全量转换用例在真实 FreeCAD 中打开重算校验）。当前 `verifyWithFreeCad` 与 `selfcheck.ts` 已拆分。
+
+### 3.3 IR 与账本
+
+- `FcModel = nodes + ledger`（`ir.ts`）；`FcNode = name/type/statementId/fidelity/props/brep?/outputVar?/notes?`；`FcLedgerEntry = statementId/callee/outputs/disposition/objects/reason?`。
+- `Fidelity = 'native' | 'composed' | 'rebuilt' | 'computed' | 'imported' | 'datum'`；`Disposition = Fidelity | 'gap' | 'non-modeling'`（已实施；无 `frozen`/`scripted`）。
+- `composed` 判定：语句内产生的节点数 > 1（或 `group`/`assembly` 容器语句）且基础保真度为 `native`；对应测试断言已更新（wedge/drill/pocket/punchHole/mirrorJoin/group/assembly 等）。
+- `FcNode.notes`：computed 的 `op-level-computed:<op>`、`op-algorithm`、`source-statement`、`snapshot-no-link`；近似语义（如 `halfSpace-bbox-bounded`）；dev 校验依据。
+- 覆盖率统计由 `coverage.ts`（`ledgerCoverage` / `formatCoverage`）唯一实现，CLI 与测试共用。
+- `FcProp` 新增属性形态须同步登记到 `schema.ts`（当前 schema 已覆盖现有 46 项测试用到的全部类型/属性/扩展；枚举值白名单待 Phase 0 样板生成后补齐）。
+
+### 3.4 `scripted`（已废除，仅存档）
+
+S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`。若未来重启，必须先有真实 FreeCAD 版本上「干净用户配置打开样板 → Proxy 非空 → recompute 正确 → 改参数重算变化 → 文件外无写入」四项证据，本方案不预留假设路径。
+
+---
+
+## 4. 全量 op 静态映射表（S-A）
+
+处置取值：`native`（单原生对象）、`composed`（多个原生对象+链接）、`rebuilt`（原生对象但语义重建、失去部分参数性）、`computed`（faijs 内核按 op 语义算出结果：写回原生对象属性，或无对应对象类型时写已登记的 `Part::Feature` 载体，见 §1.1）、`imported`（外部资产形状写入载体）、`gap`（显式拒绝）。所有目标类型必须在 `schema.ts` 内。多处置单元格按 §1.1 通用约定读懂。标注「已实现」的为当前代码状态；其余为待实施登记项（未登记前代码按 gap 处理）。
+
+### 4.1 基础几何、草图与轮廓
+
+| op | 目标对象 | 处置 | 说明 / 状态 |
+| --- | --- | --- | --- |
+| `box` / `cylinder` / `cone` / `sphere` | `Part::Box` / `Part::Cylinder` / `Part::Cone` / `Part::Sphere` | native | 已实现；`at`/`axis` 进 `Placement` |
+| `torus` | `Part::Torus` | native | 已实现 |
+| `helix` | `Part::Helix` | native | 已实现；`LocalCoord` 0/1；默认半径 1；`axis` 进 `Placement` |
+| `wedge` | Sketch + Extrusion + Compound | composed | 已实现；3 节点组合记 composed |
+| `createSketch` / `beginSketch` 链（`rect`/`circle`/`line`/`arc`/`polyline`/`constraint`/`build`） | `Sketcher::SketchObject` | native / rebuilt | 已实现；约束投影丢约束 → rebuilt；无约束按投影规则；builder 终端展开草图 + 拉伸 → composed |
+| `cad.profile` / `sketchOnPlane` / `wire` / `wireFromEdges` / `faceFromWire` | `Sketcher::SketchObject`（平面）或 `Part::Feature`（3D wire/face） | native / rebuilt / composed / computed | 平面 2D 轮廓：Sketch 有约束 `native`、无约束 `rebuilt`，带 Extrusion `composed`；非平面/自由曲线 `computed`（`Part::Feature` 载体） |
+| `cad.edge` / `circleArc` / `ellipseEdge` / `ellipseArc` / `tangentArc` / `approximatePoints` / `interpolateWithTangents` / 曲线构造族 | `Part::Feature`（或 Sketch 几何） | computed | FreeCAD 无对应参数化曲线对象；faijs 内核算出曲线 BREP → 载体（已登记 computed 集合） |
+| `cad.surface`（控制点阵） | `Surface::Filling`（参数可一一对应）；否则 `Part::Feature` | native / computed | 参数能一一对应 → `native`；否则 op 级 computed（`Part::Feature` 载体） |
+| `extrude`（basic + `combine:'cut'`） | `Part::Extrusion` +（cut 时）`Part::Cut` | native / composed | 已实现 |
+| `extrude` 高级（`upTo` last/first/plane、`offset`、`both`、`through`、`combine`、`baseFeature`） | `Part::Extrusion` + `Part::Cut` | composed | 已实现；目标面/平面不可唯一解析 → gap；只支持轴对齐盒 `last/first` |
+| `revolve`（`axisPoint`、`axis`） | `Part::Revolution` | native | 已实现；弧度→度；`Solid`/`Symmetric` |
+| `sweep` / `sweepRaw` | `Part::Sweep`（`Sections`/`Spine`/`Frenet`/`Transition`）；属性覆盖不了的选项 → `Part::Feature` | native / computed | 属性全覆盖 → `native`；否则 op 级 computed；截面/脊线保留对象链接 |
+| `loft` / `loftAdvanced` | `Part::Loft`（`Sections`/`Solid`/`Ruled`/`Closed`/`Linearize`/`MaxDegree`）；属性覆盖不了的选项 → `Part::Feature` | native / computed | 属性全覆盖 → `native`；否则 op 级 computed；禁止丢参数 |
+
+### 4.2 布尔与切削
+
+| op | 目标对象 | 处置 | 说明 / 状态 |
+| --- | --- | --- | --- |
+| `union` / `subtract` / `intersect` | `Part::MultiFuse` / `Part::Cut` / `Part::MultiCommon`（2 元可 `Part::Fuse`/`Part::Common`） | native | 已实现；`unify` → `Refine=True` |
+| `boolean` | `Part::Fuse`/`Part::Cut`/`Part::Common` + 多输入展开 | native / composed | 已实现；`kind` 归一；多输出不产出 |
+| `hole` | `Part::Cylinder` + `Part::Cut` | composed | 已实现；tapped 走 PMI |
+| `pocket` | Sketch + Extrusion + Cut | composed | 已实现（`face` 选择器，`profile`）；`upTo`/`offset≠0`/`baseFeature` 未登记 → gap |
+| `drill` | `Part::Cylinder` + `Part::Cut` | composed | 已实现；`through` 用对侧 bbox 外扩 1 mm |
+| `punchHole` | Sketch + Extrusion + Cut | composed | 已实现 |
+| `fai_drill` / `fai_drill_tapper` | `PartDesign::Hole`（待样板）或 `Part::Cylinder` + `Part::Cut`；覆盖不了 → `Part::Feature` | composed / computed | 规格 `PartDesign::Hole` 全覆盖 → `composed`；仅几何（圆柱+Cut）→ `composed`；螺纹/非圆两都覆盖不了 → op 级 `computed`（已登记集合）；螺纹解析复用 faijs |
+| `split` / `fai_split` | `Part::Common`+`Part::Cut` 分片；刀体不可表达 → `Part::Feature` | composed / computed | 刀体原生可表达 → `composed`；否则 op 级 `computed`（已登记）；多输出仅单输出事实可用，多输出 → gap |
+| `splitByPlane` | `Part::Common` / `Part::Cut` + 有限工具面 | composed / computed | 单输出可表达 → `composed`；否则 op 级 `computed` |
+
+### 4.3 变换、阵列与装配
+
+| op | 目标对象 | 处置 | 说明 / 状态 |
+| --- | --- | --- | --- |
+| `translate` / `rotate` / `rotate_euler` / `place` / `applyMatrix` / `alignTo` | `Part::Compound`（`Links` + 局部化 `Placement`） | native / composed | 已实现；保留子形状 `Location`（pnt 图元）；`alignTo` 需 faijs bbox |
+| `scale` / `scale3d` | `Part::Scale` | native | 已实现；`center` 进 `Placement` |
+| `mirror` | `Part::Mirroring` | native | 已实现 |
+| `mirrorJoin` | `Part::Mirroring` + `Part::MultiFuse` | composed | 已实现（叠加源 + 镜像） |
+| `linearPattern` / `circularPattern` / `pattern` | `Part::Compound` / `Part::MultiFuse`（`Transform` 节点待样板；`grid` 展开 Placement） | native / composed | 已实现；`as:'shapes'` 显式 gap；`unify` → `Refine=True` |
+| `copy` | `Part::Feature`（独立快照，不建链接指向源对象） | computed | **语义是独立快照，不得用 `App::Link`**（否则上游改动会联动篡改副本）；转换期把 faijs 复制出的形状写入 `Shape`，notes 记源语句 id 与 `snapshot-no-link`；已实现 |
+| `clone` | `App::Link` | composed | 跟随上游（与 `copy` 相反） |
+| `group` / `assembly` | `Part::Compound`（成员对象独立保留） | composed | 已实现；容器语句记 composed；保持 D1：不声称装配约束可编辑 |
+| `do_assemble` / `solve` | 求解结果写成员 `Placement`；成员对象保持原类型 | rebuilt | 已实现（reason `assembly-solve-baked`）；`computed` 范式（把算出的位姿交给原生 `Placement`）；多次 solve 需捕获各次位姿，最终位姿写回或显式 gap |
+| 装配约束/关节/驱动 | 不生成 FreeCAD 约束实体；位姿写进 `Placement` | gap / 随 solve 计入 rebuilt | 有 `solve` 消费 → 效果记入对应 `do_assemble`/`solve` 的 `rebuilt` 条目，本条目不单列；无 `solve` → `gap`（`assembly-constraint-only`） |
+
+### 4.4 过渡、偏置与阵列
+
+| op | 目标对象 | 处置 | 说明 / 状态 |
+| --- | --- | --- | --- |
+| `fillet` | `Part::Fillet`（`Base` + `EdgeLinks` + `Edges` 二进制） | native | 已实现；选择器字符串/`edgeRef`/面签名；单边线性 |
+| `filletVariable` | **`Part::Fillet`**（`Edges` 每边 `(edge, r1, r2)`） | **native** | faijs 仅单边线性 r1→r2，本机实测原生等价（§2.2）；多条变半径边 = 每边一个 `Part::Fillet` 串联（待 Phase 1 实现；当前未登记 → gap） |
+| `chamfer`（equal / twoDistances / distanceAngle） | `Part::Chamfer` | native | 已实现 |
+| `shell` | `Part::Thickness` 或 `PartDesign::Thickness` | native / composed | 已实现（单对象 `Part::Thickness`，厚值取负）；Body 岛 `composed`（待 Phase 1） |
+| `draft`（faces + angleRad + pull + neutral） | `PartDesign::Draft`（Template 锁定）；表达不了 → `Part::Feature` | composed / computed | 单 NeutralPlane/PullDirection 可表达 → `composed`（datum 保留参数化）；否则 op 级 `computed`（已登记集合） |
+| `draftPrism` | `PartDesign::Pad` 的 `TaperAngle` 或 `PartDesign::AdditiveLoft` 两截面；否则 `Part::Feature` | composed / computed | 两截面同轴可表达 → `composed`；表达不了 → op 级 `computed`；弧度→度制换算 |
+| `thicken` | `Part::Offset`（`Fill=True`，`Mode/Join`）或 `Part::Thickness`；不一致 → `Part::Feature` | native / computed | dev 夹具确认与 faijs 几何一致 → `native`；不一致 → op 级 `computed` |
+| `offset2d` | `Part::Offset2D` | native | `Mode='Pipe'` 经验值，Phase 1 核实 |
+| `removeHolesFromFace` | `Part::Feature` 载体 | computed | op 级 computed（已登记集合）；登记 op 算法与输入语句 id |
+
+### 4.5 拓扑与曲面
+
+| op | 目标对象 | 处置 | 说明 / 状态 |
+| --- | --- | --- | --- |
+| `unifySameDomain` | 若只是布尔后的清理：布尔对象 `Refine=True`；否则 `Part::Feature` 载体 + Shape 缓存 | native（Refine）/ computed | 已实现为登记 computed（`computed-op:unifySameDomain`）；不丢参数 |
+| `defeature` | `Part::Feature` 载体 + Shape 缓存 | computed | op 级 computed（已登记集合）；面按 §6 解析；失败显式 gap |
+| `reverseShape` | `Part::Feature` 载体 + Shape 缓存 | computed | op 级 computed（已登记集合） |
+| `sew` / `sewAndSolidify` / `solidFromFaces` | `Part::Feature` 载体 + Shape 缓存 | computed | op 级 computed（已登记集合）；tolerance 参数语义由 faijs 内核 |
+| `sectionByPlane` | `Part::Section` + 有限工具面；`as:'faces'` → 载体 | composed / computed | 非 `as:'faces'` → `composed`；`as:'faces'` → op 级 `computed` |
+| `halfSpace` | 虚拟操作数：作为布尔/切分工具时按对侧 bbox 生成有限 `Part::Box`（Placement 对齐 origin/normal）并链接；作为终端独立输出 → gap | composed / gap | 有限盒外扩量沿用 `drill` 通孔投影约定：各轴方向 bbox 外扩 1 mm；**账本注明 `approximation: halfSpace-bbox-bounded`**——只对当次 bbox 内消费精确，不是等价无限半空间 |
+| `surface` | `Part::Feature` 载体 + Shape 缓存 | computed | 曲面/面集生成；已登记 computed |
+
+### 4.6 字体、导入与外部资产
+
+| op | 目标对象 | 处置 | 说明 / 状态 |
+| --- | --- | --- | --- |
+| `text` | `Part::Feature` 载体（当前）；Phase 3 可升级 `Draft::ShapeString` + `Part::Extrusion` | computed | 已实现 computed（`op-level-computed:text`）；字体轮廓由 faijs JS 字体解析；运行时**不得调用** FreeCAD `Draft.make_shapestring`；字体缺失 → gap |
+| `svgExtrude` / `dxfExtrude` | `Part::Feature` 载体（当前）；Phase 3 可升级 Sketch + Extrusion | computed | 已实现 computed（`op-level-computed:svgExtrude`/`dxfExtrude`）；轮廓解析用 faijs JS；保留 placement/scale；解析不了 → gap |
+| `screw` | `Part::Feature` 载体（当前）；Phase 3 可升级 `Part::Helix` + `Part::Sweep` | computed | 已实现 computed（`op-level-computed:screw`）；规格表由 faijs facts 提供；不得另算一套规格 |
+| `import_brep` | 资产字节由 JS 读入 → `Part::Feature` + Shape | imported | 已实现（`imported`）；缺 asset 显式 gap；节点名/依赖/下游链接保留 |
+| `import_step` | **JS 侧 STEP 解析器** → `Part::Feature`；JS 侧无解析能力 → gap | imported / gap | 运行时不得调用 FreeCAD `Import.insert`；单靠 FreeCAD 能读不算方案 |
+| `fromMesh` | JS 侧网格→BRep（faijs 内核能力）→ `Part::Feature`；无能力 → gap | imported / gap | 转换期校验闭合/容差；不得调 FreeCAD `MeshPart` |
+
+### 4.7 结构、参数与外观
+
+| op | 目标对象 | 处置 | 说明 / 状态 |
+| --- | --- | --- | --- |
+| `param` / `VarSet` | `App::VarSet` 浮点属性 + `ExpressionEngine` 提升 | datum | 已实现 |
+| 基准（datum 引用） | `App::Line` / `App::Plane` / `App::Point`（Role 值） | datum | 已实现；表达式用 builtin `Placement`/`face` 作用域 |
+| `bboxMin` / `bboxMax` 等查询 | 无文档对象 | non-modeling | 转换期求值 |
+| `memberColors` | 每个成员对象的 ViewProvider（`GuiDocument.xml`） | non-modeling | 需要完整成员对象，不能塌缩成 Compound |
+| `setColor` / `setOpacity` / `setAppearance` / `setMaterial` | `GuiDocument.xml` `ShapeColor`/`Transparency`/`ShapeAppearance`；对象级 `ShapeMaterial` 属性按 Phase 0 样板 | non-modeling | 已实现；账本记 `non-modeling`；headless 无法写的属性走 GuiDocument.xml |
+| `setFaceColor` / `setFaceMaterial` | 面签名 → FreeCAD face 索引 → `ShapeAppearance`/GuiDocument | non-modeling / gap | 面索引 §6 唯一匹配 → `non-modeling`；多命中/零命中 → `gap`；属性名与编码待 Phase 0 样板锁定 |
+| `setName` / `setLabel` / `setVisible` | 节点名 / `Label` / `Visibility` | non-modeling | 已实现；改名同步更新引用 |
+
+---
+
+## 5. 处置分类、覆盖率与门禁
+
+### 5.1 处置分类
+
+| disposition | 含义 | 计入原生覆盖 |
+| --- | --- | --- |
+| `native` | 单 FreeCAD 原生对象直接表达；可参数重算 | 是 |
+| `composed` | 多个原生对象 + 链接表达（含容器 `group`/`assembly`）；可参数重算 | 是 |
+| `rebuilt` | 原生对象能装下但语义重建（Sketch 无/丢约束、装配 `Placement` 烘焙） | 否（单列统计） |
+| `computed` | 转换期 faijs 内核按 op 语义算出结果：写回原生对象属性（`do_assemble`）或无对应对象类型时写已登记 `Part::Feature` 载体（op 级结果 + Shape 缓存 + notes）；不声称可参数重算 | 否（单列统计） |
+| `imported` | 外部 BREP/STEP/网格由 JS 侧读入写入自带对象 | 否（单列统计） |
+| `datum` | `App::VarSet`、基准等结构/参数载体 | 否（结构对象） |
+| `gap` | 无法静态判定或无正确表达，**拒绝发货**（CLI 非 0、不写 .FCStd） | — |
+| `non-modeling` | 查询、外观方法等不产生几何对象的语句 | — |
+
+- **建模语句数**（覆盖率分母）唯一定义：账本 `entries` 中 `disposition ∈ {native, composed, rebuilt, computed, imported, gap}` 的条目数，按 `statementId` 去重（多输出 op 计 1 条）；`datum` 与 `non-modeling` 不计入。已实现于 `coverage.ts`。
+- 覆盖率只有一个公式：**原生参数化覆盖率 = (`native` + `composed` 语句数) / 建模语句数**；`rebuilt` / `computed` / `imported` 各自单列。任何报告、测试、门禁都引用这一张表，不得另立口径。
+- 旧 `frozen` 字段读入兼容时映射为 `computed` 并在 notes 标 `legacy-raw-frozen`；带该 notes 的条目**不并入** `computed` 计数（报告单列 `legacy-frozen`），只用于读旧账本；新转换不得再产生 `raw-brep-freeze` 这一 reason。
+- 旧 `--allow-frozen`（任意未映射 op 通用降级）：**已删除**。正式路径中「哪些 op 允许 `computed`」由 `plan.ts` 的 `REGISTERED_COMPUTED_CALLEES` + §4 逐 op 登记，未登记 op 显式 gap——不存在通用冻结兜底开关。
+
+### 5.2 运行时门禁（转换器内置，每次转换都跑）
+
+1. **模板 schema 校验**（已实现 `schema.ts` + `convert.ts`）：发射的每个 `type`、属性名、属性形态（tag/type）、扩展类型必须在 `OBJECT_SCHEMA` 中；未登记即抛错（编程错误，不是 gap）。枚举值白名单待样板生成后补齐。
+2. **确定性**：同输入 → 字节级相同输出（UUID 固定、路径固定、zip 顺序固定）；golden hash 测试。
+3. **静态自检**（已实现 `selfcheck.ts`，纯 TS）：`Document.xml` 可解析、对象数/类型一致、所有链接目标存在、Sketch 几何/约束数与模型一致、Shape 缓存 `.brp` 与 `FilletEdges` 成员存在且非空/长度正确。
+4. **运行时独立性回归**：测试扫描运行时模块源码，禁止 `child_process`/`freecadcmd`/`verifyWithFreeCad`/内嵌 Python 生成，`convert.ts` 不得 import `verify.ts` 或 `node:fs`（已实现）；`FREECADCMD` 屏蔽环境跑转换用例全过 + golden hash（待补脚本化门禁）。
+5. **`computed` 结果一致性**：`computed` 节点写入属性/Shape 的结果即 faijs 内核事实（同 op 同输入，转换期自检）；`Part::Feature` 载体必须带 Shape 缓存与 op 语义 notes（已实现）。
+
+### 5.3 开发期门禁（`freecadcmd`，仅 dev；不绿不进提交）
+
+6. **模板/夹具一致性**：每个模板必须与 `scripts/dev/fcstd-fixtures.py` 让 FreeCAD 生成的真实对象语义一致（对象类型、属性名/类型、枚举拼写、二进制成员格式）；新增模板必须附夹具测试。
+7. **全量重算校验（真实 FreeCAD 1.1.4）**：`verifyWithFreeCad` 对现有用例在 FreeCAD 打开→`recompute()`→逐对象比对参数与几何：
+   - `native` / `composed` / `rebuilt`：打开 → `touch()` → `recompute()`，逐对象与 faijs 期望几何按**等价判据**比较：体积、表面积、bbox、质心、惯性矩在容差内一致；不得只用体积+bbox 作唯一判据。
+   - `computed` / `imported` 载体：`recompute()` 后 Shape 与 faijs 期望一致（缓存即结果，Part::Feature 无参数可改）；参数与 notes 齐备。
+8. **op 级参考宏对拍**：每个 `computed` op 在 `scripts/dev/faijs-op-ref.py` 有 FreeCAD Python API（`Part.*` / `OCC.Core.*`）参考实现，dev 测试断言 faijs 内核结果与参考结果按几何不变量一致；参考宏不存在或不一致 → 该 op 不得登记（**待补**：当前已登记 computed op 清单见 `REGISTERED_COMPUTED_CALLEES`）。
+9. **（S-A 废除）内嵌 Python 可执行性门禁**：不再适用；改由 7、8 覆盖。
+10. **CLI 端到端**：单文件/批量/`--params`/`--lift-body`/`--assets`/`--report`/gap 拒绝；产物无临时文件泄漏。
+11. **版本基线**：模板与校验锁定 FreeCAD 1.1.4；对其它 FreeCAD 版本不承诺一致性。
+
+---
+
+## 6. 选择器与元素名稳定性
+
+1. 选择器在**转换期**解析：freecadcmd 打开产物 → `Shape` 上按 faijs 事实记录的几何签名（面法向/面积/质心/边缘/尺寸）匹配，得到稳定的 `FaceN`/`EdgeN`；同签名多解/零解显式 gap。
+2. 写入属性：`FaceNumber`/`EdgeNumber` 等原生属性，或 `Part::PropertyFilletEdges` 二进制成员 `(edge, r1, r2)`。
+3. 已实测：原生 `Part::Box` 边枚举顺序与 FreeCAD 1.1.4 一致。
+4. 未来面/边签名匹配由 faijs facts 给出，不能依赖字母序；序号与 FreeCAD 侧一致性的保证来自开发期重算校验与夹具。
+5. 草图内约束引用：`Constraints` 内几何索引按 §3.1 映射；`ArcAngle` 过滤记账。
+6. 对 `PartDesign::Body` 岛内特征，子元素名取岛内前序特征的元素名（`Base=(prevFeature,['FaceN'])`）；Phase 1 用 dev 样板重算验证引用有效。
+
+---
+
+## 7. 实施阶段（S-A）
+
+> 当前进度：**Phase 0 主体已实施**（v6 文档、IR 词表、`composed` 分类、`computed`/`imported`、删除 `--allow-frozen`、`schema.ts` 门禁、`selfcheck.ts` 脱离 `child_process`、`coverage.ts` 唯一定义、测试 46 项全过）；**待补**：`scripts/dev/fcstd-fixtures.py`、`scripts/dev/faijs-op-ref.py`、枚举白名单、`schema` 扩展以覆盖 Phase 1 新类型。Phase 1–4 待实施。
+
+### Phase 0：模板 schema / 静态自检 / 覆盖率 / 运行时独立性（主体已实施）
+
+- 已实施：`schema.ts`（类型/属性/属性形态/扩展校验，现有 46 项测试全部通过）、`selfcheck.ts`（纯 TS 静态自检，`verify.ts` 仅保留 dev FreeCAD 部分并 re-export）、`coverage.ts`（唯一覆盖率公式与计数）、`plan.ts`（`composed`、`computed`、`imported`、`REGISTERED_COMPUTED_CALLEES`、删除 `allowFrozen` 与 catch 中的 frozen 降级）、`cli.ts`（删除 `--allow-frozen`，输出覆盖率）、测试更新与新增（computed 载体、copy 独立快照、schema 门禁、运行时独立性扫描）。
+- 待补：`scripts/dev/fcstd-fixtures.py`（生成参考对象与 schema 夹具到 `test/fixtures/fcstd/`）、`scripts/dev/faijs-op-ref.py`（op 参考宏框架）、从样板提取枚举值白名单并入 `schema.ts`、`FcProp` 新形态（`linkSubList`、外观属性）的 Phase 0 样板锁定、`FREECADCMD` 屏蔽环境 golden hash 门禁。
+- 已删除：`--allow-frozen` 通用冻结兜底。
+
+### Phase 1：补齐原生对象映射（扩覆盖率）
+
+- `filletVariable` → `Part::Fillet`（native，单边线性/多边串联）。
+- `offset2d` → `Part::Offset2D`（核实默认 `Mode='Pipe'`）、`thicken` → `Part::Offset`/`Part::Thickness`（先夹具核实）。
+- `mirrorJoin` / pattern 的变换节点、`PartDesign::Body` 岛的 `PartDesign::Fillet/Chamfer/Thickness/Revolution/Pad/Pocket` 增强、`PartDesign::Draft`、`PartDesign::Hole`（`fai_drill`）、`App::Link`（`clone`）、`App::Part`、`PartDesign::Mirrored/LinearPattern/PolarPattern/MultiTransform`。
+- `Draft::ShapeString`（`text`）、`svgExtrude`/`dxfExtrude` 的 Sketch/Extrusion 升级、`screw` 的 Helix+Sweep 升级（若夹具确认等价；否则保留 `computed`）。
+- 扩展 `templates.ts`/`schema.ts` 与样板夹具（`LinkSub`/`LinkSubList`、枚举值、`Part::DatumPlane/DatumLine`、外观属性）。
+- 验收：这些 op 在 dev FreeCAD 重算校验通过；新增测试；覆盖率按 `coverage.ts` 报告更新。
+
+### Phase 2：`computed` 登记 op 的 dev 参考对拍与载体固化
+
+- 对 `REGISTERED_COMPUTED_CALLEES` 中每个 op 补 `scripts/dev/faijs-op-ref.py` 参考实现并加 dev 对拍测试；未过对拍的 op 从登记集合移除（回退 gap）。
+- 明确每个 computed op 的 Shape 缓存与 notes（`op-level-computed:<op>`、`op-algorithm`、`source-statement`、`snapshot-no-link`）；补 `copy`、`split` 等单输出/多输出静态判定测试（多输出 → gap）。
+- 校验：`computed` 节点不进入「改参数重算」断言，只验载体可读、`recompute()` 后几何与 faijs 期望一致。
+
+### Phase 3：前端与载体的剩余 op
+
+- `import_step`（JS 侧 STEP 解析器评估/接入）、`fromMesh`（faijs 内核能力评估）、`dxfExtrude`/`svgExtrude` 前端解析路径、`fai_drill` 的 `PartDesign::Hole` 样板、`text` 的 `Draft::ShapeString` 模板、`screw` 的 Helix+Sweep。
+- 无法接入 JS 侧能力的 op 保持显式 gap，不调用 FreeCAD，不 freeze BREP。
+
+### Phase 4：全量收口
+
+- 全量 `to-fcstd.test.ts`、CLI 批量、语料 roundtrip、残差定位；报告输出每 op 覆盖率、`native/composed/rebuilt/computed/imported/gap` 分布、FreeCAD 重算一致率（dev 指标）。
+
+### 不做的事
+
+- 不写 FreeCAD Python builder 作为运行时发射路径；不要求安装 `faijs_ops` add-on 或任何需预装的外部模块；不往用户 Macro 目录或 Mod 目录写文件；不生成或执行 FCStd 内嵌 Python；不在运行时调用 `freecadcmd`/FreeCAD Python API；不做任意未映射 op → `Part::Feature` + 导出 BREP 的通用冻结兜底。
+
+---
+
+## 8. 风险与处置
+
+1. **双内核几何一致性**：faijs（occt-wasm）与 FreeCAD 自带 OCCT 可能合法不同。处理：每个 computed op 有 dev 参考宏对拍（§5.3-8 待补）；几何只比不变量、超差显式失败并修映射，运行时静默切换禁止。
+2. **S-A 下 `computed` 无参数重算**：原 `scripted` op 改为一次性快照；上游改参数不会自动更新该节点。处理：账本明确 `computed`、单列统计不冒充原生覆盖；用户可改原生对象参数的仍走 native/composed；Phase 1/3 尽量把 op 升级为原生或组合。
+3. **`Part::Feature` 载体边界被滥用**：只允许 `REGISTERED_COMPUTED_CALLEES` 登记的 op + faijs 事实存在单输出 BREP 时启用；其余默认 gap；review 时逐条对照 §4。`copy` 不得改回 `App::Link`。
+4. **模板工程量**：每个新复杂对象类型都要 dev 样板 + 夹具测试；Phase 0 把「生成样板→提取模板→差异比对」脚本化，降低边际成本。
+5. **选择器歧义 / 元素名漂移**：转换期解析 + 显式 gap；dev 重算校验兜底（§6）。
+6. **JS 内核能力是硬边界**：`computed` 的 op 级结果依赖 faijs JS 内核能算出；算不了的 op 显式 gap，不得借道运行时 FreeCAD、不得退回 brep 冻结。
+
+---
+
+## 9. 验收标准（对应 R1–R6）
+
+| 需求 | 验收 | 现状 |
+| --- | --- | --- |
+| R1 运行时零 FreeCAD 依赖 | 测试屏蔽 `freecadcmd` 跑转换全过 + golden hash；源码扫描无 `child_process`/`freecadcmd`/`verify.ts` 引用 | 源码扫描已实现并通过；屏蔽环境全量待补 |
+| R2 FreeCAD 仅 dev | `freecadcmd` 仅出现在 `scripts/dev/*`、`verify.ts` 与 dev 测试 | 已满足 |
+| R3 原生 FCStd | FreeCAD 1.1.4 打开→重算→几何与 faijs 期望一致；`Document.xml` 校验通过 | 现有 46 项测试通过 |
+| R4 不装 Mod、不依赖内嵌执行 | 产物无 `.py`/代理对象、不写用户目录；不安装 Mod | 已满足（S-A） |
+| R5 禁 BREP 冻结 | 未登记 op 必 gap；`Part::Feature` 只出现在登记 computed/imported 且带 op 语义 notes；`--allow-frozen` 已删除 | 已满足 |
+| R6 op 层全量解决 | 每个 op 在 §4 有静态处置且符合判定顺序；computed 有渲染对拍 | §4 已定稿；dev 对拍待 Phase 2 |

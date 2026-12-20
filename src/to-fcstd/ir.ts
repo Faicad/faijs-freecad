@@ -41,8 +41,11 @@ export type FcProp =
   | { tag: 'linkSub'; base: string; subs: string[] }
   | { tag: 'filletEdges'; file: string; entries: { edge: number; r1: number; r2: number }[] };
 
-/** 保真度处置（与方案 §4.3 一致）。 */
-export type Fidelity = 'native' | 'rebuilt' | 'frozen' | 'datum';
+/** 保真度处置（方案 v6 §5.1）：不再有 frozen / scripted。 */
+export type Fidelity = 'native' | 'composed' | 'rebuilt' | 'computed' | 'imported' | 'datum';
+
+/** 账本处置全集（§5.1）。 */
+export type Disposition = Fidelity | 'gap' | 'non-modeling';
 
 export interface FcNode {
   /** FreeCAD 对象 name（唯一、合法标识符）。 */
@@ -78,7 +81,7 @@ export interface FcLedgerEntry {
   statementId: string;
   callee: string;
   outputs: string[];
-  disposition: 'native' | 'rebuilt' | 'frozen' | 'datum' | 'gap' | 'non-modeling';
+  disposition: Disposition;
   objects: string[];
   reason?: string;
   /** 草图约束账本：被丢弃的 faijs 内部类型（如 ArcAngle=100）/ noop。 */

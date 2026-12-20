@@ -7,6 +7,8 @@ import { parseDocumentXml } from '../document.js';
 import { convertFaijsToFcstd } from './convert.js';
 import { FcGapError } from './ir.js';
 import { verifyWithFreeCad } from './verify.js';
+import { validateModelSchema, OBJECT_SCHEMA } from './schema.js';
+import { ledgerCoverage, formatCoverage } from './coverage.js';
 import { rehearse } from './rehearse.js';
 
 const BOX_CUT = `const w = 40
@@ -184,23 +186,61 @@ const e = cad.extrude(s, len)
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('严格模式（D1）：不可映射 op → 显式 gap 拒绝发货；--allow-frozen 时降级 Part::Feature 并记账', async () => {
+  it('S-A 登记 computed：unifySameDomain（无原生对象类型）→ Part::Feature 载体 + Shape 缓存 + op 语义 notes，FreeCAD 可重算', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const u = cad.unifySameDomain(b)
+`;
+    const res = await convertFaijsToFcstd(code);
+    expect(res.ledger.gaps).toEqual([]);
+    const entry = res.ledger.entries.find((e) => e.callee === 'unifySameDomain')!;
+    expect(entry.disposition).toBe('computed');
+    expect(entry.reason).toBe('computed-op:unifySameDomain');
+    const unode = res.model.nodes.find((n) => n.name === 'u')!;
+    expect(unode.type).toBe('Part::Feature');
+    expect(unode.fidelity).toBe('computed');
+    expect(unode.notes).toContain('op-level-computed:unifySameDomain');
+    // 独立快照：不链接源对象（无 Link/LinkList 指向 b）
+    expect([...unode.props.values()].some((p) => p.tag === 'link' || p.tag === 'linkList')).toBe(false);
+    // 覆盖率口径：box=native，unifySameDomain=computed，不计入原生覆盖
+    const cov = ledgerCoverage(res.ledger);
+    expect(cov.modelingStatements).toBe(2);
+    expect(cov.nativeParametric).toBe(1);
+    expect(cov.coverage).toBe(0.5);
+    expect(formatCoverage(cov)).toContain('computed=1');
+    expect(formatCoverage(cov)).toContain('coverage=50.0%');
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['u']?.volume).toBeCloseTo(1000, 3);
+  }, 180000);
+
+  it('S-A 无通用冻结兜底：未登记 op 仍显式 gap，且不存在 allowFrozen 选项', async () => {
+    // filletVariable（faijs 内核可执行）尚未在 plan.ts 登记为 native/computed → gap
+    const code = `const b = cad.box(20, 20, 10)
+const f = cad.filletVariable(b, cad.edgeRef(b, 1), 1, 2)
 `;
     await expect(convertFaijsToFcstd(code)).rejects.toBeInstanceOf(FcGapError);
     try {
       await convertFaijsToFcstd(code);
     } catch (e) {
-      expect(e instanceof FcGapError && e.gaps[0]?.reason).toBe('unknown-op:unifySameDomain');
+      expect(e instanceof FcGapError && e.gaps[0]?.callee).toBe('filletVariable');
+      expect(e instanceof FcGapError && e.gaps[0]?.reason).toBe('unmapped-op:filletVariable');
     }
+  }, 180000);
 
-    const frozen = await convertFaijsToFcstd(code, { allowFrozen: true });
-    expect(frozen.ledger.gaps).toEqual([]);
-    const fEntry = frozen.ledger.entries.find((e) => e.callee === 'unifySameDomain')!;
-    expect(fEntry.disposition).toBe('frozen');
-    expect(frozen.model.nodes.find((n) => n.name === 'u')?.type).toBe('Part::Feature');
-    const v = await verifyWithFreeCad(frozen.bytes, frozen.expected);
+  it('copy → computed Part::Feature 独立快照（不链接源对象），FreeCAD 重算体积一致', async () => {
+    const res = await convertFaijsToFcstd(`const b = cad.box(10, 20, 30)
+const c = cad.copy(b)
+`, { label: 'copy' });
+    expect(res.ledger.gaps).toEqual([]);
+    const copyEntry = res.ledger.entries.find((e) => e.callee === 'copy')!;
+    expect(copyEntry.disposition).toBe('computed');
+    const copied = res.model.nodes.find((n) => n.outputVar === 'c' && n.name !== 'b') ?? res.model.nodes[res.model.nodes.length - 1]!;
+    expect(copied.type).toBe('Part::Feature');
+    expect(copied.fidelity).toBe('computed');
+    expect(copied.notes).toContain('snapshot-no-link');
+    expect([...copied.props.values()].some((p) => p.tag === 'link' || p.tag === 'linkList')).toBe(false);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
     expect(v.ran).toBe(true);
     expect(v.problems).toEqual([]);
   }, 180000);
@@ -789,7 +829,7 @@ const sw = cad.sweep(sec, sp)
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('import_brep + assets → frozen Part::Feature，FreeCAD 重算体积一致', async () => {
+  it('import_brep + assets → imported Part::Feature，FreeCAD 重算体积一致', async () => {
     const facts = await rehearse('const b = cad.box(10, 20, 30)');
     const brep = facts.shapes.get('b')?.brep;
     expect(brep).toBeTruthy();
@@ -797,7 +837,8 @@ const sw = cad.sweep(sec, sp)
     const res = await convertFaijsToFcstd(code, { assets: { BoxSample: new TextEncoder().encode(brep!) } });
     expect(res.ledger.gaps).toEqual([]);
     expect(res.model.nodes.map((n) => n.type)).toEqual(['Part::Feature']);
-    expect(res.model.nodes[0]!.fidelity).toBe('frozen');
+    expect(res.model.nodes[0]!.fidelity).toBe('imported');
+    expect(res.ledger.entries[0]!.disposition).toBe('imported');
     const v = await verifyWithFreeCad(res.bytes, res.expected);
     expect(v.ran).toBe(true);
     expect(v.problems).toEqual([]);
@@ -886,7 +927,7 @@ asm.do_assemble()
       'Part::Box', 'Part::Box', 'Part::Compound', 'Part::Compound',
     ]);
     expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
-      ['box', 'native'], ['box', 'native'], ['group', 'native'], ['assembly', 'native'], ['do_assemble', 'non-modeling'],
+      ['box', 'native'], ['box', 'native'], ['group', 'composed'], ['assembly', 'composed'], ['do_assemble', 'non-modeling'],
     ]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
     expect(v.ran).toBe(true);
@@ -907,7 +948,7 @@ asm0.do_assemble()
     const res = await convertFaijsToFcstd(code, { label: 'asm-mate' });
     expect(res.ledger.gaps).toEqual([]);
     expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
-      ['box', 'native'], ['box', 'native'], ['assembly', 'native'], ['do_assemble', 'rebuilt'],
+      ['box', 'native'], ['box', 'native'], ['assembly', 'composed'], ['do_assemble', 'rebuilt'],
     ]);
     expect(res.ledger.entries[3]?.reason).toBe('assembly-solve-baked');
     const part1 = res.model.nodes.find((n) => n.name === 'part1')!;
@@ -942,7 +983,7 @@ asm1.solve()
     const res = await convertFaijsToFcstd(code, { label: 'asm-joint' });
     expect(res.ledger.gaps).toEqual([]);
     expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
-      ['box', 'native'], ['box', 'native'], ['assembly', 'native'], ['solve', 'rebuilt'],
+      ['box', 'native'], ['box', 'native'], ['assembly', 'composed'], ['solve', 'rebuilt'],
     ]);
     const part1 = res.model.nodes.find((n) => n.name === 'part1')!;
     const pl = part1.props.get('Placement');
@@ -968,7 +1009,7 @@ const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part:
     expect((err as FcGapError).gaps[0]?.reason).toBe('assembly-constraints-unsolved');
   }, 180000);
 
-  it('screw / text / svgExtrude → 显式 frozen Part::Feature，FreeCAD 可加载', async () => {
+  it('screw / text / svgExtrude → 登记 op 级 computed Part::Feature（notes 标明 op 算法），FreeCAD 可加载', async () => {
     for (const [label, code, volCheck] of [
       ['screw', `const s = cad.screw({ spec: 'M6', length: 20, thread: 'none' })`, 500],
       ['text', `const t = cad.text({ text: 'Hi', size: 10, depth: 3 })`, 1],
@@ -976,9 +1017,10 @@ const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part:
     ] as const) {
       const res = await convertFaijsToFcstd(code, { label });
       expect(res.ledger.gaps, label).toEqual([]);
-      expect(res.ledger.entries.map((e) => e.disposition), label).toEqual(['frozen']);
+      expect(res.ledger.entries.map((e) => e.disposition), label).toEqual(['computed']);
       expect(res.model.nodes[0]!.type, label).toBe('Part::Feature');
-      expect(res.model.nodes[0]!.fidelity, label).toBe('frozen');
+      expect(res.model.nodes[0]!.fidelity, label).toBe('computed');
+      expect(res.model.nodes[0]!.notes, label).toContain(`op-level-computed:${label}`);
       const v = await verifyWithFreeCad(res.bytes, res.expected);
       expect(v.ran, label).toBe(true);
       expect(v.problems, label).toEqual([]);
@@ -986,4 +1028,46 @@ const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part:
       expect(vol, label).toBeGreaterThan(volCheck);
     }
   }, 360000);
+
+  it('模板 schema 门禁：未登记类型/属性直接拒绝（编程错误，非 gap）', () => {
+    const model = {
+      nodes: [{
+        name: 'x', type: 'Part::Nope', statementId: 's1', fidelity: 'native' as const,
+        props: new Map([['Label', { tag: 'string' as const, type: 'App::PropertyString' as const, value: 'x' }]]),
+      }],
+      ledger: { entries: [], gaps: [], visible: [], params: {} },
+    };
+    expect(validateModelSchema(model)).toContain("x: unregistered FreeCAD type 'Part::Nope'");
+    const badProp = {
+      nodes: [{
+        name: 'b', type: 'Part::Box', statementId: 's1', fidelity: 'native' as const,
+        props: new Map<string, import('./ir.js').FcProp>([
+          ['Label', { tag: 'string', type: 'App::PropertyString', value: 'b' }],
+          ['Bogus', { tag: 'bool', type: 'App::PropertyBool', value: true }],
+          ['Length', { tag: 'string', type: 'App::PropertyString', value: 'nope' }],
+        ]),
+      }],
+      ledger: { entries: [], gaps: [], visible: [], params: {} },
+    };
+    const problems = validateModelSchema(badProp);
+    expect(problems).toContain('b.Bogus: prop not registered for Part::Box');
+    expect(problems.some((p) => p.startsWith('b.Length:'))).toBe(true);
+    expect(Object.keys(OBJECT_SCHEMA)).toContain('Part::Fillet');
+  });
+
+  it('运行时独立性：convert.ts 依赖闭包不引用 child_process / freecadcmd / fs，也不含内嵌 Python 生成', async () => {
+    const { readFileSync } = await import('node:fs');
+    const url = await import('node:url');
+    const path = await import('node:path');
+    const dir = path.dirname(url.fileURLToPath(import.meta.url));
+    const forbidden = ['node:child_process', 'child_process', 'freecadcmd', 'FreeCADCmd', 'verifyWithFreeCad', 'findFreeCadCmd', 'faijs_embedded_ops', 'PropertyPythonObject', 'App::PropertyPythonObject'];
+    for (const file of ['convert.ts', 'plan.ts', 'xml.ts', 'ir.ts', 'frontend.ts', 'rehearse.ts', 'lift.ts', 'schema.ts', 'selfcheck.ts', 'coverage.ts']) {
+      const text = readFileSync(path.join(dir, file), 'utf8');
+      for (const token of forbidden) expect(text.includes(token), `${file} must not contain ${token}`).toBe(false);
+    }
+    // convert.ts 不得 import verify.ts（开发期 FreeCAD 校验）
+    const convertText = readFileSync(path.join(dir, 'convert.ts'), 'utf8');
+    expect(convertText).not.toContain("./verify.js");
+    expect(convertText).not.toContain('node:fs');
+  });
 });

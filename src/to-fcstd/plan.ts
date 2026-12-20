@@ -2,7 +2,9 @@
  * 规划器：静态映射表。把 faijs 语句 + 转换期事实 → FCStd 节点（IR）。
  *
  * 铁律：每条语句的发射类型由 callee 与实参形态**静态**决定；未登记 op / 不可表达
- * 的形态 → 显式 gap（默认拒绝发货），--allow-frozen 时降级为 Part::Feature + BREP 缓存。
+ * 的形态 → 显式 gap（拒绝发货）。S-A 定稿：无 frozen 通用兜底、无 scripted 内嵌代码；
+ * 无原生对象类型、但已在 REGISTERED_COMPUTED_CALLEES 登记的 op，转换期把 faijs 内核
+ * 算出的结果写入 Part::Feature 载体（op 级 computed，仍带 Shape 缓存与 op 语义 notes）。
  */
 import {
   expandShapes,
@@ -32,11 +34,6 @@ import { evalScalarExpr, isHostRef } from './frontend.js';
 import type { AssemblyTransformFact, RehearsalFacts } from './rehearse.js';
 import { fprops, isFreeCadConstraintType } from './xml.js';
 
-export interface PlanOptions {
-  /** 未映射/不可表达 op 是否允许降级为 frozen Part::Feature（D1：默认严格 false）。 */
-  allowFrozen?: boolean;
-}
-
 /** 建模语句的已知 op（用于账本/非建模分类，未列出的 callee 一律 gap）。 */
 const MODELING_CALLEES = new Set([
   'box', 'cylinder', 'cone', 'sphere', 'wedge', 'torus',
@@ -46,7 +43,28 @@ const MODELING_CALLEES = new Set([
   'fillet', 'chamfer', 'shell', 'hole', 'pocket', 'drill', 'punchHole',
   'translate', 'rotate', 'rotate_euler', 'place', 'scale', 'scale3d', 'mirror', 'alignTo', 'applyMatrix', 'pattern',
   'beginSketch', 'rect', 'circle', 'build', 'line', 'polyline', 'arc', 'close', 'moveTo', 'lineTo', 'roundedRect', 'polygon', 'slot', 'trapezoid', 'ellipse', 'bspline', 'point',
-  'group', 'assembly', 'do_assemble', 'text', 'svgExtrude', 'screw', 'import_brep',
+  'group', 'assembly', 'do_assemble', 'text', 'svgExtrude', 'dxfExtrude', 'screw', 'import_brep', 'copy', 'clone',
+  'filletVariable', 'offset2d', 'thicken', 'draft', 'draftPrism', 'split', 'fai_split', 'splitByPlane', 'sectionByPlane',
+  'halfSpace', 'surface', 'defeature', 'sew', 'sewAndSolidify', 'solidFromFaces', 'reverseShape', 'unifySameDomain',
+  'removeHolesFromFace', 'loftAdvanced', 'sweepRaw', 'fai_drill', 'fai_drill_tapper', 'fai_extrude',
+  'edge', 'circleArc', 'ellipseEdge', 'ellipseArc', 'tangentArc', 'approximatePoints', 'interpolateWithTangents', 'wireFromEdges', 'faceFromWire',
+  'import_step', 'fromMesh',
+]);
+
+/**
+ * S-A §4 已登记的 computed op：FreeCAD 无对应原生对象类型（或无参数化表达），
+ * faijs 内核按 op 语义算出结果 → 转换期写入 Part::Feature 载体 Shape（一次性快照）。
+ * 仅在语句单输出且 faijs 给出了该输出的 BREP 事实时启用；否则仍显式 gap。
+ * 不属于此集合的 op 失败仍按 gap 处理（不存在通用冻结兜底）。
+ */
+const REGISTERED_COMPUTED_CALLEES = new Set([
+  'copy',
+  'defeature', 'sew', 'sewAndSolidify', 'solidFromFaces', 'reverseShape', 'removeHolesFromFace',
+  'unifySameDomain', 'split', 'fai_split', 'splitByPlane', 'sectionByPlane', 'halfSpace', 'surface',
+  'fai_drill', 'fai_drill_tapper', 'thicken', 'draft', 'draftPrism', 'loftAdvanced', 'sweepRaw',
+  'text', 'screw', 'svgExtrude', 'dxfExtrude',
+  'edge', 'circleArc', 'ellipseEdge', 'ellipseArc', 'tangentArc', 'approximatePoints', 'interpolateWithTangents',
+  'wireFromEdges', 'faceFromWire',
 ]);
 
 /** 查询/非建模 op：不产生 FC 对象，也不进 gap（结果只能被转换期求值使用）。 */
@@ -830,7 +848,6 @@ function scriptFaceSketchToCanonical(geomsRaw: unknown, constraintsRaw: unknown)
 export interface PlanContext {
   frontend: FrontendResult;
   facts: RehearsalFacts;
-  options: PlanOptions;
 }
 
 /** beginSketch builder 链在规划期的静态状态（逐条 receiver 语句演进）。 */
@@ -850,7 +867,7 @@ const BUILDER_SHAPE_KINDS = new Set([
 
 /** 执行映射，返回 FcModel；存在未消解 gap 时抛出 FcGapError（带账本）。 */
 export function planFcstd(ctx: PlanContext): FcModel {
-  const { frontend, facts, options } = ctx;
+  const { frontend, facts } = ctx;
   const nodes: FcNode[] = [];
   const usedNames = new Set<string>();
   const varToNode = new Map<string, string>();
@@ -872,7 +889,9 @@ export function planFcstd(ctx: PlanContext): FcModel {
   const entries: FcLedgerEntry[] = [];
   const gaps: FcGap[] = [];
   const keepSet = new Set(frontend.keep);
-  const allowFrozen = options.allowFrozen === true;
+  /** 单对象 → native；多对象 + 链接 → composed（方案 §4 通用约定）。 */
+  const composedIf = (disposition: FcLedgerEntry['disposition'], objectCount: number): FcLedgerEntry['disposition'] =>
+    disposition === 'native' && objectCount > 1 ? 'composed' : disposition;
 
   const allocName = (want: string): string => {
     let base = want.replace(/[^A-Za-z0-9_]/g, '_');
@@ -1732,6 +1751,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
   for (const line of frontend.lines) {
     const outVar = line.outputs.length === 1 ? line.outputs[0]! : undefined;
     const callee = line.callee;
+    const nodeStart = nodes.length;
     try {
       // 链式接收者（expandChains 展开出的 `__cN.method(...)`）
       if (line.receiver) {
@@ -1786,7 +1806,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
         const { positional, named } = resolveLine(line);
         const result = handleBuilderMethod(line, state, callee, positional, named);
         if (outVar) builderStates.set(outVar, state);
-        entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: result.disposition, objects: result.entryObjects });
+        entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: composedIf(result.disposition, result.entryObjects.length), objects: result.entryObjects });
         continue;
       }
       if (NON_MODELING_CALLEES.has(callee)) {
@@ -1979,7 +1999,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           props.set('Links', fprops.linkList([extName]));
           pushNode({ name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v });
           entries.push({
-            statementId: line.id, callee, outputs: line.outputs, disposition: 'native',
+            statementId: line.id, callee, outputs: line.outputs, disposition: 'composed',
             objects: [sketchName, extName, name],
           });
           continue;
@@ -2553,7 +2573,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           attachShapeCache(cutProps, v, cutName);
           pushNode({ name: cutName, type: 'Part::Cut', statementId: line.id, fidelity: 'native', props: cutProps, outputVar: v, brep: cacheBrep(v) });
           entries.push({
-            statementId: line.id, callee, outputs: line.outputs, disposition: 'native', objects: [toolName, cutName],
+            statementId: line.id, callee, outputs: line.outputs, disposition: 'composed', objects: [toolName, cutName],
           });
           continue;
         }
@@ -2813,7 +2833,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           props.set('Refine', fprops.bool(true));
           attachShapeCache(props, v, name);
           pushNode({ name, type: 'Part::MultiFuse', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
-          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'native', objects: [mirrorName, name] });
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'composed', objects: [mirrorName, name] });
           continue;
         }
         case 'linearPattern': {
@@ -2937,19 +2957,36 @@ export function planFcstd(ctx: PlanContext): FcModel {
           emitReplicasFuse(line, v, ref, placements);
           break;
         }
+        case 'copy': {
+          // S-A §4.3：独立快照，不链接源对象（不得用 App::Link / Part::Compound 链接源）。
+          const v = singleOut(line);
+          const brep = cacheBrep(v);
+          if (!brep) fail('copy-brep-missing');
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Shape', fprops.partShape(`${name}.Shape.brp`));
+          pushNode({
+            name, type: 'Part::Feature', statementId: line.id, fidelity: 'computed', props, outputVar: v, brep,
+            notes: ['op-level-computed:copy', 'snapshot-no-link', `source-statement:${line.id}`],
+          });
+          break;
+        }
         case 'screw':
         case 'text':
-        case 'svgExtrude': {
-          // 这些是 faijs 的显式几何创建 op：几何在转换期已由 faijs 完整算出（含螺纹/字体/SVG 轮廓），
-          // FreeCAD 无等价原生对象可无损表达；按显式 frozen 来源映射为 Part::Feature + Shape 缓存，
-          // 不做任何运行期尝试，账本 disposition=frozen。
+        case 'svgExtrude':
+        case 'dxfExtrude': {
+          // S-A §4.6：faijs 内核已完整算出几何（螺纹/字体/SVG 轮廓）；FreeCAD 无等价原生对象类型
+          // → 已登记的 op 级 computed：Part::Feature 载体 + Shape 缓存 + op 语义 notes。
           const v = singleOut(line);
           const brep = cacheBrep(v);
           if (!brep) fail(`${callee}-brep-missing`);
           const name = allocName(v);
           const props = baseProps(name);
           props.set('Shape', fprops.partShape(`${name}.Shape.brp`));
-          pushNode({ name, type: 'Part::Feature', statementId: line.id, fidelity: 'frozen', props, outputVar: v, brep, notes: [`frozen-source:${callee}`] });
+          pushNode({
+            name, type: 'Part::Feature', statementId: line.id, fidelity: 'computed', props, outputVar: v, brep,
+            notes: [`op-level-computed:${callee}`, 'op-algorithm:faijs-kernel', `source-statement:${line.id}`],
+          });
           break;
         }
         case 'import_brep': {
@@ -2963,7 +3000,10 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const name = allocName(v);
           const props = baseProps(name);
           props.set('Shape', fprops.partShape(`${name}.Shape.brp`));
-          pushNode({ name, type: 'Part::Feature', statementId: line.id, fidelity: 'frozen', props, outputVar: v, brep });
+          pushNode({
+            name, type: 'Part::Feature', statementId: line.id, fidelity: 'imported', props, outputVar: v, brep,
+            notes: ['imported:import_brep', `asset:${asset}`],
+          });
           break;
         }
         default:
@@ -2971,17 +3011,26 @@ export function planFcstd(ctx: PlanContext): FcModel {
           break;
       }
       const node = nodes[nodes.length - 1]!;
-      entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: node.fidelity, objects: [node.name] });
+      const created = nodes.slice(nodeStart).map((n) => n.name);
+      const objects = created.length > 0 ? created : [node.name];
+      let disposition = composedIf(node.fidelity, objects.length);
+      // 容器语句 group / assembly（多成员容器）按 §4.7 记 composed，即使只产出一个 Compound 节点。
+      if (disposition === 'native' && (callee === 'group' || callee === 'assembly')) disposition = 'composed';
+      entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition, objects });
     } catch (e) {
       if (!(e instanceof LineFail)) throw e;
-      // 不可表达/未映射：--allow-frozen 且有单输出 BREP → Part::Feature；否则显式 gap
+      // 本条语句失败：先丢弃失败前已压入的半成品节点，再按静态登记表判 computed 或 gap。
+      nodes.length = nodeStart;
       const brep = outVar ? cacheBrep(outVar) : undefined;
-      if (allowFrozen && outVar && brep) {
+      if (outVar && brep && REGISTERED_COMPUTED_CALLEES.has(callee)) {
         const name = allocName(outVar);
         const props = baseProps(name);
         props.set('Shape', fprops.partShape(`${name}.Shape.brp`));
-        pushNode({ name, type: 'Part::Feature', statementId: line.id, fidelity: 'frozen', props, outputVar: outVar, brep });
-        entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'frozen', objects: [name], reason: e.reason });
+        pushNode({
+          name, type: 'Part::Feature', statementId: line.id, fidelity: 'computed', props, outputVar: outVar, brep,
+          notes: [`op-level-computed:${callee}`, 'op-algorithm:faijs-kernel', `source-statement:${line.id}`],
+        });
+        entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'computed', objects: [name], reason: `computed-op:${callee}` });
       } else {
         gaps.push({ statementId: line.id, callee, reason: e.reason });
         entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'gap', objects: [], reason: e.reason });
