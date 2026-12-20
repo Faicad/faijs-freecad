@@ -116,6 +116,10 @@ function isSubShapeSupport(sub: string): boolean {
   return /^Face\d+$/.test(sub) || /^Edge\d+$/.test(sub);
 }
 
+function isPlaneSupportType(type: string): boolean {
+  return type === 'App::Plane' || type === 'PartDesign::Plane' || type.endsWith('::Plane');
+}
+
 /**
  * Resolve the attachment chain of an object carrying AttachExtension
  * properties. Only plane-type supports are composed (corpus reality: all
@@ -125,11 +129,13 @@ function isSubShapeSupport(sub: string): boolean {
  *
  * @param obj - the FCStd object (sketch or datum) with MapMode/Support/AttachmentOffset.
  * @param placements - per-object placements of the document (resolved earlier).
+ * @param objectsByName - optional object registry used to reject non-plane supports.
  * @returns the resolved attachment, or undefined when not attached / not resolvable.
  */
 export function resolveAttachment(
   obj: FcstdObject,
   placements: Map<string, Placement>,
+  objectsByName?: ReadonlyMap<string, FcstdObject>,
 ): AttachmentResolution | undefined {
   const mode = mapMode(obj);
   if (mode === undefined || mode === ATTACH_MAP_MODE.DEACTIVATED) return undefined;
@@ -141,6 +147,16 @@ export function resolveAttachment(
   // onto the face frame and written it to `Placement`.
   if (isSubShapeSupport(support.sub)) {
     return { placement: placementOf(obj), mapMode: mode, support };
+  }
+
+  // 非平面支撑（如 Arc/曲线对象）不能把支撑整个对象的 Placement 当平面框架：
+  // FreeCAD 的 AttachmentOffset 在该对象局部坐标系内生效，直接拿平面公式合成会
+  // 丢掉支撑几何自身的朝向/位置（Sketch032 挂 Arc：存储 Placement=P(300,0,0)+Rx90°，
+  // 合成 support(identity)∘offset(identity) 得 identity）。这类支撑回退到存储的
+  // Placement（FreeCAD 保存时已算好完整结果）。
+  if (objectsByName !== undefined) {
+    const target = objectsByName.get(support.target);
+    if (target === undefined || !isPlaneSupportType(target.type)) return undefined;
   }
 
   const supportPlacement = placements.get(support.target);
@@ -160,8 +176,13 @@ export function resolveAttachment(
  *
  * @param obj - the FCStd object to resolve.
  * @param placements - per-object placements of the document (resolved earlier).
+ * @param objectsByName - optional object registry used to reject non-plane supports.
  * @returns the object's effective placement.
  */
-export function effectivePlacement(obj: FcstdObject, placements: Map<string, Placement>): Placement {
-  return resolveAttachment(obj, placements)?.placement ?? placementOf(obj);
+export function effectivePlacement(
+  obj: FcstdObject,
+  placements: Map<string, Placement>,
+  objectsByName?: ReadonlyMap<string, FcstdObject>,
+): Placement {
+  return resolveAttachment(obj, placements, objectsByName)?.placement ?? placementOf(obj);
 }

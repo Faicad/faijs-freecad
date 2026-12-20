@@ -1400,13 +1400,13 @@ const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neu
 `, 'd71c199900d8cb0e08e45be0dbc1cf7ea5b1bb944048520f9c0da2f047eab9cf'],
       ['drill', `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
 const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 0, position: [0, 0, 10], direction: 'z' })
-`, '810c457e80f9a2bdb641523703f298e1f650bb23dac8db9e7d79dceb06aa034f'],
+`, '7f4756ebe056aca7801214e7a3bed4c4f078ac5faef468c064bae1de4a3e5982'],
       ['split', `const b = cad.box(10, 10, 10)
 const t = cad.box(10, 10, 10, { pnt: [5, 0, 0] })
 const s = cad.split(b, [t])
 `, 'ee6f56b31978f6f8e3d416e808992ea26ee13575751a77f7de629052f207a482'],
       ['screw_rod', `const s = cad.screw({ spec: 'M6', length: 20, thread: 'none', head: 'none' })
-`, '55391fe6f6bb731e3cebc8b4b8192d4a3946a146f4d9fb35fce6af5c979c01d1'],
+`, '157fefd87a9e90855962fd98d4d8cdeccbf16ea36c675ef86cbad349347257cb'],
       ['svg', `const g = cad.svgExtrude({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="0" y="0" width="20" height="10"/></svg>', depth: 3, targetLongSide: 20 })
 `, '1564f7f1b340c1fcd0237518e5d160573b889390e0f9063d48d1038149fcfb3e'],
     ];

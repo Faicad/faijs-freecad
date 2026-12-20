@@ -1,22 +1,19 @@
 /**
- * C2 e2e (2026-10-01) — root shape-asset Placement on a REAL FreeCAD document.
+ * C2 e2e (2026-10-01; P1-C revised 2026-12-19) — shape-asset Placement on a REAL FreeCAD document.
  *
  * `Mechanical Parts/Enclosures/HBS/HBS_assembly.FCStd` is a flat Part document
  * (no Body): two shape-assets (`Cut`, `Cut001`) are consumed by a frozen
  * `Part::Compound`, and `Cut002` (a nut, Document Placement z=+3) is a ROOT.
  *
- * The truth reference (`fcstd-port/tools/export-fcstd-truth.py`) compounds only
- * the ROOT shape objects and applies each root's Document Placement ON TOP of
- * its `.brp`-read shape — so `Cut002` MUST be re-placed by +3. Its `.brp` header
- * embeds a location equal to that same placement (brpEmbeddedLocation == +3),
- * which the old `prePlacedAssets` heuristic mistook for "already placed" and
- * dropped the `cad.place` → faijs com z 5.4284 vs truth 6.1738
- * (`com(1.21e-01)`). A CHILD (`Cut001`, embedded +0.5 == its Placement) must
- * keep the skip: the parent Compound's frozen `.brp` already carries it.
- *
- * Numeric proof of the fixed geometry (OCP, same kernel family as faijs):
- *   compound(read(PartShape2), place(read(PartShape3), z=3))
- *   → com z 6.1737645296731785 == truth, delta 0.000000.
+ * P1-C truth 口径: the converter reads `o.Shape` directly; FreeCAD has already
+ * baked the Document Placement into the frozen `.brp`. When the `.brp` header's
+ * embedded Location equals the Document Placement (both Cut001 +0.5 and Cut002
+ * +3 do in this sample), the read shape IS the truth shape and emitting another
+ * `cad.place` would double-apply the frame. The retired C2 truth compounded
+ * `Placement ∘ brep_local` and required re-placing the root; that rule is now
+ * obsolete (see codegen.test.ts P1-C). This e2e pins the current contract:
+ * neither root nor child emits `cad.place`, and the generated model still runs
+ * end to end (second test).
  *
  * GOTCHA (same corpus-skip pattern as container-open-e2e.test.ts): the sample
  * lives in the sibling `FreeCAD-library` checkout; when absent the suite skips.
@@ -38,7 +35,7 @@ const SAMPLE = join(
 const sampleAvailable = existsSync(SAMPLE);
 
 describe.skipIf(!sampleAvailable)('C2 root shape-asset Placement (HBS_assembly)', () => {
-  it('re-applies the ROOT Cut002 Placement (+3) and keeps the CHILD Cut001 skip', async () => {
+  it('skips cad.place for both root Cut002 and child Cut001 when embedded==placement (P1-C)', async () => {
     const summary = await convertFcstdFile(SAMPLE);
     expect(summary.ok, `conversion failed: ${JSON.stringify(summary.gaps)}`).toBe(true);
     if (!summary.zip) throw new Error('no product');
@@ -46,15 +43,11 @@ describe.skipIf(!sampleAvailable)('C2 root shape-asset Placement (HBS_assembly)'
     const { loader } = openContainer(summary.zip);
     const src = await loader.readSource('main.fai.js');
 
-    // ROOT Cut002: the +3 Document Placement must be re-applied on top of the
-    // .brp-read shape (the .brp header's embedded +3 does NOT license a skip).
-    const placeCalls = [...src.matchAll(/cad\.place\((\w+), \{[^}]*position: \[([^\]]*)\]/g)];
-    const placed = placeCalls.map((m) => ({ input: m[1]!, position: m[2]! }));
-    expect(placed, `expected exactly one cad.place, got: ${JSON.stringify(placed)}\n${src}`).toEqual([
-      { input: 'Cut002', position: '0,0,3' },
-    ]);
-    // CHILD Cut001 (embedded +0.5 == its Placement) must stay unplaced.
-    expect(src).not.toMatch(/cad\.place\(Cut001/);
+    // P1-C: frozen .brp already has the Document Placement baked in; both the
+    // root Cut002 (+3) and child Cut001 (+0.5) match their embedded Locations,
+    // so a further cad.place would double-apply the frame.
+    expect(src, `unexpected cad.place:\n${src}`).not.toMatch(/cad\.place\(/);
+    expect(src).toContain('let Cut002 = cad.import_brep({ asset: "PartShape3" });');
   });
 
   it('runs end to end and produces a non-empty STEP', async () => {

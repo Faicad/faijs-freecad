@@ -50,19 +50,43 @@ function modelSource(zip: Uint8Array): string {
 }
 
 /**
- * Parse `cad.circularPattern(shape, [axis], count[, angleStep])` statements.
- * Only the trailing numeric literals are read (the axis array's numbers are
- * not mistaken for count/step), so a 3-arg call yields `step: undefined`
- * (faijs 0.51 起默认 `2π/count`)。
+ * Parse `cad.circularPattern(shape, [axis], count[, angleStep[, center]])`
+ * statements. Arguments are split at the top level so the axis/center arrays'
+ * numbers are not mistaken for count/step; a 3-arg call yields
+ * `step: undefined` (faijs 0.51 起默认 `2π/count`)。
  */
 function circularCalls(src: string): Array<{ count?: number; step?: number }> {
   const out: Array<{ count?: number; step?: number }> = [];
-  const num = String.raw`-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?`;
-  const tail = new RegExp(String.raw`,\s*(${num})\s*(?:,\s*(${num})\s*)?\);`);
-  for (const m of src.matchAll(/cad\.circularPattern\(/g)) {
-    const t = tail.exec(src.slice(m.index! + m[0].length));
-    if (!t) continue;
-    out.push({ count: Number(t[1]), step: t[2] === undefined ? undefined : Number(t[2]) });
+  const marker = 'cad.circularPattern(';
+  let from = 0;
+  while (true) {
+    const start = src.indexOf(marker, from);
+    if (start < 0) break;
+    let i = start + marker.length;
+    let depth = 1;
+    const args: string[] = [];
+    let argStart = i;
+    while (i < src.length && depth > 0) {
+      const ch = src[i]!;
+      if (ch === '(' || ch === '[' || ch === '{') depth++;
+      else if (ch === ')' || ch === ']' || ch === '}') {
+        depth--;
+        if (depth === 0) {
+          args.push(src.slice(argStart, i).trim());
+          break;
+        }
+      } else if (ch === ',' && depth === 1) {
+        args.push(src.slice(argStart, i).trim());
+        argStart = i + 1;
+      }
+      i++;
+    }
+    if (args.length >= 3) {
+      const count = Number(args[2]);
+      const step = args[3] === undefined ? undefined : Number(args[3]);
+      if (Number.isFinite(count)) out.push({ count, step: step !== undefined && Number.isFinite(step) ? step : undefined });
+    }
+    from = i + 1;
   }
   return out;
 }

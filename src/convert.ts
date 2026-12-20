@@ -400,8 +400,9 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // so non-XY-plane sketches land on their support frame (fall back to the
   // stored value when the attachment is deactivated or unresolvable).
   const placements = new Map<string, Placement>();
+  const objectsByName = new Map(doc.value.objects.map((o) => [o.name, o]));
   for (const obj of doc.value.objects) {
-    placements.set(obj.name, effectivePlacement(obj, placements));
+    placements.set(obj.name, effectivePlacement(obj, placements, objectsByName));
   }
   // H7: objects whose Shape is stored as a ZIP .brp member (pure-Shape
   // carriers, e.g. Part::Feature) — collected from the archive members so the

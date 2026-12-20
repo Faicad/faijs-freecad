@@ -69,15 +69,17 @@ describe.skipIf(!existsSync(CORPUS))('Part::Compound with non-modeling members (
         for (const g of summary.gaps) {
           expect(
             g.reason.startsWith('sketch-solved-no-closed-loop') ||
-              g.reason === 'extrusion-missing-base',
+              g.reason === 'extrusion-missing-base' ||
+              g.reason === 'no-solid-geometry',
             `unexpected gap: ${g.name}: ${g.reason}`,
           ).toBe(true);
         }
       }
       // C4 exit contract: ok → container; gaps → no container
       // (keepGappedContainer is a diagnostics-only escape hatch this test
-      // does not request). bed_double / nightstand fully project under the
-      // fixed -2000 handling (ok=true, zip present); curtain bakes.
+      // does not request). bed_double / nightstand fully project (ok=true,
+      // zip present); curtain's Extrude is an open shell (0 solids in the
+      // frozen .brp), so product viability reports no-solid-geometry.
       if (summary.ok) {
         expect(summary.gaps, `unexpected gaps: ${JSON.stringify(summary.gaps)}`).toEqual([]);
         expect(summary.zip).toBeDefined();
@@ -89,7 +91,8 @@ describe.skipIf(!existsSync(CORPUS))('Part::Compound with non-modeling members (
         for (const g of summary.gaps) {
           expect(
             g.reason.startsWith('sketch-solved-no-closed-loop') ||
-              g.reason === 'extrusion-missing-base',
+              g.reason === 'extrusion-missing-base' ||
+              g.reason === 'no-solid-geometry',
             `unexpected gap: ${g.name}: ${g.reason}`,
           ).toBe(true);
         }

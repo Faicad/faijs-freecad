@@ -19,7 +19,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { FcstdObject, FcstdProperty } from './document.js';
-import { resolveAttachment, ATTACH_MAP_MODE } from './attachment.js';
+import { resolveAttachment, effectivePlacement, ATTACH_MAP_MODE } from './attachment.js';
 import { placementOf, type Placement } from './placement.js';
 
 function obj(type: string, name: string, props: [string, FcstdProperty][]): FcstdObject {
@@ -144,5 +144,26 @@ describe('H3 attachment resolution (MapMode enum GOTCHA + FlatFace chain)', () =
     expect(resolved).toBeDefined();
     // stored Placement is authoritative for face-attached objects
     expect(resolved!.placement.p).toEqual([0, 0, 984]);
+  });
+
+  it('non-plane support (e.g. Draft Arc) falls back to the stored composed Placement', () => {
+    const arc = obj('Part::Part2DObjectPython', 'Arc', []);
+    const placements = new Map<string, Placement>([[
+      'Arc',
+      { p: [0, 0, 0], q: [0, 0, 0, 1] },
+    ]]);
+    const objectsByName = new Map<string, FcstdObject>([['Arc', arc]]);
+    // FreeCAD stores the already-composed Placement P(300,0,0) + Rx90°.
+    const sketch = obj('Sketcher::SketchObject', 'Sketch032', [
+      mapModeProp(5),
+      prop('AttachmentSupport', el('LinkSubList', { count: '1' }, [el('Link', { obj: 'Arc', sub: '' })])),
+      offsetProp({ Px: '0', Py: '0', Pz: '0', Q0: '0', Q1: '0', Q2: '0', Q3: '1' }),
+      placementProp('Placement', {
+        Px: '300', Py: '0', Pz: '0',
+        Q0: String(Math.SQRT1_2), Q1: '0', Q2: '0', Q3: String(Math.SQRT1_2),
+      }),
+    ]);
+    expect(resolveAttachment(sketch, placements, objectsByName)).toBeUndefined();
+    expect(effectivePlacement(sketch, placements, objectsByName).p).toEqual([300, 0, 0]);
   });
 });
