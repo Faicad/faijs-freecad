@@ -142,7 +142,10 @@ export async function verifyWithFreeCad(
       if (got.bbox && exp.bbox && got.type !== 'Sketcher::SketchObject') {
         for (let i = 0; i < 6; i++) {
           const d = Math.abs((got.bbox[i] ?? 0) - exp.bbox[i]!);
-          if (d > Math.max(absTol, 0.02, 1e-3 * Math.max(1, Math.abs(exp.bbox[i]!)))) {
+          // exp.bbox 来自 faijs 三角化网格（linearDeflection ~0.1mm），而 FreeCAD 取
+          // optimalBoundingBox：带圆角/曲面的形状两者可差 ~0.03mm（实测 005/006 语料 Fillet
+          // 0.033mm，体积一致），故 bbox 容差取 0.05mm；非曲面错误通常远大于此。
+          if (d > Math.max(absTol, 0.05, 1e-3 * Math.max(1, Math.abs(exp.bbox[i]!)))) {
             problems.push(`bbox[${i}] mismatch for ${name}: FreeCAD ${got.bbox[i]} vs faijs ${exp.bbox[i]}`);
             break;
           }
