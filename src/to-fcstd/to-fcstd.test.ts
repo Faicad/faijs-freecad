@@ -1678,6 +1678,16 @@ const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: '
     expect(res.got.volume).toBeCloseTo(Math.PI * 9 * 20, 2);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：thicken（非草图平面 face 走 computed 兜底，厚 2）', async () => {
+    const code = `const w = cad.wire([[0, 0, 0], [20, 0, 0], [20, 20, 0], [0, 20, 0]], { closed: true })
+const f = cad.faceFromWire(w)
+const s = cad.thicken(f, 2)
+`;
+    const res = await runOpRefParity('thicken', code, ['f'], 's', { thickness: 2 });
+    if (!res) return;
+    expect(res.got.volume).toBeCloseTo(800, 2);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');

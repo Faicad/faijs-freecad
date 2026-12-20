@@ -164,6 +164,28 @@ def ref_split(shape, args=None):
     return Part.makeCompound(pieces)
 
 
+def ref_thicken(shape, args=None):
+    """加厚面：FreeCAD Part::Offset（Fill=True，Value=厚度）。"""
+    a = args or {}
+    thickness = float(a.get("thickness", 2))
+    doc = FreeCAD.newDocument("ref_thicken")
+    try:
+        base = doc.addObject("Part::Feature", "Base")
+        base.Shape = shape.copy()
+        off = doc.addObject("Part::Offset", "Off")
+        off.Source = base
+        off.Value = thickness
+        off.Mode = 0
+        off.Join = 0
+        off.Fill = True
+        off.Intersection = False
+        off.SelfIntersection = False
+        doc.recompute()
+        return off.Shape.copy()
+    finally:
+        FreeCAD.closeDocument(doc.Name)
+
+
 def ref_screw(shape, args=None):
     """螺丝（无螺纹、无头）：FreeCAD Part.makeCylinder 居中圆柱。"""
     a = args or {}
@@ -542,6 +564,7 @@ REF_OPS = {
     "svgExtrude": (ref_svgExtrude, {}),
     "dxfExtrude": (ref_dxfExtrude, {}),
     "screw": (ref_screw, {}),
+    "thicken": (ref_thicken, {}),
 }
 
 
@@ -700,6 +723,13 @@ def main():
                 })
             elif name == "screw":
                 res = fn(None, {"spec": "M6", "length": 20, "diameter": 6})
+            elif name == "thicken":
+                w = Part.makePolygon([
+                    FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(20, 0, 0),
+                    FreeCAD.Vector(20, 20, 0), FreeCAD.Vector(0, 20, 0),
+                    FreeCAD.Vector(0, 0, 0),
+                ])
+                res = fn(Part.Face(w), {"thickness": 2})
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),
