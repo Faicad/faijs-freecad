@@ -1552,6 +1552,23 @@ const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, ne
     expect(res.got.volume).toBeCloseTo(3947.5922, 2);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：draftPrism（方形基底拔模挤出 5°）', async () => {
+    const code = `const part0 = cad.profile({ contours: [{"segments": [
+  {"kind": "line", "x1": 0, "y1": 0, "x2": 10, "y2": 0},
+  {"kind": "line", "x1": 10, "y1": 0, "x2": 10, "y2": 10},
+  {"kind": "line", "x1": 10, "y1": 10, "x2": 0, "y2": 10},
+  {"kind": "line", "x1": 0, "y1": 10, "x2": 0, "y2": 0}
+], "closed": true}] })
+const part1 = cad.draftPrism(part0, [0, 0, 10], 5 * DEGREE)
+`;
+    const res = await runOpRefParity('draftPrism', code, ['part0'], 'part1', {
+      direction: [0, 0, 10],
+      angleRad: (5 * Math.PI) / 180,
+    });
+    if (!res) return;
+    expect(res.got.volume).toBeGreaterThan(0);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');

@@ -164,6 +164,30 @@ def ref_split(shape, args=None):
     return Part.makeCompound(pieces)
 
 
+def ref_draftPrism(shape, args=None):
+    """拔模棱柱：FreeCAD Part::Extrusion（Dir + LengthFwd + TaperAngle + Solid）。"""
+    a = args or {}
+    d = a.get("direction", [0, 0, 10])
+    length = math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2)
+    doc = FreeCAD.newDocument("ref_draftPrism")
+    try:
+        base = doc.addObject("Part::Feature", "Base")
+        base.Shape = shape.copy()
+        ex = doc.addObject("Part::Extrusion", "Ex")
+        ex.Base = base
+        ex.Solid = True
+        ex.DirMode = "Custom"
+        ex.Dir = FreeCAD.Vector(d[0], d[1], d[2])
+        ex.LengthFwd = length
+        # faijs/MakeDPrism 正角为收口（顶面内缩）；Part::Extrusion 正角为张开 → 取负号
+        ex.TaperAngle = -math.degrees(float(a.get("angleRad", 0.08726646259971647)))
+        ex.TaperAngleRev = ex.TaperAngle
+        doc.recompute()
+        return ex.Shape.copy()
+    finally:
+        FreeCAD.closeDocument(doc.Name)
+
+
 def ref_draft(shape, args=None):
     """拔模：FreeCAD PartDesign::Draft（单中性面 + 单面拔模）。"""
     a = args or {}
@@ -308,6 +332,7 @@ REF_OPS = {
     "surface": (ref_surface, {}),
     "defeature": (ref_defeature, {}),
     "draft": (ref_draft, {}),
+    "draftPrism": (ref_draftPrism, {}),
 }
 
 
@@ -408,6 +433,16 @@ def main():
                     "angleRad": math.radians(3.0),
                     "neutralPoint": [0, 0, 0],
                     "neutralNormal": [0, 0, 1],
+                })
+            elif name == "draftPrism":
+                w = Part.makePolygon([
+                    FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
+                    FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),
+                    FreeCAD.Vector(0, 0, 0),
+                ])
+                res = fn(Part.Face(w), {
+                    "direction": [0, 0, 10],
+                    "angleRad": math.radians(5.0),
                 })
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
