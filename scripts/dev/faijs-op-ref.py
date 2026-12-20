@@ -150,6 +150,19 @@ def ref_sectionByPlane(shape, args=None):
     return shape.section(plane)
 
 
+def ref_split(shape, args=None):
+    """按工具形状切割：输入 [base, tool...]；工具内/外两片用 common + cut 组复合体。"""
+    items = shape if isinstance(shape, list) else [shape]
+    base = items[0]
+    pieces = []
+    for tool in items[1:]:
+        pieces.append(base.common(tool))
+        pieces.append(base.cut(tool))
+    if not pieces:
+        return base
+    return Part.makeCompound(pieces)
+
+
 def _as_faces(shape):
     items = shape if isinstance(shape, list) else [shape]
     faces = []
@@ -234,6 +247,7 @@ REF_OPS = {
     "approximatePoints": (ref_approximatePoints, {}),
     "interpolateWithTangents": (ref_interpolateWithTangents, {}),
     "sectionByPlane": (ref_sectionByPlane, {}),
+    "split": (ref_split, {}),
 }
 
 
@@ -318,6 +332,8 @@ def main():
                 res = fn(None, {"points": [[0, 0, 0], [5, 5, 0], [10, 0, 0]], "startTangent": [1, 1, 0], "endTangent": [1, -1, 0]})
             elif name == "sectionByPlane":
                 res = fn(box, {"point": [0, 0, 5], "normal": [0, 0, 1]})
+            elif name == "split":
+                res = fn([box, Part.makeBox(10, 10, 10, FreeCAD.Vector(5, 0, 0))], {})
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),

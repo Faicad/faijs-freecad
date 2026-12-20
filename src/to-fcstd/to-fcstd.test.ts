@@ -1507,6 +1507,16 @@ const p = cad.removeHolesFromFace(f)
     expect(res.got.bbox[5]).toBeCloseTo(5, 2);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：split（工具形体切分实体）', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const t = cad.box(10, 10, 10, { pnt: [5, 0, 0] })
+const s = cad.split(b, [t])
+`;
+    const res = await runOpRefParity('split', code, ['b', 't'], 's');
+    if (!res) return;
+    expect(res.got.volume).toBeCloseTo(1000, 2);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');
