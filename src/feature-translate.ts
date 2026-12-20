@@ -19,6 +19,9 @@ import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { EdgeOrdinalRemap } from './edge-remap.js';
 import type { PartFeatureRebuild } from './rebuild/brep-analytic.js';
 
+/** FreeCAD 属性角度以「度」序列化；faijs 0.51 起脚本面角度槽基单位是**弧度**。 */
+const DEG_TO_RAD = Math.PI / 180;
+
 
 /**
  * One cad-op call in the M4 call plan (lowered to .fai.js by M5).
@@ -145,20 +148,18 @@ function centerStartEndArc(
  * params.
  *
  * Why this exists (2026-12-18, Sprocket ANSI simplex 1¾x1¼ z21): faijs 0.50.x
- * reads every legacy `arc` `startAngle`/`endAngle` through
- * `angleSlotToRadians`, whose `isRadianByValue` heuristic re-interprets ANY
+ * read every legacy `arc` `startAngle`/`endAngle` through
+ * `angleSlotToRadians`, whose `isRadianByValue` heuristic re-interpreted ANY
  * resolved value in `(0, 2π)` with a non-zero 3rd decimal as RADIANS. Script
- * angles travel in the base unit (degree), so a radian value of 0.0939 becomes
- * 5.38° and is then read back as 5.38 rad; the endpoint derived from
- * center/angles no longer matches the emitted `x2/y2` and the op throws
- * `E_PROFILE_ARC_INCONSISTENT` (9 of 128 arcs on the Sprocket). The heuristic
- * is purely numeric — no expression form (`* RADIAN`, `* DEGREE`,
- * `toDegrees(...)`) can opt out, because the runtime only sees the resolved
- * number.
+ * angles travelled in the base unit (degree), so a radian value of 0.0939
+ * became 5.38° and was then read back as 5.38 rad; the endpoint derived from
+ * center/angles no longer matched the emitted `x2/y2` and the op threw
+ * `E_PROFILE_ARC_INCONSISTENT` (9 of 128 arcs on the Sprocket).
  *
- * So arcs are emitted in the angle-slot-free `centerStartEndArc` form: center +
- * both endpoints + traversal direction, which `profileSegToCurve` consumes
- * directly and `contourAnglesToRadians` leaves untouched. A full circle
+ * faijs 0.51 removed that heuristic (角度槽基单位即弧度)，但**发射口径不变**：
+ * arc 一律走无角度槽的 `centerStartEndArc`（圆心 + 两端点 + 方向）。它让端点
+ * 与轮廓其它段 BIT-EXACT 相接（见 {@link unifyContourJunctions}），也不给
+ * 发射边界留任何单位解释空间。A full circle
  * (`startAngle === endAngle`, no chord to decide a direction from) is split
  * into the two half arcs the wire builder would have produced anyway. Lines,
  * splines and every other segment kind pass through unchanged.
@@ -1633,7 +1634,7 @@ export function translateObject(
               params: {
                 axis: [...plan.axis],
                 axisPoint: [...plan.at],
-                angle: 360,
+                angle: 2 * Math.PI,
               },
             },
             {
@@ -1736,7 +1737,7 @@ export function translateObject(
               params: {
                 axis: [...plan.axis],
                 axisPoint: [...plan.at],
-                angle: 360,
+                angle: 2 * Math.PI,
               },
             },
           );
@@ -2649,14 +2650,14 @@ export function translateObject(
       const base = propVecXYZ(obj, 'Base') ?? [0, 0, 0];
       const [rpx, rpy, rpz] = placementPos(obj);
       const at = [base[0]! + rpx, base[1]! + rpy, base[2]! + rpz] as [number, number, number];
-      // 2026-12-17：faijs 0.50 起 `cad.revolve.angle` 的单位是**度**（语言基
-      // 单位），不再收弧度。这里直接发射 FreeCAD 的角度字面值，不做 deg→rad
-      // 换算——运行时 `angleSlotToDegrees` 的启发式兜底只报 notice，属运行期
-      // 猜测，违反本仓「禁止运行期尝试」铁律（见 AGENTS.md）。
-      const revAngle = propNum(obj, 'Angle') ?? 360;
-      if (revAngle <= 0 || revAngle > 360) {
+      // FreeCAD 的 Angle 属性是「度」；faijs 0.51 起 `cad.revolve.angle` 基单位
+      // 是**弧度**（`|angle| > 2π` 抛 E_ANGLE_OUT_OF_RANGE）。范围仍按度校验
+      // （语义等价），发射时一次性折算，不做运行期猜测（见 AGENTS.md）。
+      const revAngleDeg = propNum(obj, 'Angle') ?? 360;
+      if (revAngleDeg <= 0 || revAngleDeg > 360) {
         return { kind: 'baked', reason: 'part-revolution-angle-out-of-range' };
       }
+      const revAngle = revAngleDeg * DEG_TO_RAD;
       if (propStr(obj, 'Symmetric') === 'true') {
         return { kind: 'baked', reason: 'part-revolution-symmetric-unsupported' };
       }
@@ -2741,8 +2742,8 @@ export function translateObject(
         kind: 'translated',
         calls: [{
           out, op: 'cad.revolve', source: obj.name, inputs: [profileVar],
-          // 2026-12-17：angle 直发度数（0.50 基单位），at → axisPoint。
-          params: { axis: axisInfo.axis, axisPoint: axisInfo.at, angle: angleDeg },
+          // FC 的 Angle 是度，脚本面 0.51 起是弧度；at → axisPoint。
+          params: { axis: axisInfo.axis, axisPoint: axisInfo.at, angle: angleDeg * DEG_TO_RAD },
         }],
       };
     }
@@ -2782,8 +2783,8 @@ export function translateObject(
         calls: [
           {
             out: grooveVar, op: 'cad.revolve', source: obj.name, inputs: [grooveProfileVar],
-            // 2026-12-17：angle 直发度数，at → axisPoint。
-            params: { axis: gAxis.axis, axisPoint: gAxis.at, angle: gAngleDeg },
+            // FC 的 Angle 是度，脚本面 0.51 起是弧度；at → axisPoint。
+            params: { axis: gAxis.axis, axisPoint: gAxis.at, angle: gAngleDeg * DEG_TO_RAD },
           },
           { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, grooveVar], params: {} },
         ],
@@ -2937,35 +2938,35 @@ export function translateObject(
       const axisInfo = resolveAxisRef(obj, 'Axis');
       if (!axisInfo) return { kind: 'baked', reason: 'polar-pattern-edge-axis-unsupported' };
       const occ = Math.max(2, Math.round(propNum(obj, 'Occurrences') ?? 2));
-      // P0-2: FreeCAD PolarPattern 的 `Angle` 是**首尾实例张开的总角**，不是
-      // 相邻两份的夹角。精确步距公式（Part::PolarPatternExtension::
+      // P0-2: FreeCAD PolarPattern 的 `Angle` 是**首尾实例张开的总角**（度），
+      // 不是相邻两份的夹角。精确步距公式（Part::PolarPatternExtension::
       // calculateTransformations，FreeCAD main，已核对源码）：
       //   |Angle − 360| < Precision::Confusion() ⇒ step = Angle / Occurrences
       //   否则                                     ⇒ step = Angle / (Occurrences − 1)
       // （整周要除以份数：两份 360° 应相隔 180°；非整周首末实例各在一端。）
       // faijs `circularPattern(shape, axis, count, angleStep)` 的第 4 参是
-      // **相邻两份夹角**（缺省 360/count），且 count > 1 时要求 |step| < 360
-      // ——把总角原样传进去即 E_PATTERN_INVALID_STEP（DN15_Stamped_Flange
-      // occ4/Angle360、Plate Wheel occ8/Angle360 实测中招）。
+      // **相邻两份夹角**，0.51 起基单位是**弧度**（缺省 2π/count），且 count > 1
+      // 时要求 |step| < 2π——把总角原样传进去即 E_PATTERN_INVALID_STEP
+      // （DN15_Stamped_Flange occ4/Angle360、Plate Wheel occ8/Angle360 实测中招）。
       // Mode=Spacing（枚举值 "1"）是另一种口径：步距直接取 Offset。
       const modeRaw = propStr(obj, 'Mode');
       const spacingMode = modeRaw === '1' || modeRaw === 'Spacing';
       const angle = propNum(obj, 'Angle') ?? 360;
-      let step: number;
+      let stepDeg: number;
       if (spacingMode) {
         const offset = propNum(obj, 'Offset');
         if (offset === undefined || !Number.isFinite(offset)) {
           return { kind: 'baked', reason: 'polar-pattern-spacing-mode-missing-offset' };
         }
-        step = offset;
+        stepDeg = offset;
       } else {
-        step = Math.abs(angle - 360) < 1e-9 ? angle / occ : angle / (occ - 1);
+        stepDeg = Math.abs(angle - 360) < 1e-9 ? angle / occ : angle / (occ - 1);
       }
       return {
         kind: 'translated',
         calls: [{
           out, op: 'cad.circularPattern', source: obj.name, inputs: [sourceVar],
-          literals: [axisInfo.axis, occ, step], params: {},
+          literals: [axisInfo.axis, occ, stepDeg * DEG_TO_RAD], params: {},
         }],
       };
     }
@@ -3067,17 +3068,17 @@ export function translateObject(
         };
       }
       if (type === 2) {
-        // FreeCAD's Angle is degrees, range 0–180 (floatAngle); cad.chamfer
-        // accepts degrees in the open interval (0, 90) only.
-        const angle = propNum(obj, 'Angle');
-        if (size === undefined || !(size > 0) || angle === undefined || !(angle > 0 && angle < 90)) {
+        // FreeCAD's Angle is degrees, range 0–180 (floatAngle); cad.chamfer 的
+        // distanceAngle.angle 基单位是**弧度**（0.51 起），只收开区间 (0, π/2)。
+        const angleDeg = propNum(obj, 'Angle');
+        if (size === undefined || !(size > 0) || angleDeg === undefined || !(angleDeg > 0 && angleDeg < 90)) {
           return { kind: 'baked', reason: 'chamfer-bad-distance-angle' };
         }
         return {
           kind: 'translated',
           calls: [{
             out, op: 'cad.chamfer', source: obj.name, inputs: [baseVar],
-            params: { edges, type: 'distanceAngle', width: size, angle },
+            params: { edges, type: 'distanceAngle', width: size, angle: angleDeg * DEG_TO_RAD },
           }],
         };
       }

@@ -159,16 +159,17 @@ const e = cad.extrude(s, len)
     expect(v.report?.['e']?.volume).toBeCloseTo(1000, 1);
   }, 180000);
 
-  it('草图圆弧角度按脚本面（度）处理，faijs 内部 ArcAngle(100) 被过滤并记账', async () => {
+  it('草图圆弧角度按脚本面（0.51 起弧度）处理，faijs 内部 ArcAngle(100) 被过滤并记账', async () => {
+    // 脚本面角度槽基单位是弧度：a0/a1 与 arcAngle.value 直接写 π/2。
     const code = `const s = cad.createSketch({
   geoms: [
-    { tag: 'a0', kind: 'arc', cx: 0, cy: 0, r: 5, a0: 0, a1: 90 },
+    { tag: 'a0', kind: 'arc', cx: 0, cy: 0, r: 5, a0: 0, a1: Math.PI / 2 },
     { tag: 'l1', kind: 'line', x1: 0, y1: 5, x2: 5, y2: 0 },
   ],
   constraints: [
     { kind: 'coincident', a: { tag: 'a0', at: 'end' }, b: { tag: 'l1', at: 'start' } },
     { kind: 'coincident', a: { tag: 'l1', at: 'end' }, b: { tag: 'a0', at: 'start' } },
-    { kind: 'arcAngle', of: { tag: 'a0' }, value: 90 },
+    { kind: 'arcAngle', of: { tag: 'a0' }, value: Math.PI / 2 },
   ],
 })
 `;
@@ -213,7 +214,7 @@ const f = cad.drill(b, { at: [0, 5, 5], radius: 2, depth: 10, axis: [1, 0, 0] })
     expect(tv.problems).toEqual([]);
 
     const wedge = await convertFaijsToFcstd(
-      `const w = cad.wedge({ width: 30, height: 20, angle: 60, length: 10 })\n`, { label: 'wedge' });
+      `const w = cad.wedge({ width: 30, height: 20, angle: DEGREE(60), length: 10 })\n`, { label: 'wedge' });
     expect(wedge.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Extrusion', 'Part::Compound']);
     const wv = await verifyWithFreeCad(wedge.bytes, wedge.expected);
     expect(wv.ran).toBe(true);
@@ -300,7 +301,7 @@ const p = cad.linearPattern(b, [1, 0, 0], 3, 15)
     expect(vl.report?.['p']?.volume).toBeCloseTo(3000, 1);
 
     const cp = `const b = cad.box(5, 2, 10)
-const c = cad.circularPattern(b, [0, 0, 1], 4, 90)
+const c = cad.circularPattern(b, [0, 0, 1], 4, DEGREE(90))
 `;
     const rc = await convertFaijsToFcstd(cp, { label: 'circularpattern' });
     expect(rc.ledger.gaps).toEqual([]);
@@ -355,7 +356,7 @@ const t = cad.translate(b, { offset: [5, 10, 15] })
 
   it('rotate_euler（XYZ 度 + pivot）→ Part::Compound Placement，FreeCAD 重算体积与包围盒一致', async () => {
     const code = `const b = cad.box(10, 20, 30)
-const r = cad.rotate_euler(b, { angles: [0, 0, 90], pivot: [5, 0, 0] })
+const r = cad.rotate_euler(b, { angles: [0, 0, Math.PI / 2], pivot: [5, 0, 0] })
 `;
     const res = await convertFaijsToFcstd(code, { label: 'rotate' });
     expect(res.ledger.gaps).toEqual([]);
@@ -486,7 +487,7 @@ const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'twoDistances', wid
     expect(v2.report?.['c']?.volume).toBeCloseTo(985, 1);
 
     const da = `const b = cad.box(10, 10, 10)
-const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'distanceAngle', width: 2, angle: 60 })
+const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'distanceAngle', width: 2, angle: DEGREE(60) })
 `;
     const r3 = await convertFaijsToFcstd(da, { label: 'chamfer3' });
     expect(r3.ledger.gaps).toEqual([]);
@@ -602,7 +603,7 @@ const solid = cad.extrude(prof, [0, 0, 5])
     expect(v.report?.['solid']?.volume).toBeCloseTo(1000, 1);
   }, 180000);
 
-  it('profile(contours) + revolve(axisPoint, angle=360 度) → Part::Revolution，FreeCAD 重算体积 1500π', async () => {
+  it('profile(contours) + revolve(axisPoint, angle=2π 弧度) → Part::Revolution，FreeCAD 重算体积 1500π', async () => {
     const code = `const prof = cad.profile({
   contours: [{ closed: true, segments: [
     { kind: 'line', x1: 10, y1: 0, x2: 20, y2: 0 },
@@ -611,7 +612,7 @@ const solid = cad.extrude(prof, [0, 0, 5])
     { kind: 'line', x1: 10, y1: 5, x2: 10, y2: 0 },
   ] }],
 })
-const ring = cad.revolve(prof, { axis: [0, 1, 0], axisPoint: [0, 0, 0], angle: 360 })
+const ring = cad.revolve(prof, { axis: [0, 1, 0], axisPoint: [0, 0, 0], angle: 2 * Math.PI })
 `;
     const res = await convertFaijsToFcstd(code, { label: 'rev' });
     expect(res.ledger.gaps).toEqual([]);

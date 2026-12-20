@@ -15,7 +15,6 @@ import {
   type SketchGeom,
 } from '@faicad/faijs/sketch';
 import { contourAnglesToRadians } from '@faicad/faijs/api/profile';
-import { angleSlotToDegrees, angleSlotToRadians } from '@faicad/faijs/units';
 import {
   FcGapError,
   IDENTITY_PLACEMENT,
@@ -157,11 +156,14 @@ function quatMul(a: Quat, b: Quat): Quat {
   ];
 }
 
-/** faijs rotate_euler：欧拉角（度，XYZ 顺序）→ 四元数（对应 three.js Euler XYZ: R = Rx·Ry·Rz）。 */
-function eulerXyzDegToQuat(angles: Vec3): Quat {
-  const hx = (angles[0] * Math.PI) / 360;
-  const hy = (angles[1] * Math.PI) / 360;
-  const hz = (angles[2] * Math.PI) / 360;
+/** 弧度 → 度（FreeCAD `PropertyAngle` 的面单位；脚本面角度基单位是弧度）。 */
+const RAD_TO_DEG = 180 / Math.PI;
+
+/** faijs rotate_euler：欧拉角（**弧度**，XYZ 顺序）→ 四元数（对应 three.js Euler XYZ: R = Rx·Ry·Rz）。 */
+function eulerXyzRadToQuat(angles: Vec3): Quat {
+  const hx = angles[0] / 2;
+  const hy = angles[1] / 2;
+  const hz = angles[2] / 2;
   const qx: Quat = [Math.cos(hx), Math.sin(hx), 0, 0];
   const qy: Quat = [Math.cos(hy), 0, Math.sin(hy), 0];
   const qz: Quat = [Math.cos(hz), 0, 0, Math.sin(hz)];
@@ -604,17 +606,6 @@ function translateLiftableExpr(text: string, knownParams: Set<string>): string |
   return out;
 }
 
-/** 脚本面角度槽 → canonical 弧度（与 faijs `angleSlotToRadians` 启发式一致）。 */
-function degToRad(when: boolean, v: unknown): unknown {
-  return when && typeof v === 'number' ? angleSlotToRadians(v) : v;
-}
-
-/** builder 形状的角度字段（与 faijs sketch/op.ts 的 SHAPE_ANGLE_KEYS 同表）。 */
-const SHAPE_ANGLE_KEYS: Record<string, readonly string[]> = {
-  rect: ['angle'], roundedRect: ['angle'], ellipse: ['angle'], polygon: ['angle'],
-  slot: ['angle'], trapezoid: ['angle', 'a1', 'a2'], arc: ['a0', 'a1'],
-};
-
 /** builder 位置参数顺序（与 faijs sketch/shapes.ts SHAPE_POSITIONAL_FIELDS 同表）。 */
 const SHAPE_POSITIONAL_FIELDS: Record<string, readonly string[]> = {
   rect: ['w', 'd'],
@@ -749,7 +740,7 @@ function resolveSketchConstraintRefs(constraints: Record<string, unknown>[]): Re
 
 /**
  * 语义图元 shapes（`createSketch({shapes})` / beginSketch builder 累积）→ canonical geoms + constraints。
- * 步骤对齐 faijs sketch/op.ts：clone → normalizeShape → 角度度→弧度 → expandShapes → resolveConstraintRefs。
+ * 步骤对齐 faijs sketch/op.ts：clone → normalizeShape →（0.51 起角度槽即弧度，直通）→ expandShapes → resolveConstraintRefs。
  */
 function shapesToCanonical(
   shapesRaw: unknown,
@@ -764,28 +755,15 @@ function shapesToCanonical(
     if (e instanceof LineFail) throw e;
     fail(`sketch-shapes-normalize-failed:${e instanceof Error ? e.message : String(e)}`);
   }
-  for (const s of shapes) {
-    const keys = SHAPE_ANGLE_KEYS[String(s.kind)] ?? [];
-    for (const k of keys) {
-      if (typeof s[k] === 'number') s[k] = angleSlotToRadians(s[k] as number);
-    }
-    if (Array.isArray(s.overrides)) {
-      for (const ov of s.overrides as unknown[]) {
-        if (isPlainObject(ov) && typeof ov.angle === 'number') ov.angle = angleSlotToRadians(ov.angle);
-      }
-    }
-  }
+  // 2026-12-18（faijs 0.51）：脚本面角度槽基单位已是**弧度**，`expandShapes`
+  // 直接消费；旧 `angleSlotToRadians` 的「度→弧度」启发式已随 0.51 移除，
+  // 这里不再做任何数值换算。FreeCAD 草图内部同样是弧度，故下游直通。
   if (constraintsRaw !== undefined && !Array.isArray(constraintsRaw)) fail('createSketch-invalid-constraints');
   let cons: Record<string, unknown>[];
   try {
     cons = JSON.parse(JSON.stringify(constraintsRaw ?? [])) as Record<string, unknown>[];
   } catch {
     fail('sketch-constraints-not-serializable');
-  }
-  for (const c of cons) {
-    if ((c.kind === 'angle' || c.kind === 'arcAngle') && typeof c.value === 'number') {
-      c.value = angleSlotToRadians(c.value);
-    }
   }
   let expansion;
   let userCons;
@@ -804,26 +782,15 @@ function shapesToCanonical(
 
 function scriptFaceSketchToCanonical(geomsRaw: unknown, constraintsRaw: unknown): { geoms: SketchGeom[]; constraints: SketchConstraint[] } {
   if (!Array.isArray(geomsRaw)) fail('createSketch-missing-geoms');
+  // 0.51 起弧/椭圆的角度槽就是弧度，几何原样带走（不做度→弧度换算）。
   const geoms = geomsRaw.map((g) => {
     if (!isPlainObject(g)) fail('createSketch-invalid-geom');
-    const kind = g.kind;
-    const out: Record<string, unknown> = { ...g };
-    if (kind === 'arc') {
-      out.a0 = degToRad(true, g.a0);
-      out.a1 = degToRad(true, g.a1);
-    } else if (kind === 'ellipse') {
-      out.angle = degToRad(true, g.angle);
-      out.a0 = degToRad(true, g.a0);
-      out.a1 = degToRad(true, g.a1);
-    }
-    return out;
+    return { ...g };
   });
   if (constraintsRaw !== undefined && !Array.isArray(constraintsRaw)) fail('createSketch-invalid-constraints');
   const constraints = ((constraintsRaw ?? []) as unknown[]).map((c) => {
     if (!isPlainObject(c)) fail('createSketch-invalid-constraint');
-    const out: Record<string, unknown> = { ...c };
-    if (c.kind === 'angle' || c.kind === 'arcAngle') out.value = degToRad(true, c.value);
-    return out;
+    return { ...c };
   });
   return { geoms: geoms as unknown as SketchGeom[], constraints: constraints as unknown as SketchConstraint[] };
 }
@@ -1120,7 +1087,14 @@ export function planFcstd(ctx: PlanContext): FcModel {
     byPath.set(src.path, list);
   }
   const pendingBindings = new Map<string, { path: string; template: string }[]>();
-  const bindProp = (nodeName: string, propName: string, line: FrontendLine, pathCandidates: string[]) => {
+  const bindProp = (
+    nodeName: string,
+    propName: string,
+    line: FrontendLine,
+    pathCandidates: string[],
+    opts?: { /** 脚本面是弧度、FC 属性是度：表达式整体乘 180/π。 */
+      toDegrees?: boolean },
+  ) => {
     if (liftableParams.size === 0) return;
     const byPath = argSourcesByStmt.get(line.id);
     if (!byPath) return;
@@ -1129,8 +1103,11 @@ export function planFcstd(ctx: PlanContext): FcModel {
         if (!src.isExpression) continue;
         const tr = translateLiftableExpr(src.text, liftableParams);
         if (tr === undefined) continue;
+        // PropertyAngle 求值单位是「度」；脚本角度槽（0.51 起）是弧度，
+        // 提升表达式时整体折算，避免把弧度量当度数写回。
+        const template = opts?.toDegrees ? `(${tr}) * 180 / pi` : tr;
         const list = pendingBindings.get(nodeName) ?? [];
-        list.push({ path: propName, template: tr });
+        list.push({ path: propName, template });
         pendingBindings.set(nodeName, list);
         return;
       }
@@ -1706,11 +1683,13 @@ export function planFcstd(ctx: PlanContext): FcModel {
         const axis = opts.axis !== undefined ? norm(vec3(opts.axis, 'axis')) : state.frame.xAxis;
         const atRaw = opts.axisPoint ?? opts.at;
         const at = atRaw === undefined ? state.frame.origin : vec3(atRaw, 'axisPoint');
-        const angleDeg = angleSlotToDegrees(angleRaw);
+        const angleDeg = angleRaw * RAD_TO_DEG;
         const revName = emitRevolutionCore(line, v, built.name, { axis, at, angleDeg });
-        if (Math.abs(angleDeg - angleRaw) < 1e-12) {
-          bindProp(revName, 'Angle', line, typeof first === 'number' ? ['positional[0]', 'args.angle'] : ['args.angle', 'positional[0].angle']);
-        }
+        bindProp(
+          revName, 'Angle', line,
+          typeof first === 'number' ? ['positional[0]', 'args.angle'] : ['args.angle', 'positional[0].angle'],
+          { toDegrees: true },
+        );
         return { entryObjects: [built.name, revName], disposition: built.fidelity };
       }
       default:
@@ -2269,15 +2248,15 @@ export function planFcstd(ctx: PlanContext): FcModel {
             anglePathCandidates = ['args.angle', 'positional[1].angle'];
           }
           const axis = norm(vec3(opts.axis ?? ([0, 0, 1] as Vec3), 'axis'));
-          // faijs 0.50 脚本面：`axisPoint` 优先（`at` 为旧名），`angle` 基单位是度（含裸弧度启发式折算）
+          // `axisPoint` 优先（`at` 为旧名）；0.51 起 `angle` 基单位是**弧度**，缺省整周。
           const atRaw = opts.axisPoint ?? opts.at;
           const at = atRaw === undefined ? ([0, 0, 0] as Vec3) : vec3(atRaw, 'axisPoint');
-          const angleRaw = opts.angle === undefined ? 360 : num(opts.angle, 'angle');
-          const angleDeg = angleSlotToDegrees(angleRaw);
+          const angleRaw = opts.angle === undefined ? 2 * Math.PI : num(opts.angle, 'angle');
+          const angleDeg = angleRaw * RAD_TO_DEG;
           const v = singleOut(line);
           const revName = emitRevolutionCore(line, v, baseName, { axis, at, angleDeg });
-          // FreeCAD PropertyAngle 表达式求值为「度」；仅当脚本裸数值与度制一致时绑定（弧度启发式值不绑定）
-          if (Math.abs(angleDeg - angleRaw) < 1e-12) bindProp(revName, 'Angle', line, anglePathCandidates);
+          // PropertyAngle 求值为「度」，表达式提升时整体乘 180/π。
+          bindProp(revName, 'Angle', line, anglePathCandidates, { toDegrees: true });
           break;
         }
         case 'wire': {
@@ -2464,7 +2443,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           }
           const angles = vec3(anglesRaw, 'rotate_euler.angles');
           const pivot = pivotRaw === undefined ? ([0, 0, 0] as Vec3) : vec3(pivotRaw, 'rotate_euler.pivot');
-          const q = eulerXyzDegToQuat(angles);
+          const q = eulerXyzRadToQuat(angles);
           const rp = rotateVecByQuat(q, pivot);
           const placement: FcPlacement = {
             px: pivot[0] - rp[0], py: pivot[1] - rp[1], pz: pivot[2] - rp[2],

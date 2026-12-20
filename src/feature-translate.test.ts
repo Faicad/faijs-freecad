@@ -428,8 +428,8 @@ describe('P6 Part::Revolution', () => {
     expect(v.calls[0]!.inputs).toEqual(['sk0']);
     const p = v.calls[0]!.params as { axis: number[]; axisPoint: number[]; angle: number };
     expect(p.axis[2]).toBeCloseTo(1, 10);
-    // 2026-12-17：angle 单位改为度，整周 = 360（不再发 2π）。
-    expect(p.angle).toBe(360);
+    // faijs 0.51：脚本面角度基单位是弧度，FC 的 360° → 2π。
+    expect(p.angle).toBeCloseTo(2 * Math.PI, 12);
     expect(p.axisPoint).toEqual([0, -5, 712.877]);
   });
 
@@ -1343,7 +1343,8 @@ describe('M4.7 patterns (LinearPattern / PolarPattern)', () => {
   // per-copy step and follows calculateTransformations exactly:
   //   |Angle−360| < eps ⇒ step = Angle/Occurrences   (two copies in 360° are 180° apart)
   //   otherwise         ⇒ step = Angle/(Occurrences−1) (first and last sit at the ends)
-  // faijs rejects |angleStep| >= 360 for count > 1, so the raw total is invalid.
+  // faijs rejects |angleStep| >= 2π for count > 1, so the raw total is invalid.
+  // 脚本面 0.51 起是弧度：期望步距一律按弧度断言。
   const polarLiterals = (
     angle: string,
     occurrences: string,
@@ -1363,24 +1364,35 @@ describe('M4.7 patterns (LinearPattern / PolarPattern)', () => {
     expect(v.calls[0]!.inputs).toEqual(['Pad']);
     return v.calls[0]!.literals as unknown[];
   };
+  const expectPolar = (
+    angle: string,
+    occurrences: string,
+    count: number,
+    stepRad: number,
+    extra: Array<{ name: string; child: string; attrs: Record<string, string> }> = [],
+  ) => {
+    const lits = polarLiterals(angle, occurrences, extra);
+    expect(lits[0]).toEqual([0, 0, 1]);
+    expect(lits[1]).toBe(count);
+    expect(lits[2]).toBeCloseTo(stepRad, 12);
+  };
 
   it('translates a full-turn PolarPattern to a per-copy step of Angle/Occurrences', () => {
-    expect(polarLiterals('360', '4')).toEqual([[0, 0, 1], 4, 90]);
+    expectPolar('360', '4', 4, Math.PI / 2);
   });
 
   it('translates a partial-angle PolarPattern to Angle/(Occurrences−1)', () => {
     // 180° over 3 instances spans 0/90/180 (not 0/60/120).
-    expect(polarLiterals('180', '3')).toEqual([[0, 0, 1], 3, 90]);
+    expectPolar('180', '3', 3, Math.PI / 2);
     // Corpus shape: OpenLung Flapper — 24° over 4 instances.
-    expect(polarLiterals('24', '4')).toEqual([[0, 0, 1], 4, 8]);
+    expectPolar('24', '4', 4, 8 * Math.PI / 180);
   });
 
   it('reads the step from Offset in Spacing mode instead of dividing the total angle', () => {
-    const lits = polarLiterals('180', '5', [
+    expectPolar('180', '5', 5, Math.PI / 6, [
       { name: 'Mode', child: 'Integer', attrs: { value: '1' } },
       { name: 'Offset', child: 'Float', attrs: { value: '30' } },
     ]);
-    expect(lits).toEqual([[0, 0, 1], 5, 30]);
   });
 
   it('bakes a Spacing-mode PolarPattern whose Offset cannot be read (never a guessed step)', () => {
@@ -1521,7 +1533,7 @@ describe('M6.1 Fillet / Chamfer (edge anchors via cad.edgeRef)', () => {
     }
   });
 
-  it('translates ChamferType=2 as distanceAngle (Size + Angle in degrees)', () => {
+  it('translates ChamferType=2 as distanceAngle (FC 度 → 脚本面弧度)', () => {
     const c = obj('PartDesign::Chamfer', 'Chamfer', [
       base('Pad001', ['Edge7']),
       prop('ChamferType', { name: 'Integer', attrs: { value: '2' } }),
@@ -1531,7 +1543,9 @@ describe('M6.1 Fillet / Chamfer (edge anchors via cad.edgeRef)', () => {
     const v = translateObject(c, dep);
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(v.calls[0]!.params).toMatchObject({ type: 'distanceAngle', width: 2, angle: 30 });
+      // FC 的 30° 属性 → 脚本面 π/6 弧度（faijs 0.51 角度基单位）。
+      expect(v.calls[0]!.params).toMatchObject({ type: 'distanceAngle', width: 2 });
+      expect((v.calls[0]!.params as { angle: number }).angle).toBeCloseTo(Math.PI / 6, 12);
     }
   });
 
@@ -2528,12 +2542,11 @@ describe('P2-F1 Part::Feature prism rebuild (brep-analytic wiring)', () => {
   });
 
   it('lowers cap arcs to centerStartEndArc (never an angle slot at the degree-read boundary)', () => {
-    // A contour with one arc: canonical contours carry RADIANS around (cx, cy),
-    // but faijs reads legacy `arc` angle slots through `angleSlotToRadians`,
-    // whose value-only radian heuristic mis-reads the small DEGREE values that
-    // `* RADIAN` folding produces — no expression form can opt out. So the
-    // emission must carry NO angles: `centerStartEndArc` is consumed directly,
-    // and its two endpoints must sit exactly on one circle.
+    // A contour with one arc: canonical contours carry RADIANS around (cx, cy).
+    // 历史上（faijs 0.50）`arc` 角度槽要过 `angleSlotToRadians` 的纯数值启发式，
+    // 会把小角度误判成度；0.51 起角度槽即弧度、该启发式已删，但发射端仍坚持
+    // **不带角度**：`centerStartEndArc` 被直接消费，两个端点必须恰在同一圆上
+    // （同时规避发射边界的任何单位歧义）。
     const arc = arcSegment([0, 0], [10, 5], [20, 0]);
     expect(arc).toBeDefined();
     const contour: DraftContour = { segments: [arc!, lineSegment([20, 0], [0, 0])], closed: true };
@@ -2642,11 +2655,11 @@ describe('P2-R1 Part::Feature revolute rebuild (brep-analytic wiring)', () => {
     expect(solid.op).toBe('cad.revolve');
     expect(solid.out).toBe('Can');
     // positional profile input (A3 GOTCHA) + full turn.
-    // 2026-12-17：faijs 0.50 起 angle 单位是度，at 改名 axisPoint。
+    // faijs 0.51：angle 单位是弧度（2π = 整周），at 改名 axisPoint。
     expect(solid.inputs).toEqual(['Can__profile']);
     expect(solid.params['axis']).toEqual([0, 0, 1]);
     expect(solid.params['axisPoint']).toEqual([0, 0, 7]);
-    expect(solid.params['angle']).toBe(360);
+    expect(solid.params['angle']).toBeCloseTo(2 * Math.PI, 12);
   });
 
   it('emits per-solid mixed rebuilds (prism extrude + revolute revolve) + cad.compound', () => {
@@ -2917,7 +2930,7 @@ describe('P2-R4 T-C Part::Feature turned-nut rebuild (revolve∩prism emission)'
     expect(rev.inputs).toEqual(['Nut__nut_profile']);
     expect(rev.params['axis']).toEqual([0, 0, 1]);
     expect(rev.params['axisPoint']).toEqual([0, 0, 0]);
-    expect(rev.params['angle']).toBe(360);
+    expect(rev.params['angle']).toBeCloseTo(2 * Math.PI, 12);
     expect(inter.op).toBe('cad.intersect');
     expect(inter.out).toBe('Nut');
     expect(inter.inputs).toEqual(['Nut__nut_prismbody', 'Nut__nut_ring']);

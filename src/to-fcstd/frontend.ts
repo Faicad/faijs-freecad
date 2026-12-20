@@ -112,8 +112,21 @@ function evalScalarExpr(expr: string, env: Record<string, number | string | bool
       const name = id[0];
       if (name === 'Math.PI') return Math.PI;
       if (name === 'MM') return 1;
-      if (name === 'DEGREE') return 1;
-      if (name === 'RADIAN') return 180 / Math.PI; // faijs 脚本面角度以度为单位
+      // faijs 0.51：角度基单位是**弧度**。DEGREE/RADIAN 同时是旧数值常量
+      // （`x * DEGREE`）与调用构造器（`DEGREE(x)`），factor 取弧度/单位。
+      const angleUnit = name === 'DEGREE' ? Math.PI / 180 : name === 'RADIAN' ? 1 : undefined;
+      if (angleUnit !== undefined) {
+        skip();
+        if (s[i] === '(') {
+          i++;
+          const inner = parseExpr();
+          skip();
+          if (inner === undefined || s[i] !== ')') return undefined;
+          i++;
+          return inner * angleUnit;
+        }
+        return angleUnit;
+      }
       const v = env[name];
       return typeof v === 'number' ? v : undefined;
     }

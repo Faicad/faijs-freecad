@@ -458,7 +458,7 @@ function renderTurnedNutSource(plan: TurnedNutRebuild, tag: string): string {
       `normal: [${plan.profilePlane.normal.map(num).join(', ')}], ` +
       `xAxis: [${plan.profilePlane.xAxis.map(num).join(', ')}] } })`,
     `const ring = cad.revolve(fProfile, { axis: [${plan.axis.map(num).join(', ')}], ` +
-      `axisPoint: [${plan.at.map(num).join(', ')}], angle: 360 })`,
+      `axisPoint: [${plan.at.map(num).join(', ')}], angle: ${num(2 * Math.PI)} })`,
     `const part0 = cad.intersect(prism, ring)`,
   ].join('\n');
 }
