@@ -197,7 +197,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 | `pocket` | Sketch + Extrusion + Cut | composed | 已实现（`face` 选择器，`profile`）；`upTo`/`offset≠0`/`baseFeature` 未登记 → gap |
 | `drill` | `Part::Cylinder` + `Part::Cut` | composed | 已实现；`through` 用对侧 bbox 外扩 1 mm |
 | `punchHole` | Sketch + Extrusion + Cut | composed | 已实现 |
-| `fai_drill` / `fai_drill_tapper` | `PartDesign::Hole`（待样板）或 `Part::Cylinder` + `Part::Cut`；覆盖不了 → `Part::Feature` | composed / computed | 规格 `PartDesign::Hole` 全覆盖 → `composed`；仅几何（圆柱+Cut）→ `composed`；螺纹/非圆两都覆盖不了 → op 级 `computed`（已登记集合）；螺纹解析复用 faijs。已实施：`fai_drill` 简单光孔（`simple`，无 `face`/`upTo`/`thread`/`tolerance`）→ `Part::Cylinder` + `Part::Cut` composed（通孔/盲孔 FreeCAD 重算通过）；其余孔型保持 computed 兜底 |
+| `fai_drill` / `fai_drill_tapper` | `PartDesign::Hole`（待样板）或 `Part::Cylinder` + `Part::Cut`；覆盖不了 → `Part::Feature` | composed / computed | 规格 `PartDesign::Hole` 全覆盖 → `composed`；仅几何（圆柱+Cut）→ `composed`；螺纹/非圆两都覆盖不了 → op 级 `computed`（已登记集合）；螺纹解析复用 faijs。已实施：`fai_drill` 简单光孔（`simple`，无 `face`/`upTo`/`thread`/`tolerance`）与 `fai_drill_tapper`（可解析 `drill` 标注串，几何只切底孔）→ `Part::Cylinder` + `Part::Cut` composed（通孔/盲孔 FreeCAD 重算通过）；其余孔型保持 computed 兜底 |
 | `split` | `Part::Common`+`Part::Cut` 分片；刀体不可表达 → `Part::Feature` | composed / computed | 刀体原生可表达 → `composed`；否则 op 级 `computed`（已登记，参考对拍通过）。`fai_split` 为双输出（`front`/`back`）已废弃编辑器兼容 op，op 级 computed 载体只支持单输出 → 已移出登记，输出 gap |
 | `splitByPlane` | `Part::Common` / `Part::Cut` + 有限工具面 | composed / computed | 双输出（`positive`/`negative`）与单输出 computed 载体不匹配 → 已移出登记，输出 gap |
 
@@ -336,8 +336,8 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 - 已完成：schema 与 FreeCAD 1.1.4 夹具一致性测试（属性名/属性类型/枚举白名单与 `test/fixtures/fcstd/property-schema.json` 对齐）。
 - 已完成：`thicken`（平面草图面）→ `Part::Extrusion`（native，正/负厚度；测试通过）。
 - 已完成：`offset2d`（单闭合轮廓草图）→ `Part::Offset2D`（native，`Mode=1 'Pipe'`，`Join` 三值；测试通过）。
-- 已完成：`fai_drill` 简单光孔（`simple`，无 `face`/`upTo`/`thread`/`tolerance`）→ `Part::Cylinder` + `Part::Cut`（composed，通孔/盲孔 FreeCAD 重算通过）；复杂孔型保留 computed 兜底。
-- 待实施：`PartDesign::Body` 岛的原生特征、`PartDesign::Draft`、`PartDesign::Hole`（`fai_drill_tapper` 或规格全覆盖）、`App::Part`、`PartDesign::Mirrored/LinearPattern/PolarPattern/MultiTransform`；`mirrorJoin` / pattern 的 `Transform` 节点。
+- 已完成：`fai_drill` 简单光孔（`simple`，无 `face`/`upTo`/`thread`/`tolerance`）与 `fai_drill_tapper`（可解析 `drill` 标注串，通孔/盲孔）→ `Part::Cylinder` + `Part::Cut`（composed，FreeCAD 重算通过）；复杂孔型保留 computed 兜底。
+- 待实施：`PartDesign::Body` 岛的原生特征、`PartDesign::Draft`、`PartDesign::Hole` 规格全覆盖、`App::Part`、`PartDesign::Mirrored/LinearPattern/PolarPattern/MultiTransform`；`mirrorJoin` / pattern 的 `Transform` 节点。
 - `Draft::ShapeString`（`text`）、`svgExtrude`/`dxfExtrude` 的 Sketch/Extrusion 升级、`screw` 的 Helix+Sweep 升级（若夹具确认等价；否则保留 `computed`）。
 - 扩展 `templates.ts`/`schema.ts` 与样板夹具（`LinkSub`/`LinkSubList`、枚举值、`Part::DatumPlane/DatumLine`、外观属性）。
 - 验收：这些 op 在 dev FreeCAD 重算校验通过；新增测试；覆盖率按 `coverage.ts` 报告更新。

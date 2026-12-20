@@ -1658,6 +1658,38 @@ const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 5, position: [0, 0, 1
     expect(v.report?.['part1']?.volume).toBeCloseTo(32000 - Math.PI * 1.25 * 1.25 * 5, 2);
   }, 180000);
 
+  it('Phase 1 原生组合：fai_drill_tapper 攻丝通孔只切底孔 → Part::Cylinder + Part::Cut，FreeCAD 重算一致', async () => {
+    const code = `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
+const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: 'M3-6H 完全贯穿', position: [0, 0, 10], direction: 'z' })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'tapperThru' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
+      ['box', 'native'],
+      ['fai_drill_tapper', 'composed'],
+    ]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['tapped']?.volume).toBeCloseTo(32000 - Math.PI * 1.25 * 1.25 * 20, 2);
+  }, 180000);
+
+  it('Phase 1 原生组合：fai_drill_tapper 攻丝盲孔（Ø2.5 深5）→ Part::Cylinder + Part::Cut，FreeCAD 重算一致', async () => {
+    const code = `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
+const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 深5', tap: 'M3-6H ↧5', position: [0, 0, 10], direction: 'z' })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'tapperBlind' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
+      ['box', 'native'],
+      ['fai_drill_tapper', 'composed'],
+    ]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['tapped']?.volume).toBeCloseTo(32000 - Math.PI * 1.25 * 1.25 * 5, 2);
+  }, 180000);
+
   it('Phase 2 参考宏对拍：fai_drill_tapper（Ø2.5 通孔 + M3-6H 攻丝）', async () => {
     const code = `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
 const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: 'M3-6H 完全贯穿', position: [0, 0, 10], direction: 'z' })

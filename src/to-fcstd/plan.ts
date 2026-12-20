@@ -1563,6 +1563,114 @@ export function planFcstd(ctx: PlanContext): FcModel {
     pushNode({ name, type: 'Part::Cut', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
   };
 
+  /** 解析常见钻孔标注串（`fai_drill_tapper.drill`），不支持的语法返回 null 走 computed 兜底。 */
+  const parseSimpleDrillSpec = (raw: unknown): { diameter: number; depth: number } | null => {
+    if (typeof raw !== 'string' || raw.trim() === '' || raw.length > 64) return null;
+    let s = raw.normalize('NFKC');
+    if (/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/u.test(s)) return null;
+    s = s
+      .toUpperCase()
+      .replace(/[Ø⌀Φφϕ∅]/gu, 'Ø')
+      .replace(/[\u21A7\u21E9\u2913\u25BC↧↓]/gu, '↓')
+      .replace(/^[\s"'(){}[\];:，。；：、「『【《]+/u, '')
+      .replace(/[\s.,;:()[\]】」》』、，。；：]+$/u, '');
+    s = s.replace(/完全贯穿/gu, ' THRU ').replace(/深\s*(\d+(?:\.\d+)?)/gu, '↓$1');
+    let deepDepth: number | undefined;
+    const deepMatch = /(?:^|\s)(\d+(?:\.\d+)?)\s+DEEP\s*$/.exec(s);
+    if (deepMatch !== null) {
+      deepDepth = Number(deepMatch[1]);
+      if (!(deepDepth > 0)) return null;
+      s = s.slice(0, deepMatch.index);
+    }
+    let thru = false;
+    const thruMatch = /\s*(?:THROUGH|THRU)\s*$/.exec(s);
+    if (thruMatch !== null) {
+      thru = true;
+      s = s.slice(0, thruMatch.index);
+    }
+    if (/\d\s+\d/u.test(s)) return null;
+    s = s.replace(/\s+/gu, '').replace(/(\d),(\d)/g, '$1.$2');
+    if (/[^Ø0-9↓.]/u.test(s)) return null;
+    let depth = 0;
+    const depthMatch = /↓(\d+(?:\.\d+)?)$/.exec(s);
+    if (depthMatch !== null) {
+      depth = Number(depthMatch[1]);
+      if (!(depth > 0)) return null;
+      s = s.slice(0, depthMatch.index);
+    }
+    if ((thru && depth > 0) || (thru && deepDepth !== undefined) || (depth > 0 && deepDepth !== undefined)) return null;
+    if (deepDepth !== undefined) depth = deepDepth;
+    const body = /^Ø(\d+(?:\.\d+)?)$/.exec(s);
+    if (body === null) return null;
+    const diameter = Number(body[1]);
+    if (!(diameter > 0)) return null;
+    return { diameter, depth };
+  };
+
+  /** 简单圆柱钻孔几何 → Part::Cylinder + Part::Cut（composed）；参数不满足则 fail 走 computed 兜底。 */
+  const emitDrillCutComposed = (
+    line: FrontendLine,
+    callee: string,
+    v: string,
+    baseVar: string,
+    baseName: string,
+    specs: { diameter: number; depthRaw: number; pos: Vec3; faceNormal: Vec3; dirRaw: unknown },
+  ): string[] => {
+    const { diameter, depthRaw, pos, faceNormal, dirRaw } = specs;
+    let nominal: Vec3;
+    if (dirRaw === 'x') nominal = [1, 0, 0];
+    else if (dirRaw === 'y') nominal = [0, 1, 0];
+    else if (dirRaw === 'z') nominal = [0, 0, 1];
+    else if (dirRaw === 'normal') nominal = faceNormal;
+    else fail(`${callee}-direction-unsupported:${String(dirRaw)}`);
+    const dot = nominal[0] * faceNormal[0] + nominal[1] * faceNormal[1] + nominal[2] * faceNormal[2];
+    const dir: Vec3 = dot > 0 ? [-nominal[0], -nominal[1], -nominal[2]] : nominal;
+    let height: number;
+    let start: Vec3;
+    if (depthRaw > 0) {
+      height = depthRaw;
+      start = pos;
+    } else {
+      const bbox = facts.shapes.get(baseVar)?.bbox;
+      if (!bbox) fail(`${callee}-through-missing-bbox`);
+      const [xmin, ymin, zmin, xmax, ymax, zmax] = bbox;
+      const corners: Vec3[] = [
+        [xmin, ymin, zmin], [xmax, ymin, zmin], [xmin, ymax, zmin], [xmax, ymax, zmin],
+        [xmin, ymin, zmax], [xmax, ymin, zmax], [xmin, ymax, zmax], [xmax, ymax, zmax],
+      ];
+      let tMin = Infinity;
+      let tMax = -Infinity;
+      for (const c of corners) {
+        const t = (c[0] - pos[0]) * dir[0] + (c[1] - pos[1]) * dir[1] + (c[2] - pos[2]) * dir[2];
+        if (t < tMin) tMin = t;
+        if (t > tMax) tMax = t;
+      }
+      const overshoot = 1;
+      tMin -= overshoot;
+      tMax += overshoot;
+      height = tMax - tMin;
+      start = [pos[0] + dir[0] * tMin, pos[1] + dir[1] * tMin, pos[2] + dir[2] * tMin];
+    }
+    const q = quatFromZTo(dir);
+    const toolPlacement: FcPlacement = {
+      px: start[0], py: start[1], pz: start[2],
+      q0: q[1], q1: q[2], q2: q[3], q3: q[0],
+    };
+    const toolName = allocName(`${v}_tool`);
+    const toolProps = baseProps(toolName, toolPlacement);
+    toolProps.set('Radius', fprops.length(diameter / 2));
+    toolProps.set('Height', fprops.length(height));
+    pushNode({ name: toolName, type: 'Part::Cylinder', statementId: line.id, fidelity: 'native', props: toolProps });
+    const cutName = allocName(v);
+    const cutProps = baseProps(cutName);
+    cutProps.set('Base', fprops.link(baseName));
+    cutProps.set('Tool', fprops.link(toolName));
+    cutProps.set('Refine', fprops.bool(true));
+    attachShapeCache(cutProps, v, cutName);
+    pushNode({ name: cutName, type: 'Part::Cut', statementId: line.id, fidelity: 'native', props: cutProps, outputVar: v, brep: cacheBrep(v) });
+    return [toolName, cutName];
+  };
+
   const emitRevolutionCore = (
     line: FrontendLine,
     v: string,
@@ -2615,62 +2723,44 @@ export function planFcstd(ctx: PlanContext): FcModel {
             if (len < 1e-15) fail('fai_drill-faceNormal-zero');
             faceNormal = [fn[0] / len, fn[1] / len, fn[2] / len];
           }
-          const dirRaw = opts.direction === undefined ? 'normal' : opts.direction;
-          let nominal: Vec3;
-          if (dirRaw === 'x') nominal = [1, 0, 0];
-          else if (dirRaw === 'y') nominal = [0, 1, 0];
-          else if (dirRaw === 'z') nominal = [0, 0, 1];
-          else if (dirRaw === 'normal') nominal = faceNormal;
-          else fail(`fai_drill-direction-unsupported:${String(dirRaw)}`);
-          const dot = nominal[0] * faceNormal[0] + nominal[1] * faceNormal[1] + nominal[2] * faceNormal[2];
-          const dir: Vec3 = dot > 0 ? [-nominal[0], -nominal[1], -nominal[2]] : nominal;
-          let height: number;
-          let start: Vec3;
-          if (depthRaw > 0) {
-            height = depthRaw;
-            start = pos;
-          } else {
-            const bbox = facts.shapes.get(baseVar)?.bbox;
-            if (!bbox) fail('fai_drill-through-missing-bbox');
-            const [xmin, ymin, zmin, xmax, ymax, zmax] = bbox;
-            const corners: Vec3[] = [
-              [xmin, ymin, zmin], [xmax, ymin, zmin], [xmin, ymax, zmin], [xmax, ymax, zmin],
-              [xmin, ymin, zmax], [xmax, ymin, zmax], [xmin, ymax, zmax], [xmax, ymax, zmax],
-            ];
-            let tMin = Infinity;
-            let tMax = -Infinity;
-            for (const c of corners) {
-              const t = (c[0] - pos[0]) * dir[0] + (c[1] - pos[1]) * dir[1] + (c[2] - pos[2]) * dir[2];
-              if (t < tMin) tMin = t;
-              if (t > tMax) tMax = t;
-            }
-            const overshoot = 1;
-            tMin -= overshoot;
-            tMax += overshoot;
-            height = tMax - tMin;
-            start = [pos[0] + dir[0] * tMin, pos[1] + dir[1] * tMin, pos[2] + dir[2] * tMin];
-          }
-          const q = quatFromZTo(dir);
-          const toolPlacement: FcPlacement = {
-            px: start[0], py: start[1], pz: start[2],
-            q0: q[1], q1: q[2], q2: q[3], q3: q[0],
-          };
           const v = singleOut(line);
-          const toolName = allocName(`${v}_tool`);
-          const toolProps = baseProps(toolName, toolPlacement);
-          toolProps.set('Radius', fprops.length(diameter / 2));
-          toolProps.set('Height', fprops.length(height));
-          pushNode({ name: toolName, type: 'Part::Cylinder', statementId: line.id, fidelity: 'native', props: toolProps });
-          const cutName = allocName(v);
-          const cutProps = baseProps(cutName);
-          cutProps.set('Base', fprops.link(baseName));
-          cutProps.set('Tool', fprops.link(toolName));
-          cutProps.set('Refine', fprops.bool(true));
-          attachShapeCache(cutProps, v, cutName);
-          pushNode({ name: cutName, type: 'Part::Cut', statementId: line.id, fidelity: 'native', props: cutProps, outputVar: v, brep: cacheBrep(v) });
-          entries.push({
-            statementId: line.id, callee, outputs: line.outputs, disposition: 'composed', objects: [toolName, cutName],
+          const objects = emitDrillCutComposed(line, callee, v, baseVar, baseName, {
+            diameter, depthRaw, pos, faceNormal, dirRaw: opts.direction === undefined ? 'normal' : opts.direction,
           });
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'composed', objects });
+          continue;
+        }
+        case 'fai_drill_tapper': {
+          // Phase 1：攻丝孔几何只切底孔（螺纹进 PMI，不改变 BREP）→ 可解析 drill 串时同样走 Cylinder+Cut。
+          const baseVar = shapeRef(positional[0], 'fai_drill_tapper-base');
+          const baseName = varToNode.get(baseVar);
+          if (!baseName) fail(`fai_drill_tapper-base-unmapped:${baseVar}`);
+          const opts = optionsFrom(positional, 1, named);
+          if (opts.face !== undefined) fail('fai_drill_tapper-face-ref-unsupported');
+          if (opts.partIndex !== undefined) fail('fai_drill_tapper-partIndex-unsupported');
+          const parsedDrill = parseSimpleDrillSpec(opts.drill);
+          if (!parsedDrill) fail('fai_drill_tapper-drill-spec-unsupported');
+          const posRaw = opts.position === undefined ? [0, 0, 0] : opts.position;
+          if (!Array.isArray(posRaw) || posRaw.length !== 3) fail('fai_drill_tapper-position-invalid');
+          const pos: Vec3 = [num(posRaw[0], 'fai_drill_tapper.position[0]'), num(posRaw[1], 'fai_drill_tapper.position[1]'), num(posRaw[2], 'fai_drill_tapper.position[2]')];
+          let faceNormal: Vec3;
+          if (opts.faceNormal === undefined) {
+            faceNormal = [0, 0, 1];
+          } else {
+            const fn = vec3(opts.faceNormal, 'fai_drill_tapper.faceNormal');
+            const len = Math.hypot(fn[0], fn[1], fn[2]);
+            if (len < 1e-15) fail('fai_drill_tapper-faceNormal-zero');
+            faceNormal = [fn[0] / len, fn[1] / len, fn[2] / len];
+          }
+          const v = singleOut(line);
+          const objects = emitDrillCutComposed(line, callee, v, baseVar, baseName, {
+            diameter: parsedDrill.diameter,
+            depthRaw: parsedDrill.depth,
+            pos,
+            faceNormal,
+            dirRaw: opts.direction === undefined ? 'normal' : opts.direction,
+          });
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'composed', objects });
           continue;
         }
         case 'loft': {
