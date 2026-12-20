@@ -224,7 +224,7 @@ function quatMul(a: Quat, b: Quat): Quat {
   ];
 }
 
-/** faijs rotate_euler：欧拉角（度，XYZ 顺序）→ 四元数（对应 three.js Euler XYZ: R = Rx·Ry·Rz）。 */
+/** faijs rotate_euler：欧拉角（弧度，XYZ 顺序）→ 四元数（对应 three.js Euler XYZ: R = Rx·Ry·Rz）。 */
 function eulerXyzRadToQuat(angles: Vec3): Quat {
   const hx = angles[0] / 2;
   const hy = angles[1] / 2;
@@ -2206,22 +2206,34 @@ export function planFcstd(ctx: PlanContext): FcModel {
         }
         case 'wedge': {
           let opts: Record<string, unknown>;
-          if (isPlainObject(positional[0])) opts = { ...positional[0], ...named } as Record<string, unknown>;
-          else {
+          let angle: number;
+          if (isPlainObject(positional[0])) {
+            opts = { ...positional[0], ...named } as Record<string, unknown>;
+            if (opts.angle !== undefined) fail('wedge-angle-legacy-field');
+            const hasDeg = opts.angleDeg !== undefined;
+            const hasRad = opts.angleRad !== undefined;
+            if (hasDeg && hasRad) fail('wedge-angle-unit-conflict');
+            if (!hasDeg && !hasRad) fail('wedge-angle-missing');
+            angle = hasDeg
+              ? (num(opts.angleDeg, 'wedge.angleDeg') * Math.PI) / 180
+              : num(opts.angleRad, 'wedge.angleRad');
+          } else {
             const tail = isPlainObject(positional[4]) ? (positional[4] as Record<string, unknown>) : {};
             opts = {
-              width: positional[0], height: positional[1], angle: positional[2], length: positional[3],
+              width: positional[0], height: positional[1], angleRad: positional[2], length: positional[3],
               ...tail, ...named,
             };
+            if (opts.angle !== undefined) fail('wedge-angle-legacy-field');
+            const hasDeg = opts.angleDeg !== undefined;
+            const hasRad = opts.angleRad !== undefined;
+            if (hasDeg && hasRad) fail('wedge-angle-unit-conflict');
+            angle = hasDeg
+              ? (num(opts.angleDeg, 'wedge.angleDeg') * Math.PI) / 180
+              : num(opts.angleRad, 'wedge.angleRad');
           }
           const width = num(opts.width, 'wedge.width');
           const height = num(opts.height, 'wedge.height');
-          // 新契约：angleRad（弧度）/ angleDeg（度）互斥；旧 angle 仅兼容仍使用旧 dist 的宿主。
-          const angle = num(
-            opts.angleRad ?? (opts.angleDeg !== undefined ? num(opts.angleDeg, 'wedge.angleDeg') * Math.PI / 180 : undefined) ?? opts.angle,
-            'wedge.angleRad',
-          );
-          const length = num(opts.length, 'wedge.length');
+const length = num(opts.length, 'wedge.length');
           if (!(width > 0) || !(height > 0) || !(angle > 0) || !(length > 0)) fail('wedge-params-nonpositive');
           const center = opts.center === undefined ? ([0, 0, 0] as Vec3) : vec3(opts.center, 'wedge.center');
           const hw = width / 2;

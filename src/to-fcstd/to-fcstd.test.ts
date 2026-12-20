@@ -411,7 +411,7 @@ const c = cad.copy(b)
     expect(tv.problems).toEqual([]);
 
     const wedge = await convertFaijsToFcstd(
-      `const w = cad.wedge({ width: 30, height: 20, angle: DEGREE(60), length: 10 })\n`, { label: 'wedge' });
+      `const w = cad.wedge({ width: 30, height: 20, angleRad: DEGREE(60), length: 10 })\n`, { label: 'wedge' });
     expect(wedge.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Extrusion', 'Part::Compound']);
     const wv = await verifyWithFreeCad(wedge.bytes, wedge.expected);
     expect(wv.ran).toBe(true);
@@ -1229,9 +1229,9 @@ let asm1 = cad.assembly({
   joints: [
     { type: 'revolute', parent: 'part0', child: 'part1',
       axis: { origin: [0, 0, 0], direction: [0, 0, 1] },
-      min: -180, max: 180, value: 90 },
+      minDeg: -180, maxDeg: 180, valueDeg: 90 },
   ],
-  drive: { part1: 90 },
+  drive: { part1: DEGREE(90) },
 })
 asm1.solve()
 `;
