@@ -34,7 +34,7 @@ import type { FcstdDocument, FcstdObject } from './document.js';
 import { memberText, type FcstdArchive } from './unpack.js';
 import { shapeBrpFile } from './external-geo.js';
 import { placementOf, quatToMatrix, applyPlacement, type Placement } from './placement.js';
-import { featureTypeOf, resolveAxisRef, sideModeOf, sideReach, type SideMode } from './feature-translate.js';
+import { featureTypeOf, resolveAxisRef, sameSideSpan, sideModeOf, sideReachPair, type SideMode } from './feature-translate.js';
 
 /** 一条边的指纹：两端顶点坐标（0.1 nm 量化、排序），构造史无关。 */
 export type EdgeFp = [number, number, number][];
@@ -126,6 +126,9 @@ export interface EdgeRemapKernel {
   getSubShapes(shape: unknown, type: 'edge' | 'vertex' | 'face' | 'solid'): unknown[];
   vertexPosition(v: unknown): { x: number; y: number; z: number };
   extrude(shape: unknown, dx: number, dy: number, dz: number): unknown;
+  /** C3-D7: occt-wasm L1 `translate(id, dx, dy, dz)`——同侧跨度（Length2<0）
+   *  重放时把厚度 T 的棱柱沿轴平移 lo，与运行期 `cad.place` 偏移同源。 */
+  translate(shape: unknown, dx: number, dy: number, dz: number): unknown;
   /** §6.2: 旋转扫掠（BRepPrimAPI_MakeRevol）——把面绕 `{point,direction}`
    *  轴旋转 `angleRad` 弧度。签名与 occt-wasm L1 `OcctKernel.revolve` 逐项
    *  对齐（convert.ts 把 initOcctWasm() 的返回直接当本接口用，不再包一层）。 */
@@ -476,11 +479,12 @@ function singleStepShape(
       }
       if (!isPad && ftype === 'ThroughAll') {
         const len = 1e6;
-        // FC ≥1.1：SideType 承载单侧/两侧/对称（旧 Midplane 仅 ≤1.0 文件），
-        // 镜像运行期发射时按同一 reach 口径，见 feature-translate.sideReach。
+        // FC ≥1.1：SideType 承载单侧/两侧/对称（旧 Midplane 仅 ≤1.0 文件）。
+        // ThroughAll 双向贯穿，Length2 不参与 ⇒ 两个方向都是远深哨兵，与
+        // feature-translate 的 Pocket ThroughAll + 非单侧分支逐字一致。
         const side: SideMode = sideModeOf(obj);
         if (side !== 'one') {
-          const half = sideReach(len, side);
+          const half = len;
           // N-5.3: ThroughAll + 非单侧 — mirror the RUNTIME emission
           // （feature-translate 的 Pocket SideMode 分支）：两个棱柱关于草图
           // 平面对称、FUSE 成对称棱柱，再从基体减掉。单侧棱柱与运行期口径
@@ -523,23 +527,42 @@ function singleStepShape(
       // 同 ThroughAll 分支：SideType（FC ≥1.1）优先，旧 Midplane 兜底。
       const side: SideMode = sideModeOf(obj);
       if (side !== 'one') {
-        const half = sideReach(len, side);
-        // N-4.3 (2026-10-15): 对称重放——镜像运行期发射（feature-translate 的
-        // Pad SideMode 分支）：两个棱柱关于草图平面对称、FUSE。remap 的消费者
-        // 是运行期 edgeRef，重放必须与发射链的构造一致；单个全长平移棱柱会产生
-        // 不同的边分布（fuse 分裂缝）并静默污染映射表。Reversed 在对称棱柱上
-        // 是几何无操作。Census: 57 件产品（全部 Body-ful、`Profile` 时代）带此形态。
+        // N-4.3/C3-D6: 镜像运行期发射（feature-translate 的 Pad/Pocket SideMode
+        // 分支）。口径 = sideReachPair(Length, Length2, mode, d)：Two sides 两条
+        // 棱柱分别是 d*L 与 -d*L2（**L2 可与 L 不同**），Symmetric 为 ±L/2。
+        // d 的符号由特征种类与 Reversed 决定，必须与发射端逐字一致，否则重放
+        // 的边分布与真实链分叉、静默污染映射表。remap 的消费者是运行期
+        // edgeRef，重放必须与发射链的构造一致。Census: 57 件产品带此形态。
+        const d: 1 | -1 = isPad ? (reversed ? -1 : 1) : (reversed ? 1 : -1);
+        const pair = sideReachPair(len, propNum(obj, 'Length2'), side, d);
+        // C3-D7 (2026-12-21)：与运行期发射同步——两端点同侧（L2<0）时跨度为
+        // [lo,hi]，不含草图面。单次 kernel.extrude 只能表达含 0 的区间 ⇒ 拉伸
+        // 厚度 T=hi−lo 再沿轴平移 lo（kernel.translate），否则 fuse 出的
+        // `[0,a]∪[0,b]` 多一块贴面材料（Pocket 过切 / Pad 多料）。带表达式绑定
+        // （非数字端点）时 sameSideSpan 返回 undefined，退回旧双棱柱口径。
+        const span = sameSideSpan(pair);
+        if (span) {
+          let shape: unknown;
+          try {
+            shape = kernel.extrude(faceShape, n[0] * span.thickness.value, n[1] * span.thickness.value, n[2] * span.thickness.value);
+            shape = kernel.translate(shape, n[0] * span.lo.value, n[1] * span.lo.value, n[2] * span.lo.value);
+          } catch (e) {
+            return { ok: false, reason: `kernel same-side extrude/translate threw: ${String(e).slice(0, 80)}` };
+          }
+          if (!shape) return { ok: false, reason: 'kernel same-side translate returned nothing' };
+          return { ok: true, shape };
+        }
         let pos: unknown;
         let neg: unknown;
         let shape: unknown;
         try {
-          pos = kernel.extrude(faceShape, n[0] * half, n[1] * half, n[2] * half);
-          neg = kernel.extrude(faceShape, -n[0] * half, -n[1] * half, -n[2] * half);
+          pos = kernel.extrude(faceShape, n[0] * pair.a, n[1] * pair.a, n[2] * pair.a);
+          neg = kernel.extrude(faceShape, n[0] * pair.b, n[1] * pair.b, n[2] * pair.b);
           shape = kernel.fuse(pos, neg, [], 1e-7);
         } catch (e) {
-          return { ok: false, reason: `kernel midplane extrude/fuse threw: ${String(e).slice(0, 80)}` };
+          return { ok: false, reason: `kernel side-mode extrude/fuse threw: ${String(e).slice(0, 80)}` };
         }
-        if (!shape) return { ok: false, reason: 'kernel midplane fuse returned nothing' };
+        if (!shape) return { ok: false, reason: 'kernel side-mode fuse returned nothing' };
         return { ok: true, shape };
       }
       // R-1 (2026-10-08): the kernel THROWS on an unprofitable profile instead

@@ -8,6 +8,7 @@ import type { FcstdObject, FcstdProperty } from './document.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
 import { arcSegment, lineSegment, type DraftContour } from './draft-draw.js';
 import type { FaceRebuild, PartFeatureRebuild, PrismRebuild, StackedChamferEdgeSpec, StackedChamferPrismRebuild, TurnedNutRebuild } from './rebuild/brep-analytic.js';
+import type { Placement } from './placement.js';
 
 function prop(
   name: string,
@@ -885,6 +886,177 @@ describe('M4.6 Pad/Pocket', () => {
       expect(v.calls[2]!.op).toBe('cad.union');
       expect(v.calls[3]!.op).toBe('cad.subtract');
       expect(v.calls[3]!.inputs).toEqual(['::body-chain-base::', 'Pocket_cut']);
+    }
+  });
+
+  // C3-D6 (2026-12-20, fixtures/bench): FC ≥1.1 的 `Two sides` 不是「两侧各 L」，
+  // 而是**正向 Length、反向 Length2**（受控实测：合成圆轮廓 Pad L=10/L2=3 →
+  // z∈[-3,+10]；Reversed=true → [-10,+3]）。旧实现忽略 Length2，L≠L2 时少伸
+  // |L2−L|（freecad-1338adbf8b_reference Extrude8 L=1.5/L2=8.0 真值 z[-8,1.5]）。
+  it('translates Pad Two sides as forward Length + backward Length2', () => {
+    const pad = obj('PartDesign::Pad', 'Pad', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch' } }),
+      prop('Type', { name: 'Integer', attrs: { value: '0' } }),
+      prop('SideType', { name: 'Integer', attrs: { value: '1' } }),
+      prop('Length', { name: 'Float', attrs: { value: '1.5' } }),
+      prop('Length2', { name: 'Float', attrs: { value: '8' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'false' } }),
+    ]);
+    const v = translateObject(pad, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls).toHaveLength(3);
+      expect(v.calls[0]!.literals).toEqual([[0, 0, 1.5]]);
+      expect(v.calls[1]!.literals).toEqual([[0, 0, -8]]);
+      expect(v.calls[2]!.op).toBe('cad.union');
+    }
+  });
+
+  it('swaps the two prisms when Pad Two sides is Reversed', () => {
+    const pad = obj('PartDesign::Pad', 'Pad', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch' } }),
+      prop('Type', { name: 'Integer', attrs: { value: '0' } }),
+      prop('SideType', { name: 'Integer', attrs: { value: '1' } }),
+      prop('Length', { name: 'Float', attrs: { value: '10' } }),
+      prop('Length2', { name: 'Float', attrs: { value: '3' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'true' } }),
+    ]);
+    const v = translateObject(pad, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls).toHaveLength(3);
+      expect(v.calls[0]!.literals).toEqual([[0, 0, -10]]);
+      expect(v.calls[1]!.literals).toEqual([[0, 0, 3]]);
+    }
+  });
+
+  it('keeps Pocket Two sides mirroring the runtime emission (Length into material)', () => {
+    const pocket = obj('PartDesign::Pocket', 'Pocket', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch001' } }),
+      prop('BaseFeature', { name: 'Link', attrs: { value: 'Pad' } }),
+      prop('Type', { name: 'Integer', attrs: { value: '0' } }),
+      prop('SideType', { name: 'Integer', attrs: { value: '1' } }),
+      prop('Length', { name: 'Float', attrs: { value: '5' } }),
+      prop('Length2', { name: 'Float', attrs: { value: '3' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'false' } }),
+    ]);
+    const v = translateObject(pocket, (dep) => (dep === 'Sketch001' ? 'Sketch001' : dep === 'Pad' ? 'Pad' : undefined));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls).toHaveLength(4);
+      expect(v.calls[0]!.literals).toEqual([[0, 0, -5]]);
+      expect(v.calls[1]!.literals).toEqual([[0, 0, 3]]);
+      expect(v.calls[2]!.op).toBe('cad.union');
+      expect(v.calls[3]!.op).toBe('cad.subtract');
+    }
+  });
+
+  // C3-D7 (2026-12-21, fixtures/bench)：`Two sides` 的 Length2 带符号，L2<0 ⇒
+  // 真实跨度完全位于草图面一侧。旧发射 `[0,a]∪[0,b]` 恒含草图面（Pocket 过切、
+  // Pad 多料；实测 bench：0280cda4fc Extrude3 真值 z∈[-55,-10] vs 旧发射
+  // [-55,0]）。单次 cad.extrude 只能表达含 0 的区间 ⇒ 改发「厚度 T + 平移 lo」。
+  it('emits a single offset prism for Pad Two sides when Length2 < 0 (same side)', () => {
+    const pad = obj('PartDesign::Pad', 'Pad', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch' } }),
+      prop('Type', { name: 'Integer', attrs: { value: '0' } }),
+      prop('SideType', { name: 'Integer', attrs: { value: '1' } }),
+      prop('Length', { name: 'Float', attrs: { value: '14' } }),
+      prop('Length2', { name: 'Float', attrs: { value: '-8' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'true' } }),
+    ]);
+    const v = translateObject(pad, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls).toHaveLength(2);
+      // rev ⇒ 端点 (-14, -8) ⇒ 跨度 [-14,-8]，厚 6。
+      expect(v.calls[0]!.op).toBe('cad.extrude');
+      expect(v.calls[0]!.literals).toEqual([[0, 0, 6]]);
+      expect(v.calls[1]!.op).toBe('cad.place');
+      expect(v.calls[1]!.params).toEqual({ position: [0, 0, -14] });
+      expect(v.calls[1]!.inputs).toEqual(['Pad__ext']);
+      expect(v.calls[1]!.out).toBe('Pad');
+    }
+  });
+
+  it('mirrors the same-side offset for Pocket (cut tool shifted off the sketch plane)', () => {
+    const pocket = obj('PartDesign::Pocket', 'Pocket', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch001' } }),
+      prop('BaseFeature', { name: 'Link', attrs: { value: 'Pad' } }),
+      prop('Type', { name: 'Integer', attrs: { value: '0' } }),
+      prop('SideType', { name: 'Integer', attrs: { value: '1' } }),
+      prop('Length', { name: 'Float', attrs: { value: '55' } }),
+      prop('Length2', { name: 'Float', attrs: { value: '-10' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'false' } }),
+    ]);
+    const v = translateObject(pocket, (dep) => (dep === 'Sketch001' ? 'Sketch001' : dep === 'Pad' ? 'Pad' : undefined));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls).toHaveLength(3);
+      // Pocket norev ⇒ 端点 (-55,-10) ⇒ 跨度 [-55,-10]，厚 45。
+      expect(v.calls[0]!.literals).toEqual([[0, 0, 45]]);
+      expect(v.calls[1]!.op).toBe('cad.place');
+      expect(v.calls[1]!.params).toEqual({ position: [0, 0, -55] });
+      expect(v.calls[2]!.op).toBe('cad.subtract');
+      expect(v.calls[2]!.inputs).toEqual(['::body-chain-base::', 'Pocket_cut']);
+    }
+  });
+
+  it('uses the WORLD normal for the same-side offset when the profile sketch carries its plane frame', () => {
+    const pad = obj('PartDesign::Pad', 'Pad', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch' } }),
+      prop('Type', { name: 'Integer', attrs: { value: '0' } }),
+      prop('SideType', { name: 'Integer', attrs: { value: '1' } }),
+      prop('Length', { name: 'Float', attrs: { value: '10' } }),
+      prop('Length2', { name: 'Float', attrs: { value: '-4' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'false' } }),
+    ]);
+    // 草图平面法向 +X（绕 Y 轴 +90°），且该草图为 A3 参数化 frame carrier。
+    const q: [number, number, number, number] = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
+    const placements = new Map<string, Placement>([
+      ['Sketch', { p: [0, 0, 0], q }],
+    ]);
+    const v = translateObject(
+      pad,
+      (dep) => (dep === 'Sketch' ? 'sketch0' : undefined),
+      undefined, // docObjects
+      undefined, // shapeCarriers
+      undefined, // brokenShapeAssets
+      undefined, // filletEdgesData
+      undefined, // mirrorPlanes
+      undefined, // edgeRemaps
+      new Set(['Sketch']), // frameCarrierSketchNames
+      undefined, // partFeatureRebuilds
+      undefined, // lookupVar
+      undefined, // openSketchNames
+      placements,
+    );
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      // 端点 (+10,+4) ⇒ 跨度 [+4,+10]，厚 6；世界系偏移 = n*4 = [4,0,0]。
+      expect(v.calls[0]!.literals).toEqual([[0, 0, 6]]);
+      expect(v.calls[1]!.op).toBe('cad.place');
+      const pos = (v.calls[1]!.params as { position: number[] }).position;
+      expect(pos[0]).toBeCloseTo(4, 9);
+      expect(pos[1]).toBeCloseTo(0, 9);
+      expect(pos[2]).toBeCloseTo(0, 9);
+    }
+  });
+
+  it('treats SideType=Symmetric as ±Length/2 regardless of Reversed', () => {
+    const pad = obj('PartDesign::Pad', 'Pad', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch' } }),
+      prop('Type', { name: 'Integer', attrs: { value: '0' } }),
+      prop('SideType', { name: 'Integer', attrs: { value: '2' } }),
+      prop('Length', { name: 'Float', attrs: { value: '10' } }),
+      prop('Length2', { name: 'Float', attrs: { value: '3' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'true' } }),
+    ]);
+    const v = translateObject(pad, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls).toHaveLength(3);
+      expect(v.calls[0]!.literals).toEqual([[0, 0, 5]]);
+      expect(v.calls[1]!.literals).toEqual([[0, 0, -5]]);
     }
   });
 

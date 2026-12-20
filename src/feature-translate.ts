@@ -12,7 +12,7 @@
 import type { FcstdObject, FcstdProperty } from './document.js';
 import { parseExpressionEngine, evalWithDoc, evalWithDocExpr, type ExpressionBinding } from './expressions.js';
 import type { ParamTable } from './params.js';
-import { isIdentityPlacement, placementOf, quatToMatrix } from './placement.js';
+import { type Placement, isIdentityPlacement, placementOf, planeBasis, quatToMatrix } from './placement.js';
 import { shapeBrpFile } from './external-geo.js';
 import { isNonModelingType } from './structural-types.js';
 import type { FilletEdgeEntry } from './fillet-edges.js';
@@ -881,15 +881,22 @@ export function featureTypeOf(obj: FcstdObject, kind: 'pad' | 'pocket'): Feature
  * `FeatureExtrude::SideType`（FC ≥1.1；XML 存 Integer 索引，枚举表实测
  * `["One side","Two sides","Symmetric"]`）。
  *
- * 语义（FC 1.1.4 实测，Pad Length=20）：
- *   One side   → [0, L]        单侧（旧 `Midplane=false`）
- *   Two sides  → [-L, +L]      两侧各 L
- *   Symmetric  → [-L/2, +L/2]  对称且 L 为全长（旧 `Midplane=true`）
+ * 语义（FC 1.1.4 **受控实测**：合成圆轮廓 Pad/Pocket，读 Shape.BoundBox）：
+ *   One side   → [0, L]          单侧（旧 `Midplane=false`；Reversed 换向）
+ *   Two sides  → [-L2, +L]       正向 Length、反向 Length2（**两者可不同**）
+ *   Symmetric  → [-L/2, +L/2]    对称且 L 为全长（旧 `Midplane=true`），
+ *                                Reversed / Direction 均为几何无操作
+ * `Direction` 对 Two sides / Symmetric 无影响（实测 (0,0,±1) 结果一致）；
+ * 只有 `Reversed` 会交换两条棱柱。Pocket 的 Length 指向材料内部，故同一
+ * SideType 下 Pocket 的正负方向与 Pad 相反（见 sideReachPairSym 的 d）。
  *
  * GOTCHA（2026-12-20 bench 实测，fixtures/bench 共 101 处）：FC 1.1 保存时把
  * 已弃用的 `Midplane` 一律写成 false，真实语义只在 `SideType` 里——只读
  * `Midplane` 会把这 101 处全部当单侧，体积恰好差一半（如
  * freecad-0efef4e85c_reference_base：真值 ±20、候选 [0,20]）。
+ * 同类第二缺陷：旧实现把 Two sides 当「两侧各 L」（即忽略 Length2），
+ * L≠L2 时反向少伸 |L2−L|（如 freecad-1338adbf8b_reference Extrude8
+ * L=1.5/L2=8.0：真值 z[-8,+1.5]、候选只做 ±1.5，worst 5%）。
  */
 export type SideMode = 'one' | 'two' | 'symmetric';
 
@@ -915,14 +922,117 @@ export function sideModeOf(obj: FcstdObject): SideMode {
   return propBool(obj, 'Midplane') ? 'symmetric' : 'one';
 }
 
-/** 两侧/对称模式的单侧 reach：Two sides 每侧 L，Symmetric 每侧 L/2。 */
-export function sideReach(len: number, mode: SideMode): number {
-  return mode === 'two' ? len : len / 2;
+/**
+ * 非单侧模式的两条棱柱伸长量（相对草图法线 +n）。
+ *
+ * `d` 为基准方向符号：Pad = `reversed ? -1 : +1`；Pocket 的 Length 指向材料
+ * 内部，故 d = `reversed ? +1 : -1`。FC 的两个棱柱恰为 `[0, d*L]` 与
+ * `[0, -d*L2]`（受控实测，见 sideModeOf）：
+ *   Two sides → (d*L, -d*L2)，L2 可与 L 不同；
+ *   Symmetric → (+L/2, -L/2)，与 Reversed 无关。
+ */
+export function sideReachPair(
+  len: number | undefined,
+  len2: number | undefined,
+  mode: SideMode,
+  d: 1 | -1,
+): { a: number; b: number } {
+  if (mode === 'symmetric') {
+    const half = (len ?? 0) / 2;
+    return { a: half, b: -half };
+  }
+  const L = len ?? 0;
+  const L2 = len2 ?? 0;
+  return d > 0 ? { a: L, b: -L2 } : { a: -L, b: L2 };
 }
 
-/** 符号版 sideReach（C3：`expr` 存在时保持内联表达式，如 `(Params.L)/2`）。 */
-export function sideReachSym(len: SymScalar, mode: SideMode): SymScalar {
-  return mode === 'two' ? len : symDiv(len, 2);
+/** 符号版 sideReachPair（C3：`expr` 存在时保持内联表达式，如 `(Params.L)/2`）。 */
+export function sideReachPairSym(
+  len: SymScalar | undefined,
+  len2: SymScalar | undefined,
+  mode: SideMode,
+  d: 1 | -1,
+): { a: SymScalar; b: SymScalar } {
+  if (mode === 'symmetric') {
+    const half = symDiv(len ?? { value: 0 }, 2);
+    return { a: half, b: symNeg(half) };
+  }
+  const L = len ?? { value: 0 };
+  const L2 = len2 ?? { value: 0 };
+  return d > 0 ? { a: L, b: symNeg(L2) } : { a: symNeg(L), b: L2 };
+}
+
+/** 标量是否静态为 0（无表达式绑定）——用于跳过退化零长棱柱。 */
+function scalarIsZero(s: SymScalar): boolean {
+  return s.expr === undefined && s.value === 0;
+}
+
+/**
+ * C3-D7 (2026-12-21, fixtures/bench)：`Two sides` 的 `Length2` 是**带符号**值，
+ * L2 < 0 时真实跨度 [min(a,b), max(a,b)] 完全落在草图面**一侧**（FC 1.1.4 受控
+ * 实测：Pocket norev L=55/L2=-10 → z∈[-55,-10]；Pad rev L=14/L2=-8 → [-14,-8]）。
+ *
+ * 旧发射把两条棱柱写成 `[0,a] ∪ [0,b]`——**恒含草图面**：同侧时多出一块贴面
+ * 材料（Pocket 过切、Pad 多料）。而单次 `cad.extrude`（含 `backwardLength`）
+ * 只能表达含 0 的区间，同侧跨度必须「厚度 T = hi−lo + 沿轴平移 lo」。
+ *
+ * 仅在两端点**静态同号且无表达式绑定**时判定（bench 8/8 处均为数字）；带参数
+ * 表达式时返回 undefined，退回旧双棱柱口径（显式留痕，不猜符号）。
+ *
+ * @param pair - `sideReachPairSym` 的输出（a/b 为相对草图法线 +n 的带符号端点）。
+ * @returns `{ lo, hi, thickness }`（均无 `expr`）或 undefined（异号 / 含表达式）。
+ */
+export function sameSideSpan(
+  pair: { a: number | SymScalar; b: number | SymScalar },
+): { lo: SymScalar; hi: SymScalar; thickness: SymScalar } | undefined {
+  // 数字（edge-remap 的数值对）与 SymScalar（feature-translate 的符号对）共用。
+  const a = typeof pair.a === 'number' ? pair.a : pair.a.expr !== undefined ? undefined : pair.a.value;
+  const b = typeof pair.b === 'number' ? pair.b : pair.b.expr !== undefined ? undefined : pair.b.value;
+  if (a === undefined || b === undefined) return undefined;
+  if (!(a > 0 && b > 0) && !(a < 0 && b < 0)) return undefined;
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
+  return { lo: { value: lo }, hi: { value: hi }, thickness: { value: hi - lo } };
+}
+
+/**
+ * 剖面草图的拉伸轴（与 codegen 的 `sketchCarriesFrame` 判定同源，见 codegen.ts
+ * M8.3/C3-D2）：
+ *   - frame carrier（A3 参数化 `cad.createSketch({plane})`）⇒ 轮廓面已在世界系，
+ *     棱柱由 codegen 改写成世界法向 `n` 拉伸 ⇒ 偏移必须取世界向量 `n*lo`；
+ *   - 其余（含 A5 `cad.profile` 回退）⇒ 棱柱建在草图局部系、之后由 M8.3 的
+ *     `cad.place` 整体放置 ⇒ 偏移取局部 `[0,0,lo]`（与 `literals:[[0,0,len]]`
+ *     同一约定）。
+ *
+ * 缺省（无 placements / 无 frameCarrierSketchNames）按局部系处理——与旧实现
+ * 的 literal 口径一致，不会引入新的帧假设。
+ */
+function sketchExtrudeAxis(
+  profile: string | undefined,
+  docObjects: readonly FcstdObject[] | undefined,
+  placements?: ReadonlyMap<string, Placement>,
+  frameCarrierSketchNames?: ReadonlySet<string>,
+): { carriesFrame: boolean; n: [number, number, number] } {
+  const pl = profile ? placements?.get(profile) : undefined;
+  const carriesFrame =
+    profile !== undefined &&
+    pl !== undefined &&
+    !isIdentityPlacement(pl) &&
+    frameCarrierSketchNames?.has(profile) === true;
+  const sk = profile ? docObjects?.find((o) => o.name === profile) : undefined;
+  const base = pl ?? (sk ? placementOf(sk) : undefined);
+  return { carriesFrame, n: base ? planeBasis(base).n : [0, 0, 1] };
+}
+
+/** C3-D7 同侧偏移的世界/局部位置向量。 */
+function sameSideOffset(
+  span: { lo: SymScalar },
+  axis: { carriesFrame: boolean; n: [number, number, number] },
+): [number, number, number] {
+  const lo = span.lo.value;
+  // 与 codegen 一致：把 -0 归一成 0，避免 `position: [-0,0,0]` 之类的噪声。
+  if (!axis.carriesFrame) return [0, 0, Object.is(lo, -0) ? 0 : lo];
+  return axis.n.map((x) => (Object.is(x * lo, -0) ? 0 : x * lo)) as [number, number, number];
 }
 
 /** Read an App::PropertyVector (`value="x y z"`) as a Vec3. */
@@ -1538,6 +1648,11 @@ export function translateObject(
    *  over such a sketch falls back to its shape-asset instead of feeding a wire
    *  to cad.extrude. */
   openSketchNames?: ReadonlySet<string>,
+  /** H3: attachment-resolved per-object Placement（convert.ts `effectivePlacement`
+   *  建图，codegen 已持有）。C3-D7 同侧跨度发射 `cad.place` 偏移时用它判定轮廓面
+   *  是否已在世界系（与 codegen M8.3 的 `sketchCarriesFrame` 同源）——缺省按局部
+   *  系处理，与旧 literal 口径一致。 */
+  placements?: ReadonlyMap<string, Placement>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -2514,17 +2629,44 @@ export function translateObject(
       // cad.extrude extrudes the sketch face into a prism along +Z (the sketch
       // normal in body-local frame); length sign encodes direction.
       if (sideMode !== 'one') {
-        // 非单侧：关于草图平面对称的两个棱柱融合。reach 由 SideType 决定——
-        // Two sides 每侧 L（±L），Symmetric 每侧 L/2（旧 Midplane 语义）。
-        const reach = sideReachSym(lenSym ?? { value: 0 }, sideMode);
-        const pos = `${out}__pos`;
-        const neg = `${out}__neg`;
-        const calls: CadCall[] = [
-          { out: pos, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(reach)]], params: {} },
-          { out: neg, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(symNeg(reach))]], params: {} },
-          { out, op: 'cad.union', source: obj.name, inputs: [pos, neg], params: {} },
-        ];
-        return { kind: 'translated', calls };
+        // FC ≥1.1：Two sides = 正向 Length、反向 Length2（两者可不同，Reversed
+        // 交换）；Symmetric = ±L/2。受控实测口径见 sideModeOf / sideReachPairSym。
+        const d: 1 | -1 = reversed ? -1 : 1;
+        const pair = sideReachPairSym(lenSym, propScalar(obj, 'Length2'), sideMode, d);
+        // C3-D7：L2<0 ⇒ 两端点同侧，真实跨度 [lo,hi] 不含草图面。单次拉伸
+        // 只能表达含 0 的区间 ⇒ 发「厚度 T + cad.place 平移 lo」（见 sameSideSpan）。
+        const span = sameSideSpan(pair);
+        if (span) {
+          const axis = sketchExtrudeAxis(profile, docObjects, placements, frameCarrierSketchNames);
+          return {
+            kind: 'translated',
+            reason: `pad-${sideMode}-same-side-offset`,
+            calls: [
+              { out: `${out}__ext`, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, span.thickness.value]], params: {} },
+              { out, op: 'cad.place', source: obj.name, inputs: [`${out}__ext`], params: { position: sameSideOffset(span, axis) } },
+            ],
+          };
+        }
+        const prisms: CadCall[] = [];
+        if (!scalarIsZero(pair.a)) {
+          prisms.push({ out: `${out}__pos`, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(pair.a)]], params: {} });
+        }
+        if (!scalarIsZero(pair.b)) {
+          prisms.push({ out: `${out}__neg`, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(pair.b)]], params: {} });
+        }
+        if (prisms.length === 0) {
+          return { kind: 'baked', reason: 'pad-side-mode-zero-reach' };
+        }
+        if (prisms.length === 1) {
+          prisms[0]!.out = out;
+          return { kind: 'translated', reason: `pad-${sideMode}-single-prism`, calls: prisms };
+        }
+        const [pa, pb] = prisms;
+        return {
+          kind: 'translated',
+          reason: `pad-${sideMode}-two-prisms`,
+          calls: [...prisms, { out, op: 'cad.union', source: obj.name, inputs: [pa!.out!, pb!.out!], params: {} }],
+        };
       }
       // E6b (support-chain root mirroring): a Body-less Pad whose profile
       // sketch attaches to a prior PartDesign feature FUSES onto it in
@@ -2699,25 +2841,46 @@ export function translateObject(
       if (ftype !== 'Length' && ftype !== 'TwoLengths' && ftype !== 'ThroughAll') {
         return { kind: 'baked', reason: `pocket-type-${ftype}-unsupported` };
       }
-      // P1-1b (2026-09-23): Pocket Midplane — symmetric cut prism about the
-      // sketch plane (same construction as the Pad midplane branch: two
-      // half-prisms fused, then subtracted). Direction sign is irrelevant
-      // (symmetric); ThroughAll keeps its far-beyond-extent depth.
+      // FC ≥1.1：Pocket 的非单侧切削棱柱与 Pad 同构、方向相反——Length 指向
+      // 材料内部（−n），另一侧才是 Length2。受控实测见 sideModeOf。
       if (sideMode !== 'one') {
         const THROUGH_ALL_DEPTH = 1e6;
-        const depthSym = ftype === 'ThroughAll' ? { value: THROUGH_ALL_DEPTH } : (lenSym ?? { value: 0 });
-        // Two sides → 每侧 L；Symmetric（旧 Midplane）→ 每侧 L/2。
-        const reach = sideReachSym(depthSym, sideMode);
-        const pos = `${out}_cut_pos`;
-        const neg = `${out}_cut_neg`;
+        // ThroughAll 双向贯穿：Length/Length2 均不参与，两个方向都用远深哨兵。
+        const pair = ftype === 'ThroughAll'
+          ? { a: { value: THROUGH_ALL_DEPTH }, b: { value: -THROUGH_ALL_DEPTH } }
+          : sideReachPairSym(lenSym, propScalar(obj, 'Length2'), sideMode, reversed ? 1 : -1);
+        // C3-D7：与 Pad 同构——L2<0 时跨度整体位于草图面一侧（实测 Pocket norev
+        // L=55/L2=-10 → z∈[-55,-10]）。发射「厚度 T + 平移 lo」的刀具体，再减。
+        const span = sameSideSpan(pair);
+        if (span) {
+          const axis = sketchExtrudeAxis(profile, docObjects, placements, frameCarrierSketchNames);
+          const cutVar = `${out}_cut`;
+          return {
+            kind: 'translated',
+            reason: `pocket-${ftype}-${sideMode}-same-side-offset`,
+            calls: [
+              { out: `${out}__ext`, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, span.thickness.value]], params: {} },
+              { out: cutVar, op: 'cad.place', source: obj.name, inputs: [`${out}__ext`], params: { position: sameSideOffset(span, axis) } },
+              { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, cutVar], params: {} },
+            ],
+          };
+        }
+        const prisms: CadCall[] = [];
+        if (!scalarIsZero(pair.a)) {
+          prisms.push({ out: `${out}_cut_pos`, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(pair.a)]], params: {} });
+        }
+        if (!scalarIsZero(pair.b)) {
+          prisms.push({ out: `${out}_cut_neg`, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(pair.b)]], params: {} });
+        }
+        if (prisms.length === 0) {
+          return { kind: 'baked', reason: 'pocket-side-mode-zero-reach' };
+        }
         const cutVar = `${out}_cut`;
-        const calls: CadCall[] = [
-          { out: pos, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(reach)]], params: {} },
-          { out: neg, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(symNeg(reach))]], params: {} },
-          { out: cutVar, op: 'cad.union', source: obj.name, inputs: [pos, neg], params: {} },
-          { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, cutVar], params: {} },
-        ];
-        return { kind: 'translated', calls };
+        const calls: CadCall[] = prisms.length === 1
+          ? [{ ...prisms[0]!, out: cutVar }]
+          : [...prisms, { out: cutVar, op: 'cad.union', source: obj.name, inputs: [prisms[0]!.out!, prisms[1]!.out!], params: {} }];
+        calls.push({ out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, cutVar], params: {} });
+        return { kind: 'translated', reason: `pocket-${ftype}-${sideMode}`, calls };
       }
       // Pocket cuts INTO the material: extrude the profile opposite the normal
       // (or along it when Reversed), then subtract from base.

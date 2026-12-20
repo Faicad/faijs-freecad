@@ -671,7 +671,9 @@ export function generateModel(
     }, doc.objects, shapeCarriers, brokenShapeAssets, filletEdgesData, mirrorPlanes, edgeRemaps, frameCarriers, partFeatureRebuilds,
       // 按原始 out 名查已登记变量：阵列特征借此取源特征的刀具体（`<源名>_cut`）。
       (key) => variables.get(key),
-      openSketchNames);
+      openSketchNames,
+      // C3-D7: 同侧跨度（Length2<0）的偏移方向需与 M8.3 的帧判定同源。
+      placements);
     if (process.env.FAIJS_DEBUG_VAR && verdict.kind !== 'translated') {
       console.error(`[dbg] ${name} (${obj.type}) -> ${verdict.kind} ${verdict.reason ?? ''}`);
     }

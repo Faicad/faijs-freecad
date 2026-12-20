@@ -139,6 +139,7 @@ function fakeKernel(over: Partial<EdgeRemapKernel> = {}): EdgeRemapKernel {
     getSubShapes: () => [],
     vertexPosition: () => ({ x: 0, y: 0, z: 0 }),
     extrude: () => ({ id: 'extruded' }),
+    translate: (s: unknown) => s,
     revolve: () => ({ id: 'revolved' }),
     fuse: () => ({ id: 'fused' }),
     cut: () => ({ id: 'cut' }),
