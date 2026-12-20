@@ -10,7 +10,7 @@
  * 批量模式逐一转换，单个失败不阻断其它文件，最终有任一失败则 exit 1。
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { convertFaijsToFcstd, type ConvertToFcstdResult } from './convert.js';
 import { ledgerCoverage, formatCoverage, type DispositionCounts, type CoverageReport } from './coverage.js';
 import { FcGapError } from './ir.js';
@@ -98,8 +98,8 @@ async function main(): Promise<void> {
     const dir = resolve(args.assetsDir);
     if (!existsSync(dir)) throw new Error(`assets directory not found: ${dir}`);
     for (const name of readdirSync(dir)) {
-      if (!/\.(?:brp|brep)$/i.test(name)) continue;
-      assets[basename(name).replace(/\.(?:brp|brep)$/i, '')] = new Uint8Array(readFileSync(join(dir, name)));
+      if (!/\.(?:brp|brep|step|stp)$/i.test(name)) continue;
+      assets[name] = new Uint8Array(readFileSync(join(dir, name)));
     }
   }
   const batch = args.inputs.length > 1;

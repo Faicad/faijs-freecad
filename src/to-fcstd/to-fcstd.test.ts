@@ -241,13 +241,13 @@ const e = cad.extrude(s, len)
   it('草图圆弧角度按 faijs 0.51.2 弧度语义处理，faijs 内部 ArcAngle(100) 被过滤并记账', async () => {
     const code = `const s = cad.createSketch({
   geoms: [
-    { tag: 'a0', kind: 'arc', cx: 0, cy: 0, r: 5, a0: 0, a1: 90 * DEGREE },
+    { tag: 'a0', kind: 'arc', cx: 0, cy: 0, r: 5, a0: 0, a1: DEGREE(90) },
     { tag: 'l1', kind: 'line', x1: 0, y1: 5, x2: 5, y2: 0 },
   ],
   constraints: [
     { kind: 'coincident', a: { tag: 'a0', at: 'end' }, b: { tag: 'l1', at: 'start' } },
     { kind: 'coincident', a: { tag: 'l1', at: 'end' }, b: { tag: 'a0', at: 'start' } },
-    { kind: 'arcAngle', of: { tag: 'a0' }, value: 90 * DEGREE },
+    { kind: 'arcAngle', of: { tag: 'a0' }, value: DEGREE(90) },
   ],
 })
 `;
@@ -409,7 +409,7 @@ const c = cad.copy(b)
     expect(tv.problems).toEqual([]);
 
     const wedge = await convertFaijsToFcstd(
-      `const w = cad.wedge({ width: 30, height: 20, angle: 60 * DEGREE, length: 10 })\n`, { label: 'wedge' });
+      `const w = cad.wedge({ width: 30, height: 20, angle: DEGREE(60), length: 10 })\n`, { label: 'wedge' });
     expect(wedge.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Extrusion', 'Part::Compound']);
     const wv = await verifyWithFreeCad(wedge.bytes, wedge.expected);
     expect(wv.ran).toBe(true);
@@ -496,7 +496,7 @@ const p = cad.linearPattern(b, [1, 0, 0], 3, 15)
     expect(vl.report?.['p']?.volume).toBeCloseTo(3000, 1);
 
     const cp = `const b = cad.box(5, 2, 10)
-const c = cad.circularPattern(b, [0, 0, 1], 4, 90 * DEGREE)
+const c = cad.circularPattern(b, [0, 0, 1], 4, DEGREE(90))
 `;
     const rc = await convertFaijsToFcstd(cp, { label: 'circularpattern' });
     expect(rc.ledger.gaps).toEqual([]);
@@ -551,7 +551,7 @@ const t = cad.translate(b, { offset: [5, 10, 15] })
 
   it('rotate_euler（XYZ 弧度 + pivot）→ Part::Compound Placement，FreeCAD 重算体积与包围盒一致', async () => {
     const code = `const b = cad.box(10, 20, 30)
-const r = cad.rotate_euler(b, { angles: [0, 0, 90 * DEGREE], pivot: [5, 0, 0] })
+const r = cad.rotate_euler(b, { angles: [0, 0, DEGREE(90)], pivot: [5, 0, 0] })
 `;
     const res = await convertFaijsToFcstd(code, { label: 'rotate' });
     expect(res.ledger.gaps).toEqual([]);
@@ -697,7 +697,7 @@ const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'twoDistances', wid
     expect(v2.report?.['c']?.volume).toBeCloseTo(985, 1);
 
     const da = `const b = cad.box(10, 10, 10)
-const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'distanceAngle', width: 2, angle: 60 * DEGREE })
+const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'distanceAngle', width: 2, angle: DEGREE(60) })
 `;
     const r3 = await convertFaijsToFcstd(da, { label: 'chamfer3' });
     expect(r3.ledger.gaps).toEqual([]);
@@ -813,7 +813,51 @@ const solid = cad.extrude(prof, [0, 0, 5])
     expect(v.report?.['solid']?.volume).toBeCloseTo(1000, 1);
   }, 180000);
 
-  it('profile(contours) + revolve(axisPoint, angle=360 * DEGREE) → Part::Revolution，FreeCAD 重算体积 1500π', async () => {
+  it('sketchOnPlane(contours) 圆孔 arc 尊重 direction=cw/ccw，FreeCAD 重算面积正确', async () => {
+    const code = `const prof = cad.sketchOnPlane({
+  contours: [
+    { closed: true, segments: [
+      { kind: 'line', x1: 0, y1: 0, x2: 20, y2: 0 },
+      { kind: 'line', x1: 20, y1: 0, x2: 20, y2: 20 },
+      { kind: 'line', x1: 20, y1: 20, x2: 0, y2: 20 },
+      { kind: 'line', x1: 0, y1: 20, x2: 0, y2: 0 },
+    ] },
+    { closed: true, segments: [
+      { kind: 'centerStartEndArc', cx: 10, cy: 10, x1: 5, y1: 10, x2: 15, y2: 10, direction: 'cw' },
+      { kind: 'centerStartEndArc', cx: 10, cy: 10, x1: 15, y1: 10, x2: 5, y2: 10, direction: 'cw' },
+    ] },
+  ],
+  plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+})
+const solid = cad.extrude(prof, [0, 0, 5])
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'skplane-arc' });
+    expect(res.ledger.gaps).toEqual([]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['solid']?.volume).toBeCloseTo(2000 - 125 * Math.PI, 0);
+  }, 180000);
+
+  it('createSketch({as:"wire"}) 开放折线 → 原生 SketchObject，FreeCAD 重算保留边', async () => {
+    const code = `const s = cad.createSketch({
+  as: 'wire',
+  geoms: [
+    { kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 },
+    { kind: 'line', x1: 10, y1: 0, x2: 10, y2: 5 },
+    { kind: 'line', x1: 10, y1: 5, x2: 0, y2: 5 },
+  ],
+})
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'sketch-wire' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([['createSketch', 'native']]);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+  }, 180000);
+
+  it('profile(contours) + revolve(axisPoint, angle=DEGREE(360)) → Part::Revolution，FreeCAD 重算体积 1500π', async () => {
     const code = `const prof = cad.profile({
   contours: [{ closed: true, segments: [
     { kind: 'line', x1: 10, y1: 0, x2: 20, y2: 0 },
@@ -822,7 +866,7 @@ const solid = cad.extrude(prof, [0, 0, 5])
     { kind: 'line', x1: 10, y1: 5, x2: 10, y2: 0 },
   ] }],
 })
-const ring = cad.revolve(prof, { axis: [0, 1, 0], axisPoint: [0, 0, 0], angle: 360 * DEGREE })
+const ring = cad.revolve(prof, { axis: [0, 1, 0], axisPoint: [0, 0, 0], angle: DEGREE(360) })
 `;
     const res = await convertFaijsToFcstd(code, { label: 'rev' });
     expect(res.ledger.gaps).toEqual([]);
@@ -1007,6 +1051,44 @@ const sw = cad.sweep(sec, sp)
     try { await convertFaijsToFcstd(code); } catch (e) { err = e; }
     expect(err).toBeInstanceOf(FcGapError);
     expect((err as FcGapError).gaps[0]?.reason).toBe('import_brep-asset-missing');
+  }, 180000);
+
+  it('import_step + assets → imported Part::Feature，FreeCAD 重算体积一致', async () => {
+    const { readFileSync } = await import('node:fs');
+    const path = await import('node:path');
+    const url = await import('node:url');
+    const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..', '..');
+    const step = new Uint8Array(readFileSync(path.join(root, 'test', 'fixtures', 'import-step-box.step')));
+    const code = "const s = cad.import_step({ path: 'C:/models/import-step-box.step' })\n";
+    const res = await convertFaijsToFcstd(code, { label: 'importStep', assets: { 'import-step-box.step': step } });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([['import_step', 'imported']]);
+    const node = res.model.nodes.find((n) => n.outputVar === 's')!;
+    expect(node.type).toBe('Part::Feature');
+    expect(node.fidelity).toBe('imported');
+    expect(node.notes).toContain('imported:import_step');
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['s']?.volume).toBeCloseTo(6000, 0);
+  }, 180000);
+
+  it('import_step 缺 assets → 显式 gap（import_step-asset-missing）', async () => {
+    const code = "const s = cad.import_step({ path: 'missing.step' })\n";
+    let err: unknown;
+    try { await convertFaijsToFcstd(code); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(FcGapError);
+    expect((err as FcGapError).gaps[0]?.callee).toBe('import_step');
+    expect((err as FcGapError).gaps[0]?.reason).toBe('import_step-asset-missing');
+  }, 180000);
+
+  it('fromMesh 无 JS 侧 cad_mesh 运行时 → 显式 gap（fromMesh-requires-cad-mesh）', async () => {
+    const code = 'const s = cad.fromMesh({})\n';
+    let err: unknown;
+    try { await convertFaijsToFcstd(code); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(FcGapError);
+    expect((err as FcGapError).gaps[0]?.callee).toBe('fromMesh');
+    expect((err as FcGapError).gaps[0]?.reason).toBe('fromMesh-requires-cad-mesh');
   }, 180000);
 
   it('sketchOnPlane as:wire + 一次样条（裁剪）→ SketchObject，FreeCAD 重算通过', async () => {
@@ -1297,7 +1379,7 @@ const u = cad.unifySameDomain(b)
 const u = cad.unifySameDomain(b)
 `, 'fe6efed866f92acbb5481bd04c2027ca2b7a85cfc7a14cab763312e8e365c4ad'],
       ['draft', `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
-const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
+const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
 `, 'd71c199900d8cb0e08e45be0dbc1cf7ea5b1bb944048520f9c0da2f047eab9cf'],
       ['drill', `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
 const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 0, position: [0, 0, 10], direction: 'z' })
@@ -1326,7 +1408,7 @@ const s = cad.split(b, [t])
 
   it('Phase 4 CLI：单文件 --params/--report、--assets、批量 --out-dir 与 gap 拒绝', async () => {
     const { mkdtemp, mkdir, writeFile, readFile, rm } = await import('node:fs/promises');
-    const { existsSync } = await import('node:fs');
+    const { existsSync, readFileSync } = await import('node:fs');
     const os = await import('node:os');
     const path = await import('node:path');
     const url = await import('node:url');
@@ -1387,12 +1469,19 @@ const s = cad.split(b, [t])
       const assetsDir = path.join(dir, 'assets');
       await mkdir(assetsDir);
       await writeFile(path.join(assetsDir, 'BoxSample.brp'), brep!, 'utf8');
+      await writeFile(path.join(assetsDir, 'import-step-box.step'), readFileSync(path.join(root, 'test', 'fixtures', 'import-step-box.step')));
       const assetInput = path.join(dir, 'asset.fai.js');
       await writeFile(assetInput, 'let S = cad.import_brep({ asset: "BoxSample" })\n', 'utf8');
       const assetOut = path.join(dir, 'asset.FCStd');
       const r2 = await runCli([assetInput, '--assets', assetsDir, '-o', assetOut]);
       expect(r2.code, r2.stderr).toBe(0);
       expect(existsSync(assetOut)).toBe(true);
+      const stepInput = path.join(dir, 'step.fai.js');
+      await writeFile(stepInput, "const s = cad.import_step({ path: 'C:/models/import-step-box.step' })\n", 'utf8');
+      const stepOut = path.join(dir, 'step.FCStd');
+      const r2b = await runCli([stepInput, '--assets', assetsDir, '-o', stepOut]);
+      expect(r2b.code, r2b.stderr).toBe(0);
+      expect(existsSync(stepOut)).toBe(true);
 
       const goodInput = path.join(dir, 'good.fai.js');
       await writeFile(goodInput, 'const b = cad.box(10, 10, 10)\n', 'utf8');
@@ -1742,7 +1831,7 @@ const d = cad.defeature(b, [cad.faceRef(b, 1)])
 
   it('Phase 2 参考宏对拍：draft（单面拔模 3°）', async () => {
     const code = `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
-const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
+const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
 `;
     const res = await runOpRefParity('draft', code, ['p0'], 'p1', {
       face: 1,
@@ -1756,7 +1845,7 @@ const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, ne
 
   it('Phase 1 原生组合：draft 单面拔模 → PartDesign::Body + FeatureBase + Plane + Draft，FreeCAD 重算一致', async () => {
     const code = `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
-const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
+const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
 `;
     const res = await convertFaijsToFcstd(code, { label: 'draftNative' });
     expect(res.ledger.gaps).toEqual([]);
@@ -1787,7 +1876,7 @@ const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, ne
   {"kind": "line", "x1": 10, "y1": 10, "x2": 0, "y2": 10},
   {"kind": "line", "x1": 0, "y1": 10, "x2": 0, "y2": 0}
 ], "closed": true}] })
-const part1 = cad.draftPrism(part0, [0, 0, 10], 5 * DEGREE)
+const part1 = cad.draftPrism(part0, [0, 0, 10], DEGREE(5))
 `;
     const res = await runOpRefParity('draftPrism', code, ['part0'], 'part1', {
       direction: [0, 0, 10],

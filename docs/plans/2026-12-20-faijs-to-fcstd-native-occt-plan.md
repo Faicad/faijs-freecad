@@ -157,7 +157,7 @@ v2 中仍然有效的部分（原生对象优先、文档结构不塌缩、静�
 - `composed` 判定：语句内产生的节点数 > 1（或 `group`/`assembly` 容器语句）且基础保真度为 `native`；对应测试断言已更新（wedge/drill/pocket/punchHole/mirrorJoin/group/assembly 等）。
 - `FcNode.notes`：computed 的 `op-level-computed:<op>`、`op-algorithm`、`source-statement`、`snapshot-no-link`；近似语义（如 `halfSpace-bbox-bounded`）；dev 校验依据。
 - 覆盖率统计由 `coverage.ts`（`ledgerCoverage` / `formatCoverage`）唯一实现，CLI 与测试共用。
-- `FcProp` 新增属性形态须同步登记到 `schema.ts`（当前 schema 已覆盖现有 46 项测试用到的全部类型/属性/扩展；枚举值白名单待 Phase 0 样板生成后补齐）。
+- `FcProp` 新增属性形态须同步登记到 `schema.ts`（当前 schema 已覆盖测试与 38 种夹具模板用到的全部类型/属性/扩展；枚举值白名单已由夹具 `templates/enums.generated.ts` 生成并锁定 FreeCAD 1.1.4）。
 
 ### 3.4 `scripted`（已废除，仅存档）
 
@@ -223,7 +223,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 | `fillet` | `Part::Fillet`（`Base` + `EdgeLinks` + `Edges` 二进制） | native | 已实现；选择器字符串/`edgeRef`/面签名；单边线性 |
 | `filletVariable` | **`Part::Fillet`**（`Edges` 每边 `(edge, r1, r2)`） | **native** | 已实现；faijs 仅单边线性 r1→r2（`Edges` 每条 `(edge, r1, r2)`），本机实测原生等价（§2.2）；多边场景由多条语句/多个 `Part::Fillet` 串联；测试 `filletVariable` FreeCAD 重算一致 |
 | `chamfer`（equal / twoDistances / distanceAngle） | `Part::Chamfer` | native | 已实现 |
-| `shell` | `Part::Thickness` 或 `PartDesign::Thickness` | native / composed | 已实现（单对象 `Part::Thickness`，厚值取负）；Body 岛 `composed`（待 Phase 1） |
+| `shell` | `Part::Thickness` 或 `PartDesign::Thickness` | native / composed | 已实现（单对象 `Part::Thickness`，厚值取负）；Body 岛由 `--lift-body`/`liftToBodies` 提升为 composed |
 | `draft`（faces + angleRad + pull + neutral） | `PartDesign::Draft`（Template 锁定）；表达不了 → `Part::Feature` | composed / computed | 单 NeutralPlane/PullDirection 可表达 → `composed`（datum 保留参数化）；否则 op 级 `computed`（已登记集合）。**已实施**：单面 + `angleRad` 单值 + `neutral` 与 `pull` 平行/同向 → `Part::Plane`（中性面）+ `PartDesign::Body` + `PartDesign::FeatureBase` + `PartDesign::Draft`（`Base=(featureBase,['FaceN'])`、`Angle` 度制），FreeCAD 重算体积与 faijs 一致；多面/角度数组/非平行走 computed 兜底 |
 | `draftPrism` | `PartDesign::Pad` 的 `TaperAngle` 或 `PartDesign::AdditiveLoft` 两截面；否则 `Part::Feature` | composed / computed | 两截面同轴可表达 → `composed`；表达不了 → op 级 `computed`；弧度→度制换算 |
 | `thicken` | 平面草图面 → `Part::Extrusion`；其余 → `Part::Offset` / `Part::Thickness`；不一致 → `Part::Feature` | native / computed | **已实现**：`profile`/`sketchOnPlane` 产出的平面草图面沿法向加厚 = 原生 `Part::Extrusion`（`LengthFwd=|t|`，负厚度 `Reversed=True`，`Solid=True`；正/负厚度 FreeCAD 重算体积 800、bbox 一致）；非草图面源（computed 载体等）回退 op 级 `computed`。dev 另实测：`Part::Feature` 纯面源 + `Part::Offset(Fill=True, Value=±t, Mode=0, Join=0)` → 20×20 面厚 2 得体积 800、bbox z 0..2，但 `Sketcher::SketchObject` 源 Shape 为 Wire 时 `BRepOffsetAPI_MakeOffsetShape not done` |
@@ -250,8 +250,8 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 | `svgExtrude` / `dxfExtrude` | `Part::Feature` 载体（当前）；Phase 3 可升级 Sketch + Extrusion | computed | 已实现 computed（`op-level-computed:svgExtrude`/`dxfExtrude`）；轮廓解析用 faijs JS；保留 placement/scale；解析不了 → gap；FreeCAD 参考对拍通过（`importSVG` / `importDXF` 读入 → 归一长边 → 挤出 → 居中） |
 | `screw` | 无螺纹无头光杆 `Part::Cylinder`（原生）；螺纹/头型 `Part::Feature` 载体 | native / computed | 已实施：`thread:'none'` + `head:'none'` + 可解析 `M<d>` 规格 → 居中 `Part::Cylinder`（FreeCAD 重算体积与 bbox 一致）；螺纹/头型（Helix+Sweep 与 faijs 扫掠牙型不等价）保留已登记 computed（参考对拍通过：M6 无螺纹光杆体积 565.487、bbox 一致） |
 | `import_brep` | 资产字节由 JS 读入 → `Part::Feature` + Shape | imported | 已实现（`imported`）；缺 asset 显式 gap；节点名/依赖/下游链接保留 |
-| `import_step` | **JS 侧 STEP 解析器** → `Part::Feature`；JS 侧无解析能力 → gap | imported / gap | 运行时不得调用 FreeCAD `Import.insert`；单靠 FreeCAD 能读不算方案 |
-| `fromMesh` | JS 侧网格→BRep（faijs 内核能力）→ `Part::Feature`；无能力 → gap | imported / gap | 转换期校验闭合/容差；不得调 FreeCAD `MeshPart` |
+| `import_step` | **JS 侧 STEP 解析器** → `Part::Feature`；JS 侧无解析能力 → gap | imported / gap | 已实施（Phase 3）：转换期由 faijs JS 侧 `cad.import_step`（occt-wasm STEP 解析）读入 `assets` 中的 `.step/.stp` 字节 → `Part::Feature` + Shape 缓存，notes 标 `imported:import_step` / `asset:<path>`；资产解析按完整路径、basename、去扩展名匹配；缺资产 → `import_step-asset-missing` 显式 gap；运行时**不调用** FreeCAD `Import.insert` |
+| `fromMesh` | JS 侧网格→BRep（faijs 内核能力）→ `Part::Feature`；无能力 → gap | gap | 已评估（Phase 3）：faijs 核心 `cad.fromMesh` 只接受独立网格包 `@faicad/faijs-mesh` 产出的 `MeshShape`（`cad_mesh` 命名空间）；当前运行时未提供该命名空间，JS 侧无 MeshShape 来源 → 转换期回退显式 gap `fromMesh-requires-cad-mesh`；**不调用** FreeCAD `MeshPart` |
 
 ### 4.7 结构、参数与外观
 
@@ -262,7 +262,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 | `bboxMin` / `bboxMax` 等查询 | 无文档对象 | non-modeling | 转换期求值 |
 | `memberColors` | 每个成员对象的 ViewProvider（`GuiDocument.xml`） | non-modeling | 需要完整成员对象，不能塌缩成 Compound |
 | `setColor` / `setOpacity` / `setAppearance` / `setMaterial` | `GuiDocument.xml` `ShapeColor`/`Transparency`/`ShapeAppearance`；对象级 `ShapeMaterial` 属性按 Phase 0 样板 | non-modeling | 已实现；账本记 `non-modeling`；headless 无法写的属性走 GuiDocument.xml |
-| `setFaceColor` / `setFaceMaterial` | 面签名 → FreeCAD face 索引 → `ShapeAppearance`/GuiDocument | non-modeling / gap | 面索引 §6 唯一匹配 → `non-modeling`；多命中/零命中 → `gap`；属性名与编码待 Phase 0 样板锁定 |
+| `setFaceColor` / `setFaceMaterial` | 面签名 → FreeCAD face 索引 → `ShapeAppearance`/GuiDocument | gap | 当前显式 gap `appearance-face-color-unsupported`：FreeCAD `ShapeAppearance` 为 `App::PropertyMaterialList` + 独立二进制附件（非简单 GuiDocument XML）；对象级 `setColor`/`setOpacity`/`setMaterial` 已实现 |
 | `setName` / `setLabel` / `setVisible` | 节点名 / `Label` / `Visibility` | non-modeling | 已实现；改名同步更新引用 |
 
 ---
@@ -321,7 +321,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 
 ## 7. 实施阶段（S-A）
 
-> 当前进度：**Phase 0 / Phase 1 / Phase 2 均已完成**。Phase 0：v6 文档、IR 词表、`composed` 分类、`computed`/`imported`、删除 `--allow-frozen`、`schema.ts` + 枚举白名单、`selfcheck.ts` 脱离 `child_process`、`coverage.ts` 唯一定义、夹具/生成脚本、FREECADCMD 屏蔽确定性测试。Phase 1：`filletVariable`/`clone`/`thicken`/`offset2d`/`draft`/`fai_drill`/`fai_drill_tapper`/`screw`（光杆）等原生或原生组合映射，夹具扩展至 38 种模板类型并登记 `LinkSubList` 与 `Part::DatumPlane/DatumLine`；评估保留项（`App::Part`、Transform 节点、`PartDesign::Hole` 全规格、`text`/`svgExtrude`/`dxfExtrude` 升级）均在 §4 与 Phase 1 说明中给出最终结论（保留现有原生/组合/显式 gap 策略）。Phase 2：全部 `REGISTERED_COMPUTED_CALLEES` 参考宏对拍通过、未过/载体不匹配项回退显式 gap、所有 computed 载体含 Shape 缓存与完整 notes、多输出静态判定 gap 测试补齐。
+> 当前进度：**Phase 0 / Phase 1 / Phase 2 / Phase 4 均已完成；Phase 3 已完成 `import_step`（其余为可选项）**。Phase 0：v6 文档、IR 词表、`composed` 分类、`computed`/`imported`、删除 `--allow-frozen`、`schema.ts` + 枚举白名单、`selfcheck.ts` 脱离 `child_process`、`coverage.ts` 唯一定义、夹具/生成脚本、FREECADCMD 屏蔽确定性测试。Phase 1：`filletVariable`/`clone`/`thicken`/`offset2d`/`draft`/`fai_drill`/`fai_drill_tapper`/`screw`（光杆）等原生或原生组合映射，夹具扩展至 38 种模板类型并登记 `LinkSubList` 与 `Part::DatumPlane/DatumLine`；评估保留项（`App::Part`、Transform 节点、`PartDesign::Hole` 全规格、`text`/`svgExtrude`/`dxfExtrude` 升级）均在 §4 与 Phase 1 说明中给出最终结论（保留现有原生/组合/显式 gap 策略）。Phase 2：全部 `REGISTERED_COMPUTED_CALLEES` 参考宏对拍通过、未过/载体不匹配项回退显式 gap、所有 computed 载体含 Shape 缓存与完整 notes、多输出静态判定 gap 测试补齐。Phase 3：`import_step` 由 faijs JS 侧解析 STEP → `imported` `Part::Feature`（资产表支持 `.step/.stp`，缺资产显式 gap）；`fromMesh` 因缺少 `@faicad/faijs-mesh` 的 `cad_mesh` 运行时显式 gap；其余可选项评估后保留已对拍 computed / 现有 composed / 显式 gap。
 
 ### Phase 0：模板 schema / 静态自检 / 覆盖率 / 运行时独立性（已完成）
 
@@ -355,14 +355,21 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 
 ### Phase 3：前端与载体的剩余 op
 
-- `import_step`（JS 侧 STEP 解析器评估/接入）、`fromMesh`（faijs 内核能力评估）、`dxfExtrude`/`svgExtrude` 前端解析路径、`fai_drill` 的 `PartDesign::Hole` 样板、`text` 的 `Draft::ShapeString` 模板、`screw` 的 Helix+Sweep。
+- 已完成：`import_step`（Phase 3）——扩展资产解析器支持 `resolveFile`（按路径/basename/去扩展名匹配），CLI `--assets` 支持 `.step/.stp`；`plan.ts` 将 `import_step` 输出为 `imported` 的 `Part::Feature` + Shape 缓存并固化 notes；缺资产回退显式 gap `import_step-asset-missing`；新增静态 STEP 夹具与单测/CLI 测试，FreeCAD 重算体积一致（6000）。
+- 已评估（保留现状）：`fromMesh` 依赖 `@faicad/faijs-mesh` 的 `MeshShape`，当前运行时无 `cad_mesh` 命名空间 → 显式 gap `fromMesh-requires-cad-mesh`（新增测试）；`svgExtrude`/`dxfExtrude` 保留已对拍 computed（升级原生 Sketch+Extrusion 需重复实现 SVG/DXF 解析、缩放/居中/孔洞与 placement，风险大于收益）；`fai_drill` 全规格保留现有 `Part::Cylinder`+`Part::Cut` composed 与 computed 兜底（`PartDesign::Hole` 需 Sketch profile 且与现有组合等价）；`text` 保留显式 gap（字形离散口径差异 + ShapeString 外部字体依赖）；`screw` 保留光杆 native / 螺纹头型 computed（Helix+Sweep 与 faijs 扫掠牙型不等价）。
 - 无法接入 JS 侧能力的 op 保持显式 gap，不调用 FreeCAD，不 freeze BREP。
 
 ### Phase 4：全量收口
 
 - 全量 `to-fcstd.test.ts`、CLI 批量、语料 roundtrip、残差定位；报告输出每 op 覆盖率、`native/composed/rebuilt/computed/imported/gap` 分布、FreeCAD 重算一致率（dev 指标）。
-- 已完成（Phase 4 收口）：R1 屏蔽 `FREECADCMD`/`PATH` 的 6 用例 golden SHA-256 门禁；ZIP 固定 mtime 确定性修复；CLI 单文件 `--params`/`--report`/`--assets`、批量 `--out-dir` 与 gap 拒绝测试；CLI 报告增强（`coverage.byCallee` 每 op 覆盖率、`verify` 结果与 `freecadConsistencyRate` 重算一致率、批量汇总一致率）；`--params` 参数特化贯通前端参数环境、rehearsal 几何与导出（修复参数覆盖后几何仍按默认值求值的问题）；`scripts/to-fcstd-roundtrip.mjs` 切到 S-A 口径（默认 `fixtures/library`、无 `--allow-frozen`/frozen 统计，输出处置分布、每 op 覆盖率与 `residuals` 残差定位），限 3 个语料冒烟通过（3/3 consistent）。
-- 保留说明：全量 93 个 `fixtures/library` 语料 roundtrip 不纳入单测门禁（需 build + 真实 FreeCAD，作为 dev 回归脚本按需运行）。
+- 已完成（Phase 4 收口）：R1 屏蔽 `FREECADCMD`/`PATH` 的 6 用例 golden SHA-256 门禁；ZIP 固定 mtime 确定性修复；CLI 单文件 `--params`/`--report`/`--assets`、批量 `--out-dir` 与 gap 拒绝测试；CLI 报告增强（`coverage.byCallee` 每 op 覆盖率、`verify` 结果与 `freecadConsistencyRate` 重算一致率、批量汇总一致率）；`--params` 参数特化贯通前端参数环境、rehearsal 几何与导出（修复参数覆盖后几何仍按默认值求值的问题）；`scripts/to-fcstd-roundtrip.mjs` 切到 S-A 口径（默认 `fixtures/library`、无 `--allow-frozen`/frozen 统计，输出处置分布、每 op 覆盖率与 `residuals` 残差定位），前 8 个语料冒烟 8/8 consistent（修正 `verifyWithFreeCad` bbox 容差 0.05mm 以覆盖三角化网格与 FreeCAD optimalBoundingBox 在圆角曲面上的 ~0.033mm 口径差，体积仍按相对容差校验）。
+- 保留说明：全量 93 个 `fixtures/library` 语料 roundtrip 不纳入单测门禁（需 build + 真实 FreeCAD，作为 dev 回归脚本按需运行）；脚本支持 `--offset`/`--limit` 分片，避免单次超时。
+- 语料残差定位与处理（前 16 个分两片）：1–8 全部 8/8 consistent；9–16 中 010、012 consistent（2/8），016 转为显式 gap，5 个仍为源 FCStd→faijs 拒绝（`009 sketch-open-chain-broken`、`011 chamfer-edge-lineage-unresolvable`、`013 fillet-edge-lineage-unresolvable`、`014 sketch-projected-no-closed-loop`、`015 fillet-edge-lineage-unresolvable`）。本轮修复的转换器缺陷：
+  - `contoursToCanonicalGeoms` 之前忽略 `centerStartEndArc.direction`（`cw`/`ccw`/`short`/`long`）并把 `centerSweepArc.sweepAngle` 按无符号处理，导致 016 圆孔/拱形草图在 FreeCAD 重算后无面；现按 direction 与有符号扫角正确映射，新增 CW 圆孔 FreeCAD 重算测试；
+  - `shapeMetrics` 对带 BREP 句柄的形状改用 OCCT 精确体积与 `BRepBndLib` 包围盒（同 FreeCAD 同源的精确度量）；`verifyWithFreeCad` 的 bbox 使用 `optimalBoundingBox(False)` 与纯几何口径一致，避免默认三角化外扩；
+  - `rehearse` 记录 `BRepCheck` 无效形状，`convert.ts` 对非 import/compound 的无效 op 结果显式 gap（`invalid-shape:<var>`），杜绝把 occt-wasm 退化布尔结果写成 Shape 缓存发货；016 的 `pcut_1` 即被该门禁拦为 `invalid-shape:Part__Feature009__pcut_1`（根因是 occt-wasm 布尔在共面工具端退化，FreeCAD 原生 Part::Cut 重算结果正确，但按静态门禁不发货）；
+  - 010 的退化 `Part::Extrusion`（Base 草图可证开放、带冻结 Shape）改走 `shape-asset` 不走 `cad.extrude`；`createSketch({as:'wire'})` 支持发射原生 `Sketcher::SketchObject`，`Part::Extrusion.Base` 纳入闭合 profile 引用判定（带冻结 Shape 的开放草图不再强制烘焙），010 恢复 consistent。
+  - 016 原 imported BREP 开壳体积口径问题随精确度量修复；当前 016 剩余问题为上游 faijs 0.51.2（occt-wasm）布尔退化，已按铁律显式 gap 不发货。
 
 ### 不做的事
 
@@ -387,7 +394,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 | --- | --- | --- |
 | R1 运行时零 FreeCAD 依赖 | 测试屏蔽 `freecadcmd` 跑转换全过 + golden hash；源码扫描无 `child_process`/`freecadcmd`/`verify.ts` 引用 | 源码扫描 + 屏蔽 `FREECADCMD`/`PATH` 的 6 用例 golden SHA-256 已实现并通过 |
 | R2 FreeCAD 仅 dev | `freecadcmd` 仅出现在 `scripts/dev/*`、`verify.ts` 与 dev 测试 | 已满足 |
-| R3 原生 FCStd | FreeCAD 1.1.4 打开→重算→几何与 faijs 期望一致；`Document.xml` 校验通过 | 93 项测试通过（含 CLI 报告/参数特化）；roundtrip 冒烟 3/3 consistent |
+| R3 原生 FCStd | FreeCAD 1.1.4 打开→重算→几何与 faijs 期望一致；`Document.xml` 校验通过 | 98 项测试（含 arc direction / wire sketch / import_step / fromMesh gap / CLI 报告 / 参数特化）；roundtrip 前 16 语料 10/16 consistent，其余 5 条源转换 gap + 1 条 occt-wasm 布尔无效显式 gap |
 | R4 不装 Mod、不依赖内嵌执行 | 产物无 `.py`/代理对象、不写用户目录；不安装 Mod | 已满足（S-A） |
 | R5 禁 BREP 冻结 | 未登记 op 必 gap；`Part::Feature` 只出现在登记 computed/imported 且带 op 语义 notes；`--allow-frozen` 已删除 | 已满足 |
 | R6 op 层全量解决 | 每个 op 在 §4 有静态处置且符合判定顺序；computed 有渲染对拍 | §4 已定稿；Phase 2 dev 对拍已完成（未过登记项已回退 gap） |

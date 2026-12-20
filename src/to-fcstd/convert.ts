@@ -118,7 +118,39 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
     if (f.callee === 'import_brep') {
       throw new FcGapError([{ statementId: `line:${f.lineNo ?? f.index}`, callee: 'import_brep', reason: 'import_brep-asset-missing' }]);
     }
+    if (f.callee === 'fromMesh') {
+      // faijs 核心 fromMesh 只接受 @faicad/faijs-mesh 产出的 MeshShape；当前运行时未装/未注入
+      // cad_mesh 命名空间，JS 侧无 MeshShape 来源 → 按 S-A 保持显式 gap，不调 FreeCAD MeshPart。
+      throw new FcGapError([{ statementId: `line:${f.lineNo ?? f.index}`, callee: 'fromMesh', reason: 'fromMesh-requires-cad-mesh' }]);
+    }
+    if (f.callee === 'import_step') {
+      const reason = /asset not found|asset file resolution|assets backend.*resolveFile/i.test(f.message ?? '')
+        ? 'import_step-asset-missing'
+        : 'import_step-failed';
+      throw new FcGapError([{ statementId: `line:${f.lineNo ?? f.index}`, callee: 'import_step', reason }]);
+    }
     throw new Error(`faijs execution failed at ${f.callee} (line ${f.lineNo ?? '?'}): ${f.message}`);
+  }
+
+  // 静态门禁：转换期 OCCT 自检无效的 Shape 不得写缓存发货（如 occt-wasm 布尔退化结果）。
+  // 排除 import_brep/import_step（外部 BREP 可为开壳，BRepCheck 会报 invalid 但仍是
+  // 忠实导入）与 compound（容器，成员无效由成员自身语句拦截，避免同一原因重复放大）。
+  const invalidShapes = [...facts.shapes.entries()]
+    .filter(([name, f]) => {
+      if (!f.invalid) return false;
+      const line = frontend.lines.find((l) => l.receiver === name || l.outputs?.includes(name));
+      if (!line) return false;
+      return line.callee !== 'import_brep' && line.callee !== 'import_step' && line.callee !== 'compound';
+    })
+    .map(([name]) => name);
+  if (invalidShapes.length > 0) {
+    const first = invalidShapes[0]!;
+    const line = frontend.lines.find((l) => l.receiver === first || l.outputs?.includes(first));
+    throw new FcGapError([{
+      statementId: line?.id ?? `var:${first}`,
+      callee: line?.callee ?? 'brep-check',
+      reason: `invalid-shape:${invalidShapes.join(',')}`,
+    }]);
   }
 
   let model = planFcstd({ frontend, facts });

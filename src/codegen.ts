@@ -29,6 +29,7 @@ import { type Placement, isIdentityPlacement, invertApplyPlacement, placementOf,
 import { isNonModelingType } from './structural-types.js';
 import type { DraftDrawing } from './draft-draw.js';
 import type { PartFeatureRebuild } from './rebuild/brep-analytic.js';
+import { shapeBrpFile } from './external-geo.js';
 
 /**
  * FreeCAD 减法特征（从基体上移除材料）：这些特征必须 `cad.subtract` 进 Body 链，而非
@@ -206,6 +207,10 @@ export function generateModel(
   // `Source`) must not be emitted as an open wire — see
   // collectClosedProfileSketchRefs.
   const closedProfileRefs = collectClosedProfileSketchRefs(doc);
+  // G1-open: sketches emitted as `as:'wire'` (provably open profile). A
+  // Part::Extrusion with a frozen Shape can fall back to its shape-asset
+  // instead of feeding a 1D wire to cad.extrude.
+  const openSketchNames = new Set<string>();
   // GOTCHA (test_geomop corpus, 2026-09-20): a dependency on a Body
   // CONTAINER (Part::Cut with Tool→Body) really waits for the Body's
   // features to have built the chain — expand the dep to the member
@@ -411,6 +416,7 @@ export function generateModel(
       // a sketch referenced as `Profile`/`Source` still needs a FACE.
       const openWire = !!provablyOpen && inputs !== undefined &&
         !closedProfileRefs.has(name) && openChainIsContinuous(inputs.geoms);
+      if (openWire) openSketchNames.add(name);
       if (inputs && inputs.geoms.length > 0 && (!provablyOpen || openWire)) {
         const v = emitVar(name);
         variables.set(name, v);
@@ -429,15 +435,12 @@ export function generateModel(
           const { u, n } = planeBasis(skPl);
           plane = { origin: [...skPl.p], normal: n, xAxis: u };
         }
-        // D8 (faijs 0.33.2 breaking change): the `cad.createSketch` script face now
-        // reads every angle field as DEGREES (the angle base unit) and converts
-        // deg→rad at op entry (`anglesToRadians`). Our canonical geoms/constraints
-        // carry angles in RADIANS (faijs-sketch canonical type, line 9-12 of
-        // canonical.d.ts). So each radians angle must carry the `RADIAN`
-        // dimension literal (`* RADIAN`) — `RADIAN` is a script-global unit
-        // constant; the expr `n * RADIAN` evaluates to `n * 180/π` (degrees, the
-        // base unit), which the op then converts back to `n` radians. Bare radians
-        // would be mis-read as degrees and scaled by ~57 — collapsing the contour.
+        // faijs >= 0.51.2 角度默认基准单位已是弧度（units.js: RADIAN = 1、
+        // DEGREE = π/180；DEGREE(x) 是声明 x 为度的正规写法，`* DEGREE` 已废弃）。
+        // `cad.createSketch` 脚本面直接接收弧度；这里的 canonical geoms/constraints
+        // 同样携带弧度（canonical.d.ts §9-12）。`declareRadianDimensions` 仍把角度
+        // 包成 `n * RADIAN`（RADIAN=1，数值上恒等），作为显式角度量纲标记保留；
+        // 如需按度书写必须使用 `DEGREE(x)`，不能写 `x * DEGREE`。
         // We do NOT mutate `inputs`: the `provablyOpen` check above still needs the
         // raw numbers, and `inputs` is also read by downstream consumers.
         // GOTCHA (2026-12-20, bench 805633/65b5cf6dcd): 运行期 `reverseSeg`
@@ -667,7 +670,8 @@ export function generateModel(
       return variables.get(dep) ?? chainVar.get(dep);
     }, doc.objects, shapeCarriers, brokenShapeAssets, filletEdgesData, mirrorPlanes, edgeRemaps, frameCarriers, partFeatureRebuilds,
       // 按原始 out 名查已登记变量：阵列特征借此取源特征的刀具体（`<源名>_cut`）。
-      (key) => variables.get(key));
+      (key) => variables.get(key),
+      openSketchNames);
     if (process.env.FAIJS_DEBUG_VAR && verdict.kind !== 'translated') {
       console.error(`[dbg] ${name} (${obj.type}) -> ${verdict.kind} ${verdict.reason ?? ''}`);
     }
@@ -1795,6 +1799,19 @@ function collectClosedProfileSketchRefs(doc: FcstdDocument): ReadonlySet<string>
       collectLinkValues(p, vals);
       for (const v of vals) if (sketchNames.has(v)) refs.add(v);
     }
+    // Part::Extrusion consumes its base profile through `Base`, not `Profile`.
+    // When the extrusion ALSO has a frozen Shape and the base sketch is
+    // provably open (degenerate shell extrusion, e.g. corpus 010), the
+    // translator falls back to the shape-asset; do NOT force the sketch to
+    // bake as an open-profile gap.
+    if (o.type === 'Part::Extrusion' && shapeBrpFile(o) === undefined) {
+      const p = o.properties.get('Base');
+      if (p) {
+        const vals: string[] = [];
+        collectLinkValues(p, vals);
+        for (const v of vals) if (sketchNames.has(v)) refs.add(v);
+      }
+    }
   }
   return refs;
 }
@@ -1974,22 +1991,16 @@ function lower(
  * @returns the header lines (empty when nothing is referenced).
  */
 /**
- * declareRadianDimensions — apply the faijs 0.33.2 `cad.createSketch` angle-unit
- * boundary at the emission site.
+ * declareRadianDimensions — 为 `cad.createSketch` 的角度字段加显式弧度标记。
  *
- * faijs 0.33.2 changed the `cad.createSketch` script face so that every angle field
- * (`arc.a0/a1`, `ellipse.angle/a0/a1`, `angle` constraint `value`) is read as
- * DEGREES — the angle base unit — and converted deg→rad once at op entry
- * (`sketch` op `anglesToRadians`). Our canonical geoms/constraints carry
- * angles in RADIANS (faijs-sketch canonical type, canonical.d.ts §9-12). A bare
- * radians value would therefore be mis-read as degrees and scaled by ~57×
- * (contour collapse → `E_SKETCHC_NO_CONTOUR`).
+ * faijs >= 0.51.2 的角度基准单位是弧度（`RADIAN = 1`、`DEGREE = π/180`），
+ * `cad.createSketch` 脚本面直接读弧度；`DEGREE(x)` 是声明 x 为度的正规写法
+ * （`* DEGREE` 已废弃）。我们的 canonical geoms/constraints 携带弧度
+ * （faijs-sketch canonical type, canonical.d.ts §9-12）。
  *
- * The fix is to declare the dimension: wrap each angle value in the script-global
- * `RADIAN` unit constant. `n * RADIAN` evaluates to `n * (180/π)` (degrees, the
- * base unit), which the op then converts back to `n` radians — the value is
- * preserved exactly. This mirrors how faijs's own `lang/codegen` emits
- * `formatUnitLiteral(n, 'angle', 'radian')` → `n * RADIAN`.
+ * 这里仍把每个角度值包成 `n * RADIAN`：当前 `RADIAN = 1`，数值上恒等，
+ * 仅作为显式角度量纲标记保留历史脚本输出格式（不改变字节级 golden）。
+ * 不得把它写成 `n * DEGREE`——那是已废弃且会改变数值的写法。
  *
  * Returns NEW arrays (never mutates the inputs — `provablyOpen` and downstream
  * readers still need the raw numbers).
