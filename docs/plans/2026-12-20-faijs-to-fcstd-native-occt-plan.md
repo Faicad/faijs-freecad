@@ -347,8 +347,8 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 
 - 已完成：`scripts/dev/faijs-op-ref.py` 支持 `FAIJS_OP_REF_JOB` JSON 作业（输入 BREP → 参考宏或 `__measure` → 输出体积/表面积/bbox；支持 `inputs` 多输入）；新增对拍测试覆盖 `copy`、`reverseShape`、`unifySameDomain`、`wireFromEdges`、`faceFromWire`、`solidFromFaces`、`sew`、`sewAndSolidify`、`edge`、`circleArc`、`ellipseEdge`、`ellipseArc`、`tangentArc`、`sectionByPlane`、`split`、`surface`、`defeature`、`draft`、`draftPrism`、`loftAdvanced`、`sweepRaw`、`fai_drill`、`fai_drill_tapper`、`svgExtrude`、`dxfExtrude`、`screw`、`thicken`（faijs 导出 BREP 与 FreeCAD 参考实现体积/表面积/长度/bbox 一致）。
 - 已完成：`REGISTERED_COMPUTED_CALLEES` 全部成员的参考宏与对拍（faijs 导出 BREP 与 FreeCAD 参考实现体积/表面积/长度/bbox 一致）；未过对拍或载体不匹配的 op 已移出登记回退 gap：`removeHolesFromFace`、`approximatePoints`、`interpolateWithTangents`、`text`、`halfSpace`、`fai_split`、`splitByPlane`。
-- 明确每个 computed op 的 Shape 缓存与 notes（`op-level-computed:<op>`、`op-algorithm`、`source-statement`、`snapshot-no-link`）；补 `copy`、`split` 等单输出/多输出静态判定测试（多输出 → gap）。
-- 校验：`computed` 节点不进入「改参数重算」断言，只验载体可读、`recompute()` 后几何与 faijs 期望一致。
+- 已完成：每个 computed op 的 Shape 缓存与 notes 固化（`op-level-computed:<op>`、`op-algorithm:faijs-kernel`、`snapshot-no-link`、`source-statement:<id>`）；新增 `split` computed 载体校验测试与 `splitByPlane`/`fai_split` 多输出静态判定 gap 测试。
+- 已完成：`computed` 节点不进入「改参数重算」断言，只验载体可读、`recompute()` 后几何与 faijs 期望一致（`split` 等对拍/载体测试均按此验证）。
 
 ### Phase 3：前端与载体的剩余 op
 

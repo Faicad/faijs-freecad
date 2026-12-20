@@ -3340,7 +3340,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           props.set('Shape', fprops.partShape(`${name}.Shape.brp`));
           pushNode({
             name, type: 'Part::Feature', statementId: line.id, fidelity: 'computed', props, outputVar: v, brep,
-            notes: [`op-level-computed:${callee}`, 'op-algorithm:faijs-kernel', `source-statement:${line.id}`],
+            notes: [`op-level-computed:${callee}`, 'op-algorithm:faijs-kernel', 'snapshot-no-link', `source-statement:${line.id}`],
           });
           break;
         }
@@ -3383,7 +3383,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
         props.set('Shape', fprops.partShape(`${name}.Shape.brp`));
         pushNode({
           name, type: 'Part::Feature', statementId: line.id, fidelity: 'computed', props, outputVar: outVar, brep,
-          notes: [`op-level-computed:${callee}`, 'op-algorithm:faijs-kernel', `source-statement:${line.id}`],
+          notes: [`op-level-computed:${callee}`, 'op-algorithm:faijs-kernel', 'snapshot-no-link', `source-statement:${line.id}`],
         });
         entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'computed', objects: [name], reason: `computed-op:${callee}` });
       } else {

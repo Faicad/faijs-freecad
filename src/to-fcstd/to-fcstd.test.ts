@@ -1516,6 +1516,48 @@ const s = cad.split(b, [t])
     expect(res.got.volume).toBeCloseTo(1000, 2);
   }, 180000);
 
+  it('Phase 2 computed 载体：split 写 Shape 缓存与完整 notes，FreeCAD 可读', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const t = cad.box(10, 10, 10, { pnt: [5, 0, 0] })
+const s = cad.split(b, [t])
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'splitComputed' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
+      ['box', 'native'], ['box', 'native'], ['split', 'computed'],
+    ]);
+    const node = res.model.nodes.find((n) => n.type === 'Part::Feature')!;
+    expect(node.fidelity).toBe('computed');
+    expect(node.notes).toEqual(expect.arrayContaining([
+      'op-level-computed:split', 'op-algorithm:faijs-kernel', 'snapshot-no-link',
+      `source-statement:${res.ledger.entries[2]!.statementId}`,
+    ]));
+    expect(node.props.get('Shape')?.tag).toBe('partShape');
+    expect(Object.keys(res.entries)).toContain(`${node.name}.Shape.brp`);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['s']?.volume).toBeCloseTo(1000, 2);
+  }, 180000);
+
+  it('Phase 2 多输出 op（splitByPlane / fai_split）→ 显式 gap，不误用单输出载体', async () => {
+    const scripts: [string, string][] = [
+      ['splitByPlane', `const b = cad.box(10, 10, 10)
+const { positive, negative } = cad.splitByPlane(b, { point: [0, 0, 5], normal: [0, 0, 1] })
+`],
+      ['fai_split', `const b = cad.box(10, 10, 10)
+const { front, back } = cad.fai_split(b, { normal: [0, 0, 1], offset: 0, cutMode: 'plane' })
+`],
+    ];
+    for (const [callee, code] of scripts) {
+      let err: unknown;
+      try { await convertFaijsToFcstd(code, { label: callee }); } catch (e) { err = e; }
+      expect(err, callee).toBeInstanceOf(FcGapError);
+      const gaps = (err as FcGapError).gaps;
+      expect(gaps.some((g) => g.callee === callee), callee).toBe(true);
+    }
+  }, 180000);
+
   it('Phase 2 参考宏对拍：surface（控制点阵 B 样条面）', async () => {
     const code = `const s = cad.surface({ points: [[-5, -5, 0], [5, -5, 0], [-5, 5, 0], [5, 5, 0]], rows: 2, cols: 2 })
 `;
