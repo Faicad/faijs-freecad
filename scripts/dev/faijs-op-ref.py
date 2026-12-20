@@ -82,6 +82,47 @@ def ref_ellipseArc(shape, args=None):
     return Part.ArcOfEllipse(el, a["start"], a["end"]).toShape()
 
 
+def ref_tangentArc(shape, args=None):
+    """起点+切向+终点圆弧：解圆心与中点后走三点弧 Part.Arc。"""
+    import math
+    a = args or {}
+    s = a["start"]; t = a["tangent"]; e = a["end"]
+    d = [e[i] - s[i] for i in range(3)]
+    chord = math.sqrt(sum(x * x for x in d))
+    tl = math.sqrt(sum(x * x for x in t))
+    t = [x / tl for x in t]
+    along = sum(d[i] * t[i] for i in range(3))
+    perp = [d[i] - along * t[i] for i in range(3)]
+    pl = math.sqrt(sum(x * x for x in perp))
+    h = [x / pl for x in perp]
+    x = (chord * chord) / (2 * pl)
+    c = [s[i] + x * h[i] for i in range(3)]
+    rv = [s[i] - c[i] for i in range(3)]
+    ev = [e[i] - c[i] for i in range(3)]
+    # 轴 = 径向 × 切向
+    ax = [rv[1] * t[2] - rv[2] * t[1], rv[2] * t[0] - rv[0] * t[2], rv[0] * t[1] - rv[1] * t[0]]
+    axl = math.sqrt(sum(v * v for v in ax))
+    ax = [v / axl for v in ax]
+    rlen = math.sqrt(sum(v * v for v in rv))
+    cosv = sum(rv[i] * ev[i] for i in range(3)) / (rlen * rlen)
+    # sin = (rv × ev) · ax / r²
+    cr = [rv[1] * ev[2] - rv[2] * ev[1], rv[2] * ev[0] - rv[0] * ev[2], rv[0] * ev[1] - rv[1] * ev[0]]
+    sinv = sum(cr[i] * ax[i] for i in range(3)) / (rlen * rlen)
+    phi = math.atan2(sinv, cosv)
+    if phi <= 0:
+        phi += 2 * math.pi
+    # Rodrigues 旋转 rv 半角得中点
+    half = phi / 2
+    dotv = sum(ax[i] * rv[i] for i in range(3))
+    cross = [ax[1] * rv[2] - ax[2] * rv[1], ax[2] * rv[0] - ax[0] * rv[2], ax[0] * rv[1] - ax[1] * rv[0]]
+    mid = [c[i] + rv[i] * math.cos(half) + cross[i] * math.sin(half) + ax[i] * dotv * (1 - math.cos(half)) for i in range(3)]
+    return Part.Arc(
+        FreeCAD.Vector(s[0], s[1], s[2]),
+        FreeCAD.Vector(mid[0], mid[1], mid[2]),
+        FreeCAD.Vector(e[0], e[1], e[2]),
+    ).toShape()
+
+
 def _as_faces(shape):
     items = shape if isinstance(shape, list) else [shape]
     faces = []
@@ -162,6 +203,7 @@ REF_OPS = {
     "circleArc": (ref_circleArc, {}),
     "ellipseEdge": (ref_ellipseEdge, {}),
     "ellipseArc": (ref_ellipseArc, {}),
+    "tangentArc": (ref_tangentArc, {}),
 }
 
 
@@ -238,6 +280,8 @@ def main():
                 res = fn(None, {"center": [0, 0, 0], "normal": [0, 0, 1], "major": 10, "minor": 5})
             elif name == "ellipseArc":
                 res = fn(None, {"center": [0, 0, 0], "normal": [0, 0, 1], "major": 10, "minor": 5, "start": 0, "end": 1.5707963267948966})
+            elif name == "tangentArc":
+                res = fn(None, {"start": [0, 0, 0], "tangent": [0, 1, 0], "end": [10, 10, 0]})
             elif name == "faceFromWire":
                 w = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0),
                                       FreeCAD.Vector(10, 10, 0), FreeCAD.Vector(0, 10, 0),

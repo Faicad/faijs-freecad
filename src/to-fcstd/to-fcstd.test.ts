@@ -1467,6 +1467,17 @@ const p = cad.removeHolesFromFace(f)
     for (let k = 0; k < 6; k++) expect(Math.abs(res.got.bbox[k]! - bbox[k]!)).toBeLessThan(0.01);
   }, 180000);
 
+  it('Phase 2 参考宏对拍：tangentArc（起点+切向+终点圆弧）', async () => {
+    const args = { start: [0, 0, 0], tangent: [0, 1, 0], end: [10, 10, 0] };
+    const res = await runOpRefParity('tangentArc', 'const a = cad.tangentArc([0, 0, 0], [0, 1, 0], [10, 10, 0])\n', [], 'a', args);
+    if (!res) return;
+    // 端点必在曲线上：bbox 至少覆盖起点 (0,0) 与终点 (10,10)
+    expect(res.got.bbox[0]).toBeLessThanOrEqual(1e-6);
+    expect(res.got.bbox[1]).toBeLessThanOrEqual(1e-6);
+    expect(res.got.bbox[3]).toBeGreaterThanOrEqual(10 - 0.01);
+    expect(res.got.bbox[4]).toBeGreaterThanOrEqual(10 - 0.01);
+  }, 180000);
+
   it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');
