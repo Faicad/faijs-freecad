@@ -1319,6 +1319,15 @@ export function generateModel(
       truthRootRevival.push({ v: resolved, idx, pd, place });
     });
   }
+  // G3-2i（2026-12-21，fixtures/library 058）：`docConsumes` 记的是**文档对象名**
+  // （如 `Base=Chamfer`），而 M8.3 帧重定向会把该对象的发射变量改写成
+  // `<name>__place`（`variables.set(cur, rv)`）。消费关系必须跟随最终变量：
+  // 否则被冻结导入的累积 dressup（Chamfer007）不再把参数化的 Chamfer 标成
+  // 已消费，两者一起进 compound → 几何翻倍（058 候选 2 solids / 体积 ≈ 2×）。
+  for (const c of calls) {
+    if (!c.docConsumes || c.docConsumes.length === 0) continue;
+    c.docConsumes = [...new Set(c.docConsumes.map((d) => variables.get(d) ?? d))];
+  }
   const files: GenResult['files'] = [];
   let code: string;
   let rootVar: string | undefined;

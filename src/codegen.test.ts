@@ -1732,6 +1732,46 @@ describe('M5 codegen', () => {
     expect(r.objects.find((o) => o.name === 'Compound')!.disposition).toBe('translated');
   });
 
+  // G3-2j (2026-12-21, fixtures/library 073): a profile sketch ATTACHED to a
+  // prior solid feature (`Support=Pad[Face7]`) makes the consumer pad fuse onto
+  // that support, which resolves the support's variable at translate time. The
+  // Support link carried NO depsOf edge, so one Kahn pass built Sketch001 and
+  // then Pad001 while Pad itself (earlier in doc order) was still waiting on its
+  // own Sketch → `pad-support-base-untranslated` on a fully translatable chain.
+  it('orders an attached profile sketch after its Support feature', () => {
+    const doc: FcstdDocument = {
+      objects: [
+        simpleObj('Sketcher::SketchObject', 'Sketch', {}),
+        simpleObj('PartDesign::Pad', 'Pad', { Profile: { value: 'Sketch' }, Length: { value: '12' } }),
+        withLinkSub(simpleObj('Sketcher::SketchObject', 'Sketch001', {}), 'Support', 'Pad', ['Face7']),
+        simpleObj('PartDesign::Pad', 'Pad001', { Profile: { value: 'Sketch001' }, Length: { value: '6' } }),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const geoms = [
+      { kind: 'line' as const, x1: 0, y1: 0, x2: 40, y2: 0 },
+      { kind: 'line' as const, x1: 40, y1: 0, x2: 40, y2: 30 },
+      { kind: 'line' as const, x1: 40, y1: 30, x2: 0, y2: 30 },
+      { kind: 'line' as const, x1: 0, y1: 30, x2: 0, y2: 0 },
+    ];
+    const constraints = [
+      { kind: 'horizontal' as const, of: { index: 0 } },
+      { kind: 'vertical' as const, of: { index: 1 } },
+      { kind: 'length' as const, of: { index: 0 }, value: 40 },
+    ];
+    const inputs = new Map([
+      ['Sketch', { geoms, constraints }],
+      ['Sketch001', { geoms, constraints }],
+    ]);
+    const r = generateModel(doc, new Map(), NO_CONTOURS, 't', undefined, undefined, undefined, undefined, undefined, inputs);
+    expect(r.objects.find((o) => o.name === 'Pad001')).toMatchObject({ disposition: 'translated' });
+    expect(r.objects.find((o) => o.name === 'Pad001')!.reason ?? '').not.toContain('pad-support-base-untranslated');
+    // the support fusion must consume the Pad variable
+    expect(r.code).toContain('cad.union(Pad,');
+    expect(r.code.indexOf('let Pad =')).toBeLessThan(r.code.indexOf('let Pad001'));
+  });
+
   // ArchDetail's actual member shape: Draft wires (Part::Part2DObjectPython)
   // carrying a real Shape .brp — non-whitelisted, so they lower to a real
   // `cad.import_brep` of the frozen BREP asset. The compound must consume those

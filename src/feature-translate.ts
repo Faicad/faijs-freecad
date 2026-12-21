@@ -559,6 +559,15 @@ const WHITELIST = new Set([
  */
 export const LINK_INPUT_PROPS = [
   'Base', 'Tool', 'Profile', 'BaseFeature', 'Source', 'Sketch', 'Spine',
+  // G3-2j (2026-12-21, fixtures/library 073): a profile sketch ATTACHED to a
+  // prior solid feature (`Support=Pad[Face7]`) makes the feature's pad/pocket
+  // fuse onto that support (`padSupportFusion`), which reads the support's
+  // variable via `inputVar`. Without a dep edge the sketch builds first and
+  // Kahn can emit the consumer before the support itself (one pass builds
+  // Sketch001 then Pad001 while Pad, earlier in doc order, is still waiting on
+  // its own Sketch) → `pad-support-base-untranslated` on a fully translatable
+  // chain. Support is LinkSub; only its object name orders the graph.
+  'Support',
 ] as const;
 
 /**
@@ -1494,6 +1503,31 @@ function shapeAssetCall(obj: FcstdObject, assetFile: string): CadCall {
   };
   if (consumes.length > 0) call.docConsumes = [...new Set(consumes)].filter((n) => n !== obj.name);
   return call;
+}
+
+/**
+ * G3-2i（2026-12-21，fixtures/library）：dressup / 依赖缺失等无法参数化重放时，
+ * 若该特征自身的冻结 `.Shape` 可用，则以 `cad.import_brep` 忠实发射——不赌运行期
+ * edgeRef 序号、不静默降级为 gap。仅允许在调用点已经判定参数化路径不可行后使用
+ * （成功路径仍走原参数化分支）。
+ *
+ * 与 G3-2h 同族：G3-2h 只覆盖「Base 本身是 dressup」的链式情形；本兜底覆盖
+ * edge-lineage 失败 / missing-base / UseAllEdges / 非法半径尺寸等一切
+ * 已判定的不可重放理由。返回 baked 时 reason 保持调用方给出的诚实原因。
+ */
+function frozenShapeFallback(
+  obj: FcstdObject,
+  shapeCarriers: ReadonlySet<string> | undefined,
+  reason: string,
+): { kind: 'translated'; calls: CadCall[]; reason: string } | { kind: 'baked'; reason: string } {
+  if (shapeCarriers?.has(obj.name)) {
+    return {
+      kind: 'translated',
+      calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+      reason: `shape-asset: ${reason} fallback`,
+    };
+  }
+  return { kind: 'baked', reason };
 }
 
 /** 阵列原件解析结果（PolarPattern/LinearPattern 共用）。 */
@@ -3526,7 +3560,9 @@ export function translateObject(
     case 'PartDesign::Fillet': {
       const base = propLinkSub(obj, 'Base');
       const baseVar = base ? inputVar(base.obj) : undefined;
-      if (!baseVar) return { kind: 'baked', reason: 'fillet-missing-base' };
+      // G3-2i：Base 变量缺失（上游未翻译/引用断裂）时不再直接 gap——该特征自身
+      // 冻结 Shape 就是忠实结果，导入即可让下游链存活。
+      if (!baseVar) return frozenShapeFallback(obj, shapeCarriers, 'fillet-missing-base');
       // G3-2h (2026-12-21, fixtures/library 053/054/057): 链式圆角（Base 本身
       // 是 PartDesign Fillet/Chamfer）不能用 edgeRef 序号忠实发射。运行期
       // `cad.edgeRef(shape, N)` 的序号来自**运行期实体**的 TopExp 枚举序，会随
@@ -3556,8 +3592,8 @@ export function translateObject(
       // (Original D2 gate covered both; narrowed in the 0.30.9 upgrade batch.
       //  Tracked: no corpus RUN-FAIL for Fillet-on-subtractive after 0.30.9;
       //  if one appears, restore the gate here.)
-      if (propBool(obj, 'UseAllEdges')) return { kind: 'baked', reason: 'fillet-all-edges-unsupported' };
-      if (!base || base.subs.length === 0) return { kind: 'baked', reason: 'fillet-no-edges' };
+      if (propBool(obj, 'UseAllEdges')) return frozenShapeFallback(obj, shapeCarriers, 'fillet-all-edges-unsupported');
+      if (!base || base.subs.length === 0) return frozenShapeFallback(obj, shapeCarriers, 'fillet-no-edges');
       const ordinals = parseEdgeSubs(base.subs);
       // P1.4 (2026-09-28, Shopping Handle corpus): FreeCAD PartDesign fillets
       // may select FACES (`Face57`) — "fillet every edge of this face". cad.fillet
@@ -3577,12 +3613,13 @@ export function translateObject(
         return { kind: 'baked', reason: 'fillet-non-edge-sub' };
       }
       const radius = propNum(obj, 'Radius');
-      if (radius === undefined || !(radius > 0)) return { kind: 'baked', reason: 'fillet-bad-radius' };
+      if (radius === undefined || !(radius > 0)) return frozenShapeFallback(obj, shapeCarriers, 'fillet-bad-radius');
       // G3-2b: the FCStd EdgeN ordinals anchor the CUMULATIVE Base shape; the
       // runtime resolves against the rebuilt chain. Remap via the convert-time
-      // fingerprint pre-play (edge-remap.ts); unresolvable ⇒ bake (iron rule).
+      // fingerprint pre-play (edge-remap.ts); unresolvable ⇒ frozen Shape import
+      // (G3-2i), never a silent ordinal bet.
       const remap = edgeRemaps?.get(obj.name);
-      if (remap && !remap.ok) return { kind: 'baked', reason: `fillet-edge-lineage-unresolvable: ${remap.reason}` };
+      if (remap && !remap.ok) return frozenShapeFallback(obj, shapeCarriers, `fillet-edge-lineage-unresolvable: ${remap.reason}`);
       const mapped = ordinals.map((n) => (remap?.ok ? (remap.map.get(n) ?? n) : n));
       return {
         kind: 'translated',
@@ -3595,7 +3632,8 @@ export function translateObject(
     case 'PartDesign::Chamfer': {
       const base = propLinkSub(obj, 'Base');
       const baseVar = base ? inputVar(base.obj) : undefined;
-      if (!baseVar) return { kind: 'baked', reason: 'chamfer-missing-base' };
+      // G3-2i：同 Fillet 分支——Base 变量缺失时优先导入自身冻结 Shape。
+      if (!baseVar) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-missing-base');
       // G3-2h (2026-12-21)：与 PartDesign::Fillet 分支同因——链式倒角（Base 是
       // Fillet/Chamfer）的运行期 edgeRef 枚举序不可静态预测，改为导入该特征
       // 自身冻结 `.Shape`（见上）。
@@ -3613,10 +3651,10 @@ export function translateObject(
       // D2: same subtractive-base verdict as the Fillet branch above (LinearSlide).
       const chBaseObjForSub = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
       if (base && chBaseObjForSub && (chBaseObjForSub.type === 'PartDesign::Pocket' || chBaseObjForSub.type === 'Part::Cut')) {
-        return { kind: 'baked', reason: `chamfer-on-subtractive-base:${base.obj}` };
+        return frozenShapeFallback(obj, shapeCarriers, `chamfer-on-subtractive-base:${base.obj}`);
       }
-      if (propBool(obj, 'UseAllEdges')) return { kind: 'baked', reason: 'chamfer-all-edges-unsupported' };
-      if (!base || base.subs.length === 0) return { kind: 'baked', reason: 'chamfer-no-edges' };
+      if (propBool(obj, 'UseAllEdges')) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-all-edges-unsupported');
+      if (!base || base.subs.length === 0) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-no-edges');
       const ordinals = parseEdgeSubs(base.subs);
       // P1.4 (2026-09-28): same face-selection / frozen-result fallback as the
       // PartDesign::Fillet branch above.
@@ -3632,7 +3670,7 @@ export function translateObject(
       }
       // G3-2b: same cumulative-ordinal remap as the Fillet branch above.
       const chRemap = edgeRemaps?.get(obj.name);
-      if (chRemap && !chRemap.ok) return { kind: 'baked', reason: `chamfer-edge-lineage-unresolvable: ${chRemap.reason}` };
+      if (chRemap && !chRemap.ok) return frozenShapeFallback(obj, shapeCarriers, `chamfer-edge-lineage-unresolvable: ${chRemap.reason}`);
       const chMapped = ordinals.map((n) => (chRemap?.ok ? (chRemap.map.get(n) ?? n) : n));
       const edges = edgeRefArgs(baseVar, chMapped);
       // ChamferType enum (FeatureChamfer.cpp:55): 0 "Equal distance" (the
@@ -3643,7 +3681,7 @@ export function translateObject(
       if (type === 1) {
         const size2 = propNum(obj, 'Size2');
         if (size === undefined || !(size > 0) || size2 === undefined || !(size2 > 0)) {
-          return { kind: 'baked', reason: 'chamfer-bad-two-distances' };
+          return frozenShapeFallback(obj, shapeCarriers, 'chamfer-bad-two-distances');
         }
         return {
           kind: 'translated',
@@ -3658,7 +3696,7 @@ export function translateObject(
         // distanceAngle.angle 基单位是**弧度**（0.51 起），只收开区间 (0, π/2)。
         const angleDeg = propNum(obj, 'Angle');
         if (size === undefined || !(size > 0) || angleDeg === undefined || !(angleDeg > 0 && angleDeg < 90)) {
-          return { kind: 'baked', reason: 'chamfer-bad-distance-angle' };
+          return frozenShapeFallback(obj, shapeCarriers, 'chamfer-bad-distance-angle');
         }
         return {
           kind: 'translated',
@@ -3668,8 +3706,8 @@ export function translateObject(
           }],
         };
       }
-      if (type !== 0) return { kind: 'baked', reason: `chamfer-unknown-type: ${type}` };
-      if (size === undefined || !(size > 0)) return { kind: 'baked', reason: 'chamfer-bad-size' };
+      if (type !== 0) return frozenShapeFallback(obj, shapeCarriers, `chamfer-unknown-type: ${type}`);
+      if (size === undefined || !(size > 0)) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-bad-size');
       return {
         kind: 'translated',
         calls: [{
@@ -3685,30 +3723,30 @@ export function translateObject(
       // filletEdgesData). XML-only reading yields no size at all.
       const chBase = propLink(obj, 'Base');
       const chBaseVar = chBase ? inputVar(chBase) : undefined;
-      if (!chBaseVar) return { kind: 'baked', reason: 'chamfer-missing-base' };
+      if (!chBaseVar) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-missing-base');
       const chEntries = filletEdgesData?.get(obj.name);
       if (!chEntries || chEntries.length === 0) {
-        return { kind: 'baked', reason: 'chamfer-edges-data-missing' };
+        return frozenShapeFallback(obj, shapeCarriers, 'chamfer-edges-data-missing');
       }
       // cad.chamfer 'equal' takes ONE width for ALL edges. Mixed sizes across
       // edges cannot be emitted as sequential calls either: after the first
       // chamfer the shape's edge ordinals shift, so the second call's
       // EdgeN refs would point at the wrong edges (corpus: 1/109 objects).
       const chSizes = new Set(chEntries.map((e) => e.size1));
-      if (chSizes.size > 1) return { kind: 'baked', reason: 'chamfer-mixed-sizes' };
+      if (chSizes.size > 1) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-mixed-sizes');
       // G3-2d: same convert-time ordinal remap as the PartDesign branches —
       // the Part-workbench EdgeN anchors the frozen boolean-tree result.
       const chLooseRemap = edgeRemaps?.get(obj.name);
-      if (chLooseRemap && !chLooseRemap.ok) return { kind: 'baked', reason: `chamfer-edge-lineage-unresolvable: ${chLooseRemap.reason}` };
+      if (chLooseRemap && !chLooseRemap.ok) return frozenShapeFallback(obj, shapeCarriers, `chamfer-edge-lineage-unresolvable: ${chLooseRemap.reason}`);
       const chMappedEdges = chEntries.map((e) => (chLooseRemap?.ok ? (chLooseRemap.map.get(e.edge) ?? e.edge) : e.edge));
       // Asymmetric size1 != size2 (two-distance chamfer): 0 corpus
       // occurrences; the Size1/Size2 face-side correspondence to
-      // cad.chamfer twoDistances width1/width2 is unverified — honest bake.
+      // cad.chamfer twoDistances width1/width2 is unverified — frozen Shape.
       if (chEntries.some((e) => e.size1 !== e.size2)) {
-        return { kind: 'baked', reason: 'chamfer-asymmetric-sizes' };
+        return frozenShapeFallback(obj, shapeCarriers, 'chamfer-asymmetric-sizes');
       }
       const chSize = chEntries[0]!.size1;
-      if (!(chSize > 0)) return { kind: 'baked', reason: 'chamfer-bad-size' };
+      if (!(chSize > 0)) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-bad-size');
       return {
         kind: 'translated',
         calls: [{
@@ -3724,26 +3762,26 @@ export function translateObject(
       // usable radius.
       const fBase = propLink(obj, 'Base');
       const fBaseVar = fBase ? inputVar(fBase) : undefined;
-      if (!fBaseVar) return { kind: 'baked', reason: 'fillet-missing-base' };
+      if (!fBaseVar) return frozenShapeFallback(obj, shapeCarriers, 'fillet-missing-base');
       const fEntries = filletEdgesData?.get(obj.name);
       if (!fEntries || fEntries.length === 0) {
-        return { kind: 'baked', reason: 'fillet-edges-data-missing' };
+        return frozenShapeFallback(obj, shapeCarriers, 'fillet-edges-data-missing');
       }
       // cad.fillet (M1) supports ONE uniform radius for all edges. A constant
       // fillet stores radius in both size1 and size2; anything else (size1 !=
       // size2, or differing radius across edges) is a variable-radius fillet
       // that M1 cannot emit as a single call — and sequential calls would shift
-      // edge ordinals (same hazard as chamfer). Honest bake, no silent loss.
+      // edge ordinals (same hazard as chamfer). G3-2i：冻结 Shape 兜底。
       if (fEntries.some((e) => e.size1 !== e.size2)) {
-        return { kind: 'baked', reason: 'fillet-asymmetric-sizes' };
+        return frozenShapeFallback(obj, shapeCarriers, 'fillet-asymmetric-sizes');
       }
       const fRadii = new Set(fEntries.map((e) => e.size1));
-      if (fRadii.size > 1) return { kind: 'baked', reason: 'fillet-variable-radius' };
+      if (fRadii.size > 1) return frozenShapeFallback(obj, shapeCarriers, 'fillet-variable-radius');
       const fRadius = fEntries[0]!.size1;
-      if (!(fRadius > 0)) return { kind: 'baked', reason: 'fillet-bad-radius' };
+      if (!(fRadius > 0)) return frozenShapeFallback(obj, shapeCarriers, 'fillet-bad-radius');
       // G3-2d: same convert-time ordinal remap as the PartDesign branches.
       const fLooseRemap = edgeRemaps?.get(obj.name);
-      if (fLooseRemap && !fLooseRemap.ok) return { kind: 'baked', reason: `fillet-edge-lineage-unresolvable: ${fLooseRemap.reason}` };
+      if (fLooseRemap && !fLooseRemap.ok) return frozenShapeFallback(obj, shapeCarriers, `fillet-edge-lineage-unresolvable: ${fLooseRemap.reason}`);
       const fMappedEdges = fEntries.map((e) => (fLooseRemap?.ok ? (fLooseRemap.map.get(e.edge) ?? e.edge) : e.edge));
       return {
         kind: 'translated',
