@@ -1,0 +1,699 @@
+{
+  "objects": [
+    {
+      "name": "Body",
+      "type": "PartDesign::Body",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Origin",
+      "type": "App::Origin",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "X_Axis",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Y_Axis",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Z_Axis",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XY_Plane",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XZ_Plane",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "YZ_Plane",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Origin001",
+      "type": "App::Point",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Sketch",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Pad",
+      "type": "PartDesign::Pad",
+      "disposition": "translated",
+      "reason": "pad-symmetric-two-prisms",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Draft",
+      "type": "PartDesign::Draft",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/Draft.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Draft.Shape.brp",
+        "sha256": "f5ac6e2cf17c0e592f06b5e7f93306c755bdb330b8c0a2cd8852a5f5c9f04c1f",
+        "l1Attempt": "PartDesign::Draft has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch001",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 1.6283461412632675e-8,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Pad001",
+      "type": "PartDesign::Pad",
+      "disposition": "translated",
+      "reason": "pad-symmetric-two-prisms",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch002",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Pad002",
+      "type": "PartDesign::Pad",
+      "disposition": "translated",
+      "reason": "pad-symmetric-two-prisms",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch003",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/Sketch003.contour.json"
+      ],
+      "sketch": {
+        "level": "initial-value",
+        "reason": "delta-exceeds-t1",
+        "gcs": {
+          "level": "L1",
+          "reason": "delta-exceeds-t1",
+          "maxDelta": 0.000003246828069684386,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Pad003",
+      "type": "PartDesign::Pad",
+      "disposition": "translated",
+      "reason": "pad-symmetric-two-prisms",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Hole",
+      "type": "PartDesign::Hole",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/Hole.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Hole.Shape.brp",
+        "sha256": "dc2676ca2c8410e2b0a30c7354f722bc68b2cd9db4a96ef26c51297e220752ab",
+        "l1Attempt": "PartDesign::Hole has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Chamfer",
+      "type": "PartDesign::Chamfer",
+      "disposition": "translated",
+      "reason": "shape-asset: chamfer-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/Chamfer.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Chamfer.Shape.brp",
+        "sha256": "b0a5a46a0b45b5ab0ffef922f1712221b4f7fe9cbfa95eeb2573946d629aa69b",
+        "l1Attempt": "PartDesign::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch004",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/Sketch004.contour.json"
+      ],
+      "sketch": {
+        "level": "initial-value",
+        "reason": "delta-exceeds-t1",
+        "gcs": {
+          "level": "L1",
+          "reason": "delta-exceeds-t1",
+          "maxDelta": 0.000003230957304367621,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Hole001",
+      "type": "PartDesign::Hole",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/Hole001.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Hole001.Shape.brp",
+        "sha256": "c697d432922d69e1d844b49dec345e3763eb14cd114416c76e2ccb7b13f363ad",
+        "l1Attempt": "PartDesign::Hole has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "LinearPattern",
+      "type": "PartDesign::LinearPattern",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/Hole001.AddSubShape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Hole001.AddSubShape.brp",
+        "sha256": "b7cef47965403efd35dacf1a458d582a842928900fc53184265354db9f241d8f",
+        "l1Attempt": "PartDesign::LinearPattern has no structural parameterisation path in this converter (reason: feature-translation-pending)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Fillet",
+      "type": "PartDesign::Fillet",
+      "disposition": "translated",
+      "reason": "shape-asset: fillet-edge-lineage-unresolvable: Chamfer: PartDesign::Chamfer: a referenced edge is degenerate (vertex count < 2) fallback",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/Fillet.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Fillet.Shape.brp",
+        "sha256": "c9997db789ca514d76ade3d15c225ebae36b0176df7d3673e53c1b2591955427",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: Chamfer: PartDesign::Chamfer: a referenced edge is degenerate (vertex count < 2) fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch005",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Pocket",
+      "type": "PartDesign::Pocket",
+      "disposition": "translated",
+      "reason": "pocket-Length-two-same-side-offset",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Page",
+      "type": "TechDraw::DrawPage",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Template",
+      "type": "TechDraw::DrawSVGTemplate",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "View",
+      "type": "TechDraw::DrawProjGroupItem",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "ProjGroup",
+      "type": "TechDraw::DrawProjGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "ProjItem002",
+      "type": "TechDraw::DrawProjGroupItem",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "ProjItem",
+      "type": "TechDraw::DrawProjGroupItem",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "SectionView",
+      "type": "TechDraw::DrawViewSection",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension001",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension002",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension004",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension005",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension006",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension007",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension008",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension009",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension010",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension011",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension012",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension013",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension015",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension016",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension017",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension018",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension019",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension020",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Annotation",
+      "type": "TechDraw::DrawViewAnnotation",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "LeaderLine",
+      "type": "TechDraw::DrawLeaderLine",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Annotation001",
+      "type": "TechDraw::DrawViewAnnotation",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "LeaderLine001",
+      "type": "TechDraw::DrawLeaderLine",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Annotation002",
+      "type": "TechDraw::DrawViewAnnotation",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension021",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Sketch006",
+      "type": "Sketcher::SketchObject",
+      "disposition": "skipped-empty",
+      "reason": "sketch-empty-geoms",
+      "artifacts": [],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 0
+        }
+      }
+    },
+    {
+      "name": "Point",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/Point.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Point.Shape.brp",
+        "sha256": "31df7c59895c3bd5ef44da91e0d66c41e7e83c029978f3e330c98495cc867385",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Point001",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/Point001.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Point001.Shape.brp",
+        "sha256": "6b78df2dbcc1352b54e7317652d99334061afbd0a9d409971643419a11b3c080",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Dimension022",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Point002",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/Point002.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Point002.Shape.brp",
+        "sha256": "a748a84c8e0d960148c1454afa82259f5fff321e3ef2ba45754a8b4aff2f9f8c",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Line",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/Line.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Line.Shape.brp",
+        "sha256": "76cf6696c4e096d8caaaf8d1a5de351cdd1f1b3c9ad5a5f2d335b6143d4017f7",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    }
+  ]
+}

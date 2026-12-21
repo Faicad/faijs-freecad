@@ -135,6 +135,19 @@ export function brepAssetLooksLoadable(bytes: Uint8Array | undefined): boolean {
   return /^(So|Fa|Wi|Sh|Co|Ve|Ed)\b/m.test(text);
 }
 
+/**
+ * 静态判定 `.brp` 是否携带至少一个 solid（CASCADE Topology V1 TShapes 段
+ * 的顶层实体记录 `So`）。面/线/壳（SubShapeBinder 的参考几何、Surface）
+ * 没有 `So`：它们不能作为布尔操作数，只作支撑/参考几何。
+ */
+export function brepAssetHasSolid(bytes: Uint8Array | undefined): boolean {
+  if (!bytes || bytes.length === 0) return false;
+  const text = new TextDecoder('latin1').decode(bytes);
+  const at = text.indexOf('TShapes');
+  if (at < 0) return false;
+  return /^So\s*$/m.test(text.slice(at));
+}
+
 /** 一条 L3′ 违规（字段与 `PurityViolation` 同形，便于合并）。 */
 export interface L3PrimeViolation {
   name: string;

@@ -1,0 +1,360 @@
+{
+  "objects": [
+    {
+      "name": "BodyBottom",
+      "type": "PartDesign::Body",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Origin",
+      "type": "App::Origin",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "X_Axis",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Y_Axis",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Z_Axis",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XY_Plane",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XZ_Plane",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "YZ_Plane",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Sketch",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "reason": "sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "reason": "sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "SketchRightBottom",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 5.684341886080802e-14,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "SketchRightTop",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "SketchLeftTop",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 5.411332257568737e-13,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "SketchLeftBottom",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 1.4591752400505867e-12,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "SketchLastBottom",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "reason": "sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "reason": "sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "SketchLastLeft",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 2.0097183471152322e-14,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Pad",
+      "type": "PartDesign::Pad",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "_________",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape10.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape10.brp",
+        "sha256": "81205adfada4fad4194094b0de445ea688ac3c3bfd619150949f809370bc130e",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "______2",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape11.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape11.brp",
+        "sha256": "ca55e805f4b02db504198e9dc6ea8886a3c0d08192b09756a73f6e9e83f60f07",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "______3",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape12.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape12.brp",
+        "sha256": "e35469a1f8ab8cedbb6971f815c811b57b5900c24f9328af38426c797b2d170e",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "______4",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape13.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape13.brp",
+        "sha256": "a498b1701b19968b0736f5f3f1a84e1c350dc5a24c8413584131c613fc2f9aea",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "______5",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape14.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape14.brp",
+        "sha256": "5699a8f0901f22662f7a0e6996715f51272df527863393417ef283fe474cc07d",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "______6",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape15.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape15.brp",
+        "sha256": "afba86fcf105b38156c9d7bddde4ef308faf3e2d2d9749c792c92f8628b9e91d",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "______007",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape16.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape16.brp",
+        "sha256": "31dcdfab540cff87b63e4a104542b6e8b7ea7ce57158c17b3b3455b0ed3d26ad",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch001",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "shape-asset: sketch-fallback(sketch-open-chain-broken)",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape17.brp"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape17.brp",
+        "sha256": "d7cc134f9b5dfac520553e8ef54093f94695f89e5a4371052b54498382030839",
+        "l1Attempt": "Sketcher::SketchObject has no structural parameterisation path in this converter (reason: shape-asset: sketch-fallback(sketch-open-chain-broken))",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    }
+  ]
+}

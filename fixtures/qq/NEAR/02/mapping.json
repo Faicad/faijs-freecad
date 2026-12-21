@@ -114,11 +114,19 @@
       "name": "Sweep",
       "type": "Part::Sweep",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: multi-section-sweep",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape4.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape4.brp",
+        "sha256": "aaaec9f3cb6aee9abdf380f25847aeed8127e45403d33d69a227df7a612b4ab8",
+        "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: multi-section-sweep)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "Sketch002",

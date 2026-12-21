@@ -15,4 +15,5 @@ let Pad085__pos = cad.extrude(Sketch160, { length: 80, normal: [1,-1.11022302462
 let Pad085__neg = cad.extrude(Sketch160, { length: 75, normal: [1,-1.1102230246251565e-16,0] }); // s12 Pad085
 let Pad085 = cad.union(Pad085__pos, Pad085__neg); // s13 Pad085
 let Body073__chain_2 = cad.union(Body073__chain, Pad085); // s14 Pad085
-let Body073_out = Body073__chain_2; // s? Body073 terminal
+let Body073__bodyplace = cad.place(Body073__chain_2, { rotation: [0,0,0,1], position: [266,0,2] }); // s15 Body073
+let Body073_out = Body073__bodyplace; // s? Body073 terminal

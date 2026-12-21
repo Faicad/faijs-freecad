@@ -8,11 +8,6 @@
       "label": "曲面异形吊坠"
     },
     {
-      "id": "Body",
-      "entry": "model/Body.fai.js",
-      "label": "Body"
-    },
-    {
       "id": "Body001",
       "entry": "model/Body001.fai.js",
       "label": "Body001"

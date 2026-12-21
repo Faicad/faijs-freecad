@@ -5,4 +5,5 @@ let Pad061 = cad.extrude(Sketch102, [0,0,7]); // s1 Pad061
 let Sketch103 = cad.createSketch({ geoms: [{"kind":"circle","cx":0,"cy":0,"r":28.2}], constraints: [{"kind":"coincident","a":{"index":0,"at":"center"},"b":{"index":-1,"at":"start"}},{"kind":"radius","of":{"index":0},"value":28.2}], plane: {"origin":[0,0,0],"normal":[0,0,-1],"xAxis":[1,0,0]} }); // s2 Sketch103
 let Pocket063_cut = cad.extrude(Sketch103, { length: 1000000, normal: [0,0,1] }); // s3 Pocket063
 let Pocket063 = cad.subtract(Pad061, Pocket063_cut); // s4 Pocket063
-let Body060_out = Pocket063; // s? Body060 terminal
+let Body060__bodyplace = cad.place(Pocket063, { rotation: [0,0,1,0], position: [150,0,80] }); // s5 Body060
+let Body060_out = Body060__bodyplace; // s? Body060 terminal

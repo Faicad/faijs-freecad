@@ -277,20 +277,10 @@
     {
       "name": "DatumPoint",
       "type": "PartDesign::Point",
-      "disposition": "translated",
-      "reason": "shape-asset",
-      "artifacts": [
-        "model/main.fai.js",
-        "assets/PartShape11.brp"
-      ],
-      "parametricLevel": "L3-prime",
-      "provenance": {
-        "asset": "assets/PartShape11.brp",
-        "sha256": "67079a1f2aacf63f67911f1ccca7e4b65d559467d48f8db65537491e65890438",
-        "l1Attempt": "PartDesign::Point has no structural parameterisation path in this converter (reason: shape-asset)",
-        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
-      }
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
     },
     {
       "name": "DatumLine",
@@ -421,56 +411,26 @@
     {
       "name": "DatumPoint001",
       "type": "PartDesign::Point",
-      "disposition": "translated",
-      "reason": "shape-asset",
-      "artifacts": [
-        "model/main.fai.js",
-        "assets/PartShape19.brp"
-      ],
-      "parametricLevel": "L3-prime",
-      "provenance": {
-        "asset": "assets/PartShape19.brp",
-        "sha256": "272f2719d016a7f374da7f06f18ce1a60b76b4567d8df71b9ae5dba1f103068f",
-        "l1Attempt": "PartDesign::Point has no structural parameterisation path in this converter (reason: shape-asset)",
-        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
-      }
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
     },
     {
       "name": "DatumPoint002",
       "type": "PartDesign::Point",
-      "disposition": "translated",
-      "reason": "shape-asset",
-      "artifacts": [
-        "model/main.fai.js",
-        "assets/PartShape20.brp"
-      ],
-      "parametricLevel": "L3-prime",
-      "provenance": {
-        "asset": "assets/PartShape20.brp",
-        "sha256": "1051beabe03ec98b36a6199a5961a830462cf5e94499bd1d5f729075c2c27ff7",
-        "l1Attempt": "PartDesign::Point has no structural parameterisation path in this converter (reason: shape-asset)",
-        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
-      }
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
     },
     {
       "name": "DatumPoint003",
       "type": "PartDesign::Point",
-      "disposition": "translated",
-      "reason": "shape-asset",
-      "artifacts": [
-        "model/main.fai.js",
-        "assets/PartShape21.brp"
-      ],
-      "parametricLevel": "L3-prime",
-      "provenance": {
-        "asset": "assets/PartShape21.brp",
-        "sha256": "79add055cfc6c236bdf579c4a34b444355350f6caf2a675ba64b31f42d2f6b46",
-        "l1Attempt": "PartDesign::Point has no structural parameterisation path in this converter (reason: shape-asset)",
-        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
-      }
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
     },
     {
       "name": "DatumLine001",
@@ -509,20 +469,10 @@
     {
       "name": "DatumPoint004",
       "type": "PartDesign::Point",
-      "disposition": "translated",
-      "reason": "shape-asset",
-      "artifacts": [
-        "model/main.fai.js",
-        "assets/PartShape25.brp"
-      ],
-      "parametricLevel": "L3-prime",
-      "provenance": {
-        "asset": "assets/PartShape25.brp",
-        "sha256": "19537f8637162cbf734b1d27ab7d3286a634b724c533ae333e8614f3dd22ad26",
-        "l1Attempt": "PartDesign::Point has no structural parameterisation path in this converter (reason: shape-asset)",
-        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
-      }
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
     },
     {
       "name": "DatumPlane002",

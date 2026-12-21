@@ -1,0 +1,21 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "bwbpt10-b"
+    },
+    {
+      "id": "Body",
+      "entry": "model/Body.fai.js",
+      "label": "Body"
+    }
+  ],
+  "source": {
+    "file": "bwbpt10-b.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  }
+}

@@ -21,20 +21,10 @@
     {
       "name": "Sketch001",
       "type": "Sketcher::SketchObject",
-      "disposition": "translated",
-      "reason": "pending-sketch-channel",
-      "artifacts": [
-        "model/main.fai.js"
-      ],
-      "sketch": {
-        "level": "solved",
-        "gcs": {
-          "level": "L0",
-          "maxDelta": 0,
-          "loopCount": 0
-        }
-      },
-      "parametricLevel": "native"
+      "disposition": "preserved-only",
+      "reason": "point-only-sketch",
+      "artifacts": [],
+      "parametricLevel": "datum"
     },
     {
       "name": "Line",

@@ -1,0 +1,21 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "surface"
+    },
+    {
+      "id": "Body",
+      "entry": "model/Body.fai.js",
+      "label": "Body"
+    }
+  ],
+  "source": {
+    "file": "surface.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  }
+}

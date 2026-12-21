@@ -28,6 +28,14 @@ export const STRUCTURAL_TYPES = new Set([
   'PartDesign::Body', 'App::Origin', 'App::Plane', 'App::Line',
   'App::DocumentObjectGroup', 'App::Part', 'PartDesign::Plane', 'PartDesign::Line',
   'PartDesign::CoordinateSystem',
+  // qq 2026-12-22: PartDesign datum point (stores a vertex .brp) and Part
+  // workbench datum point are attachment/loft support geometry, never solids.
+  // Without this they fell through the shape-asset rule and were unioned into
+  // Body chains (`cad.union(Pocket, DatumPoint)` -> E_BOOLEAN_FAILED).
+  'PartDesign::Point', 'Part::DatumPoint',
+  // Part workbench datum plane/line (qq 41.FCStd): same semantics as
+  // App::Plane / App::Line — attachment support, never modeling geometry.
+  'Part::DatumPlane', 'Part::DatumLine',
   // H10 companion fix (plan §3.5): datum/annotation types, not modeling
   // features — previously misclassified as translation gaps.
   'App::Point', 'App::Annotation',
@@ -75,6 +83,9 @@ export const STRUCTURAL_TYPES_EXTENDED = new Set([
   // semantics as App::Link above).
   'App::LinkGroup',
   'App::MeasureDistance',
+  // qq 2026-12-22: Measure::MeasureLength is a measurement annotation (same
+  // category as App::MeasureDistance), not a modeling feature.
+  'Measure::MeasureLength',
   'Image::ImagePlane',
   'Mesh::Feature',
   'Drawing::DrawPage',

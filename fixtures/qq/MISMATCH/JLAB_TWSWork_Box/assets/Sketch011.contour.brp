@@ -1,0 +1,51 @@
+{
+  "sketch": "Sketch011",
+  "level": "L2",
+  "reason": "external-geometry-unresolved: no links",
+  "geoms": [
+    {
+      "kind": "circle",
+      "index": 0,
+      "cx": 3.838507,
+      "cy": 6.687862,
+      "cz": 0,
+      "radius": 3.499567,
+      "construction": false,
+      "id": 2
+    }
+  ],
+  "constraints": [
+    {
+      "index": 0,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 3
+        },
+        {
+          "geoId": -3,
+          "pos": 3
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 1,
+      "type": 13,
+      "refs": [
+        {
+          "geoId": -3,
+          "pos": 1
+        },
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    }
+  ]
+}

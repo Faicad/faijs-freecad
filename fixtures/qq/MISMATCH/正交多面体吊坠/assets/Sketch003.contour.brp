@@ -1,0 +1,52 @@
+{
+  "sketch": "Sketch003",
+  "level": "L1",
+  "reason": "failed",
+  "geoms": [
+    {
+      "kind": "line",
+      "index": 0,
+      "x1": 1.8e-15,
+      "y1": 10.718661571406802,
+      "z1": 0,
+      "x2": 0,
+      "y2": -3.858718165706449,
+      "z2": 0,
+      "construction": false
+    }
+  ],
+  "constraints": [
+    {
+      "index": 0,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 1
+        },
+        {
+          "geoId": -3,
+          "pos": 1
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 1,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 2
+        },
+        {
+          "geoId": -4,
+          "pos": 1
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    }
+  ]
+}

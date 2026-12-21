@@ -1,0 +1,975 @@
+{
+  "sketch": "Sketch006",
+  "level": "L1",
+  "reason": "delta-exceeds-t1",
+  "geoms": [
+    {
+      "kind": "ellipse",
+      "index": 0,
+      "cx": 0,
+      "cy": 0,
+      "cz": 0,
+      "majorRadius": 20.77527170747624,
+      "minorRadius": 13.77415658755554,
+      "angleXU": -1.5707963267948966,
+      "startAngle": 0,
+      "endAngle": 1.270952284612513,
+      "fx1": 9.523243701265266e-16,
+      "fy1": -15.552637230417323,
+      "fx2": -9.523243701265266e-16,
+      "fy2": 15.552637230417323,
+      "construction": false,
+      "id": 41
+    },
+    {
+      "kind": "line",
+      "index": 1,
+      "x1": 0,
+      "y1": -20.77527170747624,
+      "z1": 0,
+      "x2": 0,
+      "y2": 20.77527170747624,
+      "z2": 0,
+      "construction": true,
+      "id": 42
+    },
+    {
+      "kind": "line",
+      "index": 2,
+      "x1": 13.77415658755554,
+      "y1": 0,
+      "z1": 0,
+      "x2": -13.77415658755554,
+      "y2": 0,
+      "z2": 0,
+      "construction": true,
+      "id": 43
+    },
+    {
+      "kind": "point",
+      "index": 3,
+      "x": 0,
+      "y": -15.552637230417325,
+      "z": 0,
+      "construction": true,
+      "id": 44
+    },
+    {
+      "kind": "point",
+      "index": 4,
+      "x": 0,
+      "y": 15.552637230417325,
+      "z": 0,
+      "construction": true,
+      "id": 45
+    },
+    {
+      "kind": "point",
+      "index": 5,
+      "x": 17.075271842043822,
+      "y": 0,
+      "z": 0,
+      "construction": false,
+      "id": 48
+    },
+    {
+      "kind": "point",
+      "index": 6,
+      "x": -8.8555299e-9,
+      "y": -24.07527170747624,
+      "z": 0,
+      "construction": false,
+      "id": 49
+    },
+    {
+      "kind": "line",
+      "index": 7,
+      "x1": 0,
+      "y1": 0,
+      "z1": 0,
+      "x2": 34.71737700000493,
+      "y2": 0,
+      "z2": 0,
+      "construction": true,
+      "id": 50
+    },
+    {
+      "kind": "line",
+      "index": 8,
+      "x1": 0,
+      "y1": 0,
+      "z1": 0,
+      "x2": 0,
+      "y2": -29.216047,
+      "z2": 0,
+      "construction": true,
+      "id": 51
+    },
+    {
+      "kind": "line",
+      "index": 9,
+      "x1": 0,
+      "y1": 0,
+      "z1": 0,
+      "x2": 13.159589067772158,
+      "y2": -6.136417160474956,
+      "z2": 0,
+      "construction": true,
+      "id": 65
+    },
+    {
+      "kind": "line",
+      "index": 10,
+      "x1": 13.159589067772158,
+      "y1": -6.136417160474956,
+      "z1": 0,
+      "x2": 15.575394205794275,
+      "y2": 5.649210513090688,
+      "z2": 0,
+      "construction": true,
+      "id": 78
+    },
+    {
+      "kind": "circle",
+      "index": 11,
+      "cx": 0,
+      "cy": 0,
+      "cz": 0,
+      "radius": 1,
+      "construction": true,
+      "id": 90
+    },
+    {
+      "kind": "circle",
+      "index": 12,
+      "cx": 4.268969563413891,
+      "cy": 0,
+      "cz": 0,
+      "radius": 1,
+      "construction": true,
+      "id": 91
+    },
+    {
+      "kind": "circle",
+      "index": 13,
+      "cx": 8.248871001128702,
+      "cy": 1.7908620001574165,
+      "cz": 0,
+      "radius": 1,
+      "construction": true,
+      "id": 92
+    },
+    {
+      "kind": "circle",
+      "index": 14,
+      "cx": 13.41023006828979,
+      "cy": 2.248012434843153,
+      "cz": 0,
+      "radius": 1,
+      "construction": true,
+      "id": 93
+    },
+    {
+      "kind": "circle",
+      "index": 15,
+      "cx": 13.8074095441599,
+      "cy": -2.975992168470511,
+      "cz": 0,
+      "radius": 1,
+      "construction": true,
+      "id": 94
+    },
+    {
+      "kind": "circle",
+      "index": 16,
+      "cx": 13.159589067772158,
+      "cy": -6.136417160474956,
+      "cz": 0,
+      "radius": 1,
+      "construction": true,
+      "id": 95
+    },
+    {
+      "kind": "bspline",
+      "index": 17,
+      "poles": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 4.268969563413891,
+          "y": 0
+        },
+        {
+          "x": 8.248871001128702,
+          "y": 1.7908620001574165
+        },
+        {
+          "x": 13.41023006828979,
+          "y": 2.248012434843153
+        },
+        {
+          "x": 13.8074095441599,
+          "y": -2.975992168470511
+        },
+        {
+          "x": 13.159589067772158,
+          "y": -6.136417160474956
+        }
+      ],
+      "knots": [
+        0,
+        0,
+        0,
+        0,
+        0.3333333333333333,
+        0.6666666666666666,
+        1,
+        1,
+        1,
+        1
+      ],
+      "degree": 3,
+      "periodic": false,
+      "x1": 0,
+      "y1": 0,
+      "z1": 0,
+      "x2": 13.159589067772158,
+      "y2": -6.136417160474956,
+      "z2": 0,
+      "construction": false,
+      "id": 85
+    },
+    {
+      "kind": "point",
+      "index": 18,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "construction": true,
+      "id": 96
+    },
+    {
+      "kind": "point",
+      "index": 19,
+      "x": 8.114122152893513,
+      "y": 1.4193382392323517,
+      "z": 0,
+      "construction": true,
+      "id": 97
+    },
+    {
+      "kind": "point",
+      "index": 20,
+      "x": 12.649298426063801,
+      "y": 0.8658195449004474,
+      "z": 0,
+      "construction": true,
+      "id": 98
+    },
+    {
+      "kind": "point",
+      "index": 21,
+      "x": 13.159589067772158,
+      "y": -6.136417160474956,
+      "z": 0,
+      "construction": true,
+      "id": 99
+    },
+    {
+      "kind": "line",
+      "index": 22,
+      "x1": 0,
+      "y1": 0,
+      "z1": 0,
+      "x2": 0,
+      "y2": -20.77527170747624,
+      "z2": 0,
+      "construction": false,
+      "id": 86
+    }
+  ],
+  "constraints": [
+    {
+      "index": 0,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 1,
+          "pos": 0
+        },
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 1,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 2,
+          "pos": 0
+        },
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 2,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 3,
+          "pos": 1
+        },
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 3,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 4,
+          "pos": 1
+        },
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 4,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 3
+        },
+        {
+          "geoId": -1,
+          "pos": 1
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 5,
+      "type": 13,
+      "refs": [
+        {
+          "geoId": 5,
+          "pos": 1
+        },
+        {
+          "geoId": -3,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 6,
+      "type": 13,
+      "refs": [
+        {
+          "geoId": 5,
+          "pos": 1
+        },
+        {
+          "geoId": -1,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 7,
+      "type": 13,
+      "refs": [
+        {
+          "geoId": 6,
+          "pos": 1
+        },
+        {
+          "geoId": -3,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 8,
+      "type": 8,
+      "refs": [
+        {
+          "geoId": 6,
+          "pos": 1
+        },
+        {
+          "geoId": 1,
+          "pos": 1
+        }
+      ],
+      "value": 3.3,
+      "isDriving": true
+    },
+    {
+      "index": 9,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 7,
+          "pos": 1
+        },
+        {
+          "geoId": 0,
+          "pos": 3
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 10,
+      "type": 13,
+      "refs": [
+        {
+          "geoId": 7,
+          "pos": 2
+        },
+        {
+          "geoId": -1,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 11,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 8,
+          "pos": 1
+        },
+        {
+          "geoId": 0,
+          "pos": 3
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 12,
+      "type": 3,
+      "refs": [
+        {
+          "geoId": 8,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 13,
+      "type": 13,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 1
+        },
+        {
+          "geoId": 1,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 14,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 9,
+          "pos": 1
+        },
+        {
+          "geoId": 0,
+          "pos": 3
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 15,
+      "type": 9,
+      "refs": [
+        {
+          "geoId": 9,
+          "pos": 1
+        },
+        {
+          "geoId": 7,
+          "pos": 1
+        }
+      ],
+      "value": 0.4363323129985824,
+      "isDriving": true
+    },
+    {
+      "index": 16,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 10,
+          "pos": 1
+        },
+        {
+          "geoId": 9,
+          "pos": 2
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 17,
+      "type": 5,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 0
+        },
+        {
+          "geoId": 10,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 18,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 2
+        },
+        {
+          "geoId": 9,
+          "pos": 2
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 19,
+      "type": 6,
+      "refs": [
+        {
+          "geoId": 9,
+          "pos": 1
+        },
+        {
+          "geoId": 9,
+          "pos": 2
+        }
+      ],
+      "value": 14.52,
+      "isDriving": true
+    },
+    {
+      "index": 20,
+      "type": 13,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 1
+        },
+        {
+          "geoId": 8,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 21,
+      "type": 19,
+      "refs": [
+        {
+          "geoId": 11,
+          "pos": 0
+        }
+      ],
+      "value": 1,
+      "isDriving": true
+    },
+    {
+      "index": 22,
+      "type": 12,
+      "refs": [
+        {
+          "geoId": 11,
+          "pos": 0
+        },
+        {
+          "geoId": 12,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 23,
+      "type": 12,
+      "refs": [
+        {
+          "geoId": 11,
+          "pos": 0
+        },
+        {
+          "geoId": 13,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 24,
+      "type": 12,
+      "refs": [
+        {
+          "geoId": 11,
+          "pos": 0
+        },
+        {
+          "geoId": 14,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 25,
+      "type": 12,
+      "refs": [
+        {
+          "geoId": 11,
+          "pos": 0
+        },
+        {
+          "geoId": 15,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 26,
+      "type": 12,
+      "refs": [
+        {
+          "geoId": 11,
+          "pos": 0
+        },
+        {
+          "geoId": 16,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 27,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 11,
+          "pos": 3
+        },
+        {
+          "geoId": 17,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 28,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 12,
+          "pos": 3
+        },
+        {
+          "geoId": 17,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 29,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 13,
+          "pos": 3
+        },
+        {
+          "geoId": 17,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 30,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 14,
+          "pos": 3
+        },
+        {
+          "geoId": 17,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 31,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 15,
+          "pos": 3
+        },
+        {
+          "geoId": 17,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 32,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 16,
+          "pos": 3
+        },
+        {
+          "geoId": 17,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 33,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 18,
+          "pos": 1
+        },
+        {
+          "geoId": 17,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 34,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 19,
+          "pos": 1
+        },
+        {
+          "geoId": 17,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 35,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 20,
+          "pos": 1
+        },
+        {
+          "geoId": 17,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 36,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 21,
+          "pos": 1
+        },
+        {
+          "geoId": 17,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 37,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 11,
+          "pos": 3
+        },
+        {
+          "geoId": 0,
+          "pos": 3
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 38,
+      "type": 13,
+      "refs": [
+        {
+          "geoId": 12,
+          "pos": 3
+        },
+        {
+          "geoId": 7,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 39,
+      "type": 13,
+      "refs": [
+        {
+          "geoId": 15,
+          "pos": 3
+        },
+        {
+          "geoId": 10,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 40,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 16,
+          "pos": 3
+        },
+        {
+          "geoId": 0,
+          "pos": 2
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 41,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 22,
+          "pos": 1
+        },
+        {
+          "geoId": 17,
+          "pos": 1
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 42,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 22,
+          "pos": 2
+        },
+        {
+          "geoId": 0,
+          "pos": 1
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    }
+  ]
+}

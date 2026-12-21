@@ -11,4 +11,5 @@ let Pocket029 = cad.subtract(Pocket028, Pocket029_cut); // s7 Pocket029
 let Sketch046 = cad.createSketch({ geoms: [{"kind":"circle","cx":0,"cy":0,"r":17},{"kind":"circle","cx":0,"cy":0,"r":26}], constraints: [{"kind":"coincident","a":{"index":0,"at":"center"},"b":{"index":-1,"at":"start"}},{"kind":"coincident","a":{"index":1,"at":"center"},"b":{"index":0,"at":"center"}},{"kind":"radius","of":{"index":0},"value":17},{"kind":"radius","of":{"index":1},"value":26}], plane: {"origin":[0,0,0],"normal":[0,0,-1],"xAxis":[1,0,0]} }); // s8 Sketch046
 let Pocket030_cut = cad.extrude(Sketch046, { length: 1, normal: [0,0,1] }); // s9 Pocket030
 let Pocket030 = cad.subtract(Pocket029, Pocket030_cut); // s10 Pocket030
-let Body030_out = Pocket030; // s? Body030 terminal
+let Body030__bodyplace = cad.place(Pocket030, { rotation: [0,0,0,1], position: [150,0,6] }); // s11 Body030
+let Body030_out = Body030__bodyplace; // s? Body030 terminal

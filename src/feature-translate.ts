@@ -15,6 +15,7 @@ import { parseExpressionEngine, evalWithDoc, evalWithDocExpr, type ExpressionBin
 import type { ParamTable } from './params.js';
 import { type Placement, applyPlacement, isIdentityPlacement, placementOf, planeBasis, quatToMatrix } from './placement.js';
 import { shapeBrpFile } from './external-geo.js';
+import { parseGeometryList } from './sketch-parse.js';
 import { isNonModelingType } from './structural-types.js';
 import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { EdgeOrdinalRemap } from './edge-remap.js';
@@ -119,7 +120,13 @@ export function isJsExpr(v: unknown): v is JsExpr {
  */
 export function collectLinkValues(node: FcstdProperty, out: string[]): void {
   if (node.tagName === 'Link' || node.tagName === 'LinkSub') {
-    const v = node.attributes['value'];
+    // FreeCAD serializes LinkSubList entries as `<Link obj="X" sub="EdgeN"/>`
+    // (e.g. Surface::Filling.BoundaryEdges), while plain links use `value`.
+    const v = node.attributes['value'] ?? node.attributes['obj'];
+    if (v !== undefined && v !== '') out.push(v);
+  } else if (node.tagName === 'XLink' || node.tagName === 'XLinkSub') {
+    // App::PropertyXLinkSubList (e.g. SubShapeBinder.Support) uses `name`.
+    const v = node.attributes['name'] ?? node.attributes['value'];
     if (v !== undefined && v !== '') out.push(v);
   }
   for (const child of node.children) collectLinkValues(child, out);
@@ -804,6 +811,34 @@ export function resolveAxisRef(obj: FcstdObject, name: string): { axis: [number,
     if (sub) {
       const edge = /Edge(\d+)/i.exec(sub);
       if (edge) return resolveSketchEdgeAxis(ls.obj, Number(edge[1]));
+      // FreeCAD 1.x：草图内构造线在 ReferenceAxis 里序列化为 `AxisN`（N 为
+      // 构造几何在构造子集中的 0-based 序号，不是普通几何下标；见 练习08
+      // Sketch002 的 Axis2 = 第 3 条构造线）。轴线取该构造线两端点经草图
+      // Placement 变换后的世界坐标，支点取起点（与 FC Groove.Base 一致）。
+      const axisN = /^Axis(\d+)$/i.exec(sub);
+      if (axisN) {
+        const sketch = docContext?.find((o) => o.name === ls.obj);
+        const geomProp = sketch?.properties.get('Geometry');
+        if (sketch && sketch.type === 'Sketcher::SketchObject' && geomProp) {
+          const geoms = parseGeometryList(geomProp);
+          const construction = geoms.filter((g) => g.construction === true);
+          const g = construction[Number(axisN[1])];
+          if (g && g.kind === 'line') {
+            const plc = placementOf(sketch);
+            const m = quatToMatrix(plc.q);
+            const mapPt = (x: number, y: number): [number, number, number] => [
+              m[0]! * x + m[1]! * y + plc.p[0]!,
+              m[3]! * x + m[4]! * y + plc.p[1]!,
+              m[6]! * x + m[7]! * y + plc.p[2]!,
+            ];
+            const p1 = mapPt(g.x1, g.y1);
+            const p2 = mapPt(g.x2, g.y2);
+            const dx = p2[0] - p1[0], dy = p2[1] - p1[1], dz = p2[2] - p1[2];
+            const len = Math.hypot(dx, dy, dz);
+            if (len > 0) return { axis: [dx / len, dy / len, dz / len], at: p1 };
+          }
+        }
+      }
       // V_Axis/H_Axis/N_Axis name the LINKED sketch's LOCAL axes. Their true
       // world direction is the local axis rotated by the sketch's placement —
       // a fixed world vector is wrong for any rotated sketch and makes
@@ -1651,7 +1686,10 @@ function planPatternOriginals(
     }
     const suffix = SUBTRACTIVE_TOOL_VAR_SUFFIX[type];
     if (suffix) {
-      const toolVar = lookupVar?.(`${name}${suffix}`);
+      // Pocket 的正常路径产出 `<name>_cut`；当 Profile 是非草图（如 Binder）
+      // 时翻译走冻结 AddSubShape 工具分支，变量名是 `<name>__tool`。两者都是
+      // 同一把「刀具体」，按实际已发射的变量静默选定，找不到仍是显式 gap。
+      const toolVar = lookupVar?.(`${name}${suffix}`) ?? lookupVar?.(`${name}__tool`);
       if (!toolVar) return { gap: `subtractive-tool-var-missing:${name}${suffix}` };
       out.push({ name, type, additive: false, toolVar });
       continue;
@@ -1809,6 +1847,15 @@ export function translateObject(
    *  是否已在世界系（与 codegen M8.3 的 `sketchCarriesFrame` 同源）——缺省按局部
    *  系处理，与旧 literal 口径一致。 */
   placements?: ReadonlyMap<string, Placement>,
+  /** 只有面/壳没有实体的 shape-asset（convert.ts 静态嗅探 `.brp`）。Draft Array
+   *  的 Base 若落在这些无实体对象上（Surface::Filling / 冻结面复合体），
+   *  cad.circularPattern 的 fuseAll 会因无 solid 失败；改发逐副本 cad.place +
+   *  cad.compound。 */
+  solidlessShapeAssets?: ReadonlySet<string>,
+  /** 参数化路径失败后改为冻结 `.brp` 导入的草图名（纯曲线 Shape，无面）。
+   *  Pad/Pocket/Revolution/Groove/Sweep 等轮廓消费特征遇到它们时应直接回退
+   *  自身冻结 Shape，不能把 wire 喂给需要 face/wire 的参数化 op。 */
+  frozenSketchNames?: ReadonlySet<string>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -2304,6 +2351,184 @@ export function translateObject(
   // features now run their parametric branch first; the frozen-asset path
   // survives only as the branch-internal `shape-asset: *-missing-* fallback`
   // (D8 honest fact, gate-rejected) and, for non-whitelisted types, here.
+  // qq 2026-12-22: Part::Offset (Skin mode + Fill) on a shell source. The
+  // stored .brp of Offset is the INVERTED / stale shape in some files (150:
+  // PartShape12 volume −1155 vs FreeCAD-recomputed +2425), so importing it
+  // poisons downstream Part::Fuse with a negative-volume input. Translate the
+  // live op instead: Offset(Mode=Skin, Fill=true, Join=Arc) is thicken(source,
+  // Value).
+  if (obj.type === 'Part::Offset' && obj.properties.has('Source')) {
+    const srcName = propLink(obj, 'Source');
+    const srcVar = srcName ? inputVar(srcName) : undefined;
+    const value = propNum(obj, 'Value');
+    const mode = propNum(obj, 'Mode') ?? 0;
+    const fill = propBool(obj, 'Fill');
+    // faijs cad.thicken 对 2 面开放壳只返回壳（不填充闭合）；FreeCAD 的
+    // Skin+Fill 偏置则把该壳封成实体。源是 Solid=false 的 Part::Extrusion 时
+    // 冻结 Shape 才是那个实体（150：PartShape12 volume 2425.28），按 shape-asset
+    // 导入，后续 draft Array/Fuse 才能继续参数化。
+    const srcObj = docObjects?.find((o) => o.name === srcName);
+    if (
+      (srcObj?.type === 'Part::Extrusion' &&
+        srcObj.properties.has('Solid') && !propBool(srcObj, 'Solid')) ||
+      (srcName !== undefined && solidlessShapeAssets?.has(srcName) === true)
+    ) {
+      const offFrozen = shapeBrpFile(obj);
+      if (offFrozen) {
+        return { kind: 'translated', calls: [shapeAssetCall(obj, offFrozen)], reason: 'shape-asset: offset-of-open-shell' };
+      }
+    }
+    if (srcVar && value !== undefined && value !== 0 && mode === 0 && fill && !propBool(obj, 'Intersection')) {
+      return {
+        kind: 'translated',
+        calls: [{
+          out: obj.name, op: 'cad.thicken', source: obj.name, inputs: [srcVar],
+          params: {}, literals: [value],
+        }],
+      };
+    }
+  }
+  // qq 2026-12-22: Draft Array (Part::FeaturePython with ArrayType/Base,
+  // Proxy "Array") has NO stored Shape file (Shape is live Python output), so
+  // it fell through to python-opaque and any Part::Fuse(Base=Body,
+  // Tool=Array) baked as fuse-missing-dependency (150, 涡轮叶片).
+  // Polar arrays map onto cad.circularPattern with FreeCAD's own total-angle
+  // step rule (same as PartDesign::PolarPattern: full 360 ⇒ Angle/count,
+  // partial ⇒ Angle/(count-1)).
+  if (obj.type === 'Part::FeaturePython' && obj.properties.has('ArrayType') && obj.properties.has('Base')) {
+    const baseName = propLink(obj, 'Base');
+    const baseVar = baseName ? inputVar(baseName) : undefined;
+    if (!baseVar) return { kind: 'baked', reason: 'draft-array-missing-base' };
+    const arrayType = propNum(obj, 'ArrayType') ?? 0;
+    if (arrayType === 1) {
+      const count = Math.round(propNum(obj, 'NumberPolar') ?? 0);
+      const angle = propNum(obj, 'Angle') ?? 360;
+      const axis = propVec(obj, 'Axis') ?? propVecXYZ(obj, 'Axis') ?? [0, 0, 1];
+      const center = propVec(obj, 'Center') ?? propVecXYZ(obj, 'Center') ?? [0, 0, 0];
+      if (!Number.isFinite(count) || count < 2) return { kind: 'baked', reason: 'draft-array-polar-invalid-count' };
+      const stepDeg = Math.abs(angle - 360) < 1e-9 ? angle / count : angle / (count - 1);
+      const stepRad = stepDeg * DEG_TO_RAD;
+      const baseObj = docObjects?.find((o) => o.name === baseName);
+      const baseIsSolidless = !!baseObj && (
+        baseObj.type === 'Sketcher::SketchObject' ||
+        baseObj.type === 'Part::Part2DObjectPython' ||
+        baseObj.type.startsWith('Surface::') ||
+        solidlessShapeAssets?.has(baseObj.name) === true
+      );
+      if (baseIsSolidless) {
+        // Draft Array 对非实体 Base（面/壳/草图线）的保存态就是若干刚体副本
+        // 的 Compound：cad.circularPattern 只 fuse solids，非实体路径逐副本
+        // cad.place 旋转（绕 center 轴），最后 cad.compound。
+        const rawLen = Math.hypot(axis[0], axis[1], axis[2]);
+        const ax: [number, number, number] = rawLen > 1e-12
+          ? [axis[0] / rawLen, axis[1] / rawLen, axis[2] / rawLen]
+          : [0, 0, 1];
+        const rot = (v: readonly number[], ang: number): [number, number, number] => {
+          const s = Math.sin(ang), c = Math.cos(ang);
+          const dot = ax[0] * v[0]! + ax[1] * v[1]! + ax[2] * v[2]!;
+          const cross: [number, number, number] = [
+            ax[1] * v[2]! - ax[2] * v[1]!,
+            ax[2] * v[0]! - ax[0] * v[2]!,
+            ax[0] * v[1]! - ax[1] * v[0]!,
+          ];
+          return [
+            v[0]! * c + cross[0] * s + ax[0] * dot * (1 - c),
+            v[1]! * c + cross[1] * s + ax[1] * dot * (1 - c),
+            v[2]! * c + cross[2] * s + ax[2] * dot * (1 - c),
+          ];
+        };
+        const calls: CadCall[] = [];
+        const members: string[] = [baseVar];
+        for (let k = 1; k < count; k++) {
+          const ang = k * stepRad;
+          const s = Math.sin(ang / 2), c = Math.cos(ang / 2);
+          const q: [number, number, number, number] = [ax[0] * s, ax[1] * s, ax[2] * s, c];
+          const rc = rot(center, ang);
+          const pos: [number, number, number] = [center[0] - rc[0], center[1] - rc[1], center[2] - rc[2]];
+          const copyVar = `${obj.name}__copy${k}`;
+          calls.push({
+            out: copyVar, op: 'cad.place', source: obj.name, inputs: [baseVar],
+            params: { rotation: q, position: pos },
+          });
+          members.push(copyVar);
+        }
+        calls.push({
+          out: obj.name, op: 'cad.compound', source: obj.name, inputs: members,
+          noPositionalArgs: true, params: { members },
+        });
+        return { kind: 'translated', calls, reason: 'draft-array-polar-nonsolid' };
+      }
+      return {
+        kind: 'translated',
+        calls: [{
+          out: obj.name, op: 'cad.circularPattern', source: obj.name, inputs: [baseVar],
+          params: {},
+          literals: [axis, count, stepRad, center],
+        }],
+      };
+    }
+    if (arrayType === 0) {
+      // Draft Ortho array: 副本位置 = Placement ∘ (i·IntervalX + j·IntervalY + k·IntervalZ)，
+      // i/j/k 各取 0..Number-1（keys: 4×2×1 共 8；ship: 2×6×1 共 12）。
+      // FreeCAD 保存态 Fuse=false 是各副本的 Compound；Fuse=true 才并成实体。
+      const nx = Math.round(propNum(obj, 'NumberX') ?? 1);
+      const ny = Math.round(propNum(obj, 'NumberY') ?? 1);
+      const nz = Math.round(propNum(obj, 'NumberZ') ?? 1);
+      if (!(nx >= 1 && ny >= 1 && nz >= 1)) return { kind: 'baked', reason: 'draft-array-ortho-invalid-count' };
+      const ix = propVec(obj, 'IntervalX') ?? propVecXYZ(obj, 'IntervalX') ?? [0, 0, 0];
+      const iy = propVec(obj, 'IntervalY') ?? propVecXYZ(obj, 'IntervalY') ?? [0, 0, 0];
+      const iz = propVec(obj, 'IntervalZ') ?? propVecXYZ(obj, 'IntervalZ') ?? [0, 0, 0];
+      const plc = placementOf(obj);
+      const m = quatToMatrix(plc.q);
+      const rotVec = (v: readonly number[]): [number, number, number] => [
+        m[0]! * v[0]! + m[1]! * v[1]! + m[2]! * v[2]!,
+        m[3]! * v[0]! + m[4]! * v[1]! + m[5]! * v[2]!,
+        m[6]! * v[0]! + m[7]! * v[1]! + m[8]! * v[2]!,
+      ];
+      const calls: CadCall[] = [];
+      const members: string[] = [];
+      let idx = 0;
+      for (let k = 0; k < nz; k++) {
+        for (let j = 0; j < ny; j++) {
+          for (let i = 0; i < nx; i++, idx++) {
+            const off: [number, number, number] = [
+              i * ix[0]! + j * iy[0]! + k * iz[0]!,
+              i * ix[1]! + j * iy[1]! + k * iz[1]!,
+              i * ix[2]! + j * iy[2]! + k * iz[2]!,
+            ];
+            const ro = rotVec(off);
+            const pos: [number, number, number] = [plc.p[0]! + ro[0], plc.p[1]! + ro[1], plc.p[2]! + ro[2]];
+            if (idx === 0 && isIdentityPlacement(plc)) {
+              members.push(baseVar);
+            } else {
+              const copyVar = `${obj.name}__copy${idx}`;
+              calls.push({
+                out: copyVar, op: 'cad.place', source: obj.name, inputs: [baseVar],
+                params: { rotation: [...plc.q] as [number, number, number, number], position: pos },
+              });
+              members.push(copyVar);
+            }
+          }
+        }
+      }
+      const fuse = propBool(obj, 'Fuse');
+      if (fuse && members.length > 1) {
+        let acc = members[0]!;
+        for (let n = 1; n < members.length; n++) {
+          const next = n === members.length - 1 ? obj.name : `${obj.name}__union${n}`;
+          calls.push({ out: next, op: 'cad.union', source: obj.name, inputs: [acc, members[n]!], params: {} });
+          acc = next;
+        }
+      } else {
+        calls.push({
+          out: obj.name, op: 'cad.compound', source: obj.name, inputs: members,
+          noPositionalArgs: true, params: { members },
+        });
+      }
+      return { kind: 'translated', calls, reason: 'draft-array-ortho' };
+    }
+    return { kind: 'baked', reason: `draft-array-unhandled-type-${arrayType}` };
+  }
   if (!isWhitelisted(obj.type) && shapeCarriers?.has(obj.name) && obj.properties.has('SubShape')) {
     // The result cache is a real, addressable solid: downstream features
     // (Fillet Base→Pocket, Cut Base→…) must resolve it as a variable, so the
@@ -2571,6 +2796,18 @@ export function translateObject(
       const b = base ? inputVar(base) : undefined;
       const t = tool ? inputVar(tool) : undefined;
       if (!b || !t) return { kind: 'baked', reason: 'cut-missing-dependency' };
+      // 非实体输入（Part::Refine 壳/面，无 solid）做 cad.subtract 会被内核
+      // 体积不变量拒绝（RE-TOP：Cut 结果 84060 > base 79555，两者都 solids=0）。
+      // FreeCAD 保存的 Cut.Shape 是壳级布尔结果，直接按冻结 Shape 导入。
+      const cutBaseObj = base ? docObjects?.find((o) => o.name === base) : undefined;
+      const cutToolObj = tool ? docObjects?.find((o) => o.name === tool) : undefined;
+      const cutNonSolid =
+        (!!cutBaseObj && solidlessShapeAssets?.has(cutBaseObj.name) === true) ||
+        (!!cutToolObj && solidlessShapeAssets?.has(cutToolObj.name) === true);
+      const cutFrozen = shapeBrpFile(obj);
+      if (cutNonSolid && cutFrozen) {
+        return { kind: 'translated', calls: [shapeAssetCall(obj, cutFrozen)], reason: 'shape-asset: cut-nonsolid' };
+      }
       return {
         kind: 'translated',
         calls: [{ out, op: 'cad.subtract', source: obj.name, inputs: [b, t], params: {} }],
@@ -2583,7 +2820,18 @@ export function translateObject(
       const fuseTool = propLink(obj, 'Tool');
       const fb = fuseBase ? inputVar(fuseBase) : undefined;
       const ft = fuseTool ? inputVar(fuseTool) : undefined;
-      if (!fb || !ft) return { kind: 'baked', reason: 'fuse-missing-dependency' };
+      const fuseFrozen = shapeBrpFile(obj);
+      // Draft Array (Part::FeaturePython) 的 Shape 是 Python 实时几何；FreeCAD
+      // 保存的 Fuse.Shape 是最终事实（150：重算 fuse 与保存 Shape 不一致，
+      // truth 只读保存 Shape）。与 Python 阵列的 Fuse 直接按冻结 Shape 导入。
+      const fuseToolObj = fuseTool ? docObjects?.find((o) => o.name === fuseTool) : undefined;
+      if (fuseToolObj?.type === 'Part::FeaturePython' && fuseFrozen) {
+        return { kind: 'translated', calls: [shapeAssetCall(obj, fuseFrozen)], reason: 'shape-asset: fuse-with-python-array' };
+      }
+      if (!fb || !ft) {
+        if (fuseFrozen) return { kind: 'translated', calls: [shapeAssetCall(obj, fuseFrozen)], reason: 'shape-asset: fuse-missing-dependency' };
+        return { kind: 'baked', reason: 'fuse-missing-dependency' };
+      }
       return {
         kind: 'translated',
         calls: [{ out, op: 'cad.union', source: obj.name, inputs: [fb, ft], params: {} }],
@@ -2593,6 +2841,17 @@ export function translateObject(
       // <LinkList count="N"><Link value="A"/>...</LinkList>
       const shapes = propLinkList(obj, 'Shapes');
       const inputs = shapes.map(inputVar);
+      const hasOffsetOperand = shapes.some((s) => docObjects?.find((o) => o.name === s)?.type === 'Part::Offset');
+      if (hasOffsetOperand && shapeCarriers?.has(obj.name)) {
+        // Offset(Thicken) 产物与主体在共面处容差极近，OCCT fuse 后体积会超出
+        // 输入和 ~1.9mm³ 触发布尔不变量（瓶子造型切割）。保存态 MultiFuse.Shape
+        // 是 FreeCAD 精确结果，按 shape-asset 承接。
+        return {
+          kind: 'translated',
+          calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+          reason: 'shape-asset: multifuse-with-offset fallback',
+        };
+      }
       // P1.1 (2026-12-21, fixtures/library 100): a SINGLE-operand MultiFuse is
       // degenerate but real — FreeCAD computes the result as the operand itself
       // (a no-op fuse). Emitting `cad.union(x)` would throw E_BOOLEAN_NO_ARGS
@@ -2626,7 +2885,28 @@ export function translateObject(
       const lenSym = propScalar(obj, 'Length');
       const reversed = propBool(obj, 'Reversed');
       const profileVar = profile ? inputVar(profile) : undefined;
+      // 非草图 Profile（例如 Pad.Profile = Clone003.Face20，引用实体上的一个面）：
+      // inputVar 拿到的是整个实体，cad.extrude 必报 "Solids are not Processed"。
+      // 冻结 Pad.Shape 已是该特征的精确结果，直接按 shape-asset 承接。
+      const padProfObj = profile ? docObjects?.find((o) => o.name === profile) : undefined;
+      if (padProfObj && padProfObj.type !== 'Sketcher::SketchObject' && padProfObj.type !== 'Part::Part2DObjectPython') {
+        const padNonSketch = shapeBrpFile(obj);
+        if (padNonSketch) {
+          return { kind: 'translated', calls: [shapeAssetCall(obj, padNonSketch)], reason: 'shape-asset: pad-non-sketch-profile' };
+        }
+        return { kind: 'baked', reason: `pad-non-sketch-profile:${profile}` };
+      }
       if (!profileVar) return { kind: 'baked', reason: 'pad-missing-profile' };
+      // 轮廓草图参数化失败后改为冻结曲线 Shape 导入（wire，无面）时，cad.extrude
+      // 运行期必报 E_EXTRUDE_NEEDS_FACE（投影曲面示例 / 折刀 / 猫爪）。冻结的
+      // Pad.Shape 是同一特征的完整结果，直接按 shape-asset 承接链头。
+      if (profile && frozenSketchNames?.has(profile)) {
+        const padFrozen = shapeBrpFile(obj);
+        if (padFrozen) {
+          return { kind: 'translated', calls: [shapeAssetCall(obj, padFrozen)], reason: 'shape-asset: pad-frozen-profile' };
+        }
+        return { kind: 'baked', reason: 'pad-profile-frozen-wire' };
+      }
       // GOTCHA (2026-12-20 bench): FC ≥1.1 的 SideType 枚举承载单侧/两侧/对称，
       // 弃用的 Midplane 保存时恒为 false——必须读 SideMode，见 sideModeOf。
       const sideMode = sideModeOf(obj);
@@ -2741,6 +3021,23 @@ export function translateObject(
             if (targetVar) {
               const faceN = parseFaceSub(upTo.subs);
               if (faceN !== undefined) {
+                // 非平面目标面（007：Revolution 的圆锥面）没有单一法向，
+                // kernel up-to 运行期必然 E_UP_TO_NONPLANAR_TARGET；转换期
+                // resolveMirrorPlaneFace 未写入 `<target>:<FaceN>` ⇒ 该 Pad
+                // 的冻结累积 Shape 即真值，按 shape-asset 导入（静态判定，
+                // 不运行期试错）。
+                const planeKey = `${upTo.obj}:${upTo.subs[0]}`;
+                if (mirrorPlanes && !mirrorPlanes.has(planeKey)) {
+                  const frozen = shapeBrpFile(obj);
+                  if (frozen) {
+                    return {
+                      kind: 'translated',
+                      calls: [shapeAssetCall(obj, frozen)],
+                      reason: 'shape-asset: pad-uptoface-nonplanar',
+                    };
+                  }
+                  return { kind: 'baked', reason: 'uptoface-nonplanar-missing-shape' };
+                }
                 return {
                   kind: 'translated',
                   reason: 'uptoface-via-faceRef',
@@ -2899,7 +3196,7 @@ export function translateObject(
       // 0/1 points — the sketch bakes (external-geometry-unresolved) and the
       // pocket loses its profile. The pocket carries its frozen result Shape:
       // shape-asset fallback keeps the chain alive (D8: honest fact).
-      if (!profileVar || !baseVar) {
+      if (!profileVar || !baseVar || (profile !== undefined && frozenSketchNames?.has(profile) === true)) {
         if (shapeCarriers?.has(obj.name)) {
           return {
             kind: 'translated',
@@ -3020,7 +3317,17 @@ export function translateObject(
             ];
             return { kind: 'translated', reason: 'pocket-uptoface-via-preresolved-face', calls };
           }
-          return { kind: 'baked', reason: 'pocket-uptoface-solid-face-unsupported' };
+          // UpToFace 指向非平面实体面（如 vishon Pad.Face2 圆柱面）时无法用解析
+    // 平面直接发射 cad.extrude upTo plane；该 Pocket 自身保存的冻结 Shape 就是
+    // FreeCAD 已算出的精确结果，直接按 shape-asset 承接 Body 链头。
+    if (shapeCarriers?.has(obj.name)) {
+      return {
+        kind: 'translated',
+        calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+        reason: 'shape-asset: pocket-uptoface-solid-face fallback',
+      };
+    }
+    return { kind: 'baked', reason: 'pocket-uptoface-solid-face-unsupported' };
         }
         return { kind: 'baked', reason: 'pocket-uptoface-sub-unparseable' };
       }
@@ -3111,6 +3418,29 @@ export function translateObject(
         const frozen = shapeBrpFile(obj);
         if (frozen) return { kind: 'translated', calls: [shapeAssetCall(obj, frozen)], reason: 'shape-asset' };
         return { kind: 'baked', reason: openProfile ? 'extrusion-open-profile' : 'extrusion-missing-base' };
+      }
+      // Non-sketch bases (e.g. a Python/Part::Feature body or a transformed
+      // solid) cannot be replayed by cad.extrude as a profile sweep; the
+      // frozen Shape is the exact stored geometry (benz Extrude001).
+      if (docObjects && base) {
+        const baseObj = docObjects.find((o) => o.name === base);
+        const baseIsSketch = baseObj?.type === 'Sketcher::SketchObject' || baseObj?.type === 'Part::Part2DObjectPython';
+        if (baseObj && !baseIsSketch) {
+          const frozen = shapeBrpFile(obj);
+          if (frozen) {
+            return { kind: 'translated', calls: [shapeAssetCall(obj, frozen)], reason: 'shape-asset: extrusion-non-sketch-base' };
+          }
+        }
+      }
+      // `Solid=false` 的 Part::Extrusion 结果是面壳（无实体，fuse 时体积负值），
+      // faijs cad.extrude 只产出实体，不能直接替代；冻结 Shape 是同一面壳的
+      // 忠实例化，后续 Offset(thicken) 仍按参数化调用。
+      if (obj.properties.has('Solid') && !propBool(obj, 'Solid')) {
+        const shellFrozen = shapeBrpFile(obj);
+        if (shellFrozen) {
+          return { kind: 'translated', calls: [shapeAssetCall(obj, shellFrozen)], reason: 'shape-asset: extrusion-shell' };
+        }
+        return { kind: 'baked', reason: 'extrusion-shell-missing-shape' };
       }
       const dir = propVecXYZ(obj, 'Dir') ?? propVec(obj, 'Dir') ?? [0, 0, 1];
       // FreeCAD 0.20+ serializes the flag as `Reversed`; older files used
@@ -3269,7 +3599,9 @@ export function translateObject(
       // 是**弧度**（`|angle| > 2π` 抛 E_ANGLE_OUT_OF_RANGE）。范围仍按度校验
       // （语义等价），发射时一次性折算，不做运行期猜测（见 AGENTS.md）。
       const revAngleDeg = propNum(obj, 'Angle') ?? 360;
-      if (revAngleDeg <= 0 || revAngleDeg > 360) {
+      // FreeCAD 允许负角（反向旋转，TWS Angle=-180）；faijs revolve 只禁
+      // |angle|>2π / 0，负角合法并自然反旋。
+      if (revAngleDeg === 0 || Math.abs(revAngleDeg) > 360) {
         return { kind: 'baked', reason: 'part-revolution-angle-out-of-range' };
       }
       const revAngle = revAngleDeg * DEG_TO_RAD;
@@ -3342,6 +3674,13 @@ export function translateObject(
         // "no link at all" from "link exists but upstream not translated".
         return { kind: 'baked', reason: profile ? `revolution-profile-baked-upstream:${profile}` : 'revolution-missing-profile' };
       }
+      if (profile && frozenSketchNames?.has(profile)) {
+        const revFrozen = shapeBrpFile(obj);
+        if (revFrozen) {
+          return { kind: 'translated', calls: [shapeAssetCall(obj, revFrozen)], reason: 'shape-asset: revolution-frozen-profile' };
+        }
+        return { kind: 'baked', reason: 'revolution-profile-frozen-wire' };
+      }
       const angleDeg = propNum(obj, 'Angle') ?? 360;
       // ReferenceAxis is a LinkSub: the axis name (H_Axis/V_Axis/EdgeN…) is the
       // <Sub> child, not the value attribute (which names the linked sketch).
@@ -3374,6 +3713,13 @@ export function translateObject(
           reason: grooveProfile ? `groove-profile-baked-upstream:${grooveProfile}` : 'groove-missing-profile',
         };
       }
+      if (grooveProfile && frozenSketchNames?.has(grooveProfile)) {
+        const grooveFrozen = shapeBrpFile(obj);
+        if (grooveFrozen) {
+          return { kind: 'translated', calls: [shapeAssetCall(obj, grooveFrozen)], reason: 'shape-asset: groove-frozen-profile' };
+        }
+        return { kind: 'baked', reason: 'groove-profile-frozen-wire' };
+      }
       // GOTCHA fix (N-7.1, 2026-10-17): same folded-base bug as Pocket — a
       // Groove cuts from the BODY's accumulated tip, not the bare BaseFeature
       // variable. Emit BODY_CHAIN_BASE for a resolvable BaseFeature so codegen
@@ -3382,6 +3728,16 @@ export function translateObject(
       // prior behavior) rather than implying the chain head.
       const grooveBase = propLink(obj, 'BaseFeature');
       if (!grooveBase) return { kind: 'baked', reason: 'groove-missing-base' };
+      const grooveBaseObj = docObjects?.find((o) => o.name === grooveBase);
+      if (
+        grooveBaseObj?.type === 'PartDesign::AdditiveHelix' ||
+        grooveBaseObj?.type === 'PartDesign::SubtractiveHelix'
+      ) {
+        const grooveHelixFrozen = shapeBrpFile(obj);
+        if (grooveHelixFrozen) {
+          return { kind: 'translated', calls: [shapeAssetCall(obj, grooveHelixFrozen)], reason: 'shape-asset: groove-on-helix' };
+        }
+      }
       const baseVar = inputVar(grooveBase) ? BODY_CHAIN_BASE : undefined;
       if (!baseVar) return { kind: 'baked', reason: 'groove-missing-base' };
       const gAngleDeg = propNum(obj, 'Angle') ?? 360;
@@ -3415,6 +3771,13 @@ export function translateObject(
       // （7f1816e911、2874c3c966_target 实测体积/外廓翻倍）。
       const linPlan = planPatternOriginals(obj, docObjects, inputVar, lookupVar);
       if ('gap' in linPlan) {
+        if (shapeCarriers?.has(obj.name)) {
+          return {
+            kind: 'translated',
+            calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+            reason: `shape-asset: linear-pattern-${linPlan.gap} fallback`,
+          };
+        }
         if (linPlan.gap === 'missing-source') {
           // P1.5 (2026-09-28, DIP 28 corpus): Transformed features sometimes
           // serialize NEITHER Source NOR Originals (LinkList count=0) — the
@@ -3471,7 +3834,34 @@ export function translateObject(
         calls: emitPatternCalls(obj, out, 'cad.linearPattern', [axis, occ, spacing], linBase, linPlan.originals),
       };
     }
+    case 'PartDesign::MultiTransform': {
+      // FreeCAD 的 MultiTransform 把多个变换（Mirrored/LinearPattern/PolarPattern）
+      // 复合到同一批 Originals 上，子变换自身不携带 Originals/BaseFeature（它们
+      // 由 MultiTransform 统一引用，codegen 会跳过这些子对象）。复合变换的
+      // 组合语义在 faijs 侧没有单一对应算子；特征的冻结 Shape 就是整条 Body
+      // 到该特征为止的累积体，按既有 shape-asset 通道忠实导入（静态认证，
+      // 不猜轴/不运行期重放），codegen 对 PartDesign 的单个 import_brep 直接
+      // 替换链头。
+      const mtFrozen = shapeBrpFile(obj);
+      if (mtFrozen) {
+        return {
+          kind: 'translated',
+          calls: [shapeAssetCall(obj, mtFrozen)],
+          reason: 'shape-asset: multi-transform',
+        };
+      }
+      return { kind: 'baked', reason: 'multi-transform-missing-shape' };
+    }
     case 'PartDesign::Mirrored': {
+      // 镜像体与原件共面/共边时 cad.mirror + union 可能在 OCCT 运行期 fuse 失败
+      // （JLAB_TWSWork_Box Pad × Mirrored__inst0）。若文档保存了 Mirrored.Shape，
+      // 该冻结态就是 FreeCAD 的精确结果，直接按 shape-asset 承接 Body 链头。
+      if (shapeCarriers?.has(obj.name)) {
+        const mirroredFrozen = shapeBrpFile(obj);
+        if (mirroredFrozen) {
+          return { kind: 'translated', calls: [shapeAssetCall(obj, mirroredFrozen)], reason: 'shape-asset: mirrored-frozen' };
+        }
+      }
       // K 组（2026-10-03, Metal_Box_170x130x80 / FCBL_table_parametric）：
       // PartDesign::Mirrored 镜像 Originals（或 BaseFeature 链上实体）跨越
       // MirrorPlane。主流形态：Originals count=0 + BaseFeature 空（语义 = 镜像
@@ -3571,6 +3961,13 @@ export function translateObject(
       // 原件（Extrude1/Extrude2）其中一个被漏掉，另一个被当加性实体 fuse。
       const polPlan = planPatternOriginals(obj, docObjects, inputVar, lookupVar);
       if ('gap' in polPlan) {
+        if (shapeCarriers?.has(obj.name)) {
+          return {
+            kind: 'translated',
+            calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+            reason: `shape-asset: polar-pattern-${polPlan.gap} fallback`,
+          };
+        }
         if (polPlan.gap === 'missing-source') {
           // P1.5 (2026-09-28): same empty-Originals / frozen-result fallback as
           // the LinearPattern branch above.
@@ -3648,7 +4045,25 @@ export function translateObject(
       // 与运行期序不是一回事。铁律禁止赌序号 ⇒ 直接导入该特征自身的冻结
       // `.Shape`（FCStd 保存态即 FreeCAD 显示口径、也正是真值采集口径）。
       const fBaseObj = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
-      if (fBaseObj && (fBaseObj.type === 'PartDesign::Fillet' || fBaseObj.type === 'PartDesign::Chamfer')) {
+      const fIdx = docObjects ? docObjects.indexOf(obj) : -1;
+      const fSharedBaseDressup = base && docObjects && fIdx >= 0 && docObjects.some((o, i) => {
+        if (i >= fIdx) return false;
+        if (o.type !== 'PartDesign::Fillet' && o.type !== 'PartDesign::Chamfer') return false;
+        return propLinkSub(o, 'Base')?.obj === base.obj;
+      });
+      const fUnstableBaseType = fBaseObj?.type;
+      const fUnstableDressupBase =
+        fUnstableBaseType === 'PartDesign::PolarPattern' ||
+        fUnstableBaseType === 'PartDesign::LinearPattern' ||
+        fUnstableBaseType === 'PartDesign::Mirrored' ||
+        fUnstableBaseType === 'PartDesign::MultiTransform' ||
+        fUnstableBaseType === 'PartDesign::AdditiveLoft' ||
+        fUnstableBaseType === 'PartDesign::SubtractiveLoft' ||
+        fUnstableBaseType === 'PartDesign::Thickness' ||
+        (fUnstableBaseType !== undefined &&
+          !fUnstableBaseType.startsWith('PartDesign::') &&
+          shapeCarriers?.has(obj.name) === true);
+      if ((fBaseObj && (fBaseObj.type === 'PartDesign::Fillet' || fBaseObj.type === 'PartDesign::Chamfer')) || fSharedBaseDressup || fUnstableDressupBase) {
         if (shapeCarriers?.has(obj.name)) {
           return {
             kind: 'translated',
@@ -3714,7 +4129,24 @@ export function translateObject(
       // Fillet/Chamfer）的运行期 edgeRef 枚举序不可静态预测，改为导入该特征
       // 自身冻结 `.Shape`（见上）。
       const chBaseObjType0 = base ? docObjects?.find((o) => o.name === base.obj)?.type : undefined;
-      if (chBaseObjType0 === 'PartDesign::Fillet' || chBaseObjType0 === 'PartDesign::Chamfer') {
+      const chIdx = docObjects ? docObjects.indexOf(obj) : -1;
+      const chSharedBaseDressup = base && docObjects && chIdx >= 0 && docObjects.some((o, i) => {
+        if (i >= chIdx) return false;
+        if (o.type !== 'PartDesign::Fillet' && o.type !== 'PartDesign::Chamfer') return false;
+        return propLinkSub(o, 'Base')?.obj === base.obj;
+      });
+      const chUnstableDressupBase =
+        chBaseObjType0 === 'PartDesign::PolarPattern' ||
+        chBaseObjType0 === 'PartDesign::LinearPattern' ||
+        chBaseObjType0 === 'PartDesign::Mirrored' ||
+        chBaseObjType0 === 'PartDesign::MultiTransform' ||
+        chBaseObjType0 === 'PartDesign::AdditiveLoft' ||
+        chBaseObjType0 === 'PartDesign::SubtractiveLoft' ||
+        chBaseObjType0 === 'PartDesign::Thickness' ||
+        (chBaseObjType0 !== undefined &&
+          !chBaseObjType0.startsWith('PartDesign::') &&
+          shapeCarriers?.has(obj.name) === true);
+      if (chBaseObjType0 === 'PartDesign::Fillet' || chBaseObjType0 === 'PartDesign::Chamfer' || chSharedBaseDressup || chUnstableDressupBase) {
         if (shapeCarriers?.has(obj.name)) {
           return {
             kind: 'translated',
@@ -3800,6 +4232,13 @@ export function translateObject(
       const chBase = propLink(obj, 'Base');
       const chBaseVar = chBase ? inputVar(chBase) : undefined;
       if (!chBaseVar) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-missing-base');
+      const chBaseObj = chBase ? docObjects?.find((o) => o.name === chBase) : undefined;
+      if (chBaseObj && !chBaseObj.type.startsWith('PartDesign::') && shapeCarriers?.has(obj.name)) {
+        return frozenShapeFallback(obj, shapeCarriers, `chamfer-non-partdesign-base:${chBaseObj.type}`);
+      }
+      if (chBase && docObjects?.find((o) => o.name === chBase)?.type === 'Part::Offset') {
+        return frozenShapeFallback(obj, shapeCarriers, 'chamfer-on-thicken-nameless');
+      }
       const chEntries = filletEdgesData?.get(obj.name);
       if (!chEntries || chEntries.length === 0) {
         return frozenShapeFallback(obj, shapeCarriers, 'chamfer-edges-data-missing');
@@ -3839,6 +4278,16 @@ export function translateObject(
       const fBase = propLink(obj, 'Base');
       const fBaseVar = fBase ? inputVar(fBase) : undefined;
       if (!fBaseVar) return frozenShapeFallback(obj, shapeCarriers, 'fillet-missing-base');
+      const fBaseObj = fBase ? docObjects?.find((o) => o.name === fBase) : undefined;
+      if (fBaseObj && !fBaseObj.type.startsWith('PartDesign::') && shapeCarriers?.has(obj.name)) {
+        return frozenShapeFallback(obj, shapeCarriers, `fillet-non-partdesign-base:${fBaseObj.type}`);
+      }
+      // cad.thicken（Part::Offset）产物没有 face/edge role table，后续 cad.edgeRef
+      // 会在运行期报 "input shape has no role table"；Part::Fillet 自身冻结 Shape
+      // 即精确结果，直接导入。
+      if (fBase && docObjects?.find((o) => o.name === fBase)?.type === 'Part::Offset') {
+        return frozenShapeFallback(obj, shapeCarriers, 'fillet-on-thicken-nameless');
+      }
       const fEntries = filletEdgesData?.get(obj.name);
       if (!fEntries || fEntries.length === 0) {
         return frozenShapeFallback(obj, shapeCarriers, 'fillet-edges-data-missing');
@@ -3901,10 +4350,42 @@ export function translateObject(
         return { kind: 'baked', reason: `sweep-transition-unmapped:${propStr(obj, 'Transition')}` };
       }
       const sweepProfile = propLink(obj, 'Profile') ?? propLinkList(obj, 'Sections')[0];
+      // 多截面扫掠（Sections 有 2+ 个截面）不是单截面 sweepRaw：只取第一个
+      // 截面会沿错位的路径扫出失败（01：Sweep 的 Sections=[Sketch, Sketch001]）。
+      // 冻结 Shape 是该 PipeShell 的精确结果，直接按 shape-asset 导入。
+      if (propLinkList(obj, 'Sections').length > 1) {
+        const multiFrozen = shapeBrpFile(obj);
+        if (multiFrozen) {
+          return { kind: 'translated', calls: [shapeAssetCall(obj, multiFrozen)], reason: 'shape-asset: multi-section-sweep' };
+        }
+        return { kind: 'baked', reason: 'sweep-multi-section-unsupported' };
+      }
       const sweepSpineSub = propLinkSub(obj, 'Spine');
       const sweepSpine = sweepSpineSub?.obj;
-      const profileVar = sweepProfile ? inputVar(sweepProfile) : undefined;
+      const sweepProfileVar = sweepProfile ? inputVar(sweepProfile) : undefined;
+      const profileVar = sweepProfileVar;
       const spineVar = sweepSpine ? inputVar(sweepSpine) : undefined;
+      // 冻结草图/非草图曲面（Connect / Connect002 等 Python 生成体，或 Spine 多
+      // 子边选择）喂给 cad.sweepRaw 会因 section/spine 拓扑不是单个 face/wire 失败
+      // （ClassA+Surface / demo / NewMI）。这些输入无法静态重放时直接用冻结 Sweep。
+      const sweepProfObj = sweepProfile ? docObjects?.find((o) => o.name === sweepProfile) : undefined;
+      const sweepSpineObj = sweepSpine ? docObjects?.find((o) => o.name === sweepSpine) : undefined;
+      const sweepNonReplayInput =
+        (sweepProfile !== undefined && frozenSketchNames?.has(sweepProfile) === true) ||
+        (sweepSpine !== undefined && frozenSketchNames?.has(sweepSpine) === true) ||
+        (sweepSpineSub !== undefined &&
+          sweepSpineSub.subs.length > 0 &&
+          sweepSpineObj !== undefined &&
+          sweepSpineObj.type !== 'Sketcher::SketchObject') ||
+        sweepProfObj?.type === 'Part::FeaturePython' ||
+        sweepSpineObj?.type === 'Part::FeaturePython' ||
+        sweepSpineObj?.type === 'Part::Feature';
+      if (sweepNonReplayInput) {
+        const sweepFrozen = shapeBrpFile(obj);
+        if (sweepFrozen) {
+          return { kind: 'translated', calls: [shapeAssetCall(obj, sweepFrozen)], reason: 'shape-asset: sweep-nonreplay-input' };
+        }
+      }
       if (!profileVar) {
         return { kind: 'baked', reason: sweepProfile ? `sweep-profile-baked-upstream:${sweepProfile}` : 'sweep-missing-profile' };
       }
@@ -3993,12 +4474,36 @@ export function translateObject(
         return { kind: 'baked', reason: `loft-point-section-unsupported:${pointSections[0]}` };
       }
       const sectionVars = sections.map((s) => inputVar(s));
+      const frozenSections = sections.some((s) => frozenSketchNames?.has(s) === true);
+      const nonSketchSections = sections.some((s) => {
+        const sec = docObjects?.find((o) => o.name === s);
+        return sec !== undefined && sec.type !== 'Sketcher::SketchObject';
+      });
+      if (frozenSections || nonSketchSections) {
+        const loftFrozen = shapeBrpFile(obj);
+        if (loftFrozen) {
+          return {
+            kind: 'translated',
+            calls: [shapeAssetCall(obj, loftFrozen)],
+            reason: nonSketchSections ? 'shape-asset: loft-non-sketch-section' : 'shape-asset: loft-frozen-section',
+          };
+        }
+      }
       if (sections.length < 2) {
         // Genuinely fewer than two profiles → not a loft, no upstream involvement.
         return { kind: 'baked', reason: 'loft-missing-sections' };
       }
       const missingIdx = sectionVars.findIndex((v) => v === undefined);
       if (missingIdx >= 0) {
+        // 某截面本身无法参数化（例如纯点草图 Sketch010 = 顶点截面，benz）：
+        // 冻结 Loft.Shape 是该 ThruSections 的精确结果，可直接承接。
+        if (shapeCarriers?.has(obj.name)) {
+          return {
+            kind: 'translated',
+            calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+            reason: `shape-asset: loft-section-baked-upstream fallback (${sections[missingIdx]})`,
+          };
+        }
         // A section resolved to an object that itself got baked upstream → we
         // cannot reconstruct its geometry here → honest bake with the culprit.
         return { kind: 'baked', reason: `loft-section-baked-upstream:${sections[missingIdx]}` };

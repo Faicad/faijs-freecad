@@ -162,12 +162,22 @@ export function resolveAttachment(
   const supportPlacement = placements.get(support.target);
   if (!supportPlacement) return undefined;
 
-  // Plane-support modes: the support's frame IS the base frame. (mmFlatFace
-  // on a plane, mmObjectXY/XZ/YZ and mmTranslate all coincide here; on a real
-  // face or curve they diverge — those are handled by the sub-shape branch
-  // above via the pre-resolved stored Placement.)
+  // Plane-support modes: the support's XY frame is the base frame, but
+  // mmObjectXZ / mmObjectYZ mean "use the support's XZ / YZ plane", i.e.
+  // compose a fixed local plane rotation (FreeCAD's own XZ_Plane / YZ_Plane
+  // placements: Rx(90°) and the [.5,.5,.5,.5] cyclic rotation). 01 (1):
+  // Sketch on XY_Plane with MapMode=3 saved Placement=Rx90; omitting the
+  // mode rotation made effectivePlacement identity and emitted the sketch
+  // on XY, so the Z-axis Revolution spun in-plane (zero thickness).
   const offset = placementOfProp(obj.properties.get('AttachmentOffset'));
-  const placement = compose(supportPlacement, offset);
+  const modeRotation: Placement | undefined =
+    mode === ATTACH_MAP_MODE.OBJECT_XZ
+      ? { p: [0, 0, 0], q: [Math.SQRT1_2, 0, 0, Math.SQRT1_2] }
+      : mode === ATTACH_MAP_MODE.OBJECT_YZ
+        ? { p: [0, 0, 0], q: [0.5, 0.5, 0.5, 0.5] }
+        : undefined;
+  const baseFrame = modeRotation ? compose(supportPlacement, modeRotation) : supportPlacement;
+  const placement = compose(baseFrame, offset);
   return { placement, mapMode: mode, support };
 }
 

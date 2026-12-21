@@ -31,7 +31,7 @@ import { computeEdgeOrdinalRemap, type EdgeRemapKernel, type EdgeOrdinalRemap } 
 import { checkProductViability } from './product-viability.js';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { bodyFeatureNames } from './codegen.js';
-import { hasConstraintClosedLoop } from './sketch-loop-topology.js';
+import { hasConstraintClosedLoop, selfClosedSplineContours } from './sketch-loop-topology.js';
 import { extractContours, solveSketch, toFreeCadGeoms, maxPointDistance } from '@faicad/faijs/sketch';
 import type { Contour } from '@faicad/faijs/sketch';
 import { fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs/sketch';
@@ -51,7 +51,7 @@ import { quatToMatrix } from './placement.js';
 import { effectivePlacement } from './attachment.js';
 import { buildFaiZip } from './build-fai-zip.js';
 import { annotateParametricLevels, checkParametricPurity } from './parametric-purity.js';
-import { brepAssetLooksLoadable, makeProvenance, L3_PRIME_LEVEL } from './l3-prime.js';
+import { brepAssetLooksLoadable, brepAssetHasSolid, makeProvenance, L3_PRIME_LEVEL } from './l3-prime.js';
 import { isOk } from '@faicad/faijs/api/result';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { writeZipEntries } from '@faicad/faijs/io';
@@ -268,7 +268,12 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         continue;
       }
       const verdict = classifySketch(r.value, sk.geoms, SKETCH_T1);
-      const contours = verdict.level === 'L0' ? extractContours(r.value.geoms) : [];
+      let contours = verdict.level === 'L0' ? extractContours(r.value.geoms) : [];
+      // qq 2026-12-22: extractContours ignores single self-closed spline loops
+      // (length>1 gate). Recover them so the sketch is not misread as open.
+      if (verdict.level === 'L0' && contours.length === 0) {
+        contours = selfClosedSplineContours(r.value.geoms as never) as Contour[];
+      }
       sketchVerdict.set(obj.name, { ...verdict, loopCount: contours.length });
       if (verdict.level === 'L0') sketchContours.set(obj.name, contours);
       // D2 (b): non-failed outcomes keep the parametric translation — the
@@ -485,6 +490,20 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     else if (shapeFile !== undefined || subShapeFile !== undefined) brokenShapeAssets.add(obj.name);
   }
 
+  // qq 2026-12-22: shape carriers whose frozen .brp contains NO solid (faces/
+  // wires only: SubShapeBinder reference surfaces, Surface::Filling, ...).
+  // Statically read from the TShapes `So` records. They can stay as imported
+  // reference geometry, but must never be folded into a Body's solid chain
+  // (`cad.union(chain, faces)` -> kernel fuse failed).
+  const solidlessShapeAssets = new Set<string>();
+  for (const obj of doc.value.objects) {
+    if (!shapeCarriers.has(obj.name)) continue;
+    const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file']
+      ?? obj.properties.get('SubShape')?.children[0]?.attributes['file'];
+    if (shapeFile === undefined) continue;
+    if (!brepAssetHasSolid(unpacked.value.members.get(shapeFile))) solidlessShapeAssets.add(obj.name);
+  }
+
   // P8: parse the binary PropertyFilletEdges members for Part::Chamfer /
   // Part::Fillet objects (edge selection + sizes do NOT live in Document.xml).
   const filletEdgesData = new Map<string, FilletEdgeEntry[]>();
@@ -519,11 +538,14 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     if ('normal' in resolved) mirrorPlanes.set(planeRef.obj, resolved);
   }
 
-  // Pocket UpToFace face references: same static pre-resolution (kernel read
-  // of the frozen .brp), keyed `<feature>:<FaceN>` in the SAME map — the
+  // Pocket / Pad UpToFace face references: same static pre-resolution (kernel
+  // read of the frozen .brp), keyed `<feature>:<FaceN>` in the SAME map — the
   // translator is synchronous, both consumers just look up their key shape.
+  // Non-planar target faces (007: Pad UpToFace on a Revolution cone) leave no
+  // entry → Pad falls back to its frozen cumulative Shape instead of emitting
+  // a faceRef that the kernel up-to rejects at run time.
   for (const obj of doc.value.objects) {
-    if (obj.type !== 'PartDesign::Pocket') continue;
+    if (obj.type !== 'PartDesign::Pocket' && obj.type !== 'PartDesign::Pad') continue;
     const upTo = linkSubOf(obj, 'UpToFace');
     if (!upTo || !/^Face\d+$/.test(upTo.subs[0] ?? '')) continue;
     const resolved = await resolveMirrorPlaneFace(upTo.obj, upTo.subs[0]!, doc.value, unpacked.value);
@@ -553,7 +575,8 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       if (!shapeFile) continue;
       const brpText = memberText(unpacked.value, shapeFile);
       if (!brpText) continue;
-      partFeatureRebuilds.set(obj.name, analyzePartFeatureBrp(kernel, brpText));
+      const r = analyzePartFeatureBrp(kernel, brpText);
+      partFeatureRebuilds.set(obj.name, r);
     }
     // P2-R4 T-A (plan §3.2): every stacked-chamfer-prism plan — single or a
     // compound member — goes through the convert-time emit rehearsal BEFORE
@@ -680,6 +703,17 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       );
       const chainFeatureNames = ownerBody ? bodyFeatureNames(ownerBody, doc.value.objects) : [baseFeatureName];
       const looseTreeRoot = ownerBody ? undefined : looseTreeRootOf(baseFeatureName);
+      const unstableBaseTypes = new Set([
+        'PartDesign::PolarPattern', 'PartDesign::LinearPattern', 'PartDesign::Mirrored',
+        'PartDesign::MultiTransform', 'PartDesign::AdditiveLoft', 'PartDesign::SubtractiveLoft',
+        'PartDesign::Thickness',
+      ]);
+      const unstableChain = baseObj && (!baseObj.type.startsWith('PartDesign::') || unstableBaseTypes.has(baseObj.type))
+        || chainFeatureNames.some((n) => {
+          const t = doc.value.objects.find((o) => o.name === n)?.type;
+          return t !== undefined && unstableBaseTypes.has(t);
+        });
+      if (unstableChain) continue;
       // only the REFERENCED EdgeN ordinals need a unique match (R-C: the
       // full-30 uniqueness is over-conservative on symmetric geometry)
       const only = (baseRef.subs ?? [])
@@ -773,7 +807,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     gen = generateModel(
       doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
       brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,
-      mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjects,
+mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjects, solidlessShapeAssets,
     );
   } catch (e) {
     return fail(`codegen failed: ${(e as Error).message}`);

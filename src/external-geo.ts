@@ -125,7 +125,7 @@ export async function resolveExternalGeometry(
   const kernel: {
     fromBREP: (s: string) => unknown;
     wireframe: (s: unknown, deflection: number) => { points: Float32Array; edgeGroups: Int32Array | number[] };
-    getSubShapes: (s: unknown, type: 'vertex') => unknown[];
+    getSubShapes: (s: unknown, type: 'vertex' | 'edge' | 'face' | 'wire' | 'solid') => unknown[];
     vertexPosition: (v: unknown) => { x: number; y: number; z: number };
     release: (s: unknown) => void;
   } = (await initOcctWasm()) as never;
@@ -188,19 +188,89 @@ export async function resolveExternalGeometry(
     return out;
   };
 
+  // qq 2026-12-22: FreeCAD 1.x datum sub-element names carry no ordinal:
+  // DarumPoint.link = "Point", DatumLine.link = "Line"; a Sketcher link can
+  // also target a whole `FaceN` (projects its boundary wire). Normalize them
+  // to the same ordinal paths as VertexN / EdgeN.
+  const wfPolylines = (
+    wf: { points: Float32Array; edgeGroups: Int32Array | number[] },
+  ): [number, number][][] => {
+    const out: [number, number][][] = [];
+    const groups = wf.edgeGroups.length / 3;
+    for (let idx = 0; idx < groups; idx++) {
+      const g0 = wf.edgeGroups[idx * 3]!;
+      const g1 = wf.edgeGroups[idx * 3 + 1]!;
+      if (g0 === undefined || g1 === undefined) continue;
+      const n = Math.floor(g1 / 3);
+      const polyline: [number, number][] = [];
+      for (let p = 0; p < n; p++) {
+        const w: [number, number, number] = [
+          wf.points[g0 + p * 3]!, wf.points[g0 + p * 3 + 1]!, wf.points[g0 + p * 3 + 2]!,
+        ];
+        const l = toLocal(w);
+        polyline.push([l[0], l[1]]);
+      }
+      // drop consecutive duplicates (perpendicular edges collapse to a point)
+      const deduped = polyline.filter(
+        (pt, i) => i === 0 || Math.hypot(pt[0] - polyline[i - 1]![0], pt[1] - polyline[i - 1]![1]) > 1e-9,
+      );
+      if (deduped.length >= 1) out.push(deduped);
+    }
+    return out;
+  };
+
   for (const [linkIndex, link] of Array.from(listEl.children).entries()) {
     const obj = link.attributes['obj'] ?? '';
-    const sub = link.attributes['sub'] ?? '';
+    const rawSub = link.attributes['sub'] ?? '';
+    const sub = rawSub === 'Point' ? 'Vertex1' : rawSub === 'Line' ? 'Edge1' : rawSub;
+    const faceOrd = sub.startsWith('Face') ? Number(sub.slice('Face'.length)) : NaN;
     const edgeOrd = sub.startsWith('Edge') ? Number(sub.slice('Edge'.length)) : NaN;
     const vertOrd = sub.startsWith('Vertex') ? Number(sub.slice('Vertex'.length)) : NaN;
+    const isFace = Number.isInteger(faceOrd) && faceOrd >= 1;
     const isEdge = Number.isInteger(edgeOrd) && edgeOrd >= 1;
     const isVertex = Number.isInteger(vertOrd) && vertOrd >= 1;
-    if (!obj || (!isEdge && !isVertex)) {
-      failures.push({ obj, sub, reason: `unsupported sub-element: ${sub}` });
+    if (!obj || (!isEdge && !isVertex && !isFace)) {
+      failures.push({ obj, sub: rawSub, reason: `unsupported sub-element: ${rawSub}` });
       continue;
     }
     if (!shapeOf(obj)) {
-      failures.push({ obj, sub, reason: 'source shape not loadable' });
+      failures.push({ obj, sub: rawSub, reason: 'source shape not loadable' });
+      continue;
+    }
+
+    if (isFace) {
+      // A face reference projects its whole boundary wire into the sketch.
+      const shape = shapeOf(obj);
+      let face: unknown;
+      try {
+        const faces = kernel.getSubShapes(shape, 'face');
+        face = faces[faceOrd - 1];
+        for (let i = 0; i < faces.length; i++) if (i !== faceOrd - 1) kernel.release(faces[i]);
+      } catch {
+        face = undefined;
+      }
+      if (!face) {
+        failures.push({ obj, sub: rawSub, reason: `face ordinal out of range` });
+        continue;
+      }
+      let wf: ReturnType<typeof kernel.wireframe> | undefined;
+      try { wf = kernel.wireframe(face, 0.02); } catch { wf = undefined; }
+      kernel.release(face);
+      const polys = wf ? wfPolylines(wf) : [];
+      if (polys.length === 0) {
+        failures.push({ obj, sub: rawSub, reason: 'face boundary projected to no curve' });
+        continue;
+      }
+      // Pick the longest boundary loop as the representative face polyline
+      // (the solver takes one external curve per linkIndex slot).
+      let best = polys[0]!;
+      let bestLen = 0;
+      for (const pl of polys) {
+        let len = 0;
+        for (let i = 1; i < pl.length; i++) len += Math.hypot(pl[i]![0] - pl[i - 1]![0], pl[i]![1] - pl[i - 1]![1]);
+        if (len > bestLen) { bestLen = len; best = pl; }
+      }
+      links.push({ obj, sub: rawSub, linkIndex, polyline: best.length >= 2 ? best : [best[0]!, best[0]!] });
       continue;
     }
 
@@ -317,6 +387,29 @@ export async function resolveMirrorPlaneFace(
   }
   const uv = kernel.uvBounds(face);
   const n = kernel.surfaceNormal(face, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2);
+  // Some kernel builds do not expose isPlanarFace; a cone/cylinder/sphere
+  // face still yields a "normal" at one sample. Probe off-center samples:
+  // on a true plane every sampled normal is identical (|dot|≈1); on a curved
+  // surface it rotates. Static reject ⇒ callers fall back to frozen Shape
+  // instead of emitting a planar faceRef/plane that fails at run time.
+  if (!kernel.isPlanarFace) {
+    const du = (uv.uMax - uv.uMin) * 0.25;
+    const dv = (uv.vMax - uv.vMin) * 0.25;
+    const um = (uv.uMin + uv.uMax) / 2;
+    const vm = (uv.vMin + uv.vMax) / 2;
+    let planar = true;
+    try {
+      for (const [u, v] of [[um - du, vm], [um + du, vm], [um, vm - dv], [um, vm + dv]] as const) {
+        const s = kernel.surfaceNormal(face, u, v);
+        const dot = (s.x * n.x + s.y * n.y + s.z * n.z) / (Math.hypot(s.x, s.y, s.z) * Math.hypot(n.x, n.y, n.z) || 1);
+        if (Number.isFinite(dot) && Math.abs(dot) < 1 - 1e-6) { planar = false; break; }
+      }
+    } catch { /* sample failure is not evidence of curvature */ }
+    if (!planar) {
+      kernel.release(shape);
+      return { failure: `mirror face ${faceSub} is not planar` };
+    }
+  }
   const c = kernel.getSurfaceCenterOfMass(face);
   kernel.release(shape);
   return { normal: [n.x, n.y, n.z], at: [c.x, c.y, c.z] };

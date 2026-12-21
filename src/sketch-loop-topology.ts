@@ -24,7 +24,7 @@
  *   a construction line does not make two profile endpoints meet (the
  *   construction segment is not in the run-time contour pool).
  */
-import type { At, Ref, SketchConstraint, SketchGeom } from '@faicad/faijs/sketch';
+import type { At, Contour, Ref, SketchConstraint, SketchGeom } from '@faicad/faijs/sketch';
 
 interface P {
   x: number
@@ -199,7 +199,12 @@ function dfsReversedIndices(entries: ChainPoolEntry[], tol: number): Set<number>
  * @returns geoms with any DFS-reversed bspline replaced by its exact opposite
  */
 export function orientSplinesForClosure(geoms: readonly SketchGeom[]): SketchGeom[] {
+  return orientSplinesCore(geoms).geoms;
+}
+
+function orientSplinesCore(geoms: readonly SketchGeom[]): { geoms: SketchGeom[]; reversed: Set<number> } {
   const out: SketchGeom[] = geoms.map((g) => ({ ...g }) as SketchGeom);
+  const touched = new Set<number>();
   const chainable = (g: SketchGeom): g is Extract<SketchGeom, { kind: 'line' | 'arc' | 'bspline' }> =>
     !g.construction && (g.kind === 'line' || g.kind === 'arc' || g.kind === 'bspline');
   const entriesOf = (): ChainPoolEntry[] => {
@@ -216,14 +221,54 @@ export function orientSplinesForClosure(geoms: readonly SketchGeom[]): SketchGeo
   for (let round = 0; round < 6; round++) {
     const rev = dfsReversedIndices(entriesOf(), 1e-7);
     const bsplines = [...rev].filter((i) => out[i]!.kind === 'bspline');
-    if (bsplines.length === 0) return out;
+    if (bsplines.length === 0) return { geoms: out, reversed: touched };
     for (const i of bsplines) {
       const g = out[i] as Extract<SketchGeom, { kind: 'bspline' }>;
       if (g.periodic) continue; // periodic reversal is a different transform — leave it
       out[i] = reverseBspline(g);
+      if (touched.has(i)) touched.delete(i); else touched.add(i);
     }
   }
-  return out;
+  return { geoms: out, reversed: touched };
+}
+
+/**
+ * qq 2026-12-22: reversing a bspline's poles swaps its start/end parameter
+ * direction, so every constraint endpoint reference (`at: 'start' | 'end'`,
+ * or numeric 0/1) pointing at that geometry must swap ends too — otherwise the
+ * solver attaches the neighbor to the WRONG end, warps the profile and the
+ * run-time contour chain breaks with `E_PROFILE_OPEN`. Returns NEW constraint
+ * objects; constraints not referencing a reversed spline are passed through.
+ */
+export function orientSplinesAndConstraints(
+  geoms: readonly SketchGeom[],
+  constraints: readonly SketchConstraint[],
+): { geoms: SketchGeom[]; constraints: SketchConstraint[] } {
+  const { geoms: out, reversed } = orientSplinesCore(geoms);
+  if (reversed.size === 0) return { geoms: out, constraints: [...constraints] };
+  const swapAt = (at: unknown): unknown => {
+    if (at === 'start') return 'end';
+    if (at === 'end') return 'start';
+    if (at === 0) return 1;
+    if (at === 1) return 0;
+    return at;
+  };
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>;
+      const isRef = typeof o.index === 'number' && 'at' in o && reversed.has(o.index);
+      const copy: Record<string, unknown> = {};
+      for (const [k, val] of Object.entries(o)) copy[k] = walk(val);
+      if (isRef) copy.at = swapAt(o.at);
+      return copy;
+    }
+    return v;
+  };
+  return {
+    geoms: out,
+    constraints: constraints.map((c) => walk(c) as SketchConstraint),
+  };
 }
 
 /**
@@ -324,4 +369,60 @@ export function hasConstraintClosedLoop(geoms: SketchGeom[], constraints: Sketch
     if (!union(`${s.i}:0`, `${s.i}:1`)) return true;
   }
   return false;
+}
+
+/**
+ * qq 2026-12-22: `extractContours` drops a SINGLE self-closed segment because
+ * its DFS accepts only chains with `solved.length > 1` (`contour.js`). A
+ * clamped non-periodic B-spline whose first pole equals its last pole is a
+ * closed profile in FreeCAD (基本曲线图形 (1) Pad). Recover it statically from
+ * the solved geometry so it follows the same L2 dead-profile fallback path
+ * (never a guaranteed run-time E_SKETCHC_NO_CONTOUR `createSketch`).
+ */
+export function selfClosedSplineContours(
+  geoms: readonly {
+    kind: string; construction?: boolean;
+    poles?: readonly { x: number; y: number }[]; knots?: readonly number[];
+    degree?: number; periodic?: boolean; weights?: readonly number[];
+    x1?: number; y1?: number; x2?: number; y2?: number;
+  }[],
+): Contour[] {
+  const out: Contour[] = [];
+  for (const g of geoms) {
+    if (g.construction || g.kind !== 'bspline' || g.periodic) continue;
+    const poles = g.poles ?? [];
+    const knots = g.knots ?? [];
+    const degree = g.degree ?? 0;
+    if (poles.length < 2 || knots.length === 0) continue;
+    const p0 = poles[0]!;
+    const p1 = poles[poles.length - 1]!;
+    const x1 = g.x1 ?? p0.x;
+    const y1 = g.y1 ?? p0.y;
+    const x2 = g.x2 ?? p1.x;
+    const y2 = g.y2 ?? p1.y;
+    if (Math.hypot(x1 - x2, y1 - y2) > 1e-7) continue;
+    // distinct knots + multiplicities (same layout as toSplineSeg)
+    const dk: number[] = [];
+    const mult: number[] = [];
+    for (const k of knots) {
+      if (dk.length > 0 && dk[dk.length - 1] === k) mult[mult.length - 1]! += 1;
+      else { dk.push(k); mult.push(1); }
+    }
+    const lo = knots[degree] ?? 0;
+    const hi = knots[knots.length - degree - 1] ?? lo;
+    out.push({
+      closed: true,
+      segments: [{
+        kind: 'spline',
+        degree,
+        poles: poles.flatMap((p) => [p.x, p.y]),
+        knots: dk,
+        multiplicities: mult,
+        ...(g.weights && g.weights.length > 0 ? { weights: [...g.weights] } : {}),
+        ...(lo !== hi ? { first: lo, last: hi } : {}),
+        x1, y1, x2, y2,
+      } as unknown as Contour['segments'][number]],
+    });
+  }
+  return out;
 }

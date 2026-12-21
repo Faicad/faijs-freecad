@@ -274,6 +274,15 @@ function norm2pi(angle: number): number {
  * @returns the rebuild plan: verified prism/revolute/compound data, or an explicit gap.
  */
 export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): PartFeatureRebuild {
+  // qq 2026-12-22: very large / high-topology frozen shapes make the analytic
+  // walks pathologically slow in the WASM kernel (BUICK Fillet_solid 1.1 MB /
+  // 96 TShapes hung in a constructive section; 百花缭乱 Fusion_solid 19 MB /
+  // 2828 TShapes). This is a deterministic convert-time complexity verdict:
+  // the shape stays an explicit frozen shape-asset carrier instead.
+  const tShapes = /(^|\n)TShapes\s+(\d+)/.exec(brpText);
+  if (brpText.length > 1_000_000 || (tShapes && Number(tShapes[2]) > 400)) {
+    return { tier: 'gap', reason: 'too-complex' };
+  }
   let handle: number;
   try {
     handle = kernel.fromBREP(brpText);

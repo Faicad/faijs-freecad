@@ -1,0 +1,21 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "尝试9 (1)"
+    },
+    {
+      "id": "BodyBottom",
+      "entry": "model/BodyBottom.fai.js",
+      "label": "BodyBottom"
+    }
+  ],
+  "source": {
+    "file": "尝试9 (1).FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  }
+}

@@ -24,7 +24,7 @@ import {
 import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { LeafParam } from './params.js';
 import type { Contour, SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
-import { hasConstraintClosedLoop, openChainIsContinuous, orientSplinesForClosure } from './sketch-loop-topology.js';
+import { hasConstraintClosedLoop, openChainIsContinuous, orientSplinesAndConstraints } from './sketch-loop-topology.js';
 import { openWireContour } from './sketch-open-wire.js';
 import { type Placement, isIdentityPlacement, invertApplyPlacement, placementOf, planeBasis } from './placement.js';
 import { isNonModelingType } from './structural-types.js';
@@ -234,12 +234,15 @@ export function generateModel(
    *  prism verification). Threaded to translateObject; a `tier:'prism'` entry
    *  emits `cad.sketchOnPlane` + `cad.extrude` (L2 `rebuilt`). */
   partFeatureRebuilds?: ReadonlyMap<string, PartFeatureRebuild>,
-  /** G-wire (2026-12-21, fixtures/library 015): object names whose frozen
+/** G-wire (2026-12-21, fixtures/library 015): object names whose frozen
    *  Shape `.brp` carries NO face geometry (`Surfaces 0` — a pure profile
    *  wire). A `Part::Extrusion` fed by such an asset must wrap the base with
    *  `cad.faceFromWire` — faijs `cad.extrude` rejects 1D input with
    *  E_EXTRUDE_NEEDS_FACE. */
   wireProfileObjects?: ReadonlySet<string>,
+  /** qq 2026-12-22: shape carriers whose frozen .brp contains no solid (faces/
+   *  wires only). They are reference geometry, never Body-chain boolean operands. */
+  solidlessShapeAssets?: ReadonlySet<string>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -250,6 +253,7 @@ export function generateModel(
   // Part::Extrusion with a frozen Shape can fall back to its shape-asset
   // instead of feeding a 1D wire to cad.extrude.
   const openSketchNames = new Set<string>();
+  const frozenSketchNames = new Set<string>();
   // GOTCHA (test_geomop corpus, 2026-09-20): a dependency on a Body
   // CONTAINER (Part::Cut with Tool→Body) really waits for the Body's
   // features to have built the chain — expand the dep to the member
@@ -394,6 +398,18 @@ export function generateModel(
       if (!memberToBody.has(m)) memberToBody.set(m, obj.name);
     }
   }
+  // MultiTransform 的 Transformations 子对象是定义项（自身没有 Originals/
+  // BaseFeature），由 MultiTransform 统一消费；不能把它们当独立特征翻译出
+  // 一组缺原件的 gap。
+  const multiTransformOwned = new Set<string>();
+  for (const obj of doc.objects) {
+    if (obj.type !== 'PartDesign::MultiTransform') continue;
+    const tfProp = obj.properties.get('Transformations');
+    if (!tfProp) continue;
+    const names: string[] = [];
+    collectLinkValues(tfProp, names);
+    for (const n of names) multiTransformOwned.add(n);
+  }
   const chainVar = new Map<string, string>(); // body name → accumulated var
   // F 组（2026-10-03）：whose chain BASE is an import_brep asset that is only
   // consumed as the first Pad's profile — unioning the (non-solid) base face
@@ -465,6 +481,13 @@ export function generateModel(
       const openWire = !!provablyOpen && inputs !== undefined &&
         !closedProfileRefs.has(name) && openChainIsContinuous(inputs.geoms);
       if (openWire) openSketchNames.add(name);
+      if (inputs && inputs.geoms.length > 0 && inputs.geoms.every((g: { kind: string }) => g.kind === 'point')) {
+        // 纯点草图（无任何可成边图元）在 FreeCAD 中产出 0 edge / 0 face 的空 Shape；
+        // run-time createSketch 会因没有 contour 报 E_SKETCHC_NO_CONTOUR。保留为
+        // preserved-only（honeyhole Sketch001），若被下游引用则 inputVar 缺失会显式 gap。
+        results.push({ name, type: obj.type, calls: [], disposition: 'preserved-only', reason: 'point-only-sketch' });
+        continue;
+      }
       if (inputs && inputs.geoms.length > 0 && (!provablyOpen || openWire)) {
         const v = emitVar(name);
         variables.set(name, v);
@@ -494,9 +517,12 @@ export function generateModel(
         // 反转样条时只换端点、不反转曲线数据，闭轮廓里被反向的 bspline 一定
         // 在放置管线重放时断开（E_PROFILE_OPEN）。这里按 extractContours 的
         // DFS 语义预先把会被反向的样条**精确**反转（极点/节点/权重），几何
-        // 集合不变、索引与约束引用不变。详见 sketch-loop-topology.ts。
+        // 集合不变、索引不变；样条端点 start/end 互换后，引用该样条端点的约束
+        // 同步交换 start↔end（qq 2026-12-22：不换会让求解器把邻边接到错端，
+        // 仍报 E_PROFILE_OPEN）。详见 sketch-loop-topology.ts。
+        const oriented = orientSplinesAndConstraints(inputs.geoms, inputs.constraints);
         const { geoms: emitGeoms, constraints: emitConstraints } =
-          declareRadianDimensions(orientSplinesForClosure(inputs.geoms), inputs.constraints);
+          declareRadianDimensions(oriented.geoms, oriented.constraints);
         const sketchCall: CadCall = {
           out: v, op: 'cad.createSketch', source: name, inputs: [],
           params: {
@@ -632,6 +658,29 @@ export function generateModel(
           ?? (verdict?.level === 'L0' && (verdict.loopCount === 0 || (contours && contours.length === 0))
             ? 'sketch-solved-no-closed-loop'
             : contours ? 'sketch-not-solved' : 'sketch-no-contours');
+        // 参数化草图不可得时（开口多链 / 外部引用无法投影 / 投影无闭环 / 求解失败），
+        // FCStd 仍存有该草图的精确求解 Shape（*.Shape.brp）。直接按冻结 Shape 导入，
+        // 至少让下游（sweep/loft/surface/或仅作为展示曲线）拿到真实边线，不把
+        // 一个纯曲线草图降级成 gap。仅当 Shape 资产确实存在且非空时走此路。
+        const skAsset = shapeBrpFile(obj);
+        if (shapeCarriers?.has(name) && skAsset) {
+          const v = emitVar(name);
+          variables.set(name, v);
+          const asset = skAsset.replace(/^.*[/\\]/, '').replace(/\.brp$/i, '');
+          const assetCall: CadCall = {
+            out: v, op: 'cad.import_brep', source: name, inputs: [],
+            params: { asset },
+          };
+          calls.push(assetCall);
+          openSketchNames.add(name);
+          frozenSketchNames.add(name);
+          results.push({
+            name, type: obj.type, variable: v, calls: [assetCall], disposition: 'translated',
+            reason: `shape-asset: sketch-fallback(${reason})`,
+            sketch: verdict,
+          });
+          continue;
+        }
         results.push({
           name, type: obj.type, calls: [], disposition: 'baked',
           reason, sketch: verdict,
@@ -752,6 +801,18 @@ export function generateModel(
       results.push({ name, type: obj.type, calls: [], disposition: 'preserved-only', reason: 'structural' });
       continue;
     }
+    if (multiTransformOwned.has(name)) {
+      results.push({ name, type: obj.type, calls: [], disposition: 'preserved-only', reason: 'multi-transform-child' });
+      continue;
+    }
+    // 冻结 Shape 成员缺失/0 字节的对象（空 ShapeBinder、失效 Tip 的 Hole /
+// SubtractivePipe003、孤立 Comb 等）：FreeCAD 保存态本身 invalid，不参与
+// 有效建模链；记 preserved-only 不再当 gap，若下游真的引用它则 inputVar
+// 缺失会自然产生显式 gap。与上一行 ShapeBinder 处理合并。
+    if (brokenShapeAssets?.has(name)) {
+      results.push({ name, type: obj.type, calls: [], disposition: 'preserved-only', reason: 'empty-shape-asset' });
+      continue;
+    }
 
     // Sketches are now real face variables (see the Sketcher::SketchObject
     // branch above), so every dependency that resolves to one flows through.
@@ -760,9 +821,6 @@ export function generateModel(
     // was emitted (and registered) above, so the translator can statically
     // suppress its own profile `cad.place` for already-framed sketches.
     const verdict = translateObject(obj, (dep) => {
-      if (process.env.FAIJS_DEBUG_VAR) {
-        console.error(`[dbg] ${name} asks for ${dep} -> ${variables.get(dep) ?? chainVar.get(dep) ?? 'UNDEF'}`);
-      }
       // GOTCHA (test_geomop corpus, 2026-09-20): a dependency on a Body
       // CONTAINER (Part::Cut with Tool→Body) resolves against the Body's
       // accumulated chain head, not `variables` — the container name is
@@ -773,10 +831,9 @@ export function generateModel(
       (key) => variables.get(key),
       openSketchNames,
       // C3-D7: 同侧跨度（Length2<0）的偏移方向需与 M8.3 的帧判定同源。
-      placements);
-    if (process.env.FAIJS_DEBUG_VAR && verdict.kind !== 'translated') {
-      console.error(`[dbg] ${name} (${obj.type}) -> ${verdict.kind} ${verdict.reason ?? ''}`);
-    }
+      placements,
+      solidlessShapeAssets,
+      frozenSketchNames);
     node.verdict = verdict;
     if (verdict.kind === 'translated') {
       // assign each output a stable var derived from its source object name
@@ -1076,7 +1133,16 @@ export function generateModel(
       // both the local and the placed copies (~2× bboxDiag, ~5× volume).
       const body = memberToBody.get(name);
       const isSubtractive = isSubtractiveFeatureType(obj.type);
-      if (body) {
+      // qq 2026-12-22: a Body member that is only an imported NON-SOLID frozen
+      // shape (SubShapeBinder referencing faces/surfaces) is support/reference
+      // geometry. FreeCAD does not fuse it into the Body solid, and OCCT
+      // rejects `fuse(solid, faces)` outright (`kernel fuse failed`) — leave
+      // the chain untouched so the next solid feature becomes/extends the head.
+      const solidlessReference =
+        solidlessShapeAssets?.has(name) === true &&
+        verdict.calls.length === 1 &&
+        verdict.calls[0]!.op === 'cad.import_brep';
+      if (body && !solidlessReference) {
         const prev = chainVar.get(body);
         // UpToLast/UpToFirst: FreeCAD's "up to" support is the Body's ACCUMULATED
         // shape, NOT only the immediate BaseFeature link — retarget the kernel
@@ -1179,6 +1245,16 @@ export function generateModel(
           verdict.calls.length === 1 &&
           verdict.calls[0]!.op === 'cad.import_brep' &&
           (verdict.calls[0]!.params as { asset?: unknown } | undefined)?.asset === `${obj.name}.Shape`
+        ) {
+          chainVar.set(body, featureVar);
+        } else if (
+          // PartDesign 特征的冻结 `.Shape` 一样是累积体；shape-asset 兜底
+          // （如 MultiTransform / 缺原件的阵列）导入它就是新链头，绝不能
+          // 再 union 旧链头（否则整条前序几何被叠两遍）。
+          obj.type.startsWith('PartDesign::') &&
+          verdict.calls.length === 1 &&
+          verdict.calls[0]!.op === 'cad.import_brep' &&
+          verdict.reason?.startsWith('shape-asset') === true
         ) {
           chainVar.set(body, featureVar);
         } else if (isSubtractive && verdict.calls.at(-1)!.op === 'cad.subtract' && verdict.calls.at(-1)!.inputs.includes(prev)) {
@@ -1614,6 +1690,22 @@ export function generateModel(
     // double the same solid in the aggregate compound (M9.4 / M-B1: a single
     // chain routed main yet re-emitted home).
     const clonedIntoBodies = new Set<string>();
+    // Truth's InList consumption includes links from Body-owned features. A
+    // loose main call that some Body module consumes (as op input or
+    // docConsumes) is an intermediate, not a product root — otherwise frozen
+    // fallback links disappear from main's graph and the intermediate gets
+    // compounded a second time (绿松石吊坠案例: candidate 2 solids vs truth 1).
+    const bodyConsumed = new Set<string>();
+    // Body.Group members consume their document links too, even when DCE
+    // removed the member's call from the Body module (a SubShapeBinder in the
+    // Body group can reference an external Fillet001; truth InList consumes it).
+    for (const obj of doc.objects) {
+      const b = memberToBody.get(obj.name);
+      if (b === undefined || !bodiesWithGeo.has(b)) continue;
+      const refs: string[] = [];
+      for (const prop of obj.properties.values()) collectLinkValues(prop, refs);
+      for (const ref of refs) if (ref !== obj.name) bodyConsumed.add(ref);
+    }
     for (const b of bodiesWithGeo) {
       const bodyCalls = perBody.get(b) ?? [];
       // terminal: alias the chain head so the aggregate entry has a stable,
@@ -1647,6 +1739,60 @@ export function generateModel(
         ...bodyPlaceCalls,
         { out: termName, op: 'identity', source: b, inputs: [termInput], params: {} } as CadCall,
       ];
+      {
+        // qq 2026-12-22: static dead-call elimination inside a Body module.
+        // A frozen-shape fallback later in the chain severs its upstream
+        // inputs; those old chain statements are never consumed by the
+        // Body terminal. Eager execution still ran them (e.g. 改锥一字's dead
+        // boolean on a 6-copy pattern / 电磁线圈's unused 50-copy pattern)
+        // and the WASM kernel hung on unrelated dead geometry. Keep only
+        // statements reachable from the module terminal, plus vars referenced
+        // by other modules (cross-Body/main consumers).
+        const byOut = new Map<string, CadCall>();
+        for (const c of withTerminal) byOut.set(c.out, c);
+        const externalRefs = new Set<string>();
+        for (const c of calls) {
+          const owner = assigned.get(c.out) ?? (mainOuts.has(c.out) ? 'main' : undefined);
+          if (owner === undefined || owner === b) continue;
+          for (const ref of inputsOf(c)) {
+            const mapped = headToTerminal.get(ref) ?? ref;
+            if (assigned.get(mapped) === b) externalRefs.add(mapped);
+          }
+        }
+        const keep = new Set<string>([termName]);
+        const queue: string[] = [termName];
+        while (queue.length > 0) {
+          const out = queue.pop()!;
+          if (externalRefs.has(out)) keep.add(out);
+          const c = byOut.get(out);
+          if (!c) continue;
+          for (const ref of inputsOf(c)) {
+            if (!keep.has(ref)) {
+              keep.add(ref);
+              queue.push(ref);
+            }
+          }
+        }
+        for (const ref of externalRefs) {
+          if (keep.has(ref)) continue;
+          keep.add(ref);
+          queue.push(ref);
+        }
+        while (queue.length > 0) {
+          const out = queue.pop()!;
+          const c = byOut.get(out);
+          if (!c) continue;
+          for (const ref of inputsOf(c)) {
+            if (!keep.has(ref)) {
+              keep.add(ref);
+              queue.push(ref);
+            }
+          }
+        }
+        const pruned = withTerminal.filter((c) => keep.has(c.out));
+        withTerminal.length = 0;
+        withTerminal.push(...pruned);
+      }
       // D4a/D4a-2 (SEC_FREE_IDENT corpus, 2026-10-02): this Body's calls may
       // consume a var that lives in ANOTHER Body module. D4a bound those with
       // a named import — but A-9 says a shape consumed INSIDE its owning
@@ -1708,6 +1854,10 @@ export function generateModel(
       for (const c of withTerminal) {
         ensureReemits(inputsOf(c));
         finalCalls.push(c);
+      }
+      for (const c of finalCalls) {
+        for (const ref of inputsOf(c)) bodyConsumed.add(ref);
+        for (const d of c.docConsumes ?? []) bodyConsumed.add(d);
       }
       files.push({
         path: `model/${b}.fai.js`,
@@ -1832,6 +1982,7 @@ export function generateModel(
     // mirror/clone source exception, profile carriers excluded — then compound
     // the surviving roots together with the (unconsumed) Body terminals.
     const mainConsumed = new Set<string>();
+    const mainDocConsumed = new Set<string>();
     const mainOpConsumers = new Map<string, Set<string>>();
     for (const c of finalMain) {
       for (const ref of inputsOf(c)) {
@@ -1839,7 +1990,10 @@ export function generateModel(
         if (!mainOpConsumers.has(ref)) mainOpConsumers.set(ref, new Set());
         mainOpConsumers.get(ref)!.add(c.op);
       }
-      for (const d of c.docConsumes ?? []) mainConsumed.add(d);
+      for (const d of c.docConsumes ?? []) {
+        mainConsumed.add(d);
+        mainDocConsumed.add(d);
+      }
     }
     const isMainRoot = (c: CadCall): boolean => {
       if (PROFILE_OPS.has(c.op)) return false;
@@ -1848,7 +2002,20 @@ export function generateModel(
       // Re-emitted into a Body module = that Body's internal chain, already
       // represented by the terminal import; never a second aggregate member.
       if (clonedIntoBodies.has(c.out)) return false;
+      // Consumed by a Body feature (op input or document link) = intermediate,
+      // exactly like truth's InList consumption.
+      if (bodyConsumed.has(c.out)) return false;
+      // A feature inside a PartDesign::Body is consumed by the Body as a whole
+      // (truth pick_roots: Body.OutList marks all Group features consumed),
+      // even when DCE pruned its call from the Body module after a frozen
+      // terminal fallback.
+      const ownerBody = memberToBody.get(c.source);
+      if (ownerBody !== undefined && bodiesWithGeo.has(ownerBody)) return false;
       if (!mainConsumed.has(c.out)) return true;
+      // A document-link consumer unconditionally hides its target (even if the
+      // only op consumer is a mirror — Surface consumed by Connect001, whose
+      // mirror source is no longer a root).
+      if (mainDocConsumed.has(c.out)) return false;
       const ops = mainOpConsumers.get(c.out);
       return !!ops && ops.size > 0 && [...ops].every((op) => MIRROR_SOURCE_OPS.has(op));
     };
@@ -2029,7 +2196,10 @@ function collectShapeObjectLinkRefs(doc: FcstdDocument): Set<string> {
   ]);
   const walk = (p: FcstdProperty): void => {
     if (p.tagName === 'Link' && p.attributes.value) refs.add(p.attributes.value);
+    if (p.tagName === 'Link' && p.attributes.obj) refs.add(p.attributes.obj);
     if (p.tagName === 'LinkSub' && p.attributes.value) refs.add(p.attributes.value);
+    if (p.tagName === 'LinkSub' && p.attributes.obj) refs.add(p.attributes.obj);
+    if ((p.tagName === 'XLink' || p.tagName === 'XLinkSub') && p.attributes.name) refs.add(p.attributes.name);
     if (
       p.tagName === 'Object' &&
       p.attributes.name &&

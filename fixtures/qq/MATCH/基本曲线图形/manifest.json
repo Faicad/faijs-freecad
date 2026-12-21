@@ -1,0 +1,21 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "基本曲线图形"
+    },
+    {
+      "id": "BodyBottom",
+      "entry": "model/BodyBottom.fai.js",
+      "label": "BodyBottom"
+    }
+  ],
+  "source": {
+    "file": "基本曲线图形.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  }
+}

@@ -94,11 +94,19 @@
       "name": "Cut",
       "type": "Part::Cut",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: cut-nonsolid",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape5.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape5.brp",
+        "sha256": "0e7912f2088569ea43dbd120209ba4d65d96437d1f2860a992a4f0f540721ba5",
+        "l1Attempt": "Part::Cut has no structural parameterisation path in this converter (reason: shape-asset: cut-nonsolid)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "Face",

@@ -1,0 +1,26 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "智能戒指原型"
+    },
+    {
+      "id": "Body",
+      "entry": "model/Body.fai.js",
+      "label": "Body"
+    },
+    {
+      "id": "Body001",
+      "entry": "model/Body001.fai.js",
+      "label": "Body001"
+    }
+  ],
+  "source": {
+    "file": "智能戒指原型.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  }
+}
