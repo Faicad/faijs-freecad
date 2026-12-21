@@ -342,14 +342,14 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
             }
           }
           if (projectionUnsafe) {
-            // Downgrade to L2 so codegen bakes the sketch (no cad.createSketch
-            // emission) and drop the contour entry so the N-4.4 remap domain
-            // check does not treat this sketch as contour-emitted.
+            // 投影后弧端点漂移出 JOIN_TOL ⇒ 运行期 `cad.createSketch` 必然 E_SKETCHC_NO_CONTOUR。
+            // 不进入参数化路径（不写 sketchInputs），但保留求解轮廓走既有 A5 死轮廓回退
+            // `cad.profile`（convert-time 静态决定，几何即 FCStd 已解算轮廓，L2 rebuilt）。
             sketchVerdict.set(obj.name, {
-              level: 'L2',
+              ...verdict,
               reason: `sketch-projected-no-closed-loop: ${projectionUnsafe}`,
+              loopCount: contours.length,
             });
-            sketchContours.delete(obj.name);
             continue;
           }
           sketchInputs.set(obj.name, { geoms, constraints: proj.constraints, external });

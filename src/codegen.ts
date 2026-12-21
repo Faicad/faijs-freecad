@@ -488,6 +488,7 @@ export function generateModel(
         !openChainIsContinuous(inputs.geoms)) {
         const openContour = openWireContour(inputs.geoms);
         if (openContour) {
+          openSketchNames.add(name);
           const v = emitVar(name);
           variables.set(name, v);
           // Identity → plain XY, emitted explicitly: `cad.sketchOnPlane`'s

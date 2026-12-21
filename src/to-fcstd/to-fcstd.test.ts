@@ -411,7 +411,7 @@ const c = cad.copy(b)
     expect(tv.problems).toEqual([]);
 
     const wedge = await convertFaijsToFcstd(
-      `const w = cad.wedge({ width: 30, height: 20, angleRad: DEGREE(60), length: 10 })\n`, { label: 'wedge' });
+      `const w = cad.wedge({ width: 30, height: 20, angle: DEGREE(60), length: 10 })\n`, { label: 'wedge' });
     expect(wedge.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Extrusion', 'Part::Compound']);
     const wv = await verifyWithFreeCad(wedge.bytes, wedge.expected);
     expect(wv.ran).toBe(true);
@@ -1253,9 +1253,9 @@ let asm1 = cad.assembly({
   joints: [
     { type: 'revolute', parent: 'part0', child: 'part1',
       axis: { origin: [0, 0, 0], direction: [0, 0, 1] },
-      minDeg: -180, maxDeg: 180, valueDeg: 90 },
+      min: -180, max: 180, value: 90 },
   ],
-  drive: { part1: DEGREE(90) },
+  drive: { part1: 90 },
 })
 asm1.solve()
 `;
@@ -2201,4 +2201,56 @@ const v = cad.volume(b)
     expect(v.ran).toBe(true);
     expect(v.problems).toEqual([]);
   }, 180000);
+});
+
+describe('对象形基本体 / 本地模块打包 / place 缓存', () => {
+  it('box/cylinder 对象形 + at 锚点 → Placement 生效，FreeCAD 重算一致', async () => {
+    const code = `const b = cad.box({ width: 10, depth: 20, height: 30, at: [5, 6, 7] })
+const c = cad.cylinder({ radius: 4, height: 12, at: [15, 16, 7] })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'obj-prim' });
+    expect(res.ledger.gaps).toEqual([]);
+    const box = res.model.nodes.find((n) => n.name === 'b')!;
+    expect(box.props.get('Placement')).toMatchObject({ tag: 'placement', value: { px: 5, py: 6, pz: 7 } });
+    expect(box.props.get('Length')).toMatchObject({ tag: 'float', value: 10 });
+    expect(box.props.get('Width')).toMatchObject({ tag: 'float', value: 20 });
+    expect(box.props.get('Height')).toMatchObject({ tag: 'float', value: 30 });
+    const cyl = res.model.nodes.find((n) => n.name === 'c')!;
+    expect(cyl.props.get('Placement')).toMatchObject({ tag: 'placement', value: { px: 15, py: 16, pz: 7 } });
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+  }, 180000);
+
+  it('本地 .fai.js 模块 import 静态展开 → Body 变量可转换并 FreeCAD 重算一致', async () => {
+    const main = `import { assembly } from './Body.fai.js'
+`;
+    const modules = {
+      './Body.fai.js': `const assembly = cad.box(10, 20, 30)
+`,
+    };
+    const res = await convertFaijsToFcstd(main, { label: 'multi-module', modules });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => n.type)).toEqual(['Part::Box']);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+  }, 180000);
+
+  it('本地模块缺失 → 显式 E_IMPORT 报错', async () => {
+    await expect(convertFaijsToFcstd(`import { x } from './Missing.fai.js'\n`, { modules: {} }))
+      .rejects.toThrow(/E_IMPORT/);
+  }, 30000);
+
+  it('place 原生父形状保留 Shape 缓存；import_brep 冻结体不写缓存', async () => {
+    const native = `const b = cad.box(10, 10, 10)
+const m = cad.mirror(b, { normal: [0, 1, 0], at: [0, 5, 0] })
+const p = cad.place(m, { rotation: [0, 0, 0, 1], position: [0, 10, 0] })
+`;
+    const res = await convertFaijsToFcstd(native, { label: 'place-cache' });
+    const p = res.model.nodes.find((n) => n.name === 'p')!;
+    expect(p.type).toBe('Part::Compound');
+    expect(p.brep).toBeTruthy();
+    expect(p.props.get('Shape')).toBeTruthy();
+  }, 30000);
 });

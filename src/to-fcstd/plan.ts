@@ -1299,7 +1299,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
     opts: Record<string, unknown>,
   ) => {
     const name = allocName(varName);
-    const props = baseProps(name, placementFromPnt(opts.pnt));
+    const anchorRaw = opts.pnt !== undefined ? opts.pnt : opts.at !== undefined ? opts.at : opts.center;
+    const props = baseProps(name, placementFromPnt(anchorRaw));
     for (const d of dims) {
       props.set(d.prop, fprops.length(d.value));
       if (d.paths) bindProp(name, d.prop, line, d.paths);
@@ -2193,47 +2194,94 @@ export function planFcstd(ctx: PlanContext): FcModel {
           continue;
         }
         case 'box': {
-          const w = num(positional[0], 'width');
-          const d = num(positional[1], 'depth');
-          const h = num(positional[2], 'height');
-          const opts = optionsFrom(positional, 3, named);
+          let rawW: unknown; let rawD: unknown; let rawH: unknown;
+          let opts: Record<string, unknown>;
+          let base = 'positional';
+          if (isPlainObject(positional[0])) {
+            opts = { ...(positional[0] as Record<string, unknown>), ...named };
+            rawW = opts.width; rawD = opts.depth; rawH = opts.height;
+            base = 'positional[0]';
+          } else {
+            rawW = positional[0] ?? named.width;
+            rawD = positional[1] ?? named.depth;
+            rawH = positional[2] ?? named.height;
+            opts = optionsFrom(positional, 3, named);
+          }
+          const w = num(rawW, 'width');
+          const d = num(rawD, 'depth');
+          const h = num(rawH, 'height');
           const v = singleOut(line);
           emitPrimitive(line, 'Part::Box', v, [
-            { prop: 'Length', value: w, paths: ['positional[0]'] },
-            { prop: 'Width', value: d, paths: ['positional[1]'] },
-            { prop: 'Height', value: h, paths: ['positional[2]'] },
+            { prop: 'Length', value: w, paths: [base === 'positional[0]' ? 'positional[0].width' : 'positional[0]'] },
+            { prop: 'Width', value: d, paths: [base === 'positional[0]' ? 'positional[0].depth' : 'positional[1]'] },
+            { prop: 'Height', value: h, paths: [base === 'positional[0]' ? 'positional[0].height' : 'positional[2]'] },
           ], opts);
           break;
         }
         case 'cylinder': {
-          const r = num(positional[0], 'radius');
-          const h = num(positional[1], 'height');
-          const opts = optionsFrom(positional, 2, named);
+          let rawR: unknown; let rawH: unknown;
+          let opts: Record<string, unknown>;
+          let objForm = false;
+          if (isPlainObject(positional[0])) {
+            opts = { ...(positional[0] as Record<string, unknown>), ...named };
+            rawR = opts.radius; rawH = opts.height;
+            objForm = true;
+          } else {
+            rawR = positional[0] ?? named.radius;
+            rawH = positional[1] ?? named.height;
+            opts = optionsFrom(positional, 2, named);
+          }
+          const r = num(rawR, 'radius');
+          const h = num(rawH, 'height');
           const v = singleOut(line);
           emitPrimitive(line, 'Part::Cylinder', v, [
-            { prop: 'Radius', value: r, paths: ['positional[0]'] },
-            { prop: 'Height', value: h, paths: ['positional[1]'] },
+            { prop: 'Radius', value: r, paths: [objForm ? 'positional[0].radius' : 'positional[0]'] },
+            { prop: 'Height', value: h, paths: [objForm ? 'positional[0].height' : 'positional[1]'] },
           ], opts);
           break;
         }
         case 'cone': {
-          const r1 = num(positional[0], 'radius1');
-          const r2 = num(positional[1], 'radius2');
-          const h = num(positional[2], 'height');
-          const opts = optionsFrom(positional, 3, named);
+          let rawR1: unknown; let rawR2: unknown; let rawH: unknown;
+          let opts: Record<string, unknown>;
+          let objForm = false;
+          if (isPlainObject(positional[0])) {
+            opts = { ...(positional[0] as Record<string, unknown>), ...named };
+            rawR1 = opts.radiusBottom ?? opts.bottomRadius ?? opts.radius1;
+            rawR2 = opts.radiusTop ?? opts.topRadius ?? opts.radius2;
+            rawH = opts.height;
+            objForm = true;
+          } else {
+            rawR1 = positional[0] ?? named.radiusBottom ?? named.bottomRadius ?? named.radius1;
+            rawR2 = positional[1] ?? named.radiusTop ?? named.topRadius ?? named.radius2;
+            rawH = positional[2] ?? named.height;
+            opts = optionsFrom(positional, 3, named);
+          }
+          const r1 = num(rawR1, 'radiusBottom');
+          const r2 = num(rawR2, 'radiusTop');
+          const h = num(rawH, 'height');
           const v = singleOut(line);
           emitPrimitive(line, 'Part::Cone', v, [
-            { prop: 'Radius1', value: r1, paths: ['positional[0]'] },
-            { prop: 'Radius2', value: r2, paths: ['positional[1]'] },
-            { prop: 'Height', value: h, paths: ['positional[2]'] },
+            { prop: 'Radius1', value: r1, paths: [objForm ? 'positional[0].radiusBottom' : 'positional[0]'] },
+            { prop: 'Radius2', value: r2, paths: [objForm ? 'positional[0].radiusTop' : 'positional[1]'] },
+            { prop: 'Height', value: h, paths: [objForm ? 'positional[0].height' : 'positional[2]'] },
           ], opts);
           break;
         }
         case 'sphere': {
-          const r = num(positional[0], 'radius');
-          const opts = optionsFrom(positional, 1, named);
+          let rawR: unknown;
+          let opts: Record<string, unknown>;
+          let objForm = false;
+          if (isPlainObject(positional[0])) {
+            opts = { ...(positional[0] as Record<string, unknown>), ...named };
+            rawR = opts.radius;
+            objForm = true;
+          } else {
+            rawR = positional[0] ?? named.radius;
+            opts = optionsFrom(positional, 1, named);
+          }
+          const r = num(rawR, 'radius');
           const v = singleOut(line);
-          emitPrimitive(line, 'Part::Sphere', v, [{ prop: 'Radius', value: r, paths: ['positional[0]'] }], opts);
+          emitPrimitive(line, 'Part::Sphere', v, [{ prop: 'Radius', value: r, paths: [objForm ? 'positional[0].radius' : 'positional[0]'] }], opts);
           break;
         }
         case 'torus': {
@@ -2277,27 +2325,14 @@ export function planFcstd(ctx: PlanContext): FcModel {
           let angle: number;
           if (isPlainObject(positional[0])) {
             opts = { ...positional[0], ...named } as Record<string, unknown>;
-            if (opts.angle !== undefined) fail('wedge-angle-legacy-field');
-            const hasDeg = opts.angleDeg !== undefined;
-            const hasRad = opts.angleRad !== undefined;
-            if (hasDeg && hasRad) fail('wedge-angle-unit-conflict');
-            if (!hasDeg && !hasRad) fail('wedge-angle-missing');
-            angle = hasDeg
-              ? (num(opts.angleDeg, 'wedge.angleDeg') * Math.PI) / 180
-              : num(opts.angleRad, 'wedge.angleRad');
+            angle = num(opts.angle ?? opts.angleRad, 'wedge.angle');
           } else {
             const tail = isPlainObject(positional[4]) ? (positional[4] as Record<string, unknown>) : {};
             opts = {
-              width: positional[0], height: positional[1], angleRad: positional[2], length: positional[3],
+              width: positional[0], height: positional[1], angle: positional[2], length: positional[3],
               ...tail, ...named,
             };
-            if (opts.angle !== undefined) fail('wedge-angle-legacy-field');
-            const hasDeg = opts.angleDeg !== undefined;
-            const hasRad = opts.angleRad !== undefined;
-            if (hasDeg && hasRad) fail('wedge-angle-unit-conflict');
-            angle = hasDeg
-              ? (num(opts.angleDeg, 'wedge.angleDeg') * Math.PI) / 180
-              : num(opts.angleRad, 'wedge.angleRad');
+            angle = num(positional[2] ?? named.angle ?? named.angleRad, 'wedge.angle');
           }
           const width = num(opts.width, 'wedge.width');
           const height = num(opts.height, 'wedge.height');
@@ -2599,9 +2634,13 @@ const length = num(opts.length, 'wedge.length');
           const name = allocName(v);
           const props = baseProps(name, placement);
           props.set('Links', fprops.linkList([ref]));
-          // 不写 Shape 缓存：Part::Compound 由 Links + Placement 重算；子形状自带 Location 时
-          // 局部几何并非 Location=0，缓存无法用单一顶层 Location 表达（如 import_brep + place）。
-          pushNode({ name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v });
+          // 原生父形状可写 Shape 缓存（FreeCAD 重算失败时仍保留有效 Shape，与原 FCStd 一样）；
+          // import_brep 冻结体的局部几何自带 Location，缓存无法用单一顶层 Placement 表达，保持只用 Links 重算。
+          const refNodeName = varToNode.get(ref);
+          const refNode = refNodeName ? nodes.find((n) => n.name === refNodeName) : undefined;
+          const omitCache = refNode?.fidelity === 'imported';
+          if (!omitCache) attachShapeCache(props, v, name);
+          pushNode({ name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: omitCache ? undefined : cacheBrep(v) });
           break;
         }
         case 'extrude': {

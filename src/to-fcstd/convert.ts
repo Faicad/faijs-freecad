@@ -12,6 +12,7 @@ import { validateModelSchema } from './schema.js';
 import { verifyFcstdDocument, verifyFcstdEntries } from './selfcheck.js';
 import type { FcLedger, FcModel, FcNode } from './ir.js';
 import { FcGapError } from './ir.js';
+import { bundleLocalModules } from './modules.js';
 
 export interface ConvertToFcstdOptions {
   /** 转换期参数覆盖（参数特化）。 */
@@ -26,6 +27,8 @@ export interface ConvertToFcstdOptions {
   assets?: AssetBytesMap;
   /** 宿主注册的自定义命名空间库（import 的库 binding，如 `{ mylib: { inc } }`）。 */
   libs?: HostLibs;
+  /** 本地 .fai.js 模块源码（相对路径 → 文本），用于展开 `import { x } from './Body.fai.js'`。 */
+  modules?: Record<string, string>;
 }
 
 export interface ConvertToFcstdResult {
@@ -117,7 +120,8 @@ function toObjectXml(n: FcNode): FcObjectXml {
  *   （Part::Feature 载体 + Shape 缓存 + op 语义 notes），未登记 op 显式 gap。
  */
 export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOptions = {}): Promise<ConvertToFcstdResult> {
-  const frontend = analyzeFaijs(code, { params: opts.params, libs: opts.libs });
+  const entryCode = bundleLocalModules(code, opts.modules);
+  const frontend = analyzeFaijs(entryCode, { params: opts.params, libs: opts.libs });
   // 静态命名空间门禁：rehearsal 运行时宿主内置 cad / cad_mesh（以及调用方注册的自定义库）；
   // 其它尚未装配端口的命名空间 → 转换期直接判显式 gap，不把运行期 SEC_FREE_IDENT 当普通失败。
   const wiredNamespaces = new Set(['cad', 'cad_mesh', ...Object.keys(opts.libs ?? {})]);
@@ -242,6 +246,14 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
     for (const t of toLocalize) {
       const local = localBreps.get(t.varName);
       if (!local) throw new Error(`faijs localization pass produced no BREP for ${t.varName}`);
+      if (!local.includes('Locations 0\n')) {
+        // 局部化结果仍带内部 Location（如 place 包着多实体 compound）：
+        // 单一顶层 Placement 无法注入，按原规则不写 Shape 缓存，交 FreeCAD 用 Links/参数重算。
+        t.node.brep = undefined;
+        t.node.props.delete('Shape');
+        t.node.notes = [...(t.node.notes ?? []), 'shape-cache-omitted:localized-brep-has-locations'];
+        continue;
+      }
       t.node.brep = applyBrepLocation(local, t.placement);
     }
   }

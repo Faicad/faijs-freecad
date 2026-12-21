@@ -105,16 +105,22 @@ for (const file of files) {
     const code = new TextDecoder().decode(codeBytes);
     // 容器内 assets/*.brp 作为 import_brep 的资产表传入（key 为去目录去扩展名的 asset 名）。
     const assets = {};
+    const modules = {};
     const entries = members instanceof Map ? [...members.entries()] : Object.entries(members);
     for (const [k, v] of entries) {
       if (typeof k === 'string' && /^assets\/.+\.(?:brp|brep)$/i.test(k)) {
         const u8 = v instanceof Uint8Array ? v : new Uint8Array(v);
         assets[basename(k).replace(/\.(?:brp|brep)$/i, '')] = u8;
+      } else if (typeof k === 'string' && /^model\/.+\.fai\.js$/i.test(k) && k !== 'model/main.fai.js') {
+        const rel = k.slice('model/'.length);
+        const text = new TextDecoder().decode(v instanceof Uint8Array ? v : new Uint8Array(v));
+        modules[rel] = text;
+        modules[`./${rel}`] = text;
       }
     }
     let res;
     try {
-      res = await convertFaijsToFcstd(code, { label: basename(file, '.FCStd'), assets });
+      res = await convertFaijsToFcstd(code, { label: basename(file, '.FCStd'), assets, modules });
     } catch (e) {
       if (e instanceof FcGapError) {
         stats.gapFiles++;
