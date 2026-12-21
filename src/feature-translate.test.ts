@@ -1870,6 +1870,41 @@ describe('M6.1 Fillet / Chamfer (edge anchors via cad.edgeRef)', () => {
     expect(translateObject(bare, dep)).toMatchObject({ kind: 'baked', reason: 'fillet-non-edge-sub' });
   });
 
+  // G3-2o（2026-12-21，fixtures/library 033 Fillet002）：dressup 的 Base 是
+  // 实例生成式变换特征（PartDesign::Mirrored/Pattern…）时，其运行期重建体的边
+  // 枚举序不被静态血缘锚定（edge-remap 只能取冻结 Shape、映射恒等），序号漂移
+  // 不可检出。033 实测 live fillet(Mirrored, EdgeN=71) 差真值 ~1.6e-3；回退到
+  // 自身冻结 `.Shape`（truth 采集口径）后 worst 2.7e-8。有 .brp 走 import，
+  // 无 .brp 诚实 bake。
+  it('G3-2o: dressup on a transformed Base (Mirrored/Pattern) falls back to frozen Shape', () => {
+    const mirrored = obj('PartDesign::Mirrored', 'Mirrored', []);
+    const cases = [
+      ['PartDesign::Fillet', 'F', 'fillet', prop('Radius', { name: 'Float', attrs: { value: '0.2' } })],
+      ['PartDesign::Chamfer', 'C', 'chamfer', prop('Size', { name: 'Float', attrs: { value: '0.2' } })],
+      ['Part::Fillet', 'LF', 'fillet', prop('Radius', { name: 'Float', attrs: { value: '0.2' } })],
+      ['Part::Chamfer', 'LC', 'chamfer', prop('Size', { name: 'Float', attrs: { value: '0.2' } })],
+    ] as const;
+    for (const [type, name, kind, sizeProp] of cases) {
+      const withBrp = obj(type, name, [
+        base('Mirrored', ['Edge71']),
+        sizeProp,
+        prop('Shape', { name: 'Part', attrs: { file: `${name}.Shape.brp` } }),
+      ]);
+      const r = translateObject(withBrp, () => 'Mirrored', [mirrored, withBrp], new Set([name]));
+      expect(r).toMatchObject({
+        kind: 'translated',
+        reason: `shape-asset: ${kind}-transformed-base:PartDesign::Mirrored fallback`,
+      });
+      if (r.kind === 'translated') {
+        expect(r.calls[0]).toMatchObject({ op: 'cad.import_brep', params: { asset: `${name}.Shape` } });
+      }
+      // 无冻结 Shape → 诚实 bake（不静默重放）
+      const bare = obj(type, name + 'Bare', [base('Mirrored', ['Edge71']), sizeProp]);
+      expect(translateObject(bare, () => 'Mirrored', [mirrored, bare]))
+        .toMatchObject({ kind: 'baked', reason: `${kind}-transformed-base:PartDesign::Mirrored` });
+    }
+  });
+
   // P1.5 GOTCHA (DIP 28 corpus, 2026-09-28): Transformed features
   // (LinearPattern/PolarPattern/Part::Mirroring) sometimes serialize NEITHER
   // Source NOR Originals (LinkList count=0) — the patterned feature is implied

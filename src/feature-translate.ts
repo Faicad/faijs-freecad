@@ -482,6 +482,23 @@ const PATTERN_DATUM_TYPES = new Set([
 ]);
 
 /**
+ * G3-2o（2026-12-21，fixtures/library 033 Fillet002）：dressup（Fillet/Chamfer）
+ * 的 Base 是「实例生成式变换」特征时，其运行期重建体的边枚举序不被任何静态血缘
+ * 锚定——edge-remap 对这类 base 只能取到冻结 Shape，映射退化为恒等，序号漂移
+ * 不可检出。033 实测 `fillet(PartDesign::Mirrored, EdgeN=71)` 与真值差 ~1.6e-3
+ * （体积），回退导入该 dressup 自身冻结 `.Shape` 后 worst 2.7e-8（真值口径）。
+ * 冻结 Shape 即 truth 采集对象，故直接回退、不赌序号；参数化重放仅在 Base 是
+ * 稳定可重建特征（Pad/Pocket/Revolution/布尔树…）时保留。
+ */
+const TRANSFORMED_DRESSUP_BASE_TYPES = new Set([
+  'PartDesign::Mirrored',
+  'Part::Mirroring',
+  'PartDesign::MultiTransform',
+  'PartDesign::LinearPattern',
+  'PartDesign::PolarPattern',
+]);
+
+/**
  * H7 (hole_puzzle corpus, 2026-09-20): marker input for a subtract whose base
  * is implied by the Body's feature order (no explicit BaseFeature property).
  * Codegen retargets this at the chain head when folding the feature into its
@@ -4045,6 +4062,10 @@ export function translateObject(
       // 与运行期序不是一回事。铁律禁止赌序号 ⇒ 直接导入该特征自身的冻结
       // `.Shape`（FCStd 保存态即 FreeCAD 显示口径、也正是真值采集口径）。
       const fBaseObj = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
+      // G3-2o：Base 是实例生成式变换特征（Mirrored/Pattern…）⇒ 冻结 Shape。
+      if (fBaseObj && TRANSFORMED_DRESSUP_BASE_TYPES.has(fBaseObj.type)) {
+        return frozenShapeFallback(obj, shapeCarriers, `fillet-transformed-base:${fBaseObj.type}`);
+      }
       const fIdx = docObjects ? docObjects.indexOf(obj) : -1;
       const fSharedBaseDressup = base && docObjects && fIdx >= 0 && docObjects.some((o, i) => {
         if (i >= fIdx) return false;
@@ -4129,6 +4150,10 @@ export function translateObject(
       // Fillet/Chamfer）的运行期 edgeRef 枚举序不可静态预测，改为导入该特征
       // 自身冻结 `.Shape`（见上）。
       const chBaseObjType0 = base ? docObjects?.find((o) => o.name === base.obj)?.type : undefined;
+      // G3-2o：与 PartDesign::Fillet 分支同因——变换特征 Base 的边序不可静态锚定。
+      if (chBaseObjType0 && TRANSFORMED_DRESSUP_BASE_TYPES.has(chBaseObjType0)) {
+        return frozenShapeFallback(obj, shapeCarriers, `chamfer-transformed-base:${chBaseObjType0}`);
+      }
       const chIdx = docObjects ? docObjects.indexOf(obj) : -1;
       const chSharedBaseDressup = base && docObjects && chIdx >= 0 && docObjects.some((o, i) => {
         if (i >= chIdx) return false;
@@ -4232,6 +4257,11 @@ export function translateObject(
       const chBase = propLink(obj, 'Base');
       const chBaseVar = chBase ? inputVar(chBase) : undefined;
       if (!chBaseVar) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-missing-base');
+      // G3-2o：Part-workbench 倒角的变换特征 Base 同理（见 PartDesign::Fillet 分支）。
+      const chLooseBaseType = chBase ? docObjects?.find((o) => o.name === chBase)?.type : undefined;
+      if (chLooseBaseType && TRANSFORMED_DRESSUP_BASE_TYPES.has(chLooseBaseType)) {
+        return frozenShapeFallback(obj, shapeCarriers, `chamfer-transformed-base:${chLooseBaseType}`);
+      }
       const chBaseObj = chBase ? docObjects?.find((o) => o.name === chBase) : undefined;
       if (chBaseObj && !chBaseObj.type.startsWith('PartDesign::') && shapeCarriers?.has(obj.name)) {
         return frozenShapeFallback(obj, shapeCarriers, `chamfer-non-partdesign-base:${chBaseObj.type}`);
@@ -4278,6 +4308,11 @@ export function translateObject(
       const fBase = propLink(obj, 'Base');
       const fBaseVar = fBase ? inputVar(fBase) : undefined;
       if (!fBaseVar) return frozenShapeFallback(obj, shapeCarriers, 'fillet-missing-base');
+      // G3-2o：Part-workbench 圆角的变换特征 Base 同理（033 Fillet002 即此例）。
+      const fLooseBaseType = fBase ? docObjects?.find((o) => o.name === fBase)?.type : undefined;
+      if (fLooseBaseType && TRANSFORMED_DRESSUP_BASE_TYPES.has(fLooseBaseType)) {
+        return frozenShapeFallback(obj, shapeCarriers, `fillet-transformed-base:${fLooseBaseType}`);
+      }
       const fBaseObj = fBase ? docObjects?.find((o) => o.name === fBase) : undefined;
       if (fBaseObj && !fBaseObj.type.startsWith('PartDesign::') && shapeCarriers?.has(obj.name)) {
         return frozenShapeFallback(obj, shapeCarriers, `fillet-non-partdesign-base:${fBaseObj.type}`);
