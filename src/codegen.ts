@@ -119,6 +119,27 @@ function depsOf(obj: FcstdDocument['objects'][number]): string[] {
 }
 
 /**
+ * G3-2m：FC **加载期丢弃**的自指 Context SubShapeBinder。
+ *
+ * fixtures/library 078/079 实证（XML-vs-runtime diff）：`Part::SubShapeBinder`
+ * 的 `Context` 是 `App::PropertyXLink`，其 `sub` 指向自己时在 FC 重载时被静默
+ * 丢弃——078 `<XLink name="Body" sub="Import."/>`、079 `(Part,'Body.Import.')` /
+ * `(Body023,'Import001.')`，三者 sub 去尾点的最后一段都等于对象自身 Name，且
+ * runtime `doc.Objects` 里该对象 MISSING。转换器若把它当 Body chain 成员，会
+ * 导入它的冻结 `.brp`（078 Import.Shape.brp）把体积凭空放大 ~625（候选
+ * 642.67 vs 真值 18.0 量级）。判据只认「sub 最后一段 == 自身 Name」这一种自指
+ * 形态；正常 binder（sub 末段是别的对象名）不受影响。
+ */
+export function isSelfReferentialBinder(obj: FcstdDocument['objects'][number]): boolean {
+  if (obj.type !== 'Part::SubShapeBinder') return false;
+  const xlink = obj.properties.get('Context')?.children.find((c) => c.tagName === 'XLink');
+  const sub = xlink?.attributes['sub'];
+  if (!sub) return false;
+  const leaf = sub.replace(/\.*$/, '').split('.').pop() ?? '';
+  return leaf.length > 0 && leaf === obj.name;
+}
+
+/**
  * GOTCHA (PadTest V6 failure): a `PartDesign::Body`'s feature list lives in
  * DIFFERENT properties depending on the FreeCAD version —
  *   - modern (0.19+): `Model` (App::PropertyLinkList), ordered
@@ -127,15 +148,26 @@ function depsOf(obj: FcstdDocument['objects'][number]): string[] {
  * empty list → no same-Body chaining → features degrade to a loose
  * `cad.group` of overlapping siblings (PadTest rebuilt volume ≈ 5.2× the Tip's,
  * bboxDiag ≈ 2×). Prefer `Model`, fall back to `Group`.
+ *
+ * `objects`（可选）用于剔除 FC 加载期丢弃的自指 Context SubShapeBinder
+ * （{@link isSelfReferentialBinder}）——它们在 XML 的 Model/Group 里还在，但
+ * runtime 已不存在，计入链会多算几何。调用方有 doc 时应始终传入。
  */
-export function bodyFeatureNames(obj: FcstdDocument['objects'][number]): string[] {
+export function bodyFeatureNames(
+  obj: FcstdDocument['objects'][number],
+  objects?: FcstdDocument['objects'],
+): string[] {
   for (const prop of ['Model', 'Group']) {
     const list = obj.properties.get(prop)?.children[0];
     if (!list) continue;
     const names: string[] = [];
     for (const link of list.children) {
       const v = link.attributes['value'];
-      if (v) names.push(v);
+      if (!v) continue;
+      // G3-2m：自指 Context binder 在 FC runtime 已被丢弃，绝不能进 Body 链。
+      const target = objects?.find((o) => o.name === v);
+      if (target && isSelfReferentialBinder(target)) continue;
+      names.push(v);
     }
     if (names.length > 0) return names;
   }
@@ -224,7 +256,7 @@ export function generateModel(
     for (const d of depsOf(obj)) {
       const target = byName.get(d);
       if (target?.type === 'PartDesign::Body') {
-        for (const m of bodyFeatureNames(target)) if (byName.has(m)) deps.add(m);
+        for (const m of bodyFeatureNames(target, doc.objects)) if (byName.has(m)) deps.add(m);
       } else {
         deps.add(d);
       }
@@ -259,7 +291,7 @@ export function generateModel(
   const groupSeq: string[] = [];
   for (const obj of doc.objects) {
     if (obj.type !== 'PartDesign::Body') continue;
-    for (const m of bodyFeatureNames(obj)) {
+    for (const m of bodyFeatureNames(obj, doc.objects)) {
       if (byName.has(m) && !groupSeq.includes(m)) groupSeq.push(m);
     }
   }
@@ -352,7 +384,7 @@ export function generateModel(
   const memberToBody = new Map<string, string>();
   for (const obj of doc.objects) {
     if (obj.type !== 'PartDesign::Body') continue;
-    for (const m of bodyFeatureNames(obj)) {
+    for (const m of bodyFeatureNames(obj, doc.objects)) {
       if (!memberToBody.has(m)) memberToBody.set(m, obj.name);
     }
   }
@@ -382,6 +414,15 @@ export function generateModel(
   for (const name of order) {
     const node = nodes.get(name)!;
     const obj = node.obj;
+
+    // G3-2m（fixtures/library 078/079）：自指 Context 的 SubShapeBinder 在 FC
+    // 重载时被静默丢弃（XML-vs-runtime diff：对象 MISSING）。它绝不能进翻译：
+    // 否则转换器会按「冻结 Shape 载体」导入它的 `.brp`，把体积凭空放大
+    // （078 Body 候选 +624.67）。Body 链侧另有 bodyFeatureNames 过滤兜底。
+    if (isSelfReferentialBinder(obj)) {
+      results.push({ name, type: obj.type, calls: [], disposition: 'preserved-only', reason: 'fc-dropped-self-referential-binder' });
+      continue;
+    }
 
     if (obj.type === 'Sketcher::SketchObject') {
       const verdict = sketchVerdict.get(name);

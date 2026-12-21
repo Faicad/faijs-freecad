@@ -140,9 +140,9 @@ for (const rel of targets) {
     const baseObj = doc.objects.find((o) => o.name === baseFeatureName);
     const baseBrpFile = baseObj ? shapeBrpFile(baseObj) : undefined;
     const ownerBody = doc.objects.find(
-      (o) => o.type === 'PartDesign::Body' && bodyFeatureNames(o).includes(baseFeatureName),
+      (o) => o.type === 'PartDesign::Body' && bodyFeatureNames(o, doc.objects).includes(baseFeatureName),
     );
-    const chainFeatureNames = ownerBody ? bodyFeatureNames(ownerBody) : [baseFeatureName];
+    const chainFeatureNames = ownerBody ? bodyFeatureNames(ownerBody, doc.objects) : [baseFeatureName];
     const looseTreeRoot = ownerBody ? undefined : looseTreeRootOf(baseFeatureName);
     const only = (baseRef.subs ?? [])
       .map((s) => /^Edge(\d+)$/.exec(s)?.[1])

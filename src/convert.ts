@@ -32,7 +32,7 @@ import { checkProductViability } from './product-viability.js';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { bodyFeatureNames } from './codegen.js';
 import { hasConstraintClosedLoop } from './sketch-loop-topology.js';
-import { extractContours, solveSketch, toFreeCadGeoms } from '@faicad/faijs/sketch';
+import { extractContours, solveSketch, toFreeCadGeoms, maxPointDistance } from '@faicad/faijs/sketch';
 import type { Contour } from '@faicad/faijs/sketch';
 import { fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs/sketch';
 import type { SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
@@ -336,19 +336,44 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
                 projectionUnsafe = `projected solve status=${projected.status}`;
               } else if (extractContours(toFreeCadGeoms(projected.geoms)).length === 0) {
                 projectionUnsafe = 'projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)';
+              } else {
+                // G3-2n（fixtures/library 079 Body023 Sketch041）：运行期重解用的
+                // 是**投影后**输入，投影可能被静默削弱（外部几何离散折线无法表达
+                // 「圆心」参考、InternalAlignment 直径类 refs 缺第三点被后端丢弃），
+                // 于是求解器在欠约束系统上给出「最小位移」解——草图整体漂移，
+                // 后续拉伸/切除的刀具变成开口薄壳，体积只掉一点点。转换期原始
+                // 约束的 solve 同样漂移，但那只影响 verdict 级别；真正致命的是
+                // 投影后解与落盘几何不一致。这里直接把投影解与存储几何比对
+                // （同一把尺：classifySketch 的 maxPointDistance / SKETCH_T1），
+                // 超差即判投影不安全，走 A5 死轮廓回退。
+                const drift = maxPointDistance(toFreeCadGeoms(projected.geoms), toFreeCadGeoms(geoms));
+                if (drift > SKETCH_T1) {
+                  projectionUnsafe = `projected solve drifted ${drift.toExponential(3)} from stored geometry`;
+                }
               }
             } catch (e) {
               projectionUnsafe = `projected solve threw: ${String((e as Error).message).slice(0, 80)}`;
             }
           }
           if (projectionUnsafe) {
-            // 投影后弧端点漂移出 JOIN_TOL ⇒ 运行期 `cad.createSketch` 必然 E_SKETCHC_NO_CONTOUR。
-            // 不进入参数化路径（不写 sketchInputs），但保留求解轮廓走既有 A5 死轮廓回退
-            // `cad.profile`（convert-time 静态决定，几何即 FCStd 已解算轮廓，L2 rebuilt）。
+            // 投影后弧端点漂移出 JOIN_TOL / 欠约束漂移 ⇒ 运行期 `cad.createSketch`
+            // 得不到授权几何。不进入参数化路径（不写 sketchInputs），改用 FCStd
+            // 落盘的已解算轮廓走既有 A5 死轮廓回退 `cad.profile`（convert-time
+            // 静态决定）。L1 的 verdict 不带轮廓，必须在此补提，否则 codegen 的
+            // `usable` 判据（level!==L2 && loopCount>0 && contours）不成立，草图
+            // 会退成 gap。
+            let baked: Contour[] = [];
+            try {
+              baked = extractContours(sk.geoms);
+            } catch {
+              baked = [];
+            }
+            if (baked.length > 0) sketchContours.set(obj.name, baked);
             sketchVerdict.set(obj.name, {
               ...verdict,
+              level: baked.length > 0 ? 'L1' : verdict.level,
               reason: `sketch-projected-no-closed-loop: ${projectionUnsafe}`,
-              loopCount: contours.length,
+              loopCount: baked.length,
             });
             continue;
           }
@@ -651,9 +676,9 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       // the chain the Base lives in (its Body's feature order); a Body-less
       // Part-workbench Base is a boolean tree — replay the whole tree (G3-2d)
       const ownerBody = doc.value.objects.find(
-        (o) => o.type === 'PartDesign::Body' && bodyFeatureNames(o).includes(baseFeatureName),
+        (o) => o.type === 'PartDesign::Body' && bodyFeatureNames(o, doc.value.objects).includes(baseFeatureName),
       );
-      const chainFeatureNames = ownerBody ? bodyFeatureNames(ownerBody) : [baseFeatureName];
+      const chainFeatureNames = ownerBody ? bodyFeatureNames(ownerBody, doc.value.objects) : [baseFeatureName];
       const looseTreeRoot = ownerBody ? undefined : looseTreeRootOf(baseFeatureName);
       // only the REFERENCED EdgeN ordinals need a unique match (R-C: the
       // full-30 uniqueness is over-conservative on symmetric geometry)

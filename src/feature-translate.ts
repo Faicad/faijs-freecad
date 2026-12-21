@@ -10,9 +10,10 @@
  * (statements sN, variables partN). Geometry values are already mm (D7).
  */
 import type { FcstdObject, FcstdProperty } from './document.js';
+import { parseSketchObject } from './sketch-parse.js';
 import { parseExpressionEngine, evalWithDoc, evalWithDocExpr, type ExpressionBinding } from './expressions.js';
 import type { ParamTable } from './params.js';
-import { type Placement, isIdentityPlacement, placementOf, planeBasis, quatToMatrix } from './placement.js';
+import { type Placement, applyPlacement, isIdentityPlacement, placementOf, planeBasis, quatToMatrix } from './placement.js';
 import { shapeBrpFile } from './external-geo.js';
 import { isNonModelingType } from './structural-types.js';
 import type { FilletEdgeEntry } from './fillet-edges.js';
@@ -461,6 +462,19 @@ const SUBTRACTIVE_TOOL_VAR_SUFFIX: Readonly<Record<string, string>> = {
 };
 
 /**
+ * G3-2k（2026-12-21，fixtures/library 078）：Transformed 特征的 `Originals`
+ * 偶尔混入基准/原点对象——078 Body023 的 Mirrored 是
+ * `Originals=[Pad002, XZ_Plane023]`。freecadcmd 实测该 datum 原件 0 solids、
+ * 对 AddSubShape 无任何贡献（Mirrored.AddSubShape 恰为 mirror(Pad002)）。
+ * 转换器若把这类条目当「原件未翻译」报 `original-baked-upstream` gap，会把整条
+ * 链判死；跳过它们即与 FC 的布尔语义一致（无实体材料可镜像/阵列）。
+ */
+const PATTERN_DATUM_TYPES = new Set([
+  'App::Origin', 'App::Plane', 'App::Line', 'App::Point',
+  'PartDesign::Plane', 'PartDesign::Line', 'PartDesign::Point',
+]);
+
+/**
  * H7 (hole_puzzle corpus, 2026-09-20): marker input for a subtract whose base
  * is implied by the Body's feature order (no explicit BaseFeature property).
  * Codegen retargets this at the chain head when folding the feature into its
@@ -797,6 +811,17 @@ export function resolveAxisRef(obj: FcstdObject, name: string): { axis: [number,
       // axis, falsely gapping the revolve (see Tapon/Caisson e2e regressions
       // from the R-8 table fix). MirrorPlane (below) already does this; bring
       // Revolution/Groove/LinearPattern/PolarPattern to parity.
+      // G3-2l（2026-12-21，fixtures/library 078/079）：ReferenceAxis 的 sub
+      // `"Axis"` 指草图的**基准轴线**——FreeCAD `Sketch.getAxis(i)` 返回的正是
+      // 草图的**构造几何**（受控实测：1 条构造线 → AxisCount=1，getAxis(0)
+      // 即该线；sub 'Axis' 旋转结果与 Edge1 逐位一致、无构造几何时报
+      // "Invalid shape name Axis"）。旧实现把 "Axis" 当未知名回落 +Z，XY 轮廓
+      // 绕法向空转成零厚度（078 Body011 revolve 运行时 bbox z=0）。
+      if (/^Axis$/i.test(sub)) {
+        const axisGeom = resolveSketchAxisGeometry(ls.obj);
+        if (axisGeom) return axisGeom;
+        return undefined; // 无构造轴线：显式不可解，绝不回落世界 +Z
+      }
       const local = sketchAxisLocal(sub);
       if (local) {
         const sketch = docContext?.find((o) => o.name === ls.obj);
@@ -866,6 +891,43 @@ function sketchAxisLocal(sub: string): [number, number, number] | undefined {
   if (/H_Axis/i.test(sub)) return [1, 0, 0];
   if (/N_Axis/i.test(sub)) return [0, 0, 1];
   return undefined;
+}
+
+/**
+ * G3-2l：`ReferenceAxis` sub `"Axis"` → 草图的构造基准线（`Sketch.getAxis(0)`）。
+ * FreeCAD 把草图构造几何暴露为 axis 列表（实测 AxisCount == 构造几何条数，
+ * 顺序一致），只取**第一条直线构造**；非直线/无构造线一律 undefined（显式
+ * 不可解）。方向与支点按草图 Placement 变换到世界系。
+ *
+ * GOTCHA（fixtures/library 078 Body011 实测）：支点是构造线**自身**的点经
+ * Placement 变换，不是 Placement 原点——`Sketch.getAxis(i)` 返回 `Base.Axis`
+ * （`Axis [Base=(-5,7.5,0), Direction=(10,0,0)]`，即带位置的构造线），旧实现
+ * 用 `at=plc.p` 会让绕线旋转变成绕草图原点旋转：078 Body011 候选体积
+ * 4.576326 vs 真值 0.072079（手工 `revolve(Sketch019,{axis:[1,0,0],
+ * axisPoint:[-5,7.5,0]})` 逐位复现真值）。
+ */
+function resolveSketchAxisGeometry(sketchName: string): { axis: [number, number, number]; at: [number, number, number] } | undefined {
+  const sketch = docContext?.find((o) => o.name === sketchName);
+  if (!sketch || sketch.type !== 'Sketcher::SketchObject') return undefined;
+  const parsed = parseSketchObject(sketch.properties.get('Geometry'), undefined, false);
+  const line = parsed.geoms.find((g) => g.construction && g.kind === 'line'
+    && Math.hypot(g.x2 - g.x1, g.y2 - g.y1) > 0);
+  if (!line || line.kind !== 'line') return undefined;
+  const plc = placementOf(sketch);
+  const m = quatToMatrix(plc.q);
+  const dx = line.x2 - line.x1, dy = line.y2 - line.y1;
+  const len = Math.hypot(dx, dy);
+  const local = [dx / len, dy / len, 0];
+  const axis: [number, number, number] = [
+    m[0]! * local[0]! + m[1]! * local[1]!,
+    m[3]! * local[0]! + m[4]! * local[1]!,
+    m[6]! * local[0]! + m[7]! * local[1]!,
+  ];
+  const mag = Math.hypot(...axis);
+  if (mag <= 0) return undefined;
+  // 轴支点 = 构造线起点（草图局部坐标）经 Placement 变换；绝不能用 plc.p。
+  const at = applyPlacement(plc, [line.x1, line.y1, 0]);
+  return { axis: [axis[0]! / mag, axis[1]! / mag, axis[2]! / mag], at };
 }
 
 /**
@@ -1198,6 +1260,10 @@ export function parseReferenceAxis(ref: string | undefined): { axis: [number, nu
  * a revolve axis); arcs/other kinds return undefined (explicit unsupported,
  * no silent fallback).
  *
+ * GOTCHA（2026-12-21）：支点是边**起点**经 Placement 变换，不是 Placement
+ * 原点——FreeCAD 的 EdgeN 轴同样带位置（草图平面内坐标）。旧实现 `at=plc.p`
+ * 只在草图 Placement 平移为 0 时侥幸正确。
+ *
  * @param sketchName - the linked sketch object name.
  * @param edgeOrdinal - 1-based edge ordinal from the `<Sub value="EdgeN"/>`.
  * @returns unit axis (sketch Placement applied) + axis base point, or
@@ -1234,7 +1300,7 @@ function resolveSketchEdgeAxis(sketchName: string, edgeOrdinal: number): { axis:
   ];
   const mag = Math.hypot(...axis);
   if (mag <= 0) return undefined;
-  const at: [number, number, number] = [plc.p[0], plc.p[1], plc.p[2]];
+  const at = applyPlacement(plc, [sx, sy, 0]);
   return { axis: [axis[0]! / mag, axis[1]! / mag, axis[2]! / mag], at };
 }
 
@@ -1574,6 +1640,9 @@ function planPatternOriginals(
   const out: PatternOriginalPlan[] = [];
   for (const name of names) {
     const type = docObjects?.find((o) => o.name === name)?.type ?? '';
+    // G3-2k：基准/原点原件不产生实体材料（078 实测 0 solids），FC 的布尔
+    // 变换对它们无操作——跳过，不得报 original-baked-upstream gap。
+    if (PATTERN_DATUM_TYPES.has(type)) continue;
     if (!isSubtractiveFeatureType(type)) {
       const v = inputVar(name);
       if (!v) return { gap: `original-baked-upstream:${name}` };
@@ -1608,6 +1677,9 @@ function planPatternOriginals(
     }
     return { gap: `subtractive-original-unsupported:${name}:${type}` };
   }
+  // G3-2k：全部原件都是基准/原点（0 solids）时阵列无任何材料可变换。此时
+  // emitPatternCalls 会产出零调用（特征等于空操作），显式 gap 更诚实。
+  if (out.length === 0) return { gap: 'originals-all-datum' };
   return { originals: out };
 }
 
