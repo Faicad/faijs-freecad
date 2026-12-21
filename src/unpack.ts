@@ -115,6 +115,37 @@ export function brpHasEmbeddedLocation(data: Uint8Array): boolean {
 }
 
 /**
+ * Does the .brp carry any FACE (surface) geometry?
+ *
+ * G-wire (2026-12-21, fixtures/library 015): a `Part::Extrusion`'s `Base` may be
+ * a frozen `Part::Feature` whose stored `.brp` is a pure WIRE (profile outline,
+ * e.g. `Surfaces 0 / Curves 12`). faijs `cad.extrude` requires a 2D face and
+ * throws E_EXTRUDE_NEEDS_FACE on such a base, so the caller must wrap it with
+ * `cad.faceFromWire` first. The BREP text census is reliable: the `Surfaces`
+ * section header is followed by its entry count (a wire shows `Surfaces 0`,
+ * any solid/face shows >0).
+ */
+export function brpHasFaces(data: Uint8Array): boolean {
+  const head = new TextDecoder('utf-8').decode(data);
+  const lines = head.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^Surfaces\s+(\d+)\s*$/.exec(lines[i]!.trim());
+    if (!m) continue;
+    // The next non-empty line is the entry count; fall back to the header value.
+    let count = Number(m[1]);
+    for (let j = i + 1; j < lines.length; j++) {
+      const t = lines[j]!.trim();
+      if (t === '') continue;
+      const n = Number(t);
+      if (Number.isFinite(n)) count = n;
+      break;
+    }
+    return count > 0;
+  }
+  return false;
+}
+
+/**
  * Extract the transform embedded in the .brp's FIRST location block, or
  * null when the block is absent/identity.
  *

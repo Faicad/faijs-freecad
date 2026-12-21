@@ -234,6 +234,12 @@ export function generateModel(
    *  prism verification). Threaded to translateObject; a `tier:'prism'` entry
    *  emits `cad.sketchOnPlane` + `cad.extrude` (L2 `rebuilt`). */
   partFeatureRebuilds?: ReadonlyMap<string, PartFeatureRebuild>,
+  /** G-wire (2026-12-21, fixtures/library 015): object names whose frozen
+   *  Shape `.brp` carries NO face geometry (`Surfaces 0` — a pure profile
+   *  wire). A `Part::Extrusion` fed by such an asset must wrap the base with
+   *  `cad.faceFromWire` — faijs `cad.extrude` rejects 1D input with
+   *  E_EXTRUDE_NEEDS_FACE. */
+  wireProfileObjects?: ReadonlySet<string>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1263,6 +1269,90 @@ export function generateModel(
   for (const b of new Set(memberToBody.values())) {
     if (chainVar.has(b)) bodiesWithGeo.add(b);
   }
+  // G-wire (2026-12-21, fixtures/library 015): a `cad.extrude` whose profile
+  // input comes from a frozen wire asset (`import_brep` of a `Surfaces 0`
+  // .brp) needs `cad.faceFromWire` first — faijs extrude only accepts faces.
+  // The face var is emitted immediately before its FIRST consumer (faijs is a
+  // statement language: no forward references) and shared by later consumers.
+  if (wireProfileObjects && wireProfileObjects.size > 0) {
+    const defByOut = new Map<string, CadCall>();
+    for (const c of calls) defByOut.set(c.out, c);
+    const faceVars = new Map<string, string>();
+    for (let i = 0; i < calls.length; i++) {
+      const c = calls[i]!;
+      if (c.op !== 'cad.extrude' || !c.inputs) continue;
+      for (let j = 0; j < c.inputs.length; j++) {
+        const v = c.inputs[j]!;
+        const d = defByOut.get(v);
+        if (!d || d.op !== 'cad.import_brep') continue;
+        if (!wireProfileObjects.has(d.source)) continue;
+        let fv = faceVars.get(v);
+        if (fv === undefined) {
+          fv = emitVar(`${v}__face`);
+          faceVars.set(v, fv);
+          calls.splice(i, 0, {
+            out: fv, op: 'cad.faceFromWire', source: d.source, inputs: [v], params: {},
+          });
+          i++; // step over the inserted declaration
+        }
+        c.inputs[j] = fv;
+      }
+    }
+  }
+  // G-group (2026-12-21, fixtures/library 015): model a non-empty
+  // `App::DocumentObjectGroup` as an explicit `cad.compound` of its members'
+  // terminal vars. Truth roots the group's runtime Shape (= member-shape
+  // compound) and its Group LinkList consumes every member; without this the
+  // whole group silently vanished from the candidate (015: truth root
+  // 61053.555/19 solids missing entirely). Members resolve through `variables`
+  // so an M8.3 `__place` copy is what gets compounded (truth reads the placed
+  // `o.Shape`). Nested groups are handled by repeating passes. Guarded to the
+  // single-file shape: in a multi-Body document the member vars may be internal
+  // to another Body module, which main cannot reference (SEC_FREE_IDENT).
+  if (bodiesWithGeo.size === 0) {
+    const pendingGroups = new Set(
+      doc.objects.filter((o) => o.type === 'App::DocumentObjectGroup').map((o) => o.name),
+    );
+    let progressed = true;
+    while (pendingGroups.size > 0 && progressed) {
+      progressed = false;
+      for (const gname of [...pendingGroups]) {
+        const obj = byName.get(gname)!;
+        const memberNames = groupMemberNames(obj);
+        if (memberNames.length === 0) {
+          // Empty group: FreeCAD Shape is None — no geometry, nothing to emit.
+          pendingGroups.delete(gname);
+          progressed = true;
+          continue;
+        }
+        const memberVars: string[] = [];
+        let allResolved = true;
+        for (const m of memberNames) {
+          const r = results.find((rr) => rr.name === m);
+          if (!r || r.disposition !== 'translated' || !r.variable) {
+            allResolved = false;
+            break;
+          }
+          memberVars.push(variables.get(r.variable) ?? r.variable);
+        }
+        if (!allResolved) continue; // retry: a nested group may not be emitted yet
+        pendingGroups.delete(gname);
+        progressed = true;
+        const call: CadCall = {
+          out: gname, op: 'cad.compound', source: gname,
+          // `members` renders inside the options object; consumption is carried
+          // by docConsumes so lower()'s root filter treats every member as an
+          // InList consumer (truth's runtime Group semantics).
+          inputs: [], docConsumes: [...memberNames], params: { members: memberVars },
+        };
+        calls.push(call);
+        results.push({
+          name: gname, type: obj.type, variable: gname,
+          calls: [call], disposition: 'translated', reason: 'group-container',
+        });
+      }
+    }
+  }
   // E6b (support-chain root mirroring): truth compounds EVERY shape-carrying
   // object that no `<Link value=…>` references — and Support chains serialize
   // as `<LinkSub value=…">`, invisible to that extraction, so a support-only
@@ -1885,6 +1975,27 @@ function shapeFileMemberOf(o: FcstdObject): string | undefined {
 }
 
 /**
+ * G-group (2026-12-21, fixtures/library 015) — the `Group` LinkList member
+ * names of an `App::DocumentObjectGroup`. FreeCAD ≥1.1 gives a non-empty group
+ * a runtime Shape equal to the compound of its members' shapes (`_Part_ShapeCache`;
+ * an empty group has Shape None). Truth reads `o.Shape` directly, so it roots
+ * the group AND the Group link puts every member in the group's InList
+ * (consumed). Mirror both halves: emit `cad.compound({members:[…]})` for the
+ * group and let that compound's args consume the members.
+ */
+function groupMemberNames(o: FcstdObject): string[] {
+  const p = o.properties.get('Group');
+  if (!p) return [];
+  const out: string[] = [];
+  const walk = (n: FcstdProperty): void => {
+    if (n.tagName === 'Link' && n.attributes.value) out.push(n.attributes.value);
+    for (const c of n.children) walk(c);
+  };
+  walk(p);
+  return out;
+}
+
+/**
  * E6b — mirror of truth's runtime-InList consumption
  * (`pick_roots`: a shape object is consumed when ANY other non-sketch /
  * non-datum / non-pure-container object with a readable Shape lists it in
@@ -1930,8 +2041,17 @@ function collectShapeObjectLinkRefs(doc: FcstdDocument): Set<string> {
   };
   for (const o of doc.objects) {
     if (NON_CONSUMER_TYPES.has(o.type)) continue;
-    if (shapeFileMemberOf(o) === undefined) continue;
-    for (const p of o.properties.values()) walk(p);
+    // G-group: a DocumentObjectGroup carries no `<Part file>` Shape member, but
+    // its runtime Shape is the compound of the `Group` list's members and truth
+    // counts those InList edges as consumption. Collect them regardless.
+    const isGroup = o.type === 'App::DocumentObjectGroup';
+    if (!isGroup && shapeFileMemberOf(o) === undefined) continue;
+    if (isGroup) {
+      const gp = o.properties.get('Group');
+      if (gp) walk(gp);
+    } else {
+      for (const p of o.properties.values()) walk(p);
+    }
   }
   return refs;
 }

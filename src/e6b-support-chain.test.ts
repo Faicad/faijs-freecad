@@ -343,11 +343,14 @@ describe('E6b truth-root revival (container-less terminal set mirroring)', () =>
     expect(r.code).not.toContain('dropSubsumed');
   });
 
-  it('counts refs ONLY from shape-carrying objects (truth: `if o["shape"]`)', () => {
+  it('models a non-empty DocumentObjectGroup as a compound that consumes its members', () => {
     const doc = looseChainDoc();
-    // A shapeless group Link-references Pocket — truth does NOT count that ref
-    // (its refs come from shape-carrying objects only), so Pocket stays a
-    // truth root and must still be revived.
+    // G-group (2026-12-21, fixtures/library 015): FreeCAD ≥1.1 gives a
+    // non-empty App::DocumentObjectGroup a RUNTIME Shape equal to the compound
+    // of its members' shapes (`_Part_ShapeCache`; empty group → Shape None).
+    // Truth reads `o.Shape` directly, so it roots the group AND the Group link
+    // puts every member in its InList (consumed). Mirror both halves: emit an
+    // explicit compound and consume Pocket through it.
     const group = simpleObj('App::DocumentObjectGroup', 'Group', {});
     group.properties.set('Group', {
       name: 'Group', type: 'App::PropertyLinkList', tagName: 'Property',
@@ -371,7 +374,8 @@ describe('E6b truth-root revival (container-less terminal set mirroring)', () =>
       undefined,
       sketchInputsOf(['Sketch001', 'Sketch002', 'Sketch003']),
     );
-    expect(r.code).toContain('members: [Pad, Pocket, Pocket001]');
+    expect(r.code).toContain('let Group = cad.compound({ members: [Pocket] });');
+    expect(r.code).not.toContain('members: [Pad, Pocket, Pocket001]');
   });
 
   it('wires the fused support chain end to end (Dir_F shape: Pad→Pocket→Pad001 with Support fusion)', () => {

@@ -20,7 +20,7 @@
  * `brep-dependency:*` gaps and do not ship, per AGENTS.md 「L3 冻结加载：非法」.
  */
 import { readFileSync } from 'node:fs';
-import { unpackFcstd, memberText, brpEmbeddedLocation } from './unpack.js';
+import { unpackFcstd, memberText, brpEmbeddedLocation, brpHasFaces } from './unpack.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
 import { parseDocumentXml, type FcstdObject } from './document.js';
 import { parseSketchObject } from './sketch-parse.js';
@@ -757,10 +757,23 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       }
       if (equal) prePlacedAssets.add(obj.name);
     }
+    // G-wire (2026-12-21, fixtures/library 015): shape-asset objects whose
+    // frozen .brp is a pure WIRE (`Surfaces 0`). A Part::Extrusion fed by one
+    // must wrap the base with `cad.faceFromWire` before `cad.extrude`.
+    const wireProfileObjects = new Set<string>();
+    for (const obj of doc.value.objects) {
+      if (!shapeCarriers.has(obj.name)) continue;
+      const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file']
+        ?? obj.properties.get('SubShape')?.children[0]?.attributes['file'];
+      if (!shapeFile) continue;
+      const member = unpacked.value.members.get(shapeFile);
+      if (!member) continue;
+      if (!brpHasFaces(member)) wireProfileObjects.add(obj.name);
+    }
     gen = generateModel(
       doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
       brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,
-      mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds,
+      mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjects,
     );
   } catch (e) {
     return fail(`codegen failed: ${(e as Error).message}`);
