@@ -739,6 +739,30 @@ const eBack = cad.extrude(s, { length: 4, backwardUpTo: { plane: { point: [0, 0,
     expect(v.report?.['eBack']?.volume).toBeCloseTo(160, 1);
   }, 180000);
 
+  it('extrude upTo next 与超长哨兵挤出静态夹紧 → 原生节点，FreeCAD 重算正确', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const s = cad.profile({ contours: [{ closed: true, segments: [
+  { kind: 'line', x1: 0, y1: 0, x2: 4, y2: 0 },
+  { kind: 'line', x1: 4, y1: 0, x2: 4, y2: 4 },
+  { kind: 'line', x1: 4, y1: 4, x2: 0, y2: 4 },
+  { kind: 'line', x1: 0, y1: 4, x2: 0, y2: 0 },
+] }] })
+const eNext = cad.extrude(s, { upTo: 'next', baseFeature: b })
+const eCut = cad.extrude(s, { length: 1000000, normal: [0, 0, 1], combine: 'cut', baseFeature: b })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'extrude-upTo-next-clamp' });
+    expect(res.ledger.gaps).toEqual([]);
+    const clamped = res.model.nodes.filter((n) => n.notes?.includes('extrude-length-clamped'));
+    expect(clamped.length).toBe(1);
+    const lenProp = clamped[0]!.props.get('LengthFwd') as { value?: number } | undefined;
+    expect(lenProp?.value).toBeLessThan(1e5);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    expect(v.ran).toBe(true);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['eNext']?.volume).toBeCloseTo(160, 1);
+    expect(v.report?.['eCut']?.volume).toBeCloseTo(840, 1);
+  }, 180000);
+
   it('punchHole 通孔 / 盲孔（box >Z 面）→ 原生 Sketch/Extrusion/Cut，FreeCAD 重算正确', async () => {
     const sq = JSON.stringify([{ segments: [
       { kind: 'line', x1: 8, y1: 8, x2: 12, y2: 8 },
@@ -1400,13 +1424,13 @@ const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neu
 `, 'd71c199900d8cb0e08e45be0dbc1cf7ea5b1bb944048520f9c0da2f047eab9cf'],
       ['drill', `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
 const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 0, position: [0, 0, 10], direction: 'z' })
-`, '7f4756ebe056aca7801214e7a3bed4c4f078ac5faef468c064bae1de4a3e5982'],
+`, '810c457e80f9a2bdb641523703f298e1f650bb23dac8db9e7d79dceb06aa034f'],
       ['split', `const b = cad.box(10, 10, 10)
 const t = cad.box(10, 10, 10, { pnt: [5, 0, 0] })
 const s = cad.split(b, [t])
 `, 'ee6f56b31978f6f8e3d416e808992ea26ee13575751a77f7de629052f207a482'],
       ['screw_rod', `const s = cad.screw({ spec: 'M6', length: 20, thread: 'none', head: 'none' })
-`, '157fefd87a9e90855962fd98d4d8cdeccbf16ea36c675ef86cbad349347257cb'],
+`, '55391fe6f6bb731e3cebc8b4b8192d4a3946a146f4d9fb35fce6af5c979c01d1'],
       ['svg', `const g = cad.svgExtrude({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="0" y="0" width="20" height="10"/></svg>', depth: 3, targetLongSide: 20 })
 `, '1564f7f1b340c1fcd0237518e5d160573b889390e0f9063d48d1038149fcfb3e'],
     ];

@@ -306,6 +306,9 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
   }
   for (const n of model.nodes) {
     if (!n.outputVar || n.fidelity === 'datum') continue;
+    // 哨兵长度挤出体在转换期被裁到覆盖上界（防 FreeCAD 布尔极端长径比失效），
+    // 其自身 BREP 缓存也不写入，故不参与逐对象几何比对；最终结果由下游节点比对覆盖。
+    if (n.notes?.includes('extrude-length-clamped')) continue;
     const f = facts.statementShapes.get(n.statementId ?? '')?.get(n.outputVar) ?? facts.shapes.get(n.outputVar);
     if (f) {
       // SketchObject.Shape 是平面线框/面，FreeCAD 报 Volume=0；只比 bbox（及后续几何）。

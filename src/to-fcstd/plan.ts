@@ -1419,7 +1419,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
     line: FrontendLine,
     v: string,
     baseName: string,
-    specs: { length: number; dir: Vec3; reversed: boolean; lengthRev: number; placement?: FcPlacement },
+    specs: { length: number; dir: Vec3; reversed: boolean; lengthRev: number; placement?: FcPlacement; clamped?: boolean },
   ) => {
     const name = allocName(v);
     const props = baseProps(name, specs.placement);
@@ -1434,8 +1434,14 @@ export function planFcstd(ctx: PlanContext): FcModel {
     props.set('TaperAngle', fprops.angle(0));
     props.set('TaperAngleRev', fprops.angle(0));
     props.set('FaceMakerClass', fprops.string('Part::FaceMakerBullseye'));
-    attachShapeCache(props, v, name);
-    pushNode({ name, type: 'Part::Extrusion', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
+    // 哨兵长度被裁的挤出体：缓存 BREP 是裁剪前的巨大棱柱，与本节点新长度不符，不写缓存，
+    // 让 FreeCAD 打开时按裁剪后参数自行重算；其体积也不再纳入转换期逐对象几何自检比对。
+    if (!specs.clamped) attachShapeCache(props, v, name);
+    pushNode({
+      name, type: 'Part::Extrusion', statementId: line.id, fidelity: 'native', props, outputVar: v,
+      brep: specs.clamped ? undefined : cacheBrep(v),
+      ...(specs.clamped ? { notes: ['extrude-length-clamped'] } : {}),
+    });
     return name;
   };
 
@@ -1486,8 +1492,29 @@ export function planFcstd(ctx: PlanContext): FcModel {
     dir: Vec3,
     origin: Vec3,
     offset: number,
+    resultFact?: ShapeFacts,
   ): number => {
     const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    if (target === 'next') {
+      // faijs 的 `upTo:'next'` 按基体面心投影选「下一个面」并在该平面裁剪；Part::Extrusion 只能表达
+      // 等长棱柱。转换期已由 faijs rehearsal 算出该语句的真实结果 BREP/bbox，取其沿拉伸方向的
+      // 最大投影跨度作为等长长度（目标面法向与拉伸方向平行时二者等价；非平行面属静态不可表达，
+      // 由后续 parity/几何自检暴露）。offset 已含在结果形状里，不重复叠加。
+      const bbox = resultFact?.bbox;
+      if (!bbox || !bbox.every((x) => Number.isFinite(x))) fail('extrude-upTo-next-result-bbox-missing');
+      let tMax = -Infinity;
+      for (let i = 0; i < 8; i++) {
+        const c: Vec3 = [
+          i & 1 ? bbox[3]! : bbox[0]!,
+          i & 2 ? bbox[4]! : bbox[1]!,
+          i & 4 ? bbox[5]! : bbox[2]!,
+        ];
+        const rel: Vec3 = [c[0] - origin[0], c[1] - origin[1], c[2] - origin[2]];
+        const t = dot(rel, dir);
+        if (t > tMax) tMax = t;
+      }
+      return tMax;
+    }
     if (target === 'last' || target === 'first') {
       if (primitiveKinds.get(base.baseNode) !== 'Part::Box') {
         fail(`extrude-upTo-${String(target)}-requires-axis-aligned-box-base`);
@@ -1528,12 +1555,45 @@ export function planFcstd(ctx: PlanContext): FcModel {
     reversed: boolean;
     lengthRev: number;
     cutBaseName?: string;
+    /** 数量级为「穿透全部」哨兵（远大于模型可见尺寸）的挤出长度已裁到静态覆盖上界。 */
+    clamped?: boolean;
+  };
+
+  /**
+   * 「穿透全部」哨兵长度（FCStd 移植产物使用 1e6 mm）在 FreeCAD 布尔运算里会因极端长径比
+   * 触发 OCC 精度失效（实测 Part::Cut 重算结果错误/Invalid）。转换期静态裁到能覆盖全模型任何
+   * 刚体摆放（阵列/镜像旋转后）的长度上界：取非哨兵事实形状的全局包围盒对角线 D，
+   * 10*D+10 远小于 1e6 且大于任何图案实例的方向投影。
+   */
+  let modelVisibleDiagCache: number | undefined;
+  const modelVisibleDiag = (): number => {
+    if (modelVisibleDiagCache !== undefined) return modelVisibleDiagCache;
+    let diag = 0;
+    const visit = (f: ShapeFacts | undefined) => {
+      const b = f?.bbox;
+      if (!b || b.length !== 6 || !b.every((x) => Number.isFinite(x))) return;
+      const d = Math.hypot(b[3]! - b[0]!, b[4]! - b[1]!, b[5]! - b[2]!);
+      // 哨兵挤出的包围盒自身也是 ~1e6 级（含 0.5e6 对称），排除在外，只量模型本体。
+      if (d > 0 && d < 5e4) diag = Math.max(diag, d);
+    };
+    for (const f of facts.shapes.values()) visit(f);
+    for (const byVar of facts.statementShapes?.values() ?? []) for (const f of byVar.values()) visit(f);
+    modelVisibleDiagCache = diag;
+    return diag;
+  };
+  const clampSentinelLength = (len: number): { length: number; clamped: boolean } => {
+    if (!Number.isFinite(len) || len < 1e5) return { length: len, clamped: false };
+    const diag = modelVisibleDiag();
+    if (!(diag > 0)) return { length: len, clamped: false };
+    const bound = 10 * diag + 10;
+    return len > bound ? { length: bound, clamped: true } : { length: len, clamped: false };
   };
 
   const resolveExtrudeSpec = (
     opts: Record<string, unknown>,
     defaultDir: Vec3,
     origin: Vec3,
+    resultFact?: ShapeFacts,
   ): ExtrudeSpec => {
     const dir = opts.normal !== undefined ? norm(vec3(opts.normal, 'normal')) : defaultDir;
     const mode = opts.mode === undefined ? 'forward' : String(opts.mode);
@@ -1602,12 +1662,13 @@ export function planFcstd(ctx: PlanContext): FcModel {
     }
 
     let length: number;
+    let clamped = false;
     if (hasUpTo) {
       if (!base) fail('extrude-upTo-requires-baseFeature');
       if (lengthRev > 0 || opts.backwardLength !== undefined) fail('extrude-upTo-conflicts-backwardLength');
       if (reversed) fail('extrude-upTo-conflicts-mode-backward');
       if (opts.length !== undefined) fail('extrude-upTo-conflicts-length');
-      const t = upToLengthAlong(opts.upTo, base, dir, origin, offset);
+      const t = upToLengthAlong(opts.upTo, base, dir, origin, offset, resultFact);
       if (!(t > 0)) fail('extrude-upTo-no-forward-intersection');
       length = t;
     } else {
@@ -1619,15 +1680,21 @@ export function planFcstd(ctx: PlanContext): FcModel {
         length = num(opts.length, 'length');
       }
     }
+    const cl = clampSentinelLength(length);
+    length = cl.length;
+    clamped = clamped || cl.clamped;
 
     if (hasBackwardUpTo) {
       if (!base) fail('extrude-backwardUpTo-requires-baseFeature');
       const negDir: Vec3 = [-dir[0], -dir[1], -dir[2]];
-      const t = upToLengthAlong(opts.backwardUpTo, base, negDir, origin, offset);
+      const t = upToLengthAlong(opts.backwardUpTo, base, negDir, origin, offset, resultFact);
       if (!(t > 0)) fail('extrude-backwardUpTo-no-backward-intersection');
       lengthRev = t;
     }
-    return { length, dir, reversed, lengthRev, cutBaseName };
+    const clr = clampSentinelLength(lengthRev);
+    lengthRev = clr.length;
+    clamped = clamped || clr.clamped;
+    return { length, dir, reversed, lengthRev, cutBaseName, clamped };
   };
 
   const emitExtrudeResult = (
@@ -1638,7 +1705,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
   ): { extName: string; finalName: string } => {
     const toolVar = spec.cutBaseName ? `${v}__cutter` : v;
     const extName = emitExtrusionCore(line, toolVar, baseName, {
-      length: spec.length, dir: spec.dir, reversed: spec.reversed, lengthRev: spec.lengthRev,
+      length: spec.length, dir: spec.dir, reversed: spec.reversed, lengthRev: spec.lengthRev, clamped: spec.clamped,
     });
     if (!spec.cutBaseName) return { extName, finalName: extName };
     const name = allocName(v);
@@ -1935,7 +2002,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
           ? { ...named, length: num(first, 'length') }
           : optionsFrom(positional, 0, named);
         const dir = placementNormal(state.placement);
-        const spec = resolveExtrudeSpec(opts, dir, state.frame.origin);
+        const resultFact = facts.statementShapes?.get(line.id)?.get(v) ?? facts.shapes.get(v);
+        const spec = resolveExtrudeSpec(opts, dir, state.frame.origin, resultFact);
         const { extName } = emitExtrudeResult(line, v, built.name, spec);
         const lengthPaths = typeof first === 'number'
           ? ['positional[0]', 'args.length']
@@ -2557,8 +2625,9 @@ const length = num(opts.length, 'wedge.length');
           }
           const dir = sketchNormals.get(baseName) ?? ([0, 0, 1] as Vec3);
           const origin = sketchOrigins.get(baseName) ?? ([0, 0, 0] as Vec3);
-          const spec = resolveExtrudeSpec(opts, dir, origin);
           const v = singleOut(line);
+          const resultFact = facts.statementShapes?.get(line.id)?.get(v) ?? facts.shapes.get(v);
+          const spec = resolveExtrudeSpec(opts, dir, origin, resultFact);
           const { extName } = emitExtrudeResult(line, v, baseName, spec);
           if (lengthPaths && typeof opts.length === 'number' && spec.length === opts.length && opts.both !== true && opts.upTo === undefined) {
             bindProp(extName, 'LengthFwd', line, lengthPaths);
