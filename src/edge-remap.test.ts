@@ -144,6 +144,7 @@ function fakeKernel(over: Partial<EdgeRemapKernel> = {}): EdgeRemapKernel {
     fuse: () => ({ id: 'fused' }),
     cut: () => ({ id: 'cut' }),
     fillet: () => ({ id: 'filleted' }),
+    chamfer: () => ({ id: 'chamfered' }),
     release: () => {},
     makeVertex: () => ({ id: 'v' }),
     makeEdge: () => ({ id: 'e' }),

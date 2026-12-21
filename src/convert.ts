@@ -661,14 +661,15 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         .map((s) => /^Edge(\d+)$/.exec(s)?.[1])
         .filter((n): n is string => n !== undefined)
         .map(Number);
-      edgeRemaps.set(obj.name, await computeEdgeOrdinalRemap({
+      const __remap = await computeEdgeOrdinalRemap({
         kernel, doc: doc.value, archive: unpacked.value, chainFeatureNames, baseFeatureName, baseBrpFile,
         looseTreeRoot, only: only.length > 0 ? only : undefined,
         profileContourEdgeCounts,
         // N-5.1: pass the solved contours so parametric profiles replay from
         // the same face the runtime builds (ordinal domain == runtime domain)
         emittedSketchContours: sketchContours,
-      }));
+      });
+      edgeRemaps.set(obj.name, __remap);
     }
   }
 

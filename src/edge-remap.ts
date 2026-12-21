@@ -137,6 +137,9 @@ export interface EdgeRemapKernel {
   cut(a: unknown, b: unknown, tools: unknown[], tol: number): unknown;
   /** occt-wasm L1: constant-radius fillet on edge handles (G3-2f replay). */
   fillet(solid: unknown, edges: unknown[], radius: number): unknown;
+  /** occt-wasm L1: chamfer on edge handles (G3-2g replay). `distance` mirrors
+   *  the occt-wasm ChamferDistance (scalar = symmetric setback). */
+  chamfer(solid: unknown, edges: unknown[], distance: unknown): unknown;
   release(shape: unknown): void;
   /** N-5.1: occt-wasm L1 face construction from solved contours (raw kernel,
    *  no brep-engine assembly) — lets the replay build the SAME face the
@@ -164,14 +167,125 @@ export type ReplayOp =
   | { op: 'base'; shape: unknown }
   /** G3-2f: constant-radius fillet on edges matched by frozen fingerprint. */
   | { op: 'fillet'; radius: number; edgeFps: EdgeFp[] }
+  /** G3-2g: chamfer on edges matched by frozen fingerprint (equal-distance
+   *  and two-distances forms; distanceAngle needs per-edge reference faces and
+   *  is not replayable). */
+  | { op: 'chamfer'; distance: number | { distance1: number; distance2: number }; edgeFps: EdgeFp[] }
   /** N-5.3: Pad UpToLast — clip a long prism against the running chain's far
    *  bbox face (the support's last/first face along the extrude normal), then
    *  fuse (pad) / cut (pocket) it into the accumulated chain at exec time. */
   | { op: 'upToExtrude'; faceShape: unknown; normal: [number, number, number]; upTo: 'last' | 'first'; kind: 'fuse' | 'cut' };
 
+/** `<LinkSub value="X"><Sub value="Edge3"/></LinkSub>` → { obj, subs } */
+function linkSubRef(obj: FcstdObject, name: string): { obj: string; subs: string[] } | undefined {
+  const el = obj.properties.get(name)?.children[0];
+  const target = el?.attributes['value'];
+  if (!target) return undefined;
+  const subs: string[] = [];
+  for (const c of el?.children ?? []) {
+    const v = c.attributes['value'];
+    if (v) subs.push(v);
+  }
+  return { obj: target, subs };
+}
+
+/** `EdgeN` 子元素名 → 1 起序号；任何非 EdgeN 项 ⇒ undefined。 */
+function edgeOrdinalsOf(subs: readonly string[]): number[] | undefined {
+  const out: number[] = [];
+  for (const s of subs) {
+    const m = /^Edge(\d+)$/.exec(s);
+    if (!m) return undefined;
+    const n = Number(m[1]);
+    if (!Number.isInteger(n) || n < 1) return undefined;
+    out.push(n);
+  }
+  return out;
+}
+
+/**
+ * G3-2g：把链上的 PartDesign Fillet/Chamfer 翻成重放 op。
+ *
+ * 边指纹取自该特征 **Base 的冻结累积 Shape**（FCStd EdgeN 的锚定域，与
+ * computeEdgeOrdinalRemap 的 frozenPrints 同一口径）；replayChain 执行到该 op
+ * 时按指纹在当前重放链上唯一选边（多命中 ⇒ 失败 ⇒ 调用方 bake）。
+ *
+ * Fillet：`Radius`。Chamfer：ChamferType 0（等距 `Size`）与 1（双距
+ * Size/Size2）可由 occt-wasm `chamfer` 表达；类型 2（距离+角度，需逐边参考
+ * 面）与 UseAllEdges / 非 EdgeN 选择 ⇒ 诚实失败（不猜）。
+ */
+function replayFilletLikeOp(
+  obj: FcstdObject,
+  doc: FcstdDocument,
+  archive: FcstdArchive,
+  kernel: EdgeRemapKernel,
+): { ok: true; op: ReplayOp } | { ok: false; reason: string } {
+  const base = linkSubRef(obj, 'Base');
+  if (!base) return { ok: false, reason: `${obj.type}: no Base link` };
+  const ordinals = edgeOrdinalsOf(base.subs);
+  if (!ordinals || ordinals.length === 0) {
+    return { ok: false, reason: `${obj.type}: Base selection is not an EdgeN set` };
+  }
+  if (propBool(obj, 'UseAllEdges')) {
+    // The runtime translator bakes a UseAllEdges feature (its Shape asset
+    // import becomes the new chain head); replaying it as a per-edge op would
+    // diverge from that emitted history.
+    return { ok: false, reason: `${obj.type}: UseAllEdges` };
+  }
+  const baseObj = doc.objects.find((o) => o.name === base.obj);
+  const brpFile = baseObj ? shapeBrpFile(baseObj) : undefined;
+  if (!brpFile) return { ok: false, reason: `${obj.type}: Base ${base.obj} has no frozen Shape` };
+  const brp = memberText(archive, brpFile);
+  if (!brp) return { ok: false, reason: `${obj.type}: frozen member ${brpFile} missing` };
+  let frozen: unknown;
+  try {
+    frozen = kernel.fromBREP(brp);
+  } catch (e) {
+    return { ok: false, reason: `fromBREP(${brpFile}) threw: ${String(e).slice(0, 80)}` };
+  }
+  if (!frozen) return { ok: false, reason: `fromBREP(${brpFile}) returned nothing` };
+  let edges: unknown[];
+  try {
+    edges = kernel.getSubShapes(frozen, 'edge');
+  } catch (e) {
+    kernel.release(frozen);
+    return { ok: false, reason: `getSubShapes(${brpFile}) threw: ${String(e).slice(0, 80)}` };
+  }
+  if (ordinals.some((n) => n > edges.length)) {
+    kernel.release(frozen);
+    return { ok: false, reason: `${obj.type}: Edge ordinal out of frozen Base range (1..${edges.length})` };
+  }
+  const fps = ordinals.map((n) => edgeFingerprint(kernel, edges[n - 1]!));
+  kernel.release(frozen);
+  if (fps.some((fp) => fp.length < 2)) {
+    return { ok: false, reason: `${obj.type}: a referenced edge is degenerate (vertex count < 2)` };
+  }
+
+  if (obj.type === 'PartDesign::Fillet') {
+    const radius = propNum(obj, 'Radius');
+    if (radius === undefined || !(radius > 0)) return { ok: false, reason: 'fillet-bad-radius' };
+    return { ok: true, op: { op: 'fillet', radius, edgeFps: fps } };
+  }
+  // PartDesign::Chamfer
+  const type = Math.round(propNum(obj, 'ChamferType') ?? 0);
+  const size = propNum(obj, 'Size');
+  if (type === 0) {
+    if (size === undefined || !(size > 0)) return { ok: false, reason: 'chamfer-bad-size' };
+    return { ok: true, op: { op: 'chamfer', distance: size, edgeFps: fps } };
+  }
+  if (type === 1) {
+    const size2 = propNum(obj, 'Size2');
+    if (size === undefined || !(size > 0) || size2 === undefined || !(size2 > 0)) {
+      return { ok: false, reason: 'chamfer-bad-two-distances' };
+    }
+    return { ok: true, op: { op: 'chamfer', distance: { distance1: size, distance2: size2 }, edgeFps: fps } };
+  }
+  return { ok: false, reason: `chamfer type ${type} (distanceAngle / per-edge refs) not replayable` };
+}
+
 /**
  * 从 doc 对象图提取重放指令序列（Base 起到 fillet 的 BaseFeature 为止）。
- * 语义对齐 codegen M9.4 链折叠：首个特征 = base；加法特征 fuse；减法特征 cut。
+ * 语义对齐 codegen M9.4 链折叠：首个特征 = base；加法特征 fuse；减法特征 cut；
+ * 链上 Fillet/Chamfer 为**替换**语义（G3-2g）。
  * 不支持的特征形态（Midplane/UpTo/镜像/复合）返回失败（调用方 bake）。
  */
 export function buildReplayOps(
@@ -199,6 +313,27 @@ export function buildReplayOps(
     if (SKIP_TYPES.has(byName.get(name)?.type ?? '')) continue;
     const obj = byName.get(name);
     if (!obj) return { ok: false, reason: `chain feature ${name} missing from document` };
+    // G3-2g (2026-12-21, fixtures/library 053/054/057): a PartDesign
+    // Fillet/Chamfer is a CUMULATIVE body feature — its own frozen Shape is the
+    // whole Body result with the rounds applied, and the runtime codegen folds
+    // it by REPLACING the chain head (`chainVar.set(body, featureVar)`, M9.4 /
+    // G3-3). Feeding it through `singleStepShape`'s default branch (fromBREP of
+    // that cumulative Shape) then fusing it as `add` rebuilds a different
+    // topology than the runtime chain, so the replay ordinal domain drifts from
+    // the runtime one and every downstream remapped edgeRef lands on the wrong
+    // edge (054 Fillet208 r=30 → E_FILLET_RADIUS_TOO_LARGE). Replay it with the
+    // real fillet/chamfer op instead (same construction history as the runtime
+    // emission ⇒ same OCCT enumeration order).
+    if (obj.type === 'PartDesign::Fillet' || obj.type === 'PartDesign::Chamfer') {
+      if (ops.length === 0) {
+        return { ok: false, reason: `${name}: ${obj.type} is the chain's first feature (no material to modify)` };
+      }
+      const r = replayFilletLikeOp(obj, doc, archive, kernel);
+      if (!r.ok) return { ok: false, reason: `${name}: ${r.reason}` };
+      ops.push(r.op);
+      if (name === uptoFeatureName) break;
+      continue;
+    }
     const prism = singleStepShape(obj, doc, archive, kernel, domainCounts, emittedSketchContours);
     if (!prism.ok) return { ok: false, reason: `${name}: ${prism.reason}` };
     if (prism.upTo) {
@@ -231,6 +366,21 @@ const LOOSE_BOOLEAN_TYPES = new Set(['Part::Fuse', 'Part::MultiFuse', 'Part::Cut
  * sample is fixable (a) or must bake (b). Diagnostic scripts replay the chain
  * directly to read it instead of guessing from the empty map.
  */
+/**
+ * G3-2g：fillet/chamfer 的操作对象必须是**单个 solid**——occt-wasm 的
+ * `fillet`/`chamfer` 直接吃 TopoDS_Solid，而重放链的布尔结果常是只含 1 个
+ * solid 的 compound（实测 054：fuse 链头 getShapeType=compound，对它 fillet
+ * 抛 `KERNEL_ERROR: fillet: TopoDS::Solid`；同一几何的冻结 solid 则成功）。
+ * 取唯一 solid 成员；0/多 solid ⇒ 失败（调用方诚实 bake）。
+ */
+function singleSolidOf(kernel: EdgeRemapKernel, shape: unknown): { ok: true; shape: unknown } | { ok: false; reason: string } {
+  const solids = kernel.getSubShapes(shape, 'solid');
+  if (solids.length !== 1) {
+    return { ok: false, reason: `expected exactly 1 solid as a fillet/chamfer base, got ${solids.length}` };
+  }
+  return { ok: true, shape: solids[0] };
+}
+
 export function replayChain(
   ops: readonly ReplayOp[],
   kernel: EdgeRemapKernel,
@@ -254,7 +404,9 @@ export function replayChain(
     } else if (op.op === 'fillet') {
       // select current-chain edges matching the stored frozen fingerprints;
       // multi-hits on symmetric geometry => fail (the whole tree bakes)
-      const edges = kernel.getSubShapes(chain!, 'edge');
+      const solid = singleSolidOf(kernel, chain!);
+      if (!solid.ok) return { ok: false, reason: solid.reason };
+      const edges = kernel.getSubShapes(solid.shape, 'edge');
       const handles: unknown[] = [];
       for (const fp of op.edgeFps) {
         const hits = edges.filter((h) => sameFp(edgeFingerprint(kernel, h), fp));
@@ -264,9 +416,28 @@ export function replayChain(
         handles.push(hits[0]);
       }
       try {
-        chain = kernel.fillet(chain!, handles, op.radius);
+        chain = kernel.fillet(solid.shape, handles, op.radius);
       } catch (e) {
         return { ok: false, reason: `chain replay fillet failed: ${String(e).slice(0, 80)}` };
+      }
+    } else if (op.op === 'chamfer') {
+      // G3-2g: same fingerprint edge selection as the fillet branch; the
+      // chamfer REPLACES the running chain head (cumulative PartDesign feature).
+      const solid = singleSolidOf(kernel, chain!);
+      if (!solid.ok) return { ok: false, reason: solid.reason };
+      const edges = kernel.getSubShapes(solid.shape, 'edge');
+      const handles: unknown[] = [];
+      for (const fp of op.edgeFps) {
+        const hits = edges.filter((h) => sameFp(edgeFingerprint(kernel, h), fp));
+        if (hits.length !== 1) {
+          return { ok: false, reason: `chamfer replay: a referenced edge matched ${hits.length} chain edges (need 1)` };
+        }
+        handles.push(hits[0]);
+      }
+      try {
+        chain = kernel.chamfer(solid.shape, handles, op.distance);
+      } catch (e) {
+        return { ok: false, reason: `chain replay chamfer failed: ${String(e).slice(0, 80)}` };
       }
     } else if (op.op === 'upToExtrude') {
       // N-5.3: Pad UpToLast — `chain` (the accumulated support up to this

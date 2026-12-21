@@ -2487,6 +2487,26 @@ export function translateObject(
       // <LinkList count="N"><Link value="A"/>...</LinkList>
       const shapes = propLinkList(obj, 'Shapes');
       const inputs = shapes.map(inputVar);
+      // P1.1 (2026-12-21, fixtures/library 100): a SINGLE-operand MultiFuse is
+      // degenerate but real — FreeCAD computes the result as the operand itself
+      // (a no-op fuse). Emitting `cad.union(x)` would throw E_BOOLEAN_NO_ARGS
+      // (normalizeBooleanOperands requires >=2 operands for union/intersect).
+      // A compound-of-one preserves the solid set/volume/bbox exactly and keeps
+      // the downstream chain (here Part::Scale -> Group) alive instead of baking.
+      if (shapes.length === 1 && inputs[0] !== undefined) {
+        return {
+          kind: 'translated',
+          reason: 'multifuse-single-operand identity (compound-of-one)',
+          calls: [{
+            out, op: 'cad.compound', source: obj.name,
+            // `inputs` stays bookkeeping-only (`noPositionalArgs`): it registers
+            // the operand in the consumed set so the upstream shape is not
+            // re-classified as a truth root by the lower's root filter.
+            inputs: [inputs[0]!], noPositionalArgs: true,
+            params: { members: [inputs[0]!] },
+          }],
+        };
+      }
       if (shapes.length < 2 || inputs.some((i) => i === undefined)) {
         return { kind: 'baked', reason: 'multifuse-missing-dependency' };
       }
@@ -2785,6 +2805,32 @@ export function translateObject(
       }
       if (!lenSym && hasNonConstantBinding(obj, 'Length')) {
         return { kind: 'baked', reason: 'pocket-length-expression-non-constant' };
+      }
+      // G1-pocket-face-profile（2026-12-21，fixtures/library 057）：FreeCAD 允许
+      // Pocket 的 Profile 直接引用**上一特征 Shape 上的一个面**
+      // （`<LinkSub value="Fillet006"><Sub value="Face4"/>`），语义 = 以该面为
+      // 轮廓沿其法向切 Length。此时没有草图可挤出：旧口径把 `inputVar(Fillet006)`
+      // （实体）当轮廓喂给 cad.extrude，运行期 E_EXTRUDE_FAILED
+      // 「Solids are not Processed」。FCStd 的 `AddSubShape` 成员恰是该 Pocket
+      // 的刀体（057 Pocket001：AddSubShape=PartShape20.brp，Length=5），导入刀体
+      // 再从链头减掉即忠实发射（与阵列原件的 AddSubShape 口径同源）。刀体缺失
+      // 时保持显式 gap，绝不拿实体当轮廓赌。
+      const profileObjType = profile ? docObjects?.find((o) => o.name === profile)?.type : undefined;
+      if (profile && profileObjType && profileObjType !== 'Sketcher::SketchObject') {
+        const addSubFile = obj.properties.get('AddSubShape')?.children[0]?.attributes['file'];
+        if (addSubFile) {
+          const asset = addSubFile.replace(/^.*[/\\]/, '').replace(/\.brp$/i, '');
+          const tool = `${out}__tool`;
+          return {
+            kind: 'translated',
+            reason: 'pocket-face-profile-addsubshape',
+            calls: [
+              { out: tool, op: 'cad.import_brep', source: obj.name, inputs: [], params: { asset } },
+              { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, tool], params: {} },
+            ],
+          };
+        }
+        return { kind: 'baked', reason: `pocket-face-profile-no-addsubshape:${profile}` };
       }
       // M9.1/M9.2/M9.3: Type-driven semantics — explicit bake for anything
       // beyond the supported set (no silent downgrade).
@@ -3481,6 +3527,25 @@ export function translateObject(
       const base = propLinkSub(obj, 'Base');
       const baseVar = base ? inputVar(base.obj) : undefined;
       if (!baseVar) return { kind: 'baked', reason: 'fillet-missing-base' };
+      // G3-2h (2026-12-21, fixtures/library 053/054/057): 链式圆角（Base 本身
+      // 是 PartDesign Fillet/Chamfer）不能用 edgeRef 序号忠实发射。运行期
+      // `cad.edgeRef(shape, N)` 的序号来自**运行期实体**的 TopExp 枚举序，会随
+      // 构造史漂移；实测 054 Fillet207 静态重放 == 冻结 == 运行期（体积/
+      // 面积/面/边全等），但运行期有 12 个序号在 r=30 直接
+      // E_FILLET_RADIUS_TOO_LARGE，其中就有恒等映射该命中的那条——静态重放序
+      // 与运行期序不是一回事。铁律禁止赌序号 ⇒ 直接导入该特征自身的冻结
+      // `.Shape`（FCStd 保存态即 FreeCAD 显示口径、也正是真值采集口径）。
+      const fBaseObj = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
+      if (fBaseObj && (fBaseObj.type === 'PartDesign::Fillet' || fBaseObj.type === 'PartDesign::Chamfer')) {
+        if (shapeCarriers?.has(obj.name)) {
+          return {
+            kind: 'translated',
+            calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+            reason: 'shape-asset: chained-dressup fallback',
+          };
+        }
+        return { kind: 'baked', reason: `fillet-chained-dressup-no-shape-asset:${base!.obj}` };
+      }
       // D2 (2026-10-06, LinearSlide-MGN7C/H/9H): a chamfer anchored at a
       // SUBTRACTIVE feature's output (Pocket/Cut) trips the core's face-role
       // lineage at runtime ("adjacent face ordinal N has no role lineage").
@@ -3531,6 +3596,20 @@ export function translateObject(
       const base = propLinkSub(obj, 'Base');
       const baseVar = base ? inputVar(base.obj) : undefined;
       if (!baseVar) return { kind: 'baked', reason: 'chamfer-missing-base' };
+      // G3-2h (2026-12-21)：与 PartDesign::Fillet 分支同因——链式倒角（Base 是
+      // Fillet/Chamfer）的运行期 edgeRef 枚举序不可静态预测，改为导入该特征
+      // 自身冻结 `.Shape`（见上）。
+      const chBaseObjType0 = base ? docObjects?.find((o) => o.name === base.obj)?.type : undefined;
+      if (chBaseObjType0 === 'PartDesign::Fillet' || chBaseObjType0 === 'PartDesign::Chamfer') {
+        if (shapeCarriers?.has(obj.name)) {
+          return {
+            kind: 'translated',
+            calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+            reason: 'shape-asset: chained-dressup fallback',
+          };
+        }
+        return { kind: 'baked', reason: `chamfer-chained-dressup-no-shape-asset:${base!.obj}` };
+      }
       // D2: same subtractive-base verdict as the Fillet branch above (LinearSlide).
       const chBaseObjForSub = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
       if (base && chBaseObjForSub && (chBaseObjForSub.type === 'PartDesign::Pocket' || chBaseObjForSub.type === 'Part::Cut')) {

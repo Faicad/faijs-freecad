@@ -512,6 +512,13 @@ export function generateModel(
             },
           };
           calls.push(wireCall);
+          // G1-open: this emission IS an open wire — register it so downstream
+          // CLOSED-PROFILE consumers (e.g. Part::Extrusion via `Base`) know the
+          // sketch cannot feed `cad.extrude` and fall back to their frozen
+          // shape-asset instead of RUN-FAILing with E_EXTRUDE_NEEDS_FACE
+          // （fixtures/library 009：Sketch095 走本回退分支，Extrude 仍发
+          // `cad.extrude(Sketch095)`）。与主参数化分支（line 420）同一语义。
+          openSketchNames.add(name);
           if (plane) frameCarriers.add(name);
           results.push({
             name, type: obj.type, variable: v, calls: [wireCall], disposition: 'translated',
@@ -1143,6 +1150,17 @@ export function generateModel(
           // in OCCT; the extrusion already contains the base material — it
           // IS the new chain head.
           chainVar.set(body, featureVar);
+        } else if (obj.type === 'PartDesign::Fillet' || obj.type === 'PartDesign::Chamfer') {
+          // G3-3 (2026-12-21, fixtures/library 053/054/057)：PartDesign 的
+          // Fillet/Chamfer 与 Pad 同为**累积体**特征——FreeCAD 的 `Fillet.Shape`
+          // 已是整条 Body 应用圆角后的结果，faijs `cad.fillet(base,{edges,
+          // radius})` 同样返回整个圆角后的体（实测 box 80000 → fillet 79991.4，
+          // bbox 不变、faces 6→7）。所以折叠必须**替换**链头：旧的
+          // `union(prev, Fillet)` 体积/面积逐位回到未圆角状态（= prev），既静默
+          // 丢掉圆角，又把 fuse 保留下的额外面/边混入链头（faces 6→10），使后续
+          // edgeRef 序号漂移 → E_FILLET_RADIUS_TOO_LARGE（054 Fillet209 r=30
+          // 实测 RUN-FAIL；053/057 同谱系）。
+          chainVar.set(body, featureVar);
         } else {
           const nv = emitVar(`${body}__chain`);
           calls.push({ out: nv, op: 'cad.union', source: name, inputs: [prev, featureVar], params: {} });
@@ -1464,9 +1482,30 @@ export function generateModel(
       // directly without spawning a second `<Body>_out` terminal.
       const head = chainVar.get(b)!;
       const termName = singleBody ? 'assembly' : `${b}_out`;
+      // G-bodyplace (2026-12-21, fixtures/library 053/054)：PartDesign::Body
+      // 自身的 `Placement` 在文档空间整体变换该 Body 的累积结果（FreeCAD 只在
+      // Body 层应用；特征 `.Shape` 是 body-local，不含这一帧）。转换器此前完全
+      // 忽略它：053 Body008(Back) Pz=-200 → 候选 solid z[0,900] vs 真值
+      // [-200,700]；054 Body125(Chair) P(4200,9000,810)+Rz180 → 候选整体错位，
+      // 体积/面积却逐位相同。在终端别名前对链头发一次 `cad.place`（旋转+平移
+      // = FreeCAD Placement），聚合入口经 `<Body>_out`/`assembly` 别名拿到已放置
+      // 的几何。注意与 M8.3 的特征帧不冲突：那是特征草图帧，这是 Body 帧，两者
+      // 叠加才是文档口径。
+      const bPl = placements?.get(b);
+      let termInput = head;
+      const bodyPlaceCalls: CadCall[] = [];
+      if (bPl && !isIdentityPlacement(bPl)) {
+        const pv = emitVar(`${b}__bodyplace`);
+        bodyPlaceCalls.push({
+          out: pv, op: 'cad.place', source: b, inputs: [head],
+          params: { rotation: [...bPl.q], position: [...bPl.p] },
+        });
+        termInput = pv;
+      }
       const withTerminal = [
         ...bodyCalls,
-        { out: termName, op: 'identity', source: b, inputs: [head], params: {} } as CadCall,
+        ...bodyPlaceCalls,
+        { out: termName, op: 'identity', source: b, inputs: [termInput], params: {} } as CadCall,
       ];
       // D4a/D4a-2 (SEC_FREE_IDENT corpus, 2026-10-02): this Body's calls may
       // consume a var that lives in ANOTHER Body module. D4a bound those with
