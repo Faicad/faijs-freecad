@@ -116,12 +116,14 @@ describe('external-geo Vertex links', () => {
   });
 
   it('GOTCHA: linkIndex keeps SOURCE order, so an unresolvable link does not shift later geoIds', async () => {
-    // `Face1` is not supported; FreeCAD still keeps slot -3 for it, so the
-    // vertex must report linkIndex 1 (geoId -4), never 0. Deriving the geoId
-    // from the filtered position shifted every later ref onto a non-existent
-    // external and the solver dropped those constraints with no record.
+    // `Solid1` is not supported (Edge/Vertex/Face are); FreeCAD still keeps
+    // slot -3 for it, so the vertex must report linkIndex 1 (geoId -4), never 0.
+    // Deriving the geoId from the filtered position shifted every later ref onto
+    // a non-existent external and the solver dropped those constraints with no
+    // record. (原用例用 Face1；qq 2026-12-22 起 FaceN 已支持整面边界投影，故换
+    // 用同样不受支持的 Solid1 保持该回归口径。)
     const res = await resolveExternalGeometry(
-      extGeoProp([{ obj: 'Src', sub: 'Face1' }, { obj: 'Src', sub: 'Vertex1' }]),
+      extGeoProp([{ obj: 'Src', sub: 'Solid1' }, { obj: 'Src', sub: 'Vertex1' }]),
       doc, archive, identityPlacement(),
     );
     expect(res.failures).toHaveLength(1);
