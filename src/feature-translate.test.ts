@@ -1658,10 +1658,38 @@ describe('M4.7 patterns (LinearPattern / PolarPattern)', () => {
       // Originals 空 ⇒ 镜像目标是 Body 链基（BODY_CHAIN_BASE 标记）
       expect(v.calls[0]!.inputs).toEqual(['::body-chain-base::']);
       const params = v.calls[0]!.params as { normal: number[]; at: number[] };
-      // V_Axis 局部 (0,1,0) 经 sketch placement 旋转为世界法向；at = sketch 原点
+      // V_Axis 在镜像面内 ⇒ 法向取局部 (1,0,0)（H↔V 互换，见下方回归）；
+      // 恒等 placement 下经旋转后仍是单位向量；at = sketch 原点
       expect(params.normal).toHaveLength(3);
       expect(Math.hypot(...params.normal)).toBeCloseTo(1, 6);
     }
+  });
+
+  // FC 口径（FeatureMirrored.cpp `axisOfSketch`）：被引用轴**位于镜像面内**，
+  // 法向是 sketch 内的另一条轴——H_Axis→getAxis(V_Axis)、V_Axis→getAxis(H_Axis)。
+  // 033 实测确证：MirrorPlane=Sketch011 H_Axis（placement 恒等）时真值只与
+  // 「法向 = 全局 Y」一致（体积差 2.8e-14）；旧实现取法向 X 得 7.520659 vs
+  // 真值 7.434193。
+  it('resolves a sketch-axis MirrorPlane normal to the OTHER in-plane axis (H↔V)', () => {
+    const normalFor = (sub: string): number[] => {
+      const mir = obj('PartDesign::Mirrored', 'Mirrored', [
+        prop('BaseFeature', { name: 'Link', attrs: { value: '' } }),
+        linkSubProp('MirrorPlane', 'Sketch002', [sub]),
+        prop('Originals', { name: 'LinkList', attrs: { count: '0' } }, []),
+      ]);
+      const sk = obj('Sketcher::SketchObject', 'Sketch002', []);
+      const v = translateObject(mir, () => undefined, [sk, mir]);
+      if (v.kind !== 'translated') throw new Error(`expected translated, got ${v.kind}`);
+      return (v.calls[0]!.params as { normal: number[] }).normal;
+    };
+    const hx = normalFor('H_Axis');
+    const vx = normalFor('V_Axis');
+    expect(hx[0]).toBeCloseTo(0, 9);
+    expect(hx[1]).toBeCloseTo(1, 9);
+    expect(hx[2]).toBeCloseTo(0, 9);
+    expect(vx[0]).toBeCloseTo(1, 9);
+    expect(vx[1]).toBeCloseTo(0, 9);
+    expect(vx[2]).toBeCloseTo(0, 9);
   });
 
   it('bakes Mirrored with no MirrorPlane', () => {

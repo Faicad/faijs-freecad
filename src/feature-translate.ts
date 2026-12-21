@@ -3489,9 +3489,13 @@ export function translateObject(
         const sub = planeRef.subs[0] ?? '';
         const bodyAxis = resolveAxisRef(obj, 'MirrorPlane');
         void bodyAxis;
-        // sketch 轴向量在 sketch 局部系：H_Axis=(1,0,0), V_Axis=(0,1,0),
-        // N_Axis=(0,0,1)（轴名→向量见 parseReferenceAxis 的映射惯例）。
-        const local = /H_Axis/.test(sub) ? [1, 0, 0] : /V_Axis/.test(sub) ? [0, 1, 0] : [0, 0, 1];
+        // 被引用轴**位于镜像面内**，法向是 sketch 内的另一条轴。FC 源码
+        // （FeatureMirrored.cpp，axisOfSketch）明确互换：`H_Axis` → getAxis(V_Axis)、
+        // `V_Axis` → getAxis(H_Axis)；N_Axis 无显式分支（保持局部 +Z）。033 实测：
+        // MirrorPlane=Sketch011 H_Axis（placement 恒等）时真值只与「法向 = 全局 Y」
+        // 的镜面一致（体积差 2.8e-14、面积差 2.3e-13），旧实现取法向 X 得 7.520659
+        // vs 真值 7.434193（差 0.0865）。
+        const local = /H_Axis/.test(sub) ? [0, 1, 0] : /V_Axis/.test(sub) ? [1, 0, 0] : [0, 0, 1];
         const skM = quatToMatrix(placementOf(planeObj).q);
         normal = [
           skM[0]! * local[0]! + skM[1]! * local[1]! + skM[2]! * local[2]!,
