@@ -1979,21 +1979,12 @@ export function generateModel(
     // terminals and the STEP export kept just the last one (`Clone001`, 417.83
     // of truth's 929.85 / 17 solids). Sweep main with lower()'s root rule — op
     // inputs plus bookkeeping `docConsumes` (LinkSub edges now flow there too),
-    // mirror/clone source exception, profile carriers excluded — then compound
+    // profile carriers excluded — then compound
     // the surviving roots together with the (unconsumed) Body terminals.
     const mainConsumed = new Set<string>();
-    const mainDocConsumed = new Set<string>();
-    const mainOpConsumers = new Map<string, Set<string>>();
     for (const c of finalMain) {
-      for (const ref of inputsOf(c)) {
-        mainConsumed.add(ref);
-        if (!mainOpConsumers.has(ref)) mainOpConsumers.set(ref, new Set());
-        mainOpConsumers.get(ref)!.add(c.op);
-      }
-      for (const d of c.docConsumes ?? []) {
-        mainConsumed.add(d);
-        mainDocConsumed.add(d);
-      }
+      for (const ref of inputsOf(c)) mainConsumed.add(ref);
+      for (const d of c.docConsumes ?? []) mainConsumed.add(d);
     }
     const isMainRoot = (c: CadCall): boolean => {
       if (PROFILE_OPS.has(c.op)) return false;
@@ -2011,25 +2002,19 @@ export function generateModel(
       // terminal fallback.
       const ownerBody = memberToBody.get(c.source);
       if (ownerBody !== undefined && bodiesWithGeo.has(ownerBody)) return false;
-      if (!mainConsumed.has(c.out)) return true;
-      // A document-link consumer unconditionally hides its target (even if the
-      // only op consumer is a mirror — Surface consumed by Connect001, whose
-      // mirror source is no longer a root).
-      if (mainDocConsumed.has(c.out)) return false;
-      const ops = mainOpConsumers.get(c.out);
-      return !!ops && ops.size > 0 && [...ops].every((op) => MIRROR_SOURCE_OPS.has(op));
+      // D-1 修正（2026-12-21，033.FCStd 实证）：真值 pick_roots 的消费判据是
+      // 「任何带 Shape 的 InList 成员」——Part::Mirroring.Source 与 Draft
+      // _Clone.Objects 都是这样的成员，故镜像/克隆的**源**恒被消费、永不为
+      // root；且 docConsumes 已并入 mainConsumed，文档链接消费者同样隐藏其目标。
+      return !mainConsumed.has(c.out);
     };
     const mainRoots = finalMain.filter(isMainRoot).map((c) => c.out);
     // A Body terminal referenced by a loose root (a Part::Cut whose Tool is the
     // Body container) is CONSUMED, exactly like truth's InList rule — keep it
     // out of the product members or the compound double-counts the Body solid.
-    // Mirror/clone sources stay visible per CAD-operator semantics (D-1).
+    // 镜像/克隆源同理（D-1 修正）：被引用即消费，不再额外保留。
     const bodyTerms = [...bodiesWithGeo].map((b) => (singleBody ? 'assembly' : `${b}_out`));
-    const activeBodyTerms = bodyTerms.filter((term) => {
-      if (!mainConsumed.has(term)) return true;
-      const ops = mainOpConsumers.get(term);
-      return !!ops && ops.size > 0 && [...ops].every((op) => MIRROR_SOURCE_OPS.has(op));
-    });
+    const activeBodyTerms = bodyTerms.filter((term) => !mainConsumed.has(term));
     const productMembers = [...activeBodyTerms, ...mainRoots];
     // Per-Body terminal imports (always imported when referenced as an input,
     // even if the terminal itself was consumed by a loose root). For a single
@@ -2113,14 +2098,6 @@ function lowerBody(
  * extrude/revolve ops through `params`, not `inputs`.
  */
 const PROFILE_OPS = new Set(['cad.createSketch', 'cad.profile']);
-
-/**
- * D-1: ops that keep their SOURCE visible per CAD-operator semantics
- * (FreeCAD keeps the original object after Part::Mirroring / Clone), so a var
- * consumed ONLY by these is still a root. Module-level because both lower()
- * (single-file) and the body-full aggregate sweep share the rule.
- */
-const MIRROR_SOURCE_OPS = new Set(['cad.mirror', 'cad.clone']);
 
 /**
  * E6b (support-chain root mirroring) — truth's container set
@@ -2331,26 +2308,15 @@ function lower(
     ...calls.flatMap((c) => c.inputs),
     ...calls.flatMap((c) => c.docConsumes ?? []),
   ]);
-  // D-1 (2026-10-06, Sliding_door / C_0603): mirror/clone keep their SOURCE
-  // visible per CAD-operator semantics (FreeCAD keeps the original object in
-  // the tree after Part::Mirroring / Clone), so a variable consumed ONLY by
-  // cad.mirror / cad.clone is still a root — it must join the assembly
-  // members, not leak as a standalone terminal outside the compound (core's
-  // replicate ops keep(input) the source, which otherwise revives it as an
-  // extra exported STEP). Once a member, the compound's arg scan consumes it
-  // and the standalone terminal disappears.
-  const consumers = new Map<string, Set<string>>();
-  for (const c of calls) {
-    if (!c.inputs) continue;
-    for (const i of c.inputs) {
-      if (!consumers.has(i)) consumers.set(i, new Set());
-      consumers.get(i)!.add(c.op);
-    }
-  }
+  // D-1 修正（2026-12-21，033.FCStd 实证）：真值 pick_roots 的消费判据是
+  // 「任何带 Shape 的 InList 成员」——Part::Mirroring.Source 与 Draft _Clone.Objects
+  // 都是这样的成员，故镜像/克隆的**源**恒被消费、永不为 root。旧例外把源折进
+  // assembly，等于把真值明确排除的几何重复计入（033 solids 57→58、volume +0.3317）。
+  // core 的 replicate keep(input) 只让源保持 live，并不改变产品口径；现行导出层
+  // （P6）默认只写最后一个终端（assembly），多出的源终端被显式忽略，不会像老 CLI
+  // 那样漏成额外 STEP——D-1 的前提已不成立。
   const isRootOut = (c: (typeof calls)[number]) => {
-    if (consumed.has(c.out) && !(consumers.get(c.out)?.size && [...consumers.get(c.out)!].every((op) => MIRROR_SOURCE_OPS.has(op)))) {
-      return false;
-    }
+    if (consumed.has(c.out)) return false;
     return !PROFILE_OPS.has(c.op) && !c.profileOnly;
   };
   const roots = calls.filter(isRootOut).map((c) => c.out);
