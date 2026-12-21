@@ -1,0 +1,21 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "freecad-0fe4ba14a9_reference"
+    },
+    {
+      "id": "Body",
+      "entry": "model/Body.fai.js",
+      "label": "Body"
+    }
+  ],
+  "source": {
+    "file": "freecad-0fe4ba14a9_reference.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  }
+}
