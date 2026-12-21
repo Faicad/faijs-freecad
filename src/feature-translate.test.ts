@@ -136,7 +136,7 @@ describe('M4.2 primitives', () => {
       // P1-B (2026-12-20): FCStd `Length` is X and `Width` is Y, matching
       // faijs `width`/`depth`; the old code swapped them (xtal xMax 0.8 vs
       // 0.5, T-slot y 13.5 vs 7 in parity §8.7-E).
-      expect(v.calls[0]!.params).toEqual({ width: 30, depth: 20, height: 10, at: [5, 0, 1] });
+      expect(v.calls[0]!.params).toEqual({ width: 30, depth: 20, height: 10, pnt: [5, 0, 1] });
       // P0-1 regression: `centered` is a REMOVED faijs parameter
       // (rejectAlignParams only admits `at`); emitting it throws
       // E_ARGS_REMOVED at run time. FCStd's corner-at-placement semantics is
@@ -158,7 +158,7 @@ describe('M4.2 primitives', () => {
     if (v.kind !== 'translated') return;
     expect(v.calls[0]!.op).toBe('cad.cylinder');
     // P0-1: base center at placement is faijs cylinder's default; no `centered`.
-    expect(v.calls[0]!.params).toEqual({ radius: 7.5, height: 40, at: [0, 0, 0] });
+    expect(v.calls[0]!.params).toEqual({ radius: 7.5, height: 40, pnt: [0, 0, 0] });
     expect('centered' in v.calls[0]!.params).toBe(false);
     expect(JSON.stringify(v.calls[0]!.params)).not.toContain('centered');
   });

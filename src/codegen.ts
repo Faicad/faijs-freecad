@@ -436,12 +436,11 @@ export function generateModel(
           const { u, n } = planeBasis(skPl);
           plane = { origin: [...skPl.p], normal: n, xAxis: u };
         }
-        // faijs >= 0.51.2 角度默认基准单位已是弧度（units.js: RADIAN = 1、
-        // DEGREE = π/180；DEGREE(x) 是声明 x 为度的正规写法，`* DEGREE` 已废弃）。
-        // `cad.createSketch` 脚本面直接接收弧度；这里的 canonical geoms/constraints
-        // 同样携带弧度（canonical.d.ts §9-12）。`declareRadianDimensions` 仍把角度
-        // 包成 `n * RADIAN`（RADIAN=1，数值上恒等），作为显式角度量纲标记保留；
-        // 如需按度书写必须使用 `DEGREE(x)`，不能写 `x * DEGREE`。
+        // faijs >= 0.52 角度默认基准单位是弧度（units.js: RADIAN = 1、
+        // DEGREE = π/180；DEGREE(x) 是声明 x 为度的正规写法，`* DEGREE` /
+        // `* RADIAN` 已退役并静态报错）。`cad.createSketch` 脚本面直接接收弧度；
+        // 这里的 canonical geoms/constraints 同样携带弧度（canonical.d.ts §9-12）。
+        // `declareRadianDimensions` 用调用形式 `RADIAN(n)` 标出显式弧度维度。
         // We do NOT mutate `inputs`: the `provablyOpen` check above still needs the
         // raw numbers, and `inputs` is also read by downstream consumers.
         // GOTCHA (2026-12-20, bench 805633/65b5cf6dcd): 运行期 `reverseSeg`
@@ -944,16 +943,16 @@ export function generateModel(
       }
       // C4 (2026-10-12, `Bolt Clearance Hole Cylinders` family — 411/411 products
       // failing): M4.2 primitives bake their Placement POSITION into the geometry
-      // call's `at:` (feature-translate `placementPos(obj)`, e.g. Part::Cylinder /
+      // call's `pnt:` (feature-translate `placementPos(obj)`, e.g. Part::Cylinder /
       // Part::Box). The M8.3 `cad.place` below then applies the SAME Placement a
       // second time, DOUBLING the translation. Measured on 199/1200 re-run
       // products as a uniform dcom = 0,0,-2.5 (truth bbox z [-2.5,12.5] vs ours
       // [-5,10]) while volume / area / solids already matched — i.e. shape right,
       // pose wrong.
       // `cad.place` is rotate-then-translate (x' = Q·x + P), exactly FreeCAD's
-      // Placement, so zeroing the baked `at:` and letting place carry the whole
+      // Placement, so zeroing the baked `pnt:` and letting place carry the whole
       // Placement is correct for BOTH the identity-rotation and the rotated case;
-      // keeping `at:` while zeroing the place position would instead rotate about
+      // keeping `pnt:` while zeroing the place position would instead rotate about
       // the wrong centre (x' = Q·x + Q·P).
       // GOTCHA: `at:` is NOT always a position — `cad.mirror` carries the mirror
       // PLANE's point there (feature-translate:1883) and revolve-ish ops carry an
@@ -967,9 +966,9 @@ export function generateModel(
           : (() => {
               const c = verdict.calls.at(-1);
               if (!c || !POSITION_BAKING_OPS.has(c.op)) return undefined;
-              const at = (c.params as { at?: unknown } | undefined)?.at;
-              if (!Array.isArray(at) || at.length !== 3) return undefined;
-              return at.every(
+              const pnt = (c.params as { pnt?: unknown } | undefined)?.pnt;
+              if (!Array.isArray(pnt) || pnt.length !== 3) return undefined;
+              return pnt.every(
                 (v, i) => typeof v === 'number' && Math.abs(v - pl.p[i]!) < 1e-9,
               )
                 ? c
@@ -978,7 +977,7 @@ export function generateModel(
       if (lastVar && pl && !isIdentityPlacement(pl) && !isPrePlaced && !sketchCarriesFrame && reorientVar) {
         // C4: neutralise the double-applied translation BEFORE the placed copy is
         // built, so `cad.place` is the single authority for the Placement.
-        if (bakedAtCall) (bakedAtCall.params as Record<string, unknown>).at = [0, 0, 0];
+        if (bakedAtCall) (bakedAtCall.params as Record<string, unknown>).pnt = [0, 0, 0];
         // Single rigid placement: rotate (quaternion about local origin) +
         // translate = FreeCAD Placement(P,Q). Emit `cad.place` with the ORIGINAL
         // (unplaced) var as input — do NOT pre-remap `cur` to `rv`, or the place
@@ -2066,14 +2065,12 @@ function lower(
 /**
  * declareRadianDimensions — 为 `cad.createSketch` 的角度字段加显式弧度标记。
  *
- * faijs >= 0.51.2 的角度基准单位是弧度（`RADIAN = 1`、`DEGREE = π/180`），
- * `cad.createSketch` 脚本面直接读弧度；`DEGREE(x)` 是声明 x 为度的正规写法
- * （`* DEGREE` 已废弃）。我们的 canonical geoms/constraints 携带弧度
+ * faijs >= 0.52 的角度基准单位是弧度（`RADIAN = 1`、`DEGREE = π/180`），
+ * `cad.createSketch` 脚本面直接读弧度；`DEGREE(x)` 是声明 x 为度的正规写法，
+ * `x * DEGREE` / `x * RADIAN` 已退役。我们的 canonical geoms/constraints 携带弧度
  * （faijs-sketch canonical type, canonical.d.ts §9-12）。
  *
- * 这里仍把每个角度值包成 `n * RADIAN`：当前 `RADIAN = 1`，数值上恒等，
- * 仅作为显式角度量纲标记保留历史脚本输出格式（不改变字节级 golden）。
- * 不得把它写成 `n * DEGREE`——那是已废弃且会改变数值的写法。
+ * 这里用调用形式 `RADIAN(n)` 标记显式弧度维度（不再是已退役的 `n * RADIAN`）。
  *
  * Returns NEW arrays (never mutates the inputs — `provablyOpen` and downstream
  * readers still need the raw numbers).
@@ -2082,7 +2079,7 @@ function declareRadianDimensions(
   geoms: readonly SketchGeom[],
   constraints: readonly SketchConstraint[],
 ): { geoms: SketchGeom[]; constraints: SketchConstraint[] } {
-  const rad = (v: number): number => jsExpr(`${v} * RADIAN`) as unknown as number;
+  const rad = (v: number): number => jsExpr(`RADIAN(${v})`) as unknown as number;
   const g2 = geoms.map((g): SketchGeom => {
     switch (g.kind) {
       case 'arc':

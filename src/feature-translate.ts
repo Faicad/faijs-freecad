@@ -2284,15 +2284,15 @@ export function translateObject(
         calls: [{
           out, op: 'cad.box', source: obj.name, inputs: [],
           // P0-1: FCStd Box 的角点在 Placement、沿 +X/+Y/+Z 延伸，等价于
-          // faijs box 的「min corner 在 pnt」缺省语义；`centered` 是已删除
-          // 参数（faijs `rejectAlignParams` 只放行 `at`），发射即抛
-          // E_ARGS_REMOVED。要居中/贴面用 `cad.alignTo(...)` 表达式。
+          // faijs box 的「min corner 在 pnt」缺省语义；`centered` / 旧 `at`
+          // 均已不在 0.52 对象键契约内（E_ARGS_REMOVED / parser 闭键校验）。
+          // 要居中/贴面用 `cad.alignTo(...)` 表达式。
           // P1-B (2026-12-19, parity §8.7-B): FCStd Length=X / Width=Y, while
           // faijs `cad.box` is width=X / depth=Y. The old code wrote
           // width=w, depth=l (swapped); volume/area are invariant under L↔W,
           // so only the outer frame showed it (xtal-2016 xMax 0.8 vs 0.5;
           // T-slot nut y 13.5 vs 7). Map axes directly.
-          params: { width: l, depth: w, height: h, at: [x, y, z] },
+          params: { width: l, depth: w, height: h, pnt: [x, y, z] },
         }],
       };
     }
@@ -2320,9 +2320,9 @@ export function translateObject(
         calls: [{
           out, op: 'cad.cylinder', source: obj.name, inputs: [],
           // P0-1: FCStd Cylinder 的底面圆心在 Placement、沿 +Z 拉伸，等价于
-          // faijs cylinder 的「base center 在 pnt」缺省语义；`centered` 同
-          // Box，是已删除参数（E_ARGS_REMOVED）。
-          params: { radius: r, height: h, at: [x, y, z] },
+          // faijs cylinder 的「base center 在 pnt」缺省语义；`centered` / 旧 `at`
+          // 均已不在 0.52 对象键契约内。
+          params: { radius: r, height: h, pnt: [x, y, z] },
         }],
       };
     }
@@ -2409,7 +2409,7 @@ export function translateObject(
         kind: 'translated',
         calls: [{
           out, op: 'cad.sphere', source: obj.name, inputs: [],
-          params: { radius: r, at: [x, y, z] },
+          params: { radius: r, pnt: [x, y, z] },
         }],
       };
     }

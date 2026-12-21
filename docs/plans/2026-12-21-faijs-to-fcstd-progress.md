@@ -13,7 +13,7 @@
 - **S-A 处置词表固定**：`native` / `composed` / `rebuilt` / `computed` / `imported` / `gap`（外加 `datum` / `non-modeling`）；`scripted` / `frozen` / `baked` 及 `--allow-frozen` 均已废除。
 - **P0 全量语料验收完成**：`fixtures/library` 93 个 FCStd 全部有明确状态，无无报告中断。结果：consistent 29 / gap 4 / fcstd-convert-failed 40 / to-fcstd-failed 4 / verify-failed 8 / run-timeout 8。
 - **P1 前 16 个语料结论已收口**：前 16 个最终 8/16 consistent（001–004、007–010）；009 已修复；011/013/015 及 014/016 按铁律保留显式 gap 并记录永久/上游原因。原文档“前 16 个 10/16 consistent”不再准确，已按本轮最终报告更正。
-- **测试与验证**：`to-fcstd.test.ts` 共 104 项；整跑 **104/104 通过**（180.14s，无超时）。eslint、编码检查、`tsc --noEmit` 通过。
+- **测试与验证**：`to-fcstd.test.ts` 共 106 项；整跑 **106/106 通过**（188.85s，无超时）。feature-translate/codegen/sketch-contour 共 228/228 通过；eslint、编码检查、`tsc --noEmit`、build 通过。
 
 ---
 
@@ -26,7 +26,7 @@
 | `src/to-fcstd/frontend.ts` | Node 端 TS 转译 `@faicad/faijs` DTS + JS emit；常量求值已支持 `DEGREE` / `DEGREE(x)` 与 `RADIAN` / `RADIAN(x)` |
 | `src/to-fcstd/modules.ts` | **新增**：静态打包本地相对 import（解析命名 import、按依赖顺序内联、同名相同声明去重、冲突/缺失显式 `E_IMPORT`）；供 FCStd→faijs 拆出的 `main.fai.js` + `Body.fai.js` 多模块容器使用 |
 | `src/to-fcstd/rehearse.ts` | faijs 内核执行脚本，产出形状 BREP/精确体积/OCCT 包围盒/合法性等事实；`ShapeFacts.invalid` 标记含 solid 的无效形状 |
-| `src/to-fcstd/plan.ts` | 静态映射表 → FcModel（nodes + ledger + gap）；支持 `createSketch({as:'face'\|'wire'})`、arc `direction` 与有符号 `sweepAngle`、`import_step`、`REGISTERED_COMPUTED_CALLEES`；基本体 `box/cylinder/cone/sphere` 支持对象形、位置形与 named 形式，对象形 `at`/`pnt`/`center` 锚点写入 `Placement`；`wedge` 读取 `angle`（= 0.51.2 的 `cad.wedge` 字段，弧度值），兼容 `angleRad` |
+| `src/to-fcstd/plan.ts` | 静态映射表 → FcModel（nodes + ledger + gap）；支持 `createSketch({as:'face'\|'wire'})`、arc `direction` 与有符号 `sweepAngle`、`import_step`、`REGISTERED_COMPUTED_CALLEES`；基本体 `box/cylinder/cone/sphere` 支持对象形、位置形与 named 形式，对象形 `pnt` 锚点写入 `Placement`（0.52 已移除旧 `at`/`center` 对象键）；`wedge` 按 faijs 0.52 双输入解析 `angleRad`（弧度）/`angleDeg`（度，互斥），旧 `angle` 字段显式拒绝 |
 | `src/to-fcstd/convert.ts` | zip 打包、确定性 UUID/时间戳、Shape 缓存、`App::VarSet` 表达式提升、`Part::PropertyFilletEdges` 二进制成员、静态门禁；支持 `modules` 选项并在入口 `bundleLocalModules`；`place` 原生父形状恢复 Shape 缓存，局部化 BREP 含非零内部 Locations 时降级为不写 Shape 缓存并记 note `shape-cache-omitted:localized-brep-has-locations`；`projectionUnsafe` 草图保留求解轮廓、不写 `sketchInputs`，走 A5 死轮廓 `cad.profile` 回退 |
 | `src/to-fcstd/verify.ts` | 仅 dev：`freecadcmd` 打开/touch/recompute 逐对象比对 volume/bbox；bbox 使用 `optimalBoundingBox(False)` 与纯几何口径一致 |
 | `src/to-fcstd/schema.ts` | 模板 schema 校验 + FreeCAD 1.1.4 枚举白名单（`templates/enums.generated.ts`） |
@@ -54,7 +54,7 @@
 - 009：根因定位在 `src/codegen.ts` G1-open 分支漏 `openSketchNames.add(name)`；已补，009 单独验证恢复 consistent。
 - 005/006 `place` 缓存：移除 Shape 缓存会使 `Part__Mirroring*__place` 在 FreeCAD 重算时无 shape；恢复原生父形状的 place 缓存，并对带非零 Locations 的局部化 BREP 降级不写缓存（记显式 note），避免 to-fcstd 崩溃。005/006 最终仍 verify-failed：源 Sketch 在 FreeCAD touch+recompute 本身 invalid（原有缓存掩盖），已如实记残差。
 - 014 投影草图分支：保留求解轮廓走 A5 回退，不静默删格；按 roundtrip 口径仍保留显式 gap 原因。
-- 角度契约对齐：已安装 faijs 0.51.2 的 `cad.wedge` 字段为 `angle`（弧度值），assembly `JointSpec`/`drive` 仍用度值（`min`/`max`/`value`、`drive: { part1: 90 }`）；测试与 `plan.ts` 已按 0.51.2 对齐。注意 assembly 度值与 faijs 全局“默认弧度”契约不一致，属 faijs 0.51.2 现状。
+- 角度契约对齐（faijs 0.52 升级）：`@faicad/faijs` peer/dev 升至 `^0.52.0`，默认弧度 + `DEGREE(x)`/`RADIAN(x)` 调用形式；`codegen.ts`、`emit-rehearsal.ts`、p2r4a/c 脚本不再发射已退役的 `n * RADIAN`，改为 `RADIAN(n)`；`feature-translate.ts` / `codegen.ts` 基本体参数由旧 `at` 迁移为 `pnt`；`to-fcstd.test.ts` 的 `wedge` 改 `angleRad`/`angleDeg` 双输入并覆盖位置形，装配关节改 `minRad`/`maxRad`/`valueRad` + `drive: DEGREE(90)`；`plan.ts` 解析 `angleRad`/`angleDeg` 互斥并显式拒绝旧 `angle`；补充旧字段负向测试。
 
 ### 2.4 已登记的显式 gap（尚未补齐）
 
@@ -120,7 +120,7 @@
 | 013 | `fcstd-convert-failed` | loose-chain `Part::Fillet` 是 cumulative intermediate node，G3-2e 不可重放；永久 gap |
 | 014 | `fcstd-convert-failed` | `sketch-projected-no-closed-loop`；保留显式 gap |
 | 015 | `fcstd-convert-failed` | frozen edge 1 degenerate（vertex count 1）；永久 gap |
-| 016 | 显式 `gap` | `invalid-shape:Part__Feature009__pcut_1`；上游 faijs 0.51.2 occt-wasm 共面布尔退化，按静态门禁不发货，继续跟踪上游 |
+| 016 | 显式 `gap` | `invalid-shape:Part__Feature009__pcut_1`；上游 faijs occt-wasm 共面布尔退化，按静态门禁不发货，继续跟踪上游 |
 
 已知遗留（不在本轮 P1 范围，后续按需）：8 个 `run-timeout` 需定位性能热点（050 2.05MB/27 objects 等，单文件 150s 未完成，旧批次也卡在 050）；source `gap` 中 039/098 `Body_out[0].members` 引用与 065 assembly/Cut 引用可进一步评估静态映射；4 个 `to-fcstd-failed` 均为 fillet 半径过大导致 OCCT 失败。
 
@@ -132,9 +132,10 @@
 - 工作区历史排查脚本 `scripts/p2r4d-recon.ts`、`scripts/p2r4d-recon2.ts`、`scripts/p2r4d-recon3.ts` 仍保持未跟踪、不提交。
 - 本轮验证：
   - `eslint src`、`node scripts/check-file-encoding.mjs`、`node node_modules/typescript/bin/tsc --noEmit` 通过；
-  - `to-fcstd.test.ts` 全量 **104/104 pass**（180.14s，无超时；新增 4 项对象形基本体/本地模块打包/place 缓存测试）；
+  - `to-fcstd.test.ts` 全量 **106/106 pass**（188.85s，无超时；含新增 6 项对象形基本体/本地模块打包/place 缓存/wedge 双输入/旧关节字段拒绝测试）；
+  - `feature-translate.test.ts` + `codegen.test.ts` + `sketch-contour.test.ts` 共 228/228 pass；
   - `sketch-open-wire.test.ts` + `sketch-loop-topology.test.ts` 16/16 通过；
-  - 全量语料 roundtrip 93/93 有明确状态（报告见 `out/roundtrip-final/`：`all-results.json`、`all-residuals.json`、各 `batch-*.json` / `single-*.json`）。
+  - 全量语料 roundtrip 93/93 有明确状态（报告见 `out/roundtrip-final/`：`all-results.json`、`all-residuals.json`、各 `batch-*.json` / `single-*.json`）；faijs 0.52 升级后抽样复核 001/009/026 均 consistent。
 - 未运行整条 CI（遵循单步跑规则）。
 
 ---
@@ -144,7 +145,7 @@
 ### P0：全量语料验收（已完成）
 
 1. **分批跑完 93 个 `fixtures/library` 语料 roundtrip** — 完成：前 40 个按 8 个/批，其余逐文件 150s 预算落盘；93/93 有状态，汇总见 §3。
-2. **修复 `to-fcstd.test.ts` 整跑超时问题** — 完成：整跑 104/104 通过（180.14s），无超时。
+2. **修复 `to-fcstd.test.ts` 整跑超时问题** — 完成：整跑 106/106 通过（188.85s），无超时。
 
 ### P1：清理前 16 个语料的高价值残差（已完成结论）
 

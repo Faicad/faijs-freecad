@@ -108,7 +108,8 @@ describe.skipIf(!existsSync(CORPUS))('A1 analytic Draft rebuild (real FreeCAD do
       // Arcs travel as the angle-slot-free `centerStartEndArc` (see
       // `prepareContoursForEmission`): faijs' legacy `arc` angle slots are read
       // through a value-only radian heuristic that mis-reads the small DEGREE
-      // values `* RADIAN` folding produces, so emitting angles is not an option.
+      // values the deprecated * RADIAN folding used to produce, so emitting
+      // angles is not an option.
       // Every field is a plain number, so both kinds render as JSON literals.
       expect((loop.match(/kind["']?:\s*["']centerStartEndArc["']/g) ?? []).length).toBe(126);
       expect((loop.match(/kind["']?:\s*["']line["']/g) ?? []).length).toBe(42);

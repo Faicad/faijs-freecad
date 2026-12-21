@@ -50,12 +50,12 @@
     "fflate": "^0.8.3"
   },
   "peerDependencies": {
-    "@faicad/faijs": "^0.51.2",
+    "@faicad/faijs": "^0.52.0",
     "occt-wasm": "^5.24.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@faicad/faijs": "^0.51.2",
+    "@faicad/faijs": "^0.52.0",
     "@types/node": "^26.2.0",
     "@types/three": "^0.184.1",
     "eslint": "^10.12.0",

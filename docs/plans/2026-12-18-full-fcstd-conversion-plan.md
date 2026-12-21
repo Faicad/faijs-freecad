@@ -114,7 +114,7 @@
 
 **第一层 · 角度槽误判（原 `E_PROFILE_ARC_INCONSISTENT`）**
 
-- 契约：faijs 0.50.x 的 `angleSlotToRadians(v)` 只用**数值启发式** `isRadianByValue`（`0<|v|<2π` 且第 3 位小数起非零 ⇒ 判定为弧度原样返回，否则按度转弧度）。脚本面角度基单位是**度**，转换器以 `n * RADIAN`（RADIAN=180/π）把弧度折成度。折叠出的小度数（如 5.38°）落入「像弧度」区间，被当作 5.38 弧度，推导端点与发射 x2/y2 不一致，触发 `E_PROFILE_ARC_INCONSISTENT`（Sprocket 128 弧中 9 条）。运行期只见 resolved number，`* RADIAN`/`* DEGREE`/`toDegrees(...)` 都无法豁免。
+- 契约（**历史记录：faijs 0.50.x 口径，已被 0.51/0.52 默认弧度 + `DEGREE(x)` / `RADIAN(x)` 调用形式取代**）：faijs 0.50.x 的 `angleSlotToRadians(v)` 只用**数值启发式** `isRadianByValue`（`0<|v|<2π` 且第 3 位小数起非零 ⇒ 判定为弧度原样返回，否则按度转弧度）。当时脚本面角度基单位是**度**，转换器以 `n * RADIAN`（RADIAN=180/π）把弧度折成度。折叠出的小度数（如 5.38°）落入「像弧度」区间，被当作 5.38 弧度，推导端点与发射 x2/y2 不一致，触发 `E_PROFILE_ARC_INCONSISTENT`（Sprocket 128 弧中 9 条）。运行期只见 resolved number，`* RADIAN`/`* DEGREE`/`toDegrees(...)` 都无法豁免。
 - 修法：在唯一样条边界 `prepareContoursForEmission`（`src/feature-translate.ts`）把弧降为**无角度槽**的 `centerStartEndArc`（`{kind,cx,cy,x1,y1,x2,y2,direction}`）；整圆拆两半、方向同 ccw。该形态经 `profileSegToCurve`/`contourAnglesToRadians` 不做角度换算，从根上避开启发式。
 
 **第二层 · 量化残留导致结点断裂（新暴露 `E_PROFILE_OPEN`）**

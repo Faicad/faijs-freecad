@@ -47,7 +47,7 @@ const dec = new TextDecoder();
  * - `globalThis` is the host bridge.
  * - `SCRIPT_UNIT_CONSTANTS` (MM, CM, INCH, DEGREE, RADIAN, …) are registered on
  *   `globalThis` by the runtime (runtime.js) so emitted dimension literals like
- *   `n * RADIAN` resolve — they are NOT free identifiers. Keeping this set in
+ *   `RADIAN(n)` / `DEGREE(n)` call forms resolve — they are NOT free identifiers. Keeping this set in
  *   sync with the runtime's global namespace is the contract; the converter may
  *   emit any of them when declaring a dimension.
  */

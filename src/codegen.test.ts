@@ -638,8 +638,8 @@ describe('M5 codegen', () => {
   // dcom = 0,0,-2.5 (truth bbox z [-2.5,12.5] vs ours [-5,10]) while
   // volume / area / solids already matched — shape right, pose wrong.
   // `cad.place` is rotate-then-translate (x' = Q·x + P, FreeCAD's Placement), so
-  // the baked `at:` is zeroed and place carries the whole thing alone.
-  it('C4: zeroes the baked `at:` so cad.place is the single authority for a placed primitive', () => {
+  // the baked `pnt:` is zeroed and place carries the whole thing alone.
+  it('C4: zeroes the baked `pnt:` so cad.place is the single authority for a placed primitive', () => {
     const cyl = simpleObj('Part::Cylinder', 'Cyl', {
       Radius: { value: '1' },
       Height: { value: '15' },
@@ -662,7 +662,7 @@ describe('M5 codegen', () => {
     // the primitive must NOT carry the translation itself…
     const cylCall = r.calls.find((c) => c.op === 'cad.cylinder');
     expect(cylCall).toBeDefined();
-    expect((cylCall!.params as { at: number[] }).at).toEqual([0, 0, 0]);
+    expect((cylCall!.params as { pnt: number[] }).pnt).toEqual([0, 0, 0]);
     // …and cad.place must carry the whole Placement exactly once.
     const placeCall = r.calls.find((c) => c.op === 'cad.place');
     expect(placeCall).toBeDefined();

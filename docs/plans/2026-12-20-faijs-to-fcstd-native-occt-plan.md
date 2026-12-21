@@ -4,7 +4,7 @@
 
 状态：方案 v6（2026-12-20 需求方拍板 S-A 并定稿：无 scripted、无 FCStd 内嵌 Python 执行、无 frozen 通用兜底；Phase 0 主体已实施）｜ 替代：本文件 v2–v5 稿与 `2026-12-19-faijs-to-fcstd-plan.md` 的兜底口径
 
-依赖：`@faicad/faijs` 0.51.2（转换运行时）；FreeCAD 1.1.4 `freecadcmd.exe`（**仅开发期验证、模板生成与参考计算**，直接执行宏，不需安装任何 Mod/add-on）
+依赖：`@faicad/faijs` 0.52.0（转换运行时，默认弧度 + `DEGREE(x)` / `RADIAN(x)` 调用形式）；FreeCAD 1.1.4 `freecadcmd.exe`（**仅开发期验证、模板生成与参考计算**，直接执行宏，不需安装任何 Mod/add-on）
 
 ---
 
@@ -369,11 +369,12 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
   - `shapeMetrics` 对带 BREP 句柄的形状改用 OCCT 精确体积与 `BRepBndLib` 包围盒（同 FreeCAD 同源的精确度量）；`verifyWithFreeCad` 的 bbox 使用 `optimalBoundingBox(False)` 与纯几何口径一致，避免默认三角化外扩；
   - `rehearse` 记录 `BRepCheck` 无效形状，`convert.ts` 对非 import/compound 的无效 op 结果显式 gap（`invalid-shape:<var>`），杜绝把 occt-wasm 退化布尔结果写成 Shape 缓存发货；016 的 `pcut_1` 即被该门禁拦为 `invalid-shape:Part__Feature009__pcut_1`（根因是 occt-wasm 布尔在共面工具端退化，FreeCAD 原生 Part::Cut 重算结果正确，但按静态门禁不发货）；
   - 010 的退化 `Part::Extrusion`（Base 草图可证开放、带冻结 Shape）改走 `shape-asset` 不走 `cad.extrude`；`createSketch({as:'wire'})` 支持发射原生 `Sketcher::SketchObject`，`Part::Extrusion.Base` 纳入闭合 profile 引用判定（带冻结 Shape 的开放草图不再强制烘焙），010 恢复 consistent。
-  - 016 原 imported BREP 开壳体积口径问题随精确度量修复；当前 016 剩余问题为上游 faijs 0.51.2（occt-wasm）布尔退化，已按铁律显式 gap 不发货。
+  - 016 原 imported BREP 开壳体积口径问题随精确度量修复；当前 016 剩余问题为上游 faijs（occt-wasm）布尔退化，已按铁律显式 gap 不发货。
 - 2026-12-21 P0/P1 收口（与 [2026-12-21 进度文档](./2026-12-21-faijs-to-fcstd-progress.md) 同步）：
   - 全量 `fixtures/library` 93 个 FCStd roundtrip 已完成，93/93 有明确状态：consistent 29、显式 gap 4、fcstd-convert-failed 40、to-fcstd-failed 4、verify-failed 8、run-timeout 8（单文件 150s 预算；050/063/064/083/092/093/097/099 待后续性能定位）。前 16 个最终 8/16 consistent（001–004、007–010），旧记录 10/16 已按最终报告更正。
-  - `to-fcstd.test.ts` 整跑 104/104 通过（180.14s，无超时）。
-  - 本轮修复：`src/to-fcstd/modules.ts` 静态打包本地相对 import（多模块 `.fai.js` 容器 001/002/007 等恢复可转换，001 恢复 consistent）；`plan.ts` 支持对象形基本体与 `at`/`pnt`/`center` → `Placement`（026 恢复 consistent），`wedge` 读取 0.51.2 的 `angle` 弧度字段；`codegen.ts` G1-open 分支补 `openSketchNames.add(name)`（009 恢复 consistent）；`convert.ts` 对带非零内部 Locations 的局部化 BREP 显式不写 Shape 缓存（记 note），`projectionUnsafe` 保留求解轮廓走 A5 `cad.profile` 回退、不写 `sketchInputs`。
+  - `to-fcstd.test.ts` 整跑 106/106 通过（188.85s，无超时）；feature-translate/codegen/sketch-contour 共 228/228 通过。
+  - 本轮修复：`src/to-fcstd/modules.ts` 静态打包本地相对 import（多模块 `.fai.js` 容器 001/002/007 等恢复可转换，001 恢复 consistent）；`plan.ts` 支持对象形基本体（0.52 `pnt` → `Placement`，026 恢复 consistent）；`codegen.ts` G1-open 分支补 `openSketchNames.add(name)`（009 恢复 consistent）；`convert.ts` 对带非零内部 Locations 的局部化 BREP 显式不写 Shape 缓存（记 note），`projectionUnsafe` 保留求解轮廓走 A5 `cad.profile` 回退、不写 `sketchInputs`。
+  - faijs 0.52 弧度契约升级：`@faicad/faijs` 升至 `^0.52.0`；`codegen.ts`/`emit-rehearsal.ts`/p2r4a/c 不再发射 `n * RADIAN`，改 `RADIAN(n)`；`feature-translate.ts` 基本体 `at` → `pnt`；`wedge` 采用 `angleRad`/`angleDeg` 双输入互斥；装配关节采用 `minRad`/`maxRad`/`valueRad` + `drive: DEGREE(90)`；补充双输入与旧字段显式拒绝测试。
   - 前 16 个永久 gap 决议：011（Body-less PartDesign 累积链单步边 lineage 不可静态重建）、013（loose-chain cumulative intermediate node，G3-2e 不可重放）、015（frozen edge degenerate，vertex count 1）按铁律保留显式 gap、不冻结 BREP；014 `sketch-projected-no-closed-loop` 保留显式 gap；016 继续跟踪上游 occt-wasm 布尔退化（`invalid-shape` 静态门禁拦截）。005/006/012 为 FreeCAD 重算阶段源 sketch/frozen 依赖 invalid 的显式 verify-failed 残差。
 
 ### 不做的事
@@ -399,7 +400,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 | --- | --- | --- |
 | R1 运行时零 FreeCAD 依赖 | 测试屏蔽 `freecadcmd` 跑转换全过 + golden hash；源码扫描无 `child_process`/`freecadcmd`/`verify.ts` 引用 | 源码扫描 + 屏蔽 `FREECADCMD`/`PATH` 的 6 用例 golden SHA-256 已实现并通过 |
 | R2 FreeCAD 仅 dev | `freecadcmd` 仅出现在 `scripts/dev/*`、`verify.ts` 与 dev 测试 | 已满足 |
-| R3 原生 FCStd | FreeCAD 1.1.4 打开→重算→几何与 faijs 期望一致；`Document.xml` 校验通过 | 104 项测试（含 arc direction / wire sketch / import_step / fromMesh gap / CLI 报告 / 参数特化 / 对象形基本体 / 本地模块打包 / place 缓存）；全量 93 语料 roundtrip：29 consistent、4 显式 gap、40 源转换失败、4 to-fcstd 预演失败、8 verify-failed、8 run-timeout（详见 2026-12-21 进度文档） |
+| R3 原生 FCStd | FreeCAD 1.1.4 打开→重算→几何与 faijs 期望一致；`Document.xml` 校验通过 | 106 项测试（含 arc direction / wire sketch / import_step / fromMesh gap / CLI 报告 / 参数特化 / 对象形基本体 / 本地模块打包 / place 缓存 / wedge 双输入 / 旧关节字段拒绝）；全量 93 语料 roundtrip：29 consistent、4 显式 gap、40 源转换失败、4 to-fcstd 预演失败、8 verify-failed、8 run-timeout（详见 2026-12-21 进度文档） |
 | R4 不装 Mod、不依赖内嵌执行 | 产物无 `.py`/代理对象、不写用户目录；不安装 Mod | 已满足（S-A） |
 | R5 禁 BREP 冻结 | 未登记 op 必 gap；`Part::Feature` 只出现在登记 computed/imported 且带 op 语义 notes；`--allow-frozen` 已删除 | 已满足 |
 | R6 op 层全量解决 | 每个 op 在 §4 有静态处置且符合判定顺序；computed 有渲染对拍 | §4 已定稿；Phase 2 dev 对拍已完成（未过登记项已回退 gap） |

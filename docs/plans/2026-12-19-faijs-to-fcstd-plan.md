@@ -653,7 +653,7 @@ type FcNode =
 - **不兼容变更（角度统一为弧度，移除 `angleSlotToDegrees`/`angleSlotToRadians`）**：
   - `frontend.ts` 标量求值器 `DEGREE = π/180`、`RADIAN = 1`，并支持 `DEGREE(n)` / `RADIAN(n)` / `toRadians(n)` / `toDegrees(rad)` 可调用形式。
   - `plan.ts` 删除对已移除导出的引用：脚本/草图角度槽已是弧度，不再做度→弧启发式转换；`rotate_euler` 欧拉角按弧度构造四元数；`circularPattern` / `pattern(polar)` 的 `step` 按弧度处理、缺省 `2π/count`；`wedge.angle` 直接按弧度取 `tan`；`chamfer distanceAngle.angle` 按弧度校验并在 `(0, π/2)` 内求 `tan`；`revolve.angle` 按 `rad*180/π` 写入 FreeCAD `PropertyAngle`（缺省 `2π`）；参数化路径不再放弃绑定，而是把提升表达式整体折算为 `(expr) * 180 / pi` 再写入 `ExpressionEngine`（`bindProp` 新增 `toDegrees` 选项，回归用例见 `to-fcstd.test.ts`「revolve(angle=参数弧度)」）。
-  - 测试脚本角度字面量改为 `* DEGREE`（arc a0/a1 + arcAngle、wedge、circularPattern、rotate_euler、chamfer distanceAngle、revolve）。
+  - 测试脚本角度字面量改为 `* DEGREE`（arc a0/a1 + arcAngle、wedge、circularPattern、rotate_euler、chamfer distanceAngle、revolve）。【历史说明：faijs 0.52 起 `* DEGREE` / `* RADIAN` 已退役，现统一使用 `DEGREE(x)` / `RADIAN(x)` 调用形式，`wedge` 与关节字段已迁移为 `angleRad`/`angleDeg`、`minRad` 等双输入弧度字段。】
 - **复用上游修复：`drill` 非 +Z 轴向**：faijs `aa0cb0ea` 修复 `composeAffine` 顺序与 `-Z` 轴；移除 `drill-axis-unsupported`，任意归一化轴向按「静态圆柱工具 + Part::Cut」发射（`quatFromZTo(dir)` 负责旋转，含 `-Z` 反平行特判）。测试新增 `+X` 盲孔与 `-Z` 通孔的体积校验。
 - **复用新 API：消除二次整段执行**：`rehearse.ts` 改为对第 1 趟 `res1.outputs` 的 live Shape 直调 `@faicad/faijs/api/export-brep` 的 `exportBrep` 取 BREP 文本，删除原先“追加 `cad.exportBrep` 语句再执行整段源码”的第二趟执行；导出为空直接抛错（不静默失败）。纯结构 compound 仍跳过。
 - **严格模式测试载体更换**：原用 `drill` 非 +Z 触发 gap 的用例改用 `cad.unifySameDomain`（faijs 可执行、转换器未映射的 op），验证严格 gap 与 `--allow-frozen` 冻结降级链路。

@@ -411,7 +411,7 @@ const c = cad.copy(b)
     expect(tv.problems).toEqual([]);
 
     const wedge = await convertFaijsToFcstd(
-      `const w = cad.wedge({ width: 30, height: 20, angle: DEGREE(60), length: 10 })\n`, { label: 'wedge' });
+      `const w = cad.wedge({ width: 30, height: 20, angleRad: DEGREE(60), length: 10 })\n`, { label: 'wedge' });
     expect(wedge.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Extrusion', 'Part::Compound']);
     const wv = await verifyWithFreeCad(wedge.bytes, wedge.expected);
     expect(wv.ran).toBe(true);
@@ -1243,6 +1243,38 @@ asm0.do_assemble()
     expect(v.problems).toEqual([]);
   }, 180000);
 
+it('wedge 角度双输入（angleRad / angleDeg）与位置参数形态一致，旧 angle 字段显式拒绝', async () => {
+    const variants = [
+      `const w = cad.wedge({ width: 30, height: 20, angleRad: DEGREE(60), length: 10 })\n`,
+      `const w = cad.wedge({ width: 30, height: 20, angleDeg: 60, length: 10 })\n`,
+      `const w = cad.wedge(30, 20, DEGREE(60), 10)\n`,
+    ];
+    for (const code of variants) {
+      const res = await convertFaijsToFcstd(code, { label: 'wedge-angle-dual' });
+      expect(res.ledger.gaps).toEqual([]);
+      expect(res.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Extrusion', 'Part::Compound']);
+    }
+    await expect(convertFaijsToFcstd(
+      `const w = cad.wedge({ width: 30, height: 20, angle: DEGREE(60), length: 10 })\n`,
+    )).rejects.toThrow(/E_ANGLE_LEGACY_FIELD/);
+  }, 60000);
+
+  it('对齐 faijs 0.52 弧度契约：旧关节字段 min/max/value 被显式拒绝', async () => {
+    const code = `let part0 = cad.box(10, 10, 10)
+let part1 = cad.box(10, 10, 10, { pnt: [10, 0, 0] })
+let asm = cad.assembly({
+  name: 'legacy-joint',
+  members: [part0, part1],
+  joints: [{ type: 'revolute', parent: 'part0', child: 'part1',
+    axis: { origin: [0, 0, 0], direction: [0, 0, 1] }, min: -180, max: 180, value: 90 }],
+  drive: { part1: 90 },
+})
+asm.solve()
+`;
+    await expect(convertFaijsToFcstd(code, { label: 'legacy-joint' }))
+      .rejects.toThrow(/field "min" was removed/);
+  }, 30000);
+
 it('assembly revolute joint + drive + solve() → 旋转位姿烘焙进 Placement，FreeCAD 重算一致', async () => {
     const code = `let part0 = cad.box(60, 40, 10, { pnt: [-30, -20, -5] })
 let part1 = cad.box(30, 30, 20, { pnt: [-15, -15, -10] })
@@ -1253,9 +1285,9 @@ let asm1 = cad.assembly({
   joints: [
     { type: 'revolute', parent: 'part0', child: 'part1',
       axis: { origin: [0, 0, 0], direction: [0, 0, 1] },
-      min: -180, max: 180, value: 90 },
+      minRad: DEGREE(-180), maxRad: DEGREE(180), valueRad: DEGREE(90) },
   ],
-  drive: { part1: 90 },
+  drive: { part1: DEGREE(90) },
 })
 asm1.solve()
 `;
@@ -2204,9 +2236,9 @@ const v = cad.volume(b)
 });
 
 describe('对象形基本体 / 本地模块打包 / place 缓存', () => {
-  it('box/cylinder 对象形 + at 锚点 → Placement 生效，FreeCAD 重算一致', async () => {
-    const code = `const b = cad.box({ width: 10, depth: 20, height: 30, at: [5, 6, 7] })
-const c = cad.cylinder({ radius: 4, height: 12, at: [15, 16, 7] })
+  it('box/cylinder 对象形 + pnt 锚点 → Placement 生效，FreeCAD 重算一致', async () => {
+    const code = `const b = cad.box({ width: 10, depth: 20, height: 30, pnt: [5, 6, 7] })
+const c = cad.cylinder({ radius: 4, height: 12, pnt: [15, 16, 7] })
 `;
     const res = await convertFaijsToFcstd(code, { label: 'obj-prim' });
     expect(res.ledger.gaps).toEqual([]);

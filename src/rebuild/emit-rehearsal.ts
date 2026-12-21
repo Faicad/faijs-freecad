@@ -69,10 +69,10 @@ function num(v: number): string {
   return JSON.stringify(v);
 }
 
-/** Arc angles travel in radians on the script face — wrap as `n * RADIAN`
- * (declareContourRadianDimensions convention; 0 needs no wrap). */
+/** Arc angles travel in radians on the script face — call form `RADIAN(n)`
+ * (faijs 0.52 default radian contract; 0 needs no wrap). */
 function ang(v: number): string {
-  return v === 0 ? '0' : `${JSON.stringify(v)} * RADIAN`;
+  return v === 0 ? '0' : `RADIAN(${JSON.stringify(v)})`;
 }
 
 function segmentSource(s: DraftSegment): string {

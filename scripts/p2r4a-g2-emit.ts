@@ -127,10 +127,9 @@ function num(v: number): string {
   return JSON.stringify(s);
 }
 
-/** Arc angles travel in radians on the script face — wrap as `n * RADIAN`
- * (declareContourRadianDimensions convention; 0 needs no wrap). */
+/** Arc angles travel in radians on the script face — explicit `RADIAN(x)` call form. */
 function ang(v: number): string {
-  return v === 0 ? '0' : `${num(v)} * RADIAN`;
+  return v === 0 ? '0' : `RADIAN(${num(v)})`;
 }
 
 // ---- plane frame -----------------------------------------------------------------

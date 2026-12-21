@@ -1299,7 +1299,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
     opts: Record<string, unknown>,
   ) => {
     const name = allocName(varName);
-    const anchorRaw = opts.pnt !== undefined ? opts.pnt : opts.at !== undefined ? opts.at : opts.center;
+    const anchorRaw = opts.pnt;
     const props = baseProps(name, placementFromPnt(anchorRaw));
     for (const d of dims) {
       props.set(d.prop, fprops.length(d.value));
@@ -2322,21 +2322,30 @@ export function planFcstd(ctx: PlanContext): FcModel {
         }
         case 'wedge': {
           let opts: Record<string, unknown>;
-          let angle: number;
           if (isPlainObject(positional[0])) {
             opts = { ...positional[0], ...named } as Record<string, unknown>;
-            angle = num(opts.angle ?? opts.angleRad, 'wedge.angle');
           } else {
             const tail = isPlainObject(positional[4]) ? (positional[4] as Record<string, unknown>) : {};
             opts = {
-              width: positional[0], height: positional[1], angle: positional[2], length: positional[3],
+              width: positional[0], height: positional[1], angleRad: positional[2], length: positional[3],
               ...tail, ...named,
             };
-            angle = num(positional[2] ?? named.angle ?? named.angleRad, 'wedge.angle');
+          }
+          // faijs 0.52 角度字段双输入互斥：angleRad（弧度）/ angleDeg（度）；
+          // 旧裸名 angle 已删除，不设兼容别名。
+          if (opts.angle !== undefined) fail('wedge-legacy-angle-field');
+          if (opts.angleRad !== undefined && opts.angleDeg !== undefined) fail('wedge-angle-conflict');
+          let angle: number;
+          if (opts.angleRad !== undefined) {
+            angle = num(opts.angleRad, 'wedge.angleRad');
+          } else if (opts.angleDeg !== undefined) {
+            angle = num(opts.angleDeg, 'wedge.angleDeg') * Math.PI / 180;
+          } else {
+            fail('wedge-missing-angle');
           }
           const width = num(opts.width, 'wedge.width');
           const height = num(opts.height, 'wedge.height');
-const length = num(opts.length, 'wedge.length');
+          const length = num(opts.length, 'wedge.length');
           if (!(width > 0) || !(height > 0) || !(angle > 0) || !(length > 0)) fail('wedge-params-nonpositive');
           const center = opts.center === undefined ? ([0, 0, 0] as Vec3) : vec3(opts.center, 'wedge.center');
           const hw = width / 2;
