@@ -54,6 +54,11 @@ describe('2D/surface/empty 文档产物契约 (modelKind)', () => {
     expect(img?.disposition).toBe('preserved-only');
   });
 
+  it('Cure: sketch2d bspline 边导出为 spline segment（multiplicities 由展开 knots 还原）', async () => {
+    const { main } = await convert('Cure.FCStd');
+    expect(main).toMatch(/"kind":"spline","degree":2,"poles":\[0,0,27\.8827,15\.9381,70,0\],"knots":\[0,1\],"multiplicities":\[3,3\]/);
+  });
+
   it('26: 空文档放行为 empty，manifest.empty=true，main 发射合法空 assembly', async () => {
     const { res, manifest, main } = await convert('26.FCStd');
     expect(res.modelKind).toBe('empty');
