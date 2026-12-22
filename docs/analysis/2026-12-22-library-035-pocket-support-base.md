@@ -46,3 +46,12 @@ let Pocket = cad.subtract(Pad001, Pocket_cut);   // 旧：文档顺序最后一�
 - 单测：`src/codegen.test.ts` +2 用例（显式 BaseFeature 优先；仅 Support 时也优先），`tsc --noEmit` 干净，`vitest run src/codegen.test.ts src/feature-translate.test.ts` 252 passed。
 - 端到端：重生成归档 → `cliRun` ok → `p1-parity-judge --truth out/library-truth`：**MATCH**，worst 1.7842744742027518e-9，solids_equal=true（17=17），counts_equal=true，truthVol 122.838559633832 vs candVol 122.838559640764。
 - 归档迁移：`fixtures/library/{MISMATCH→MATCH}/035/`，`mapping.csv` 行改 MATCH。
+
+## 6. 补记（2026-12-22）：提交版归档曾是陈旧产物
+
+`5fa4071` 里 035 的迁移是**纯改名**（`{MISMATCH => MATCH}/035/*` 全部 0 diff），落库的
+`model/main.fai.js` 仍是修复前生成的旧产物：直接复跑判定为 MISMATCH（worst
+0.330088972717279，candVol 82.29090567423 = 旧口径少一块材料），也就是说当时只验了
+`out/_regen035c` 而没把重生成结果落库。本次已用 `out/_regen035c`（与工作区逐字节一致）
+覆盖 `fixtures/library/MATCH/035/` 并复判 MATCH（worst 1.78427447420275e-9）。详见
+`docs/analysis/2026-12-22-library-034-stale-archive-rearchive.md` §4。
