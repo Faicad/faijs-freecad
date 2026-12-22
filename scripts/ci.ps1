@@ -8,9 +8,11 @@ param(
 # after every npm/node call (see Step). With 'Stop', Windows PowerShell 5.1 turns
 # *any* stderr line from a native command (npm writes "npm error ..." to stderr on
 # failure) into a terminating NativeCommandError. That exception jumps out of Step
-# BEFORE $script:failures.Add($Label) runs — so a failing step is never recorded and
+# BEFORE $script:failures.Add($Label) runs - so a failing step is never recorded and
 # the final summary wrongly prints "All CI checks passed". Keep 'Continue' and rely
 # on the explicit $LASTEXITCODE checks below.
+# NOTE: Keep this file pure ASCII. Windows PowerShell 5.1 reads UTF-8 without BOM
+# as ANSI/GBK, which corrupts non-ASCII string literals and causes parser errors.
 $ErrorActionPreference = 'Continue'
 # StrictMode hosts: $LASTEXITCODE only exists after the first native command.
 # Initialise it so the first `if ($LASTEXITCODE -ne 0)` check doesn't throw.
@@ -56,30 +58,32 @@ function Step {
     }
     $elapsed = (Get-Date) - $start
     $total = (Get-Date) - $script:globalStart
-    Write-Host "    ($($elapsed.TotalSeconds.ToString('0.0'))s / 累计 $($total.TotalSeconds.ToString('0.0'))s)" -ForegroundColor DarkGray
+    Write-Host "    ($($elapsed.TotalSeconds.ToString('0.0'))s / total $($total.TotalSeconds.ToString('0.0'))s)" -ForegroundColor DarkGray
 }
 
 $ciMain = {
-# standalone 单包仓库：lint -> typecheck -> build -> test（含 stderr 零容忍）-> pack。
-# 参考 ../faijs/scripts/ci.ps1 的骨架（UTF-8、Continue $ErrorActionPreference、
-# Step+$LASTEXITCODE、外部硬看门狗），按单包裁剪：无 workspaces / demo e2e / doc-sync 阶段。
+# Standalone single-package repo: lint -> typecheck -> build -> test
+# (with stderr zero tolerance) -> pack. Mirrors ../faijs/scripts/ci.ps1's
+# skeleton, trimmed to one package (no workspaces / demo e2e / doc-sync).
 
 Step -Label '1/5  npm run lint' -Block { npm run lint }
 
 Step -Label '2/5  npm run typecheck' -Block { npm run typecheck }
 
 Step -Label '3/5  npm run build' -Block {
-    # build 产出 dist/（在 git 上被 ignore），fresh checkout 全靠此步；pack 阶段也依赖它。
+    # build produces dist/ (gitignored); a fresh checkout has nothing until
+    # this runs, and the pack step depends on it.
     npm run build
 }
 
-Write-Host "==> 4/5  npm run test（外部硬看门狗；预算 5 分钟）"
+Write-Host "==> 4/5  npm run test (external hard watchdog; budget 5 minutes)"
 $start3 = Get-Date
 $tmpVitest = [System.IO.Path]::GetTempFileName()
-$testBudgetMs = if ($env:FAIJS_TEST_BUDGET_MS) { [int]$env:FAIJS_TEST_BUDGET_MS } else { 300000 } # 5 分钟
-# 硬看门狗：vitest 的 per-test testTimeout 无法中断同步原生死锁（事件循环被阻塞时
-# 其计时器同样被冻结）。外层套进程级看门狗，超预算就杀进程树并判失败，CI 绝不被
-# 一个死循环测试永久挂起（脚本见 scripts/run-tests-with-watchdog.mjs）。
+$testBudgetMs = if ($env:FAIJS_TEST_BUDGET_MS) { [int]$env:FAIJS_TEST_BUDGET_MS } else { 300000 } # 5 minutes
+# Hard watchdog: vitest's per-test testTimeout cannot interrupt a synchronous
+# native deadlock (its timers are frozen while the event loop is blocked).
+# The outer process-level watchdog kills the process tree on budget overrun so
+# CI never hangs forever on one deadlocked test (scripts/run-tests-with-watchdog.mjs).
 node scripts/run-tests-with-watchdog.mjs --budget-ms $testBudgetMs -- npm run test 2>&1 | Tee-Object -FilePath $tmpVitest -Append
 if ($LASTEXITCODE -ne 0) {
     if ($allMode) {
@@ -89,7 +93,7 @@ if ($LASTEXITCODE -ne 0) {
     }
 }
 
-# Check for stderr — ANY stderr output fails CI (zero tolerance).
+# Check for stderr - ANY stderr output fails CI (zero tolerance).
 # Rule: If a test intentionally triggers an error condition, it must spy on
 # console.warn/error within that test and assert the message was captured.
 $stderrLines = [System.Collections.Generic.List[string]]::new()
@@ -107,7 +111,7 @@ Get-Content $tmpVitest | ForEach-Object {
     }
 }
 if ($stderrLines.Count -gt 0) {
-    Write-Host "`nERROR: Tests produced stderr output — all test stderr must be resolved." -ForegroundColor Red
+    Write-Host "`nERROR: Tests produced stderr output - all test stderr must be resolved." -ForegroundColor Red
     $stderrLines | ForEach-Object { Write-Host $_ }
     if ($allMode) {
         $script:failures.Add('4/5  npm run test (stderr)')
@@ -117,14 +121,14 @@ if ($stderrLines.Count -gt 0) {
 }
 Remove-Item $tmpVitest -ErrorAction SilentlyContinue
 $total3 = (Get-Date) - $script:globalStart
-Write-Host "    (累计 $($total3.TotalSeconds.ToString('0.0'))s)" -ForegroundColor DarkGray
+Write-Host "    (total $($total3.TotalSeconds.ToString('0.0'))s)" -ForegroundColor DarkGray
 
-Step -Label '5/5  npm pack（本地包可打包性）' -Block {
+Step -Label '5/5  npm pack (local packability)' -Block {
     npm pack
 }
 }
 
-# Execute — pipe all streams (6=&1) to console; in allMode also persist to ci.log.
+# Execute - pipe all streams (6=&1) to console; in allMode also persist to ci.log.
 if ($allMode) {
     $sw = [System.IO.StreamWriter]::new($script:ciLogPath, $false, [System.Text.UTF8Encoding]::new($false))
     try {
@@ -149,14 +153,14 @@ if ($script:failures.Count -gt 0) {
         $summary.Add("    - $f")
     }
     $summary.Add('============================================')
-    $summary.Add("==> CI checks completed with $($script:failures.Count) failure(s) (总耗时 $($total.TotalSeconds.ToString('0.0'))s)")
+    $summary.Add("==> CI checks completed with $($script:failures.Count) failure(s) (total $($total.TotalSeconds.ToString('0.0'))s)")
     foreach ($l in $summary) { Write-Host $l -ForegroundColor Red }
     if ($allMode) {
         Add-Content -Path $script:ciLogPath -Value $summary -Encoding utf8
     }
     exit 1
 } else {
-    $msg = "==> All CI checks passed (总耗时 $($total.TotalSeconds.ToString('0.0'))s)"
+    $msg = "==> All CI checks passed (total $($total.TotalSeconds.ToString('0.0'))s)"
     Write-Host $msg
     if ($allMode) {
         Add-Content -Path $script:ciLogPath -Value $msg -Encoding utf8

@@ -49,10 +49,10 @@ export const NON_CONSUMING_TYPES: ReadonlySet<string> = new Set([
   // annotation / metadata / 表格 / 网格：无 Shape 语义
   'App::Annotation', 'App::TextDocument', 'App::MeasureDistance', 'Measure::MeasureLength',
   'Image::ImagePlane', 'Mesh::Feature', 'Spreadsheet::Sheet', 'App::VarSet',
-  // 注意：App::DocumentObjectGroup 默认无 Shape（不消费、不作根，如 投影曲面示例
-  // 的 GrExplode_*）；只有当它被 App::GeometryPython 容器引用时才在运行期获得
-  // _Part_ShapeCache/Shape（轴线.FCStd 的 Group：E=2，消费 Axis001/Axis002），
-  // 由 resolveDocumentRoots 里的 provider 特判处理，不放进静态集合。
+  // 注意：App::DocumentObjectGroup 的运行时 Shape = 可见成员的 compound
+  // （FreeCAD 1.1；2026-12-22 起按可见成员判定，见 resolveDocumentRoots
+  // 的 actsAsConsumer），不放进静态集合。全成员隐藏的组无 Shape、不消费成员
+  // （如 投影曲面示例 的 GrExplode_*）；有可见成员的组消费其成员并自身可作根。
 ]);
 
 /** 文档对象属性链接图。 */

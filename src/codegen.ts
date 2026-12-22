@@ -2155,6 +2155,49 @@ export function generateModel(
         finalMain.push(c);
       }
     }
+    // 多 Body 文档的可见 DocumentObjectGroup（2026-12-22，Gear Box 空 main 回归）：
+    // 2ee2bcc 确立「FreeCAD 1.1 组的运行时 Shape = 可见成员 compound」，因此
+    // 可见组消费其成员（含 Body）、自身成为 root。单文件分支
+    // （bodiesWithGeo.size === 0）已发射 G-group compound；多 Body 路径此前遗漏，
+    // 导致 Gear Box 的 Parts 组消费掉全部 60 个 Body 后 main 零语句
+    // （cliRun: No statements to export）。
+    // 静态判定：仅对「自身是 root + 有可见成员 + 可见成员均可映射到 Body 终端或
+    // main 本地变量」的组发射 compound，并把 Group 全部成员记入 docConsumes；
+    // 判不了的组不发射（由下方 productMembers 空守卫显式判 gap，不静默产空 main）。
+    for (const g of doc.objects) {
+      if (g.type !== 'App::DocumentObjectGroup') continue;
+      if (docGraph.consumed.has(g.name)) continue;
+      const memberNames = groupMemberNames(g);
+      if (memberNames.length === 0) continue;
+      const visibleNames = memberNames.filter((m) => {
+        const mo = byName.get(m);
+        return mo !== undefined && isObjectVisible(mo);
+      });
+      if (visibleNames.length === 0) continue;
+      const solidMembers = visibleNames.filter(
+        (m) => byName.get(m)?.type !== 'Sketcher::SketchObject',
+      );
+      const effectiveMembers =
+        solidMembers.length > 0 && solidMembers.length < visibleNames.length
+          ? solidMembers
+          : visibleNames;
+      const memberVars: string[] = [];
+      let allResolved = true;
+      for (const m of effectiveMembers) {
+        if (bodiesWithGeo.has(m)) {
+          memberVars.push(singleBody ? 'assembly' : `${m}_out`);
+        } else {
+          const existing = finalMain.find((c) => c.source === m);
+          if (!existing) { allResolved = false; break; }
+          memberVars.push(existing.out);
+        }
+      }
+      if (!allResolved) continue;
+      finalMain.push({
+        out: emitVar(g.name), op: 'cad.compound', source: g.name,
+        inputs: [], docConsumes: [...memberNames], params: { members: memberVars },
+      });
+    }
     const extraImports = new Map<string, Set<string>>(); // body → var names
     for (const c of finalMain) {
       for (const ref of inputsOf(c)) {
@@ -2292,6 +2335,11 @@ export function generateModel(
       lines.push(`let ${rootVar} = cad.compound({ members: [${productMembers.join(', ')}] });`);
     } else if (productMembers.length === 1) {
       rootVar = productMembers[0]!;
+    }
+    // AGENTS.md 铁律：判不了 ⇒ 显式 gap，不静默发射零语句 main 等运行期报
+    // `No statements to export`（空文档已由 modelKind='empty' 在单文件分支处理）。
+    if (productMembers.length === 0 && finalMain.length === 0) {
+      throw new Error('no-product-roots: multi-body document has no product roots');
     }
     code = lines.join('\n') + '\n';
   } else {

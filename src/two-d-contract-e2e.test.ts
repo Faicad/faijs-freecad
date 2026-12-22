@@ -9,7 +9,6 @@
  * 夹具在仓内 `fixtures/qq`，无需外部语料。
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readZipEntries } from '@faicad/faijs/io/zip';

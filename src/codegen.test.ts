@@ -1523,6 +1523,51 @@ describe('M5 codegen', () => {
     expect(imported.some((l) => l.includes("'./Body001.fai.js'"))).toBe(true);
   });
 
+  // Gear Box（2026-12-22）：2ee2bcc 后可见 DocumentObjectGroup 消费其 Body 成员，
+  // 多 Body 路径必须为这样的组发射 compound，否则全部 Body 被 docGraph.consumed
+  // 排除、main 零语句（cliRun: No statements to export）。
+  it('multi-Body main emits a compound for a visible DocumentObjectGroup of Bodies', () => {
+    const mkBody = (name: string, pad: string): FcstdObject => {
+      const b = simpleObj('PartDesign::Body', name);
+      b.properties.set('Group', {
+        name: 'Group', type: 'App::PropertyLinkList', tagName: 'Property',
+        children: [{
+          name: 'LinkList', type: '', tagName: 'LinkList',
+          children: [{ name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: pad } }],
+          valueXml: '', valueText: '', attributes: { count: '1' },
+        }],
+        valueXml: '', valueText: '', attributes: {},
+      });
+      return b;
+    };
+    const g = simpleObj('App::DocumentObjectGroup', 'Parts');
+    g.properties.set('Group', {
+      name: 'Group', type: '', tagName: 'Property',
+      children: ['Body', 'Body001'].map((m) => ({
+        name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: m },
+      })),
+      valueXml: '', valueText: '', attributes: {},
+    } as never);
+    const doc: FcstdDocument = {
+      objects: [
+        mkBody('Body', 'Pad'),
+        mkBody('Body001', 'Pad001'),
+        simpleObj('Sketcher::SketchObject', 'Sketch', {}),
+        simpleObj('PartDesign::Pad', 'Pad', { Profile: { value: 'Sketch' }, Length: { value: '10' } }),
+        simpleObj('PartDesign::Pad', 'Pad001', { Profile: { value: 'Sketch' }, Length: { value: '20' } }),
+        g,
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([['Sketch', { level: 'L0' as const, loopCount: 1 }]]);
+    const contours = new Map([['Sketch', square()]]);
+    const r = generateModel(doc, verdicts, contours, 't');
+    expect(r.code).toContain('let Parts = cad.compound({ members: [Body_out, Body001_out] });');
+    expect(r.code).toContain("import { Body_out } from './Body.fai.js'");
+    expect(r.code).toContain("import { Body001_out } from './Body001.fai.js'");
+  });
+
   // D4c (Duct_linear_rectangular_circular_complet, 2026-10-02): an `import`
   // inside the statement flow is a parser error ("import/export at top
   // level") — every generated module must keep its imports BEFORE any `let`

@@ -925,7 +925,7 @@ export async function extractDraftDrawing(
     return undefined;
   }
   const mapPoint: PointMapper = draftPointMapper(placement);
-  let wireOnly = false;
+  let wireOnly: boolean;
   try {
     const faces = kernel.getSubShapes(shape, 'face');
     wireOnly = faces.length === 0;
