@@ -244,6 +244,6 @@
 
 - **S1–S7 全部完成**；S5 的 10 件 C 类特征 bug 全部达到 MATCH/NEAR；S6 小模型运行期问题清零（`keys` NEAR、`3D02-05` MATCH）。
 - **最新归档**：`fixtures/qq/MATCH` 107 件、`fixtures/qq/NEAR` 17 件、`fixtures/qq/MISMATCH` 37 件（其中 33 件为 parity MISMATCH，4 件为暂缓大模型 `百花缭乱`/`BUICK`/`Gear Box`/`testaglin`）。
-- **关键收口修复**：`.keys`（组可见性 + 动态 Shape 消费者，NEAR worst 1.57e-5，计数/bbox 全等）；`3D02-05`（aggregate main 只 import 被引用 Body 模块，17.6s，MATCH worst 2.10e-8）；`007`/`山峰吊坠`/`龙骨扫掠2版（非svg）`/`电磁线圈`/`扇叶` 均 MATCH。
+- **关键收口修复**：`keys`（组可见性 + 动态 Shape 消费者，NEAR worst 1.57e-5，计数/bbox 全等）；`3D02-05`（aggregate main 只 import 被引用 Body 模块，17.6s，MATCH worst 2.10e-8）；`007`/`山峰吊坠`/`龙骨扫掠2版（非svg）`/`电磁线圈`/`扇叶` 均 MATCH。
 - **回归状态**：`regress18` 11 件（150/录音笔/6060×2/电磁线圈/扇叶/007/山峰/龙骨/3D02-05/keys）10 MATCH + 1 NEAR，无判定级回退；定向 `tsc --noEmit` 与 `codegen.test.ts` + `feature-translate.test.ts`（247 tests）通过。
 - **后续待办**：33 件历史 MISMATCH 按根因另立项；4 件暂缓大模型不改性能架构。详细 parity 统计与清单见 `docs/analysis/2026-12-22-qq-parity.md`。
