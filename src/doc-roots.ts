@@ -80,7 +80,10 @@ export function resolveDocumentRoots(doc: FcstdDocument): DocRootGraph {
   const outgoing = new Map<string, Set<string>>();
   for (const obj of doc.objects) {
     const refs = new Set<string>();
-    for (const prop of obj.properties.values()) {
+    for (const [propName, prop] of obj.properties) {
+      // 隐藏属性（`_Body`、`_ElementMapVersion` 等）不进入运行期 InList：
+      // 扇叶 Binder 的 `_Body=Body` 曾被当成真实消费边，把 Body 误杀成非根。
+      if (propName.startsWith('_') || propName === 'Context') continue;
       const tmp: string[] = [];
       collectLinkValues(prop, tmp);
       for (const r of tmp) {

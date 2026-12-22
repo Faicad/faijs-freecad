@@ -49,6 +49,19 @@ describe('resolveDocumentRoots', () => {
     expect(g.roots.has('Compound')).toBe(true);
   });
 
+  it('hidden `_Body` / `Context` XLink do not enter InList consumption (扇叶 Body+Binder)', () => {
+    const g = resolveDocumentRoots(docOf(
+      { type: 'PartDesign::Body', name: 'Body', properties: new Map() },
+      { type: 'PartDesign::SubShapeBinder', name: 'Binder', properties: new Map([
+        ['_Body', prop('_Body', [link('Link', 'Link', { value: 'Body' })])],
+        ['Context', prop('Context', [link('XLink', 'XLink', { name: 'Body', sub: 'Binder.' })])],
+      ]) },
+    ));
+    expect(g.outgoing.get('Binder')?.has('Body')).toBe(false);
+    expect(g.consumed.has('Body')).toBe(false);
+    expect(g.roots.has('Body')).toBe(true);
+  });
+
   it('sketches do not consume their Support, and sketches are never roots', () => {
     const g = resolveDocumentRoots(docOf(
       withLink('PartDesign::Pad', 'Pad', 'Base', 'Sketch'),
