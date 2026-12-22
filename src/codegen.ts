@@ -984,7 +984,16 @@ export function generateModel(
       // then inherits that frame and must NOT be placed again (W2 type②,
       // Wall-Hung-Toilets: placing the subtract result left the cut local at the
       // origin, so the pocket missed and overran the fillet's edge ordinal).
-      const featureIsSubtractive = isSubtractiveFeatureType(obj.type);
+      // G-2010（2026-12-22，fixtures/library 031 Cut026..029）：Part::Cut 是
+      // Part workbench 布尔，FC 语义为 `pl_cut ∘ (pl_base·base − pl_tool·tool)`
+      // ——Base/Tool 各带自己的 Placement，结果再带 Cut 自身 Placement。M8.3
+      // 的「只重定向刀体」口径把 `pl_cut` 误当成 `pl_tool` 施加给 tool，又漏掉
+      // 对 subtract 结果施加 `pl_cut`：031 实测候选 Cut026=完整球（工具被放到
+      // [-4.2,4.2,3.3] 与原点处的球不相交）→ Fusion001 吞掉四个穹顶，worst
+      // 1.26e-3（≈4×0.234572）。该口径只对 PartDesign 减性特征成立（其刀体是
+      // 草图拉伸、与链头同帧，见 W2 type② / Wall-Hung-Toilets）。
+      const featureIsSubtractive =
+        isSubtractiveFeatureType(obj.type) && obj.type !== 'Part::Cut';
       // Locate the cut/tool: it is the subtract's SECOND input (base is first).
       // GOTCHA (W2 type② regression, 2026-09-28): the verdict's `out` values
       // were already rename-remapped at line ~369, so matching `c.out` against

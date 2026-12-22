@@ -154,6 +154,37 @@ describe('M5 codegen', () => {
     expect(origin).toMatchObject({ disposition: 'preserved-only' });
   });
 
+  // G-2010 (2026-12-22, fixtures/library 031 Cut026..029): Part::Cut 是 Part
+  // workbench 布尔，FC 语义为 `pl_cut ∘ (pl_base·base − pl_tool·tool)`——Base/Tool
+  // 各带自己的 Placement，结果再带 Cut 自身 Placement。M8.3 的「只重定向刀体」口径把
+  // `pl_cut` 误当成 `pl_tool` 施加给 tool，又漏掉对 subtract 结果施加 `pl_cut`：
+  // 031 实测 Cut026 退化成原点处的完整球（工具被搬到 [-4.2,4.2,3.3] 与原点球
+  // 不相交），Fusion001 静默吞掉四个穹顶，worst 1.26e-3。该口径只对 PartDesign
+  // 减性特征成立（刀体是草图拉伸、与链头同帧）。
+  it('G-2010: places the subtract RESULT of a Part::Cut with non-identity Placement, never its Tool', () => {
+    const cut = simpleObj('Part::Cut', 'Cut', { Base: { value: 'Box' }, Tool: { value: 'Cyl' } });
+    const doc: FcstdDocument = {
+      objects: [
+        cut,
+        simpleObj('Part::Box', 'Box'),
+        simpleObj('Part::Cylinder', 'Cyl'),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const placements = new Map([
+      ['Cut', { p: [-4.2, 4.2, 3.3] as [number, number, number], q: [0, 0, 0, 1] as [number, number, number, number] }],
+    ]);
+    const r = generateModel(doc, new Map(), NO_CONTOURS, 'test', placements);
+    const places = r.calls.filter((c) => c.op === 'cad.place');
+    expect(places).toHaveLength(1);
+    // 施加对象是 subtract 的结果（Cut），不是刀体（Cyl）
+    expect(places[0]!.inputs).toEqual(['Cut']);
+    expect(r.code).toContain('cad.place(Cut,');
+    expect(r.code).not.toMatch(/cad\.place\(Cyl/);
+    expect(r.code).toContain('position: [-4.2,4.2,3.3]');
+  });
+
   // P0-1: faijs removed `centered` (and `align`) from primitive params — its
   // `rejectAlignParams` admits only `at`, so emitting the key throws
   // E_ARGS_REMOVED at run time. FCStd's box corner / cylinder base-center
