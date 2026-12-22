@@ -1387,7 +1387,21 @@ export function generateModel(
       if (hasMarker && looseChainHead !== undefined && !memberToBody.has(name)) {
         const head: string = looseChainHead;
         for (const c of verdict.calls) {
-          if (c.inputs) c.inputs = c.inputs.map((i) => (i === BODY_CHAIN_BASE ? head : i));
+          if (!c.inputs) continue;
+          c.inputs = c.inputs.map((i) => {
+            if (i !== BODY_CHAIN_BASE) return i;
+            // P1.4（fixtures/library 035，2026-12-22）：Body-less 文档里 FCStd 的
+            // 显式 BaseFeature 才是权威基面——FreeCAD 按链接算特征，不是按「文档
+            // 顺序最后一个松散特征」。035：Pocket.BaseFeature=Pad，而链头启发式
+            // 取到了 Pad001，候选因此静默少掉 Pad−Pocket_cut 那一块（真值 17
+            // solids / 122.8386 mm³ vs 候选 16 / 82.29）。无 chainBaseRef（缺
+            // BaseFeature）时保持原「文档顺序链头」启发式（P1.3）；Body 内不受
+            // 影响——Body 折叠已先把标记重定向到累积链头（N-7.1）。
+            if (c.chainBaseRef !== undefined) {
+              return variables.get(c.chainBaseRef) ?? c.chainBaseRef;
+            }
+            return head;
+          });
         }
       }
       // H7 guard (motor_mount_inch corpus): a feature outside a Body (or with

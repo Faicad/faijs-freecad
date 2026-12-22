@@ -2291,6 +2291,90 @@ describe('M5 codegen', () => {
     expect(r.code).not.toContain('::body-chain-base::');
   });
 
+  // P1.4 (fixtures/library 035, 2026-12-22): Body-less PartDesign 文档里，
+  // FCStd 的**显式** BaseFeature 才是权威基面。035 的 Pocket.BaseFeature=Pad，
+  // 而 P1.3 的「文档顺序链头」启发式取到的是最后一个松散特征 Pad001——旧口径
+  // 因此发射 subtract(Pad001, cut)，静默丢掉 Pad−Pocket_cut 那一块实体（真值
+  // 17 solids / 122.8386 mm³ vs 候选 16 / 82.29）；消融实测 subtract(Pad, cut)
+  // 才逐位吻合（MATCH worst 3.48e-9）。Body 内不受影响：折叠已先按 N-7.1 把
+  // BODY_CHAIN_BASE 重定向到累积链头。
+  it('uses an explicit BaseFeature over the document-order chain head for a Body-less Pocket (035)', () => {
+    const doc: FcstdDocument = {
+      objects: [
+        simpleObj('Sketcher::SketchObject', 'Sketch', {}),
+        simpleObj('PartDesign::Pad', 'Pad', { Profile: { value: 'Sketch' }, Length: { value: '2.2' } }),
+        simpleObj('Sketcher::SketchObject', 'Sketch001', {}),
+        simpleObj('PartDesign::Pad', 'Pad001', { Profile: { value: 'Sketch001' }, Length: { value: '0.1' } }),
+        simpleObj('Sketcher::SketchObject', 'Sketch002', {}),
+        simpleObj('PartDesign::Pocket', 'Pocket', {
+          Profile: { value: 'Sketch002' },
+          BaseFeature: { value: 'Pad' }, // 显式指向 Pad，而非最后一个松散特征 Pad001
+          Length: { value: '0.05' },
+        }),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([
+      ['Sketch', { level: 'L0' as const, loopCount: 1 }],
+      ['Sketch001', { level: 'L0' as const, loopCount: 1 }],
+      ['Sketch002', { level: 'L0' as const, loopCount: 1 }],
+    ]);
+    const contours = new Map([
+      ['Sketch', square()],
+      ['Sketch001', square()],
+      ['Sketch002', square()],
+    ]);
+    const r = generateModel(doc, verdicts, contours, 't');
+    const padVar = r.objects.find((o) => o.name === 'Pad')!.variable!;
+    const pad001Var = r.objects.find((o) => o.name === 'Pad001')!.variable!;
+    expect(padVar).not.toBe(pad001Var);
+    const pocket = r.objects.find((o) => o.name === 'Pocket');
+    expect(pocket).toMatchObject({ disposition: 'translated' });
+    const sub = r.calls.find((c) => c.op === 'cad.subtract');
+    expect(sub).toBeDefined();
+    expect(sub!.inputs[0]).toBe(padVar);
+    expect(r.code).not.toContain('::body-chain-base::');
+  });
+
+  // P1.4b（fixtures/library 035 本体）：0.16 老文档的 PartDesign::Pocket **没有**
+  // BaseFeature 属性；基面由轮廓草图的 Support 决定——Sketch002 附着在 Pad.Face10
+  // 上，真值 Pocket.Shape=Pad−cut。旧口径只按文档顺序取链头 Pad001（中间隔着
+  // 独立特征），少一块实体。Support 是 LinkSub，propLink 读不到，必须走
+  // propLinkSub（与 padSupportFusion 同口径）。
+  it('uses the profile sketch Support as the base for a Body-less Pocket without BaseFeature (035)', () => {
+    const doc: FcstdDocument = {
+      objects: [
+        simpleObj('Sketcher::SketchObject', 'Sketch', {}),
+        simpleObj('PartDesign::Pad', 'Pad', { Profile: { value: 'Sketch' }, Length: { value: '2.2' } }),
+        simpleObj('Sketcher::SketchObject', 'Sketch001', {}),
+        simpleObj('PartDesign::Pad', 'Pad001', { Profile: { value: 'Sketch001' }, Length: { value: '0.1' } }),
+        withLinkSub(simpleObj('Sketcher::SketchObject', 'Sketch002', {}), 'Support', 'Pad', ['Face10']),
+        simpleObj('PartDesign::Pocket', 'Pocket', { Profile: { value: 'Sketch002' }, Length: { value: '0.05' } }),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([
+      ['Sketch', { level: 'L0' as const, loopCount: 1 }],
+      ['Sketch001', { level: 'L0' as const, loopCount: 1 }],
+      ['Sketch002', { level: 'L0' as const, loopCount: 1 }],
+    ]);
+    const contours = new Map([
+      ['Sketch', square()],
+      ['Sketch001', square()],
+      ['Sketch002', square()],
+    ]);
+    const r = generateModel(doc, verdicts, contours, 't');
+    const padVar = r.objects.find((o) => o.name === 'Pad')!.variable!;
+    const pad001Var = r.objects.find((o) => o.name === 'Pad001')!.variable!;
+    expect(padVar).not.toBe(pad001Var);
+    expect(r.objects.find((o) => o.name === 'Pocket')).toMatchObject({ disposition: 'translated' });
+    const sub = r.calls.find((c) => c.op === 'cad.subtract');
+    expect(sub).toBeDefined();
+    expect(sub!.inputs[0]).toBe(padVar);
+  });
+
   // 071 (2026-12-22, fixtures/library)：纯容器（App::Part）文档里 truth 的
   // pick_roots **不看容器**——空 BaseFeature 的 Pocket 不引用 Pad，两者都是
   // truth roots；而参数化链把 Pad 当基体消费掉。旧门「有 TRUTH 容器 ⇒ 不

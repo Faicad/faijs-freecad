@@ -79,6 +79,17 @@ export interface CadCall {
    * (export-fcstd-truth compounds only unreferenced objects).
    */
   docConsumes?: string[];
+  /**
+   * P1.4 (fixtures/library 035, 2026-12-22): for a LOOSE (non-Body) PartDesign
+   * subtractive feature, `BODY_CHAIN_BASE` is only an implied document-order
+   * heuristic. When the FCStd carries an EXPLICIT, resolvable `BaseFeature`
+   * link, that reference is authoritative — FreeCAD computes the feature from
+   * its linked base, not from whatever loose feature happens to be last in
+   * document order. codegen retargets the marker at this var outside a Body;
+   * inside a Body the accumulated chain head stays authoritative (N-7.1).
+   * Bookkeeping-only, never rendered.
+   */
+  chainBaseRef?: string;
 }
 
 /**
@@ -3400,6 +3411,31 @@ export function translateObject(
       const baseVar = base
         ? (inputVar(base) ? BODY_CHAIN_BASE : undefined)
         : BODY_CHAIN_BASE;
+      // P1.4（fixtures/library 035）：Body-less 文档里 FCStd 的**显式**基面链接
+      // 优先于「文档顺序链头」启发式。显式 BaseFeature 之外还有第二权威源：
+      // 轮廓草图的 Support（`<LinkSub value="Pad"><Sub value="Face10"/>`，FreeCAD
+      // 1.1 读成 OutList 依赖）。035 实测：Pocket 无 BaseFeature，Sketch002 附着在
+      // Pad.Face10 上（Pad z∈[0.1,2.3] 的顶面），真值 Pocket.Shape=Pad−cut
+      // （40.54765）；而文档顺序最后一个松散特征是 Pad001（z∈[0,0.1]），旧口径
+      // subtract(Pad001, cut) 静默丢掉整块。Body 内不受影响——折叠已先按 N-7.1
+      // 把 BODY_CHAIN_BASE 重定向到累积链头。
+      const explicitBaseVar = base ? inputVar(base) : undefined;
+      let supportBaseVar: string | undefined;
+      if (!explicitBaseVar && profile && docObjects) {
+        const sk = docObjects.find((o) => o.name === profile);
+        const support = sk
+          ? propLinkSub(sk, 'Support') ?? propLinkSub(sk, 'AttachmentSupport')
+          : undefined;
+        const target = support ? docObjects.find((o) => o.name === support.obj) : undefined;
+        // 与 padSupportFusion 同口径：只有**先前的 PartDesign 实体特征**才算基面；
+        // 基准面/草图/非 PartDesign 对象仅是附着参照，不承载材料。
+        const isPdSolid =
+          target !== undefined &&
+          target.type.startsWith('PartDesign::') &&
+          target.type !== 'PartDesign::Body' &&
+          !isNonModelingType(target.type);
+        if (isPdSolid && support) supportBaseVar = inputVar(support.obj);
+      }
       // P-next (2026-09-28, Foot corpus): the profile sketch often depends on
       // SOLID FEATURE edges (Pad.Edge8) whose projection degenerates to
       // 0/1 points — the sketch bakes (external-geometry-unresolved) and the
@@ -3415,6 +3451,14 @@ export function translateObject(
         }
         return { kind: 'baked', reason: 'pocket-missing-dependency' };
       }
+      // P1.4：baseVar 已收窄为非 undefined；显式引用随行携带（仅 Body-less 生效）。
+      const pocketCut = (cut: string): CadCall => ({
+        out, op: 'cad.subtract', source: obj.name,
+        inputs: [baseVar, cut], params: {},
+        ...((explicitBaseVar ?? supportBaseVar) !== undefined
+          ? { chainBaseRef: explicitBaseVar ?? supportBaseVar }
+          : {}),
+      });
       if (!lenSym && hasNonConstantBinding(obj, 'Length')) {
         return { kind: 'baked', reason: 'pocket-length-expression-non-constant' };
       }
@@ -3438,7 +3482,7 @@ export function translateObject(
             reason: 'pocket-face-profile-addsubshape',
             calls: [
               { out: tool, op: 'cad.import_brep', source: obj.name, inputs: [], params: { asset } },
-              { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, tool], params: {} },
+              pocketCut(tool),
             ],
           };
         }
@@ -3512,7 +3556,7 @@ export function translateObject(
                 out: cutVar, op: 'cad.extrude', source: obj.name, inputs: [profileVar],
                 params: { upTo: { plane: { point: ptLocal, normal: nLocal } } },
               },
-              { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, cutVar], params: {} },
+              pocketCut(cutVar),
             ];
             return { kind: 'translated', reason: 'pocket-uptoface-via-datum-plane', calls };
           }
@@ -3548,7 +3592,7 @@ export function translateObject(
                 out: cutVar, op: 'cad.extrude', source: obj.name, inputs: [profileVar],
                 params: { upTo: { plane: { point: ptLocal, normal: nLocal } } },
               },
-              { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, cutVar], params: {} },
+              pocketCut(cutVar),
             ];
             return { kind: 'translated', reason: 'pocket-uptoface-via-preresolved-face', calls };
           }
@@ -3578,7 +3622,7 @@ export function translateObject(
             out: cutVar, op: 'cad.extrude', source: obj.name, inputs: [profileVar],
             params: { upTo: 'next', baseFeature: jsExpr(baseVarUp) },
           },
-          { out, op: 'cad.subtract', source: obj.name, inputs: [baseVarUp, cutVar], params: {} },
+          pocketCut(cutVar),
         ];
         return { kind: 'translated', reason: 'pocket-uptofirst-via-baseFeature', calls };
       }
@@ -3605,7 +3649,7 @@ export function translateObject(
             calls: [
               { out: `${out}__ext`, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, span.thickness.value]], params: {} },
               { out: cutVar, op: 'cad.place', source: obj.name, inputs: [`${out}__ext`], params: { position: sameSideOffset(span, axis) } },
-              { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, cutVar], params: {} },
+              pocketCut(cutVar),
             ],
           };
         }
@@ -3623,7 +3667,7 @@ export function translateObject(
         const calls: CadCall[] = prisms.length === 1
           ? [{ ...prisms[0]!, out: cutVar }]
           : [...prisms, { out: cutVar, op: 'cad.union', source: obj.name, inputs: [prisms[0]!.out!, prisms[1]!.out!], params: {} }];
-        calls.push({ out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, cutVar], params: {} });
+        calls.push(pocketCut(cutVar));
         return { kind: 'translated', reason: `pocket-${ftype}-${sideMode}`, calls };
       }
       // Pocket cuts INTO the material: extrude the profile opposite the normal
@@ -3640,7 +3684,7 @@ export function translateObject(
       const calls: CadCall[] = [{
         out: cutVar, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, signed]], params: {},
       }];
-      calls.push({ out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, cutVar], params: {} });
+      calls.push(pocketCut(cutVar));
       return { kind: 'translated', calls };
     }
     case 'Part::Extrusion': {
