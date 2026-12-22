@@ -2199,6 +2199,16 @@ export function generateModel(
       })
       .map((b) => (singleBody ? 'assembly' : `${b}_out`));
     const productMembers = [...activeBodyTerms, ...mainRoots];
+    // 只导入真正被 main 消费/导出的 Body 模块。旧实现把 bodiesWithGeo 全量
+    // import 进来——ESM import 会急切求值模块，于是文档里已被 Clone/Boolean
+    // 消费的上游 Body 链也全跑一遍（3D02-05：truth 只有 Body009 一个 root，
+    // 10 个 Body 却全被求值，300s 超时；且消费链上的中间布尔毫无意义）。
+    const terminalImportRefs = new Set<string>();
+    for (const term0 of productMembers) terminalImportRefs.add(term0);
+    for (const c of finalMain) {
+      for (const ref of inputsOf(c)) terminalImportRefs.add(ref);
+      for (const ref of renderedRefsOf(c)) terminalImportRefs.add(ref);
+    }
     // A Body terminal aliases its chain head (`Body001_out = AdditivePipe`). If
     // a loose root consumes the INTERNAL head (Draft Array Base=AdditivePipe)
     // while the Body itself is also a truth root, both roots hold the exact
@@ -2229,6 +2239,7 @@ export function generateModel(
     // the aggregate cannot collide.
     for (const b of bodiesWithGeo) {
       const tname = singleBody ? 'assembly' : `${b}_out`;
+      if (!terminalImportRefs.has(tname)) continue;
       lines.push(`import { ${tname} } from './${b}.fai.js'; // module ${b}`);
     }
     // C1/C2/C4: `const p_*` must precede every use (a `const` is not hoisted? it

@@ -1482,6 +1482,47 @@ describe('M5 codegen', () => {
     expect(r.rootVar).toBe('assembly');
   });
 
+  // 3D02-05（2026-12-22）：文档里已被别的对象消费（Clone/Boolean BaseFeature）
+  // 的上游 Body 模块不能被 main 无条件 import —— ESM import 会急切求值整条
+  // 上游 Body 链，导致 truth 只有一个 root 的文档仍把 10 个 Body 全算一遍而
+  // 超时。main 只应 import 真正出现在聚合成员或 main 语句引用里的 Body 终端。
+  it('multi-Body main imports only Body terminals that are actually referenced', () => {
+    const mkBody = (name: string, members: string[]): FcstdObject => {
+      const b = simpleObj('PartDesign::Body', name);
+      b.properties.set('Group', {
+        name: 'Group', type: 'App::PropertyLinkList', tagName: 'Property',
+        children: [{
+          name: 'LinkList', type: '', tagName: 'LinkList',
+          children: members.map((m) => ({
+            name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: m },
+          })),
+          valueXml: '', valueText: '', attributes: { count: String(members.length) },
+        }],
+        valueXml: '', valueText: '', attributes: {},
+      });
+      return b;
+    };
+    const doc: FcstdDocument = {
+      objects: [
+        mkBody('Body', ['Pad']),
+        mkBody('Body001', ['Pad001']),
+        simpleObj('Sketcher::SketchObject', 'Sketch', {}),
+        simpleObj('PartDesign::Pad', 'Pad', { Profile: { value: 'Sketch' }, Length: { value: '10' } }),
+        simpleObj('PartDesign::Pad', 'Pad001', { Profile: { value: 'Sketch' }, Length: { value: '20' } }),
+        // Holder 的 Base 链接消费 Body（truth pick_roots 的文档层 InList 消费）
+        simpleObj('Part::Feature', 'Holder', { Shape: { file: 'Holder.brp' }, Base: { value: 'Body' } }),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([['Sketch', { level: 'L0' as const, loopCount: 1 }]]);
+    const contours = new Map([['Sketch', square()]]);
+    const r = generateModel(doc, verdicts, contours, 't', undefined, new Set(['Holder']));
+    const imported = r.code.split('\n').filter((l) => l.startsWith('import {'));
+    expect(imported.some((l) => l.includes("'./Body.fai.js'"))).toBe(false);
+    expect(imported.some((l) => l.includes("'./Body001.fai.js'"))).toBe(true);
+  });
+
   // D4c (Duct_linear_rectangular_circular_complet, 2026-10-02): an `import`
   // inside the statement flow is a parser error ("import/export at top
   // level") — every generated module must keep its imports BEFORE any `let`
