@@ -20,7 +20,7 @@
  * `brep-dependency:*` gaps and do not ship, per AGENTS.md 「L3 冻结加载：非法」.
  */
 import { readFileSync } from 'node:fs';
-import { unpackFcstd, memberText, brpEmbeddedLocation, brpHasFaces } from './unpack.js';
+import { unpackFcstd, memberText, brpEmbeddedLocation, brpHasFaces, FCSTD_UNPACK_LIMITS } from './unpack.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
 import { parseDocumentXml, type FcstdObject } from './document.js';
 import { parseSketchObject } from './sketch-parse.js';
@@ -870,7 +870,12 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
   );
   if (built.error || !built.result) return fail(`container build failed: ${built.error ?? 'unknown'}`);
   const members: Record<string, Uint8Array> = {};
-  for (const [k, v] of readZipEntries(built.result.zip)) members[k] = v;
+  // plan §2.7: 大文档（鞋模 13,986 entries）复制源档影子后同样超 io/zip 默认
+  // 9999 entry 上限——读回自建容器时用 FCSTD 宽松上限。
+  for (const [k, v] of readZipEntries(built.result.zip, {
+    maxEntries: FCSTD_UNPACK_LIMITS.maxEntries,
+    maxTotalBytes: FCSTD_UNPACK_LIMITS.maxUncompressedBytes,
+  })) members[k] = v;
   members['model/main.fai.js'] = new TextEncoder().encode(gen.code);
   for (const f of gen.files) members[f.path] = new TextEncoder().encode(f.code);
 

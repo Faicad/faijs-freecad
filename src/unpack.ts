@@ -27,29 +27,110 @@ export interface FcstdArchive {
   members: Map<string, Uint8Array>;
   /** advisory ZIP comment; may be empty (2/56 samples have empty comments) */
   zipComment: string;
+  /** plan §2.7: 实际 entries 数（资源预算记账；不设「小而脆」的硬阈值） */
+  entryCount?: number;
 }
 
 /**
- * Structured unpack failure: not a valid ZIP, or missing root `Document.xml`.
+ * Structured unpack failure: not a valid ZIP, or missing root `Document.xml`,
+ * or beyond the safety ceilings.
  */
 export type UnpackError =
   | { kind: 'not-zip'; message: string }
-  | { kind: 'no-document-xml'; message: string };
+  | { kind: 'no-document-xml'; message: string }
+  | { kind: 'too-large'; message: string };
+
+/**
+ * plan §2.7（2026-12-22）：FCStd 解包资源上限。
+ *
+ * `@faicad/faijs/io/zip` 的默认上限（9999 entries / 512MB 解压后）是给容器
+ * 读者的通用预算；真实语料库里的合法大文档会超——`鞋模.FCStd` 有 13,986 个
+ * entries（解压 41.4MB，压缩 6.3MB），以前直接在 unpack 入口被
+ * `content exceeds limit (maxEntries 9999)` 拒掉。该归档来自可信本地语料库，
+ * entries 超限是合法大文档：这里把上限抬到宽松的「超大 ZIP 限额」（10 万
+ * entries / 1GiB 解压后）作为内存保护，并在解压**之前**读 ZIP 中央目录预检
+ * （不分配解压内存），超限报 `too-large` 而不是伪装成 `not-zip`。
+ */
+export interface UnpackLimits {
+  /** 允许的最大 ZIP entries 数 */
+  maxEntries: number;
+  /** 允许的最大解压后总字节数 */
+  maxUncompressedBytes: number;
+}
+
+export const FCSTD_UNPACK_LIMITS: UnpackLimits = {
+  maxEntries: 100_000,
+  maxUncompressedBytes: 1024 * 1024 * 1024,
+};
+
+/**
+ * 读 ZIP 中央目录统计 entries 数与解压后总字节数（不触碰压缩数据）。
+ * ZIP64（0xFFFF/0xFFFFFFFF 哨兵）或中央目录损坏时返回 undefined ——
+ * 调用方回退到 readZipEntries 的解压后检查（仍受上限约束）。
+ */
+export function readZipTotals(data: Uint8Array): { entries: number; uncompressedBytes: number } | undefined {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  let eocd = -1;
+  for (let i = data.length - 22; i >= Math.max(0, data.length - 22 - 65535); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) return undefined;
+  const total = view.getUint16(eocd + 10, true);
+  const cdSize = view.getUint32(eocd + 12, true);
+  const cdOffset = view.getUint32(eocd + 16, true);
+  if (total === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) return undefined;
+  if (cdOffset + cdSize > data.length) return undefined;
+  let p = cdOffset;
+  let entries = 0;
+  let uncompressedBytes = 0;
+  while (p + 46 <= cdOffset + cdSize && view.getUint32(p, true) === 0x02014b50) {
+    const uSize = view.getUint32(p + 24, true);
+    const nameLen = view.getUint16(p + 28, true);
+    const extraLen = view.getUint16(p + 30, true);
+    const commentLen = view.getUint16(p + 32, true);
+    if (uSize === 0xffffffff) return undefined;
+    uncompressedBytes += uSize;
+    entries++;
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  if (entries !== total) return undefined;
+  return { entries, uncompressedBytes };
+}
 
 /**
  * Unpack an FCStd file. Only requirement: valid ZIP + root `Document.xml`.
  *
  * @param data - the raw FCStd file bytes.
+ * @param opts - 可选覆盖资源上限（默认 {@link FCSTD_UNPACK_LIMITS}）。
  * @returns the unpacked archive, or a structured UnpackError.
  */
-export function unpackFcstd(data: Uint8Array): Result<FcstdArchive, UnpackError> {
+export function unpackFcstd(data: Uint8Array, opts: Partial<UnpackLimits> = {}): Result<FcstdArchive, UnpackError> {
+  const limits: UnpackLimits = { ...FCSTD_UNPACK_LIMITS, ...opts };
+  // 解压前预检（内存保护）：超限直接拒绝，不分配解压缓冲
+  const totals = readZipTotals(data);
+  if (
+    totals !== undefined &&
+    (totals.entries > limits.maxEntries || totals.uncompressedBytes > limits.maxUncompressedBytes)
+  ) {
+    return err({
+      kind: 'too-large',
+      message: `FCStd archive exceeds safety limits: ${totals.entries} entries (max ${limits.maxEntries}), ${totals.uncompressedBytes} bytes uncompressed (max ${limits.maxUncompressedBytes})`,
+    });
+  }
   let entries: Map<string, Uint8Array>;
   try {
-    entries = readZipEntries(data);
+    entries = readZipEntries(data, {
+      maxEntries: limits.maxEntries,
+      maxTotalBytes: limits.maxUncompressedBytes,
+    });
   } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    if (message.includes('exceeds limit')) {
+      return err({ kind: 'too-large', message });
+    }
     return err({
       kind: 'not-zip',
-      message: `cannot open as ZIP: ${e instanceof Error ? e.message : String(e)}`,
+      message: `cannot open as ZIP: ${message}`,
     });
   }
   if (!entries.has('Document.xml')) {
@@ -59,7 +140,7 @@ export function unpackFcstd(data: Uint8Array): Result<FcstdArchive, UnpackError>
   // and must never cause rejection (fflate does not expose it through the read
   // entry either, so we read the EOCD record directly).
   const comment = readZipComment(data) ?? '';
-  return ok({ members: entries, zipComment: comment });
+  return ok({ members: entries, zipComment: comment, entryCount: entries.size });
 }
 
 function readZipComment(data: Uint8Array): string | null {

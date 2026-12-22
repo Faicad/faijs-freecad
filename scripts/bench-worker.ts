@@ -18,7 +18,9 @@ import { convertFcstdFile } from '../src/convert.ts';
 import { cliRun, cliCheck } from '@faicad/faijs/node';
 import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
 import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
-import { openContainer, readContainerMember } from '@faicad/faijs/io/fai-zip';
+import { openContainer } from '@faicad/faijs/io/fai-zip';
+import { readZipEntries } from '@faicad/faijs/io/zip';
+import { FCSTD_UNPACK_LIMITS } from '../src/unpack.ts';
 import {
   copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync,
 } from 'node:fs';
@@ -54,13 +56,22 @@ try {
     mkdirSync(prodDir, { recursive: true });
     writeFileSync(join(prodDir, 'product.fai.zip'), Buffer.from(zipBytes));
 
-    const { loader, assets, activeModel, manifest: ctrManifest } = openContainer(zipBytes);
+    // plan §2.7: 大文档（鞋模 13,986 entries）的容器超 io/zip 默认 9999 entry
+    // 上限；openContainer/readZipEntries 都要用 FCSTD 宽松上限显式传 caps。
+    const zipCaps = {
+      maxEntries: FCSTD_UNPACK_LIMITS.maxEntries,
+      maxTotalBytes: FCSTD_UNPACK_LIMITS.maxUncompressedBytes,
+    };
+    const { loader, assets, activeModel, manifest: ctrManifest } = openContainer(zipBytes, { caps: zipCaps });
     // plan §2.1/§2.6: manifest.modelKind（producer-defined 字段，core 类型未列）。
     // openContainer 返回的是规范化 manifest（未知字段按规范被忽略丢弃），所以
     // 从容器成员原样读 manifest.json 拿 modelKind，并把原始 manifest 落盘。
     // 非 solid 产物（surface/sketch2d/annotation）按 2D 导出：STEP 规范支持
     // face/wire/edge（include2D），不走「必须 solid」的默认导出闸门。
-    const rawManifestBytes = readContainerMember(zipBytes, 'manifest.json');
+    // GOTCHA: readContainerMember 不支持 caps，大容器会炸；这里用带 caps 的
+    // readZipEntries 取 producer-defined 成员。
+    const rawMembers = new Map(readZipEntries(zipBytes, zipCaps));
+    const rawManifestBytes = rawMembers.get('manifest.json');
     const rawManifest = rawManifestBytes
       ? JSON.parse(new TextDecoder().decode(rawManifestBytes)) as Record<string, unknown>
       : undefined;
@@ -80,7 +91,7 @@ try {
     }
     // mapping.json / manifest.json 是容器里的 producer-defined 成员（spec §3），
     // 用 readContainerMember 原样取出，别从 manifest 对象上猜。
-    const mappingBytes = readContainerMember(zipBytes, 'mapping.json');
+    const mappingBytes = rawMembers.get('mapping.json');
     if (mappingBytes) writeFileSync(join(prodDir, 'mapping.json'), Buffer.from(mappingBytes));
     writeFileSync(join(prodDir, 'manifest.json'), rawManifestBytes
       ? Buffer.from(rawManifestBytes)

@@ -13,7 +13,8 @@
  * consumer of the read layer. Conversion is exposed separately.
  */
 export { unpackFcstd, memberText } from './unpack.js';
-export type { FcstdArchive, FcstdMember, UnpackError } from './unpack.js';
+export type { FcstdArchive, FcstdMember, UnpackError, UnpackLimits } from './unpack.js';
+export { FCSTD_UNPACK_LIMITS, readZipTotals } from './unpack.js';
 export { parseDocumentXml } from './document.js';
 export type { FcstdDocument, FcstdObject, FcstdProperty, ParseError } from './document.js';
 export { parseSketchObject, parseGeometryList, parseConstraintList, CONSTRAINT_NAMES } from './sketch-parse.js';
