@@ -3131,6 +3131,23 @@ export function translateObject(
         // 实测体积只差一个 pad 厚）。`'next'` 用面心投影取「沿方向遇到的下一个
         // 终止面」，与 FreeCAD 口径一致（实测 9a876c182b Extrude2 真值切深=整块
         // 70，Extrude3=整块 24；aee2c7e191 Extrude2 真值切深=2，`'next'` 亦得 2）。
+        if (ftype === 'UpToLast') {
+          // S5 65-34（2026-12-22）：斜向拉伸的 UpToLast，内核 `'last'` 以 base
+          // bbox 远端投影面收口，会越过支撑体实际最后面（Pad001 实测真值 zmin=0，
+          // 内核裁到 z=-51.6，体积 156k vs 139.9k）；轴对齐时 bbox 远面恰好等于
+          // 支撑体最后面所以不触发。斜向（法向 ≥2 个非零分量）且 FCStd 带冻结
+          // Shape 时静态按 L3′ 导入该特征结果，避免内核口径偏差。
+          const axis = sketchExtrudeAxis(profile, docObjects, placements, frameCarrierSketchNames);
+          const oblique = axis.n.filter((x) => Math.abs(x) > 1e-6).length >= 2;
+          const frozen = oblique ? shapeBrpFile(obj) : undefined;
+          if (frozen) {
+            return {
+              kind: 'translated',
+              calls: [shapeAssetCall(obj, frozen)],
+              reason: 'shape-asset: pad-uptolast-oblique-bbox-overshoot',
+            };
+          }
+        }
         const upTo = ftype === 'UpToLast' ? 'last' : 'next';
         return {
           kind: 'translated',

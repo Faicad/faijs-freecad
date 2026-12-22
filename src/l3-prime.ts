@@ -78,6 +78,12 @@ export function attemptsFor(reason: string | undefined, type: string): { l1Attem
       l2Attempt: 'no profile or direction can be recovered from the frozen .brp alone',
     };
   }
+  if (r.startsWith('shape-asset: pad-uptolast-oblique')) {
+    return {
+      l1Attempt: 'UpToLast along an oblique profile normal: kernel up-to last clips at the base bbox far support plane, which overshoots the actual last support face',
+      l2Attempt: 'the FreeCAD termination plane is the real support face plane (clip depth baked into the cumulative frozen shape), not a recoverable cylinder/box parameter',
+    };
+  }
   if (r.startsWith('shape-asset: mirroring-missing-source') || r.startsWith('shape-asset: linear-pattern-missing-source')
     || r.startsWith('shape-asset: polar-pattern-missing-source')) {
     return {
