@@ -36,7 +36,7 @@
 
 （不含 4 件暂缓大模型；下表用 `out/qq/occt-recheck-33.jsonl` 的忠实通道指标）
 
-### C1：面/边长差，area/bbox/拓扑计数全等（2 件，优先）
+### C1：面/边长差，area/bbox/拓扑计数全等（2 件，T2 已清零）
 
 | 文件 | dArea | dLength | T/C faces | 定位方向 |
 |---|---:|---:|---|---|
@@ -92,3 +92,4 @@
 
 - **T0**（2026-12-22）：对 33 件 MISMATCH 的 STEP 对执行 occt-wasm 第二读数通道复判（`scripts/_judge-occt.mjs` 扩展 channel 与 `cad.length`/全拓扑计数；`out/qq/occt-recheck-33.jsonl`）。查出 5 件假 MISMATCH（MATCH）+ 1 件假 MISMATCH（NEAR），其余 26 件为真实转换/几何缺陷，按 C1–C5 分簇。
 - **T1**（2026-12-22）：`scripts/p1-parity-judge.ts` 落地双通道复核（默认开启，`--occt-recheck=0` 关闭；通道以主判据实际选择为准；仅当第二通道给出严格更优判定且 solids/表面计数相等才采信，并保留 `fcVerdict`/`fcWorst`/`fcDelta` 审计字段）；顺带修正 FreeCAD 默认路径为 `AppData\Local\Programs\FreeCAD 1.1\bin\freecadcmd.exe`（支持 `--freecad` 覆盖）。8 件最小测试（`out/qq/t1-mini`）复现 5 MATCH / 1 NEAR / 2 MISMATCH。归档迁移 6 件：`fixtures/qq/{MATCH:112,NEAR:18,MISMATCH:31}`；同步更新 `docs/analysis/2026-12-22-qq-parity.md`。
+- **T2**（2026-12-22，C1 清零）：逐边定位 `face`（E06 BSpline003 40.139→23.775）、`honeyhole`（E36–38 Draft Line 13.694→12.748），根因是 `Part::Part2DObjectPython` 带局部 z≠0 的 3D 点仍被 L2 `cad.sketchOnPlane(XY)` 投影压平。`src/draft-draw.ts` 新增静态平面门 `isLocalPlanarDraftShape`（对边采样点与 NURBS poles 经 `invertApplyPlacement` 回局部系，|z|>1e-4 则拒绝 L2，使 codegen 落 L3′ certified `shape-asset`）；`src/draft-draw.test.ts` 增 1 用例（37 tests）。定向重跑 `out/qq/t2` + `out/qq/t2-reg`（14 件 Draft 相关回归）无回退，`face` worst 4e-6、`honeyhole` worst 0 均 MATCH；归档更新为 `fixtures/qq/{MATCH:114,NEAR:18,MISMATCH:29}`。

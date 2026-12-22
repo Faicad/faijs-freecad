@@ -32,6 +32,7 @@ import {
   draftPointMapper,
   draftTolerance,
   isDraft2DObject,
+  isLocalPlanarDraftShape,
   lineSegment,
   reverseSegment,
   segmentEnd,
@@ -511,4 +512,42 @@ describe('DraftSplineSegment (A2 exact-curve emission)', () => {
     expect(u).toBeCloseTo(15.6, 6);
     expect(v).toBeCloseTo(132.1544, 6);
     expect(draftPointMapper(undefined)(1, 2, 3)).toEqual([1, 2]);
+  });
+  it('isLocalPlanarDraftShape 拒绝 3D 点 Draft 曲线（face BSpline003 / honeyhole Line），保留局部平面放置件', () => {
+    // 3D BSpline（face BSpline003：局部 z 达 26.8）⇒ 不能走 sketchOnPlane(XY)
+    const kernel3d = {
+      getSubShapes: () => [1],
+      curveParameters: () => ({ first: 0, last: 1 }),
+      curvePointAtParam: (e: number, t: number) => ({ x: 31.867 + 14 * t, y: t * 17.96, z: 4.294 - 31 * t }),
+      curveType: () => 'bspline',
+      getNurbsCurveData: () => ({
+        degree: 2, rational: false, periodic: false,
+        knots: [0, 38.58], multiplicities: [3, 3],
+        poles: [31.867, -8.981, 4.294, 45.973, 0.0006, -26.801, 31.867, 8.981, 4.294],
+        weights: [],
+      }),
+      release: () => {},
+    };
+    expect(isLocalPlanarDraftShape(kernel3d as never, 0)).toBe(false);
+    // 纯 XY 平面 BSpline ⇒ 放行
+    const kernel2d = {
+      ...kernel3d,
+      curvePointAtParam: (e: number, t: number) => ({ x: t * 10, y: t * 5, z: 0 }),
+      getNurbsCurveData: () => ({
+        degree: 2, rational: false, periodic: false,
+        knots: [0, 38.58], multiplicities: [3, 3],
+        poles: [0, 0, 0, 5, 5, 0, 10, 0, 0],
+        weights: [],
+      }),
+    };
+    expect(isLocalPlanarDraftShape(kernel2d as never, 0)).toBe(true);
+    // 带非恒等 Placement 的平面件（bwbpt10-b Clone2D005：YZ 平面）：世界点 z≠0，
+    // 反变换回局部系后 z≈0 ⇒ 仍应走 L2 解析重建
+    const pl = { p: [-65.5, 0, 0] as [number, number, number], q: [0.5, 0.5, 0.5, 0.5] as [number, number, number, number] };
+    const kernelPlaced = {
+      ...kernel3d,
+      curvePointAtParam: (e: number, t: number) => ({ x: -65.5, y: 15.6 * t, z: 132.1544 * t }),
+      getNurbsCurveData: () => ({ ...kernel3d.getNurbsCurveData(), poles: [-65.5, 0, 0, -65.5, 15.6, 132.1544, -65.5, 31.2, 264.3088] }),
+    };
+    expect(isLocalPlanarDraftShape(kernelPlaced as never, 0, pl)).toBe(true);
   });});

@@ -815,6 +815,68 @@ function readEdge(kernel: DraftKernel, edge: number, mapPoint: PointMapper = XY_
 }
 
 /**
+ * Static planarity gate for the L2 Draft drawing rebuild (T2 / C1: `face`,
+ * `honeyhole`). `cad.sketchOnPlane` can only lift a 2D profile; when a Draft
+ * object stores 3D points (e.g. `Part::Part2DObjectPython` BSpline/Line with
+ * non-zero local z) and its Placement is identity, projecting to local (x, y)
+ * silently flattens the curve — `face` BSpline003 lost 16.4 mm of edge length
+ * (40.139 → 23.775) and `honeyhole` Line/Line003/Line005 lost 2.84 mm.
+ *
+ * Reject the analytic 2D path here (pure conversion-time check) so codegen
+ * falls through to the L3′ certified frozen `.brp` (`shape-asset`), preserving
+ * the exact 3D points. Points are first mapped back into the object's own frame
+ * by `invertApplyPlacement`, so a planar Draft drawing with a non-identity
+ * Placement (bwbpt10-b Clone2D005) still passes.
+ */
+export const DRAFT_PLANAR_TOL = 1e-4;
+
+export function isLocalPlanarDraftShape(
+  kernel: DraftKernel,
+  shape: number,
+  placement?: Placement,
+): boolean {
+  const toLocal = (p: { x: number; y: number; z: number }): [number, number, number] =>
+    placement
+      ? invertApplyPlacement(placement, [p.x, p.y, p.z])
+      : [p.x, p.y, p.z];
+  let edges: number[];
+  try {
+    edges = kernel.getSubShapes(shape, 'edge');
+  } catch {
+    return false;
+  }
+  let planar = true;
+  for (const edge of edges) {
+    try {
+      const params = kernel.curveParameters(edge);
+      for (const t of [params.first, (params.first + params.last) / 2, params.last]) {
+        const local = toLocal(kernel.curvePointAtParam(edge, t));
+        if (Math.abs(local[2]) > DRAFT_PLANAR_TOL) { planar = false; break; }
+      }
+      if (!planar) break;
+      const kind = kernel.curveType(edge);
+      if (kind === 'bspline' || kind === 'bezier') {
+        let nr: ReturnType<DraftKernel['getNurbsCurveData']> = null;
+        try { nr = kernel.getNurbsCurveData(edge); } catch { nr = null; }
+        if (nr) {
+          for (let i = 2; i < nr.poles.length; i += 3) {
+            const local = toLocal({ x: nr.poles[i - 2]!, y: nr.poles[i - 1]!, z: nr.poles[i]! });
+            if (Math.abs(local[2]) > DRAFT_PLANAR_TOL) { planar = false; break; }
+          }
+        }
+      }
+      if (!planar) break;
+    } catch {
+      planar = false;
+      break;
+    } finally {
+      kernel.release(edge);
+    }
+  }
+  return planar;
+}
+
+/**
  * Extract the .brp of a Draft object as analytic 2D contours.
  *
  * Contours are grouped by real topology where it exists: one contour set per WIRE
@@ -853,6 +915,13 @@ export async function extractDraftDrawing(
   try {
     shape = kernel.fromBREP(brp);
   } catch {
+    return undefined;
+  }
+  // T2/C1: 3D-point Draft objects cannot be expressed by `cad.sketchOnPlane`
+  // without losing their z extent; reject L2 analytically and fall through to
+  // the certified frozen .brp (shape-asset).
+  if (!isLocalPlanarDraftShape(kernel, shape, placement)) {
+    kernel.release(shape);
     return undefined;
   }
   const mapPoint: PointMapper = draftPointMapper(placement);
