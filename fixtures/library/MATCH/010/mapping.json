@@ -1,0 +1,184 @@
+{
+  "objects": [
+    {
+      "name": "Sketch096",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 5
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Window074",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape1.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape1.brp",
+        "sha256": "e8542beedaf4f3e91a385af2ca77774e9af406c87061e9476b9fa340c67bca64",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch097",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 1.2185807918285718e-12,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude_Sketch095",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape3.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape3.brp",
+        "sha256": "4178625dc5353114a0eaa0af02645a2647c5343b2f1fb0d2bf44c3eba639cf87",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Grupo082",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Array001",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset: draft-array-frozen",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape4.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape4.brp",
+        "sha256": "7d3ace0f4a208aae5035f4abe8be4615a182c80d2b0bfb366617798f11f5f802",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset: draft-array-frozen)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch186",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "native"
+    }
+  ],
+  "params": [
+    {
+      "name": "p_Sketch096_Largura_vao",
+      "source": "Sketcher::SketchObject.Constraint:Sketch096.Largura_vao"
+    },
+    {
+      "name": "p_Sketch096_Largura_montante_vertical_2",
+      "source": "Sketcher::SketchObject.Constraint:Sketch096.Largura_montante_vertical_2"
+    },
+    {
+      "name": "p_Sketch096_Altura_montante_inferior",
+      "source": "Sketcher::SketchObject.Constraint:Sketch096.Altura_montante_inferior"
+    },
+    {
+      "name": "p_Sketch096_Largura_montante_vertical_1",
+      "source": "Sketcher::SketchObject.Constraint:Sketch096.Largura_montante_vertical_1"
+    },
+    {
+      "name": "p_Sketch096_Montante_superior",
+      "source": "Sketcher::SketchObject.Constraint:Sketch096.Montante_superior"
+    },
+    {
+      "name": "p_Sketch096_Altura_montante_inferior_bandeira",
+      "source": "Sketcher::SketchObject.Constraint:Sketch096.Altura_montante_inferior_bandeira"
+    },
+    {
+      "name": "p_Sketch096_Altura_vao",
+      "source": "Sketcher::SketchObject.Constraint:Sketch096.Altura_vao"
+    },
+    {
+      "name": "p_Sketch096_Altura_janela",
+      "source": "Sketcher::SketchObject.Constraint:Sketch096.Altura_janela"
+    },
+    {
+      "name": "p_Sketch096_Largura_montante_vertical_1_janela",
+      "source": "Sketcher::SketchObject.Constraint:Sketch096.Largura_montante_vertical_1_janela"
+    },
+    {
+      "name": "p_Sketch096_Altura_montante_superior_janela",
+      "source": "Sketcher::SketchObject.Constraint:Sketch096.Altura_montante_superior_janela"
+    },
+    {
+      "name": "p_Sketch096_Largura_montante_vertical_2_janela",
+      "source": "Sketcher::SketchObject.Constraint:Sketch096.Largura_montante_vertical_2_janela"
+    },
+    {
+      "name": "p_Sketch096_Altura_montante_inferior_janela",
+      "source": "Sketcher::SketchObject.Constraint:Sketch096.Altura_montante_inferior_janela"
+    },
+    {
+      "name": "p_Sketch096_Largura_arremate_vertical_2",
+      "source": "Sketcher::SketchObject.Constraint:Sketch096.Largura arremate vertical 2"
+    },
+    {
+      "name": "p_Sketch096_Altura_arremate_inferior",
+      "source": "Sketcher::SketchObject.Constraint:Sketch096.Altura arremate inferior"
+    },
+    {
+      "name": "p_Sketch096_Largura_arremate_1_janela",
+      "source": "Sketcher::SketchObject.Constraint:Sketch096.Largura arremate 1 janela"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "101"
+    },
+    {
+      "id": "Body",
+      "entry": "model/Body.fai.js",
+      "label": "Body"
+    },
+    {
+      "id": "Body001",
+      "entry": "model/Body001.fai.js",
+      "label": "Body001"
+    },
+    {
+      "id": "Body002",
+      "entry": "model/Body002.fai.js",
+      "label": "Body002"
+    },
+    {
+      "id": "Body003",
+      "entry": "model/Body003.fai.js",
+      "label": "Body003"
+    }
+  ],
+  "source": {
+    "file": "101.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  }
+}

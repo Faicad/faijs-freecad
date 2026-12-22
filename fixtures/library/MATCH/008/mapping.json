@@ -1,0 +1,66 @@
+{
+  "objects": [
+    {
+      "name": "Sketch",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 1.4210854715202004e-14,
+          "loopCount": 6
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Window",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape1.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape1.brp",
+        "sha256": "f9708c2d453f478bbc540ad22616302136d6a95d54b3dc5d6249a9508ef264b1",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    }
+  ],
+  "params": [
+    {
+      "name": "p_Sketch_Frame",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.Frame"
+    },
+    {
+      "name": "p_Sketch_FrameOpen",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.FrameOpen"
+    },
+    {
+      "name": "p_Sketch_Height",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.Height"
+    },
+    {
+      "name": "p_Sketch_Width",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.Width"
+    },
+    {
+      "name": "p_Sketch_HeightTop",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.HeightTop"
+    },
+    {
+      "name": "p_Sketch_WidthSide",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.WidthSide"
+    }
+  ]
+}

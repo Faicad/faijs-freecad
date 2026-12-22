@@ -1,0 +1,21 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "054"
+    },
+    {
+      "id": "Body125",
+      "entry": "model/Body125.fai.js",
+      "label": "Body125"
+    }
+  ],
+  "source": {
+    "file": "054.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  }
+}

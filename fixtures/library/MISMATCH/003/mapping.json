@@ -1,0 +1,148 @@
+{
+  "objects": [
+    {
+      "name": "Sketch130",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 21
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Window093",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape1.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape1.brp",
+        "sha256": "347aea081d36011d0988d4527df09ead1a8c15edf97e4e152c83027d447bda86",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Grupo100",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch131",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch132",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 7.633988302613304e-10,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    }
+  ],
+  "params": [
+    {
+      "name": "p_Sketch130_Largura_v_o",
+      "source": "Sketcher::SketchObject.Constraint:Sketch130.Largura vão"
+    },
+    {
+      "name": "p_Sketch130_Constraint18",
+      "source": "Sketcher::SketchObject.Constraint:Sketch130.Constraint18"
+    },
+    {
+      "name": "p_Sketch130_Largura_puxador",
+      "source": "Sketcher::SketchObject.Constraint:Sketch130.Largura puxador"
+    },
+    {
+      "name": "p_Sketch130_Altura_puxador",
+      "source": "Sketcher::SketchObject.Constraint:Sketch130.Altura puxador"
+    },
+    {
+      "name": "p_Sketch130_Apoio_puxador",
+      "source": "Sketcher::SketchObject.Constraint:Sketch130.Apoio puxador"
+    },
+    {
+      "name": "p_Sketch130_Constraint73",
+      "source": "Sketcher::SketchObject.Constraint:Sketch130.Constraint73"
+    },
+    {
+      "name": "p_Sketch130_Dist_ncia_do_puxador_ao_solo",
+      "source": "Sketcher::SketchObject.Constraint:Sketch130.Distância do puxador ao solo"
+    },
+    {
+      "name": "p_Sketch130_Dist_ncia_do_puxador",
+      "source": "Sketcher::SketchObject.Constraint:Sketch130.Distância do puxador"
+    },
+    {
+      "name": "p_Sketch130_Apoio_puxador_2",
+      "source": "Sketcher::SketchObject.Constraint:Sketch130.Apoio puxador"
+    },
+    {
+      "name": "p_Sketch130_Altura_perfil_bandeira_1",
+      "source": "Sketcher::SketchObject.Constraint:Sketch130.Altura perfil bandeira 1"
+    },
+    {
+      "name": "p_Sketch130_Largura_perfil_bandeira_1",
+      "source": "Sketcher::SketchObject.Constraint:Sketch130.Largura perfil bandeira 1"
+    },
+    {
+      "name": "p_Sketch130_Altura_perfil_bandeira_2",
+      "source": "Sketcher::SketchObject.Constraint:Sketch130.Altura perfil bandeira 2"
+    },
+    {
+      "name": "p_Sketch130_Largura_perfil_bandeira",
+      "source": "Sketcher::SketchObject.Constraint:Sketch130.Largura perfil bandeira"
+    },
+    {
+      "name": "p_Sketch130_Altura_perfil_bandeira",
+      "source": "Sketcher::SketchObject.Constraint:Sketch130.Altura perfil bandeira"
+    },
+    {
+      "name": "p_Sketch130_Altura_bandeira",
+      "source": "Sketcher::SketchObject.Constraint:Sketch130.Altura bandeira"
+    }
+  ]
+}

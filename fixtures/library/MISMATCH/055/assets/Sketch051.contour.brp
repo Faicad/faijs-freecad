@@ -1,0 +1,62 @@
+{
+  "sketch": "Sketch051",
+  "level": "L1",
+  "reason": "delta-exceeds-t1",
+  "geoms": [
+    {
+      "kind": "circle",
+      "index": 0,
+      "cx": 213.8,
+      "cy": -4.5,
+      "cz": 0,
+      "radius": 0.5,
+      "construction": false
+    }
+  ],
+  "constraints": [
+    {
+      "index": 0,
+      "type": 7,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 3
+        },
+        {
+          "geoId": -3,
+          "pos": 2
+        }
+      ],
+      "value": 7,
+      "isDriving": true
+    },
+    {
+      "index": 1,
+      "type": 18,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 1,
+      "isDriving": true
+    },
+    {
+      "index": 2,
+      "type": 8,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 3
+        },
+        {
+          "geoId": -3,
+          "pos": 2
+        }
+      ],
+      "value": 2.5,
+      "isDriving": true
+    }
+  ]
+}
