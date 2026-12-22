@@ -847,6 +847,46 @@ function reversedAxis(axis: [number, number, number], obj: FcstdObject): [number
   return [-axis[0], -axis[1], -axis[2]];
 }
 
+/**
+ * A5 bake path 的旋转轴换算（PartDesign::Revolution / Groove）。
+ *
+ * `cad.profile`（A5 回退）**没有 `plane` 参数**（codegen.ts 注释 C3），轮廓面
+ * 落在草图局部 XY 平面，随后由 codegen 的 M8.3 对**特征结果**施一次草图
+ * Placement（`pl = placements.get(sketchLink)`）。而 `resolveAxisRef` 返回的
+ * 是**世界系**轴线（V_Axis/H_Axis 已按草图 Placement 旋转、`at` 为草图原点）。
+ * 旧实现直接把世界轴线交给 `cad.revolve`：剖面在世界系的垂直平面上空转，
+ * faijs 报 `E_REVOLVE_ZERO_THICKNESS`（实测 fixtures/library 036 Body010
+ * Revolution004：volume=9.31e-13、bbox z=0，整份 036 RUN-FAIL）。
+ *
+ * 修法（与 M8.3 单帧口径一致，不再叠加第二次 place）：把轴线/支点反变换进
+ * 草图局部系（a_local = Rᵀ·a_world，p_local = Rᵀ·(p_world − t)），绕局部轴
+ * 旋转，M8.3 再把结果放回世界系。A3（`frameCarriers`，平面已烤进
+ * `cad.createSketch({plane})`）不在此列——那里轮廓本就在世界系。
+ */
+function localFrameRevolveAxis(
+  profile: string | undefined,
+  axisInfo: { axis: [number, number, number]; at: [number, number, number] },
+  docObjects: readonly FcstdObject[] | undefined,
+  frameCarrierSketchNames: ReadonlySet<string> | undefined,
+): { axis: [number, number, number]; at: [number, number, number] } {
+  const src = profile ? docObjects?.find((o) => o.name === profile) : undefined;
+  if (!src || src.type !== 'Sketcher::SketchObject') return axisInfo;
+  if (profile !== undefined && (frameCarrierSketchNames?.has(profile) ?? false)) return axisInfo;
+  const plc = placementOf(src);
+  if (!plc || isIdentityPlacement(plc)) return axisInfo;
+  const m = quatToMatrix(plc.q);
+  // Rᵀ·v（行主序 R，与 M4.6 extrusion 的 effDir 换算同一口径）
+  const rot = (v: [number, number, number]): [number, number, number] => [
+    m[0]! * v[0]! + m[3]! * v[1]! + m[6]! * v[2]!,
+    m[1]! * v[0]! + m[4]! * v[1]! + m[7]! * v[2]!,
+    m[2]! * v[0]! + m[5]! * v[1]! + m[8]! * v[2]!,
+  ];
+  return {
+    axis: normalize3(rot(axisInfo.axis)),
+    at: rot([axisInfo.at[0]! - plc.p[0]!, axisInfo.at[1]! - plc.p[1]!, axisInfo.at[2]! - plc.p[2]!]),
+  };
+}
+
 export function resolveAxisRef(obj: FcstdObject, name: string): { axis: [number, number, number]; at: [number, number, number] } | undefined {  const ls = propLinkSub(obj, name);
   if (ls) {
     const sub = ls.subs[0];
@@ -3818,12 +3858,15 @@ export function translateObject(
       if (profile && profileTouchesRevolveAxis(profile, axisInfo)) {
         return { kind: 'baked', reason: 'revolve-profile-touches-axis' };
       }
+      // A5 bake path（`cad.profile` 无 plane）：轴线是世界系、剖面在草图局部系，
+      // 必须反变换进局部系（见 localFrameRevolveAxis；036 Body010 实测 RUN-FAIL）。
+      const localAxes = localFrameRevolveAxis(profile, axisInfo, docObjects, frameCarrierSketchNames);
       return {
         kind: 'translated',
         calls: [{
           out, op: 'cad.revolve', source: obj.name, inputs: [profileVar],
           // FC 的 Angle 是度，脚本面 0.51 起是弧度；at → axisPoint。
-          params: { axis: reversedAxis(axisInfo.axis, obj), axisPoint: axisInfo.at, angle: angleDeg * DEG_TO_RAD },
+          params: { axis: reversedAxis(localAxes.axis, obj), axisPoint: localAxes.at, angle: angleDeg * DEG_TO_RAD },
         }],
       };
     }
@@ -3874,6 +3917,8 @@ export function translateObject(
       if (profileTouchesRevolveAxis(grooveProfile!, gAxis)) {
         return { kind: 'baked', reason: 'groove-profile-touches-axis' };
       }
+      // A5 bake path：与世界系轴线/局部系剖面同在一个 Groove 里（同 Revolution）。
+      const gLocalAxes = localFrameRevolveAxis(grooveProfile, gAxis, docObjects, frameCarrierSketchNames);
       const grooveVar = `${out}_groove`;
       return {
         kind: 'translated',
@@ -3881,7 +3926,7 @@ export function translateObject(
           {
             out: grooveVar, op: 'cad.revolve', source: obj.name, inputs: [grooveProfileVar],
             // FC 的 Angle 是度，脚本面 0.51 起是弧度；at → axisPoint。
-            params: { axis: reversedAxis(gAxis.axis, obj), axisPoint: gAxis.at, angle: gAngleDeg * DEG_TO_RAD },
+            params: { axis: reversedAxis(gLocalAxes.axis, obj), axisPoint: gLocalAxes.at, angle: gAngleDeg * DEG_TO_RAD },
           },
           { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, grooveVar], params: {} },
         ],

@@ -1130,6 +1130,102 @@ describe('M4.6 Pad/Pocket', () => {
     }
   });
 
+  // A5 bake path（fixtures/library 036 Body010，2026-12-22）：`cad.profile`
+  // 没有 `plane` 参数，轮廓面落在草图局部 XY 平面；codegen M8.3 之后只对
+  // **特征结果**施一次草图 Placement。若把 `resolveAxisRef` 的世界系轴线直接
+  // 交给 `cad.revolve`，剖面会在世界系的垂直平面上空转 →
+  // `E_REVOLVE_ZERO_THICKNESS`（实测 036 Revolution004 volume=9.3e-13、bbox
+  // z=0，整份 RUN-FAIL）。必须把轴线/支点反变换进草图局部系（localFrameRevolveAxis）。
+  function sketchPlacement(
+    px: number, py: number, pz: number,
+    q0: number, q1: number, q2: number, q3: number,
+  ): [string, FcstdProperty] {
+    return ['Placement', {
+      name: 'Placement', type: 'App::PropertyPlacement', tagName: 'Property',
+      children: [{
+        name: 'PropertyPlacement', type: '', tagName: 'PropertyPlacement',
+        children: [], valueXml: '', valueText: '',
+        attributes: { Px: String(px), Py: String(py), Pz: String(pz), Q0: String(q0), Q1: String(q1), Q2: String(q2), Q3: String(q3) },
+      }],
+      valueXml: '', attributes: {},
+    }];
+  }
+
+  it('revolves in the sketch-local frame on the A5 bake path (036 Body010)', () => {
+    // Rx(+90°)：R·[0,1,0] = [0,0,1]，即 V_Axis 的世界方向是 +Z，支点 = 草图原点。
+    const sketch = obj('Sketcher::SketchObject', 'Sketch', [
+      sketchPlacement(5, 7, 0, 0.7071067811865476, 0, 0, 0.7071067811865476),
+    ]);
+    const rev = obj('PartDesign::Revolution', 'Rev', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch' } }),
+      prop('Angle', { name: 'Float', attrs: { value: '360' } }),
+      linkSubProp('ReferenceAxis', 'Sketch', ['V_Axis']),
+    ]);
+    const v = translateObject(rev, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined), [sketch]);
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls[0]!.op).toBe('cad.revolve');
+      // 局部化后应还原为草图自身的 V_Axis / 原点（Rᵀ·a、Rᵀ·(p−t)）。
+      expect(v.calls[0]!.params).toMatchObject({ axis: [0, 1, 0], axisPoint: [0, 0, 0] });
+      expect(v.calls[0]!.inputs).toEqual(['sketch0']);
+    }
+  });
+
+  it('converts a Groove axis into the sketch-local frame as well', () => {
+    const sketch = obj('Sketcher::SketchObject', 'Sketch', [
+      sketchPlacement(5, 7, 0, 0.7071067811865476, 0, 0, 0.7071067811865476),
+    ]);
+    const groove = obj('PartDesign::Groove', 'Groove', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch' } }),
+      prop('BaseFeature', { name: 'Link', attrs: { value: 'Pad' } }),
+      prop('Angle', { name: 'Float', attrs: { value: '360' } }),
+      linkSubProp('ReferenceAxis', 'Sketch', ['V_Axis']),
+    ]);
+    const v = translateObject(
+      groove,
+      (dep) => (dep === 'Sketch' ? 'sketch0' : dep === 'Pad' ? 'pad0' : undefined),
+      [sketch],
+    );
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls.map((c) => c.op)).toEqual(['cad.revolve', 'cad.subtract']);
+      expect(v.calls[0]!.params).toMatchObject({ axis: [0, 1, 0], axisPoint: [0, 0, 0] });
+    }
+  });
+
+  it('leaves the world-space axis untouched for an A3 frame-carrier sketch', () => {
+    // frameCarrierSketchNames：草图的平面已经烤进 `cad.createSketch({plane})`，
+    // 轮廓本身就在世界系——这里绝不能再反变换一次（否则 M8.3 的 place 与
+    // 局部轴叠加成二次变换）。
+    const sketch = obj('Sketcher::SketchObject', 'Sketch', [
+      sketchPlacement(5, 7, 0, 0.7071067811865476, 0, 0, 0.7071067811865476),
+    ]);
+    const rev = obj('PartDesign::Revolution', 'Rev', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch' } }),
+      prop('Angle', { name: 'Float', attrs: { value: '360' } }),
+      linkSubProp('ReferenceAxis', 'Sketch', ['V_Axis']),
+    ]);
+    const v = translateObject(
+      rev,
+      (dep) => (dep === 'Sketch' ? 'sketch0' : undefined),
+      [sketch],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      new Set(['Sketch']),
+    );
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      const p = v.calls[0]!.params as { axis: number[]; axisPoint: number[] };
+      expect(p.axis[0]).toBeCloseTo(0, 9);
+      expect(p.axis[1]).toBeCloseTo(0, 9);
+      expect(p.axis[2]).toBeCloseTo(1, 9);
+      expect(p.axisPoint).toEqual([5, 7, 0]);
+    }
+  });
+
   it('keeps the axis when Reversed is false/absent', () => {
     const rev = obj('PartDesign::Revolution', 'Rev', [
       prop('Profile', { name: 'Link', attrs: { value: 'Sketch' } }),
