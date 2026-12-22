@@ -32,6 +32,7 @@ import type { DraftDrawing } from './draft-draw.js';
 import type { PartFeatureRebuild } from './rebuild/brep-analytic.js';
 import { shapeBrpFile } from './external-geo.js';
 import type { ModelKind } from './product-viability.js';
+import { resolveDocumentRoots } from './doc-roots.js';
 
 /**
  * FreeCAD 减法特征（从基体上移除材料）：这些特征必须 `cad.subtract` 进 Body 链，而非
@@ -1530,6 +1531,11 @@ export function generateModel(
       // `results` (untranslated / preserved) stay out: their truth breps are
       // the convert-gap bucket, not revival candidates.
       if (shapeFileMemberOf(o) === undefined) return;
+      // plan §3.1 (S4) / truth SKETCH_TYPES：草图永不作为 truth root（无论它
+      // 是否带 `.brp`——RE-TOP 的 Sketch/Sketch002 带着 Shape 成员，被 revive
+      // 塞进 compound 后多出两块填充面：area 171066 vs 153991）。重建草图是
+      // 中间载体（或独立 2D 产物），不能混进 3D product members。
+      if (o.type === 'Sketcher::SketchObject') return;
       if (linkReferenced.has(o.name)) return;
       const r = results.find((rr) => rr.name === o.name);
       if (!r || r.disposition !== 'translated' || !r.variable) return;
@@ -1700,7 +1706,17 @@ export function generateModel(
       }
     }
     for (const c of mainPending) {
-      mainCalls.push({ ...c, inputs: c.inputs.map((i) => headToTerminal.get(i) ?? i) });
+      // plan §3.1 (S4): 文档级消费边落到发射名——`Fusion.Base=Body` /
+      // `Compound.Links=[Body]` 的 docConsumes 仍是原始对象名 `Body`，而 main
+      // 里 Body 是模块导入别名 `assembly`/`<Body>_out`（truth InList 消费）。
+      // 不映射 ⇒ mainConsumed 认不出消费，Body 终端与消费者一起进 compound（2×）。
+      mainCalls.push({
+        ...c,
+        inputs: c.inputs.map((i) => headToTerminal.get(i) ?? i),
+        ...(c.docConsumes
+          ? { docConsumes: c.docConsumes.map((d) => headToTerminal.get(d) ?? d) }
+          : {}),
+      });
     }
     // D4a-2 scan (after routing): which Body consumed each var with a real op
     // (NOT a terminal-alias identity). A shape consumed by an op at home is
@@ -2019,6 +2035,11 @@ export function generateModel(
       for (const ref of inputsOf(c)) mainConsumed.add(ref);
       for (const d of c.docConsumes ?? []) mainConsumed.add(d);
     }
+    // plan §3.1 (S4): 文档对象级消费图（truth pick_roots 的静态投影）。只在
+    // 「已发射变量名」层判断会漏掉发生在 Body 模块内部的消费（跨 Body Clone/
+    // BaseFeature）和未经 docConsumes 的属性链接（Python Proxy、中间表面/草图）。
+    // 规则是**只追加排除**：被任意有几何语义的消费者引用过的文档对象不再当 root。
+    const docGraph = resolveDocumentRoots(doc);
     const isMainRoot = (c: CadCall): boolean => {
       if (PROFILE_OPS.has(c.op)) return false;
       // G1-open fallback：开口导线是 path carrier，不是产品 root（未被消费时）。
@@ -2035,6 +2056,9 @@ export function generateModel(
       // terminal fallback.
       const ownerBody = memberToBody.get(c.source);
       if (ownerBody !== undefined && bodiesWithGeo.has(ownerBody)) return false;
+      // plan §3.1 (S4): 文档对象被其他对象通过任意属性链接引用 ⇒ 中间量。
+      // source 是原始文档对象名（c.out 是发射变量名，两者可能不同）。
+      if (docGraph.consumed.has(c.source)) return false;
       // D-1 修正（2026-12-21，033.FCStd 实证）：真值 pick_roots 的消费判据是
       // 「任何带 Shape 的 InList 成员」——Part::Mirroring.Source 与 Draft
       // _Clone.Objects 都是这样的成员，故镜像/克隆的**源**恒被消费、永不为
@@ -2046,8 +2070,14 @@ export function generateModel(
     // Body container) is CONSUMED, exactly like truth's InList rule — keep it
     // out of the product members or the compound double-counts the Body solid.
     // 镜像/克隆源同理（D-1 修正）：被引用即消费，不再额外保留。
-    const bodyTerms = [...bodiesWithGeo].map((b) => (singleBody ? 'assembly' : `${b}_out`));
-    const activeBodyTerms = bodyTerms.filter((term) => !mainConsumed.has(term));
+    // plan §3.1 (S4)：Body 被任何文档对象引用（`Fusion.Base=Body`、跨 Body
+    // Clone/BaseFeature 链的 BaseFeature=Body…）⇒ 该 Body 终端不进 product。
+    const activeBodyTerms = [...bodiesWithGeo]
+      .filter((b) => {
+        const term = singleBody ? 'assembly' : `${b}_out`;
+        return !mainConsumed.has(term) && !docGraph.consumed.has(b);
+      })
+      .map((b) => (singleBody ? 'assembly' : `${b}_out`));
     const productMembers = [...activeBodyTerms, ...mainRoots];
     // Per-Body terminal imports (always imported when referenced as an input,
     // even if the terminal itself was consumed by a loose root). For a single

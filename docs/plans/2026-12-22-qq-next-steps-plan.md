@@ -196,3 +196,9 @@
 3. **2D 契约先核实 faijs API**：若 `cad.compound` 不接受 Sketch 输出，统一用 `cad.profile`/`cad.sketchOnPlane(as:'wire'|'face')` 产物和显式 `sketches` 导出，不能把 Sketch 当 solid 强塞。
 4. **跨仓改动单列**：`getVolume`、eager mesh 属于 `../faijs` 内核，提交时在 faijs-freecad 侧同步升级依赖并记录对应提交号。
 5. **超时测试隔离**：只对目标文件 `--only` 单跑，避免再次启动全量 sweep 长时间占用；大模型超时不在本轮重复跑。
+## 7. 实施日志
+
+- **S1**（`fe287bc`）：ModelKind 契约（solid/surface/sketch2d/annotation/empty），7 件 2D/空/面文档全部 converted+ran。
+- **S2**（`c0fe03a`）：truth 增 kind/shape_invariants/pick_sketch_roots/empty_record；parity 改 `Part.read` 读 STEP 并按 `FAIJS_CHANNEL` 分流（surface/annotation 比 area/length/bbox/center+计数；sketch2d 比 length/bbox/center；empty 双方空即 MATCH）。
+- **S3**（`4cd59da`）：`FCSTD_UNPACK_LIMITS`（100k 成员 / 1GiB）+ `readZipTotals` 中央目录预检 + `too-large`；鞋模 13,986 entries 转换运行成功（kind=surface，31.9s）。
+- **S4**：新增 `src/doc-roots.ts`（`resolveDocumentRoots`：文档对象级消费图，`NON_CONSUMING_TYPES` 对齐 truth pick_roots）+ `src/doc-roots.test.ts`（5 tests）；`codegen.ts` 接入：main 根集合在 mainPending→mainCalls 时按 `headToTerminal` 映射文档消费名，`isMainRoot`/`activeBodyTerms` 排除 `docGraph.consumed`；E6b revive 循环跳过 `Sketcher::SketchObject`（RE-TOP 的 Sketch/Sketch002 不再进 compound）。代表件 re-bench + parity：150 / 录音笔 / 6060侧滤鱼缸 / ClassA+Surface / VELUES吸顶音箱 / 109 / RE-TOP = MATCH，doorsurface = NEAR；圆环 worst 1.78→0.0108（Body 几何体积 3533.4 vs truth 3495.6，属真实几何差异）、圆环 (1) 与 110 仍 MISMATCH（单文件 revive 的 App::Link/ShapeBinder 链与跨 Body Boolean 属特征语义，转入后续）；`src/codegen.test.ts` 67 tests、`src/doc-roots.test.ts` 5 tests 通过。

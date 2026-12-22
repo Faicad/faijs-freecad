@@ -1,0 +1,97 @@
+/**
+ * 文档级根集合与消费图（plan §3.1 / S4，2026-12-22）。
+ *
+ * 根聚合 bug（A 类 42 件 MISMATCH）的根因：codegen 只在「已发射变量名」层面
+ * 判断消费，而 FreeCAD 真值（`scripts/fcstd-truth-worker.py` 的 `pick_roots`）
+ * 的消费判据是**文档对象层**的——「任何带 Shape 的 InList 成员引用了我」。
+ * 两个层面的名字对不上：
+ *   - `PartDesign::Body` 在 main 里是模块导入别名 `assembly`/`<Body>_out`，
+ *     文档里的 `Fusion.Base=Body`、`Compound.Links=[Body]` 落到 `docConsumes`
+ *     仍是原始对象名 `Body`，`mainConsumed` 里没有 `assembly` ⇒ 体积精确 2×
+ *     （`150.FCStd`、`录音笔.FCStd`）；
+ *   - 跨 Body 的 Clone/BaseFeature 链（`6060侧滤鱼缸`）里，消费发生在 Body
+ *     模块内部，main 的 `mainConsumed` 完全看不见 ⇒ 上游 Body 也进 compound；
+ *   - Python Proxy 对象（`圆环` 的 `Tube`/`SectionCutY`）与中间表面/草图
+ *     （`ClassA+Surface`/`doorsurface`/`RE-TOP`）的属性链接同样没有进入 main
+ *     的消费集合。
+ *
+ * 本模块把真值口径**静态化**为普通图论：遍历所有对象的全部属性节点（`Link`
+ * 的 `value`/`obj`、`LinkSub`、`XLink`/`XLinkSub` 的 `name`、列表包装子节点…，
+ * 复用 `collectLinkValues`），得到 `outgoing`（谁引用了谁）与 `consumed`
+ * （被「有几何语义的消费者」引用过的对象名）。消费边是否存在、要不要从
+ * product 里摘掉某个 root，全部在转换期由这张图决定——不跑内核、不试运行。
+ *
+ * 与 truth `pick_roots` 的逐条对照：
+ *   - truth：`r.TypeId` ∉ 纯容器/基准/草图，且 `r.Shape` 非空 ⇒ 消费；
+ *   - 这里：消费者类型 ∈ {@link NON_CONSUMING_TYPES} / Drawing / FEM 不消费，
+ *     其余对象通过属性链接引用到 o ⇒ 计入 `consumed`。
+ *   （Shape 非空是运行期事实，静态侧以类型判定近似——判不了的方向是「多消费」
+ *   而不是「少消费」：非消费集只列容器/基准/草图/标注/表格/图纸这些确定无
+ *   Shape 语义的类型，避免把真实 root 误删。）
+ */
+import type { FcstdDocument } from './document.js';
+import { collectLinkValues } from './feature-translate.js';
+import { isDrawingStructural, isFemStructural } from './structural-types.js';
+
+/**
+ * 不构成消费边的对象类型（与 truth `pick_roots` 的 PURE_CONTAINER_TYPES /
+ * DATUM_TYPES / SKETCH_TYPES 对齐，另加确定的 annotation/metadata/表格类型）。
+ */
+export const NON_CONSUMING_TYPES: ReadonlySet<string> = new Set([
+  // 纯容器（truth PURE_CONTAINER_TYPES）：Shape 是子形状复合体，不消费子对象
+  'App::Part', 'App::PartGroup', 'App::LinkGroup',
+  // 基准（truth DATUM_TYPES + PartDesign/Part 工作台基准）
+  'App::Origin', 'App::Line', 'App::Plane', 'App::Point',
+  'PartDesign::Plane', 'PartDesign::Line', 'PartDesign::Point', 'PartDesign::CoordinateSystem',
+  'Part::DatumPoint', 'Part::DatumPlane', 'Part::DatumLine', 'Part::Line', 'Part::Plane',
+  // 草图（truth SKETCH_TYPES）：Sketch.Shape 是线框，不消费外部形状
+  'Sketcher::SketchObject',
+  // annotation / metadata / 表格 / 网格：无 Shape 语义
+  'App::Annotation', 'App::TextDocument', 'App::MeasureDistance', 'Measure::MeasureLength',
+  'Image::ImagePlane', 'Mesh::Feature', 'Spreadsheet::Sheet', 'App::VarSet',
+  'App::DocumentObjectGroup',
+]);
+
+/** 文档对象属性链接图。 */
+export interface DocRootGraph {
+  /** 对象名 → 它的属性直接引用的对象名（去掉自引用与未知名字） */
+  outgoing: Map<string, Set<string>>;
+  /** 被「有几何语义的消费者」引用过的对象名（truth InList 消费的静态投影） */
+  consumed: Set<string>;
+  /** 文档层 root：有几何语义、且未被任何消费者引用过的对象名 */
+  roots: Set<string>;
+}
+
+function isNonConsuming(type: string): boolean {
+  return NON_CONSUMING_TYPES.has(type) || isDrawingStructural(type) || isFemStructural(type);
+}
+
+/**
+ * 从 FCStd 文档构造对象级消费图与 root 集合。
+ *
+ * @param doc - 已解析的 FCStd 文档。
+ * @returns `outgoing` / `consumed` / `roots`（均为原始文档对象名）；空文档返回空图。
+ */
+export function resolveDocumentRoots(doc: FcstdDocument): DocRootGraph {
+  const known = new Set(doc.objects.map((o) => o.name));
+  const outgoing = new Map<string, Set<string>>();
+  const consumed = new Set<string>();
+  for (const obj of doc.objects) {
+    const refs = new Set<string>();
+    for (const prop of obj.properties.values()) {
+      const tmp: string[] = [];
+      collectLinkValues(prop, tmp);
+      for (const r of tmp) {
+        if (r !== obj.name && known.has(r)) refs.add(r);
+      }
+    }
+    outgoing.set(obj.name, refs);
+    if (isNonConsuming(obj.type)) continue;
+    for (const r of refs) consumed.add(r);
+  }
+  const roots = new Set<string>();
+  for (const obj of doc.objects) {
+    if (!isNonConsuming(obj.type) && !consumed.has(obj.name)) roots.add(obj.name);
+  }
+  return { outgoing, consumed, roots };
+}
