@@ -1451,8 +1451,17 @@
       "type": "PartDesign::Body",
       "disposition": "preserved-only",
       "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "artifacts": [
+        "assets/PartShape144.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape144.brp",
+        "sha256": "e117ae188067a8954d05ea6e2d196f7091c2666910d0d91bbb57fcf09d616169",
+        "l1Attempt": "PartDesign::Body has no structural parameterisation path in this converter (reason: structural)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "Origin002",
@@ -1713,8 +1722,17 @@
       "type": "PartDesign::Body",
       "disposition": "preserved-only",
       "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "artifacts": [
+        "assets/PartShape164.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape164.brp",
+        "sha256": "ea7e5cb3b46d01152e4f806b3400a835e6c3f7fb3cc90b050914918cfa6d4143",
+        "l1Attempt": "PartDesign::Body has no structural parameterisation path in this converter (reason: structural)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "DatumPlane018",

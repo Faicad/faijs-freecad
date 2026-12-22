@@ -31,6 +31,7 @@ import { computeEdgeOrdinalRemap, type EdgeRemapKernel, type EdgeOrdinalRemap } 
 import { checkProductViability, countBrepTopology, type ModelKind } from './product-viability.js';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { bodyFeatureNames } from './codegen.js';
+import { detectStaleBodyShapes } from './body-stale-shape.js';
 import { hasConstraintClosedLoop, selfClosedSplineContours } from './sketch-loop-topology.js';
 import { extractContours, solveSketch, toFreeCadGeoms, maxPointDistance } from '@faicad/faijs/sketch';
 import type { Contour } from '@faicad/faijs/sketch';
@@ -855,6 +856,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       // 空文档（0 对象）：codegen 需要提前知道，才能按 §2.5 发射空 assembly 而不是
       // 零语句脚本（其余类别由下方 viability 静态判出，写 manifest.modelKind）。
       doc.value.objects.length === 0 ? 'empty' : sketchOnlyDoc ? 'sketch2d' : undefined,
+      detectStaleBodyShapes(doc.value.objects, (f) => memberText(unpacked.value, f)),
     );
   } catch (e) {
     return fail(`codegen failed: ${(e as Error).message}`);

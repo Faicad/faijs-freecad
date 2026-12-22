@@ -256,6 +256,11 @@ export function generateModel(
    *  faijs 契约导出空 assembly（`cad.compound({ members: [] })`）——`cliRun`
    *  对「零语句」脚本报 `No statements to export`，空 compound 是合法空产物。 */
   modelKind?: ModelKind,
+  /** qq 2026-12-22 (H5功放 Body002/Body003): Body names whose cached Shape
+   *  `.brp` is statically detected as stale relative to their Tip feature
+   *  (detectStaleBodyShapes) → value is the `.brp` asset base name to emit as
+   *  the Body terminal (L3′ certified frozen asset), matching truth `Body.Shape`. */
+  staleBodyShapes?: ReadonlyMap<string, string>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1886,7 +1891,24 @@ export function generateModel(
       // name-independent reference to each Body's result. For a single Body the
       // terminal is named `assembly` (see `singleBody` above) so main imports it
       // directly without spawning a second `<Body>_out` terminal.
-      const head = chainVar.get(b)!;
+      let head = chainVar.get(b)!;
+      // H5功放 Body002/Body003：Body.Shape 缓存落后于 Tip（静态 BREP 计数判据），
+      // 真值 `Body.Shape` 与链尖系统性偏离 ⇒ 终端直接用 Body 自身缓存资产。
+      const staleBodyCalls: CadCall[] = [];
+      const staleAsset = staleBodyShapes?.get(b);
+      if (staleAsset) {
+        const staleVar = emitVar(`${b}__cached_shape`);
+        const staleCall: CadCall = {
+          out: staleVar, op: 'cad.import_brep', source: b, inputs: [],
+          params: { asset: staleAsset },
+        };
+        staleBodyCalls.push(staleCall);
+        // `calls` is the certification ledger input (convert.ts L3′ loop);
+        // Body-scoped calls must also appear there so the frozen .brp is copied.
+        calls.push(staleCall);
+        assigned.set(staleVar, b);
+        head = staleVar;
+      }
       const termName = singleBody ? 'assembly' : `${b}_out`;
       // G-bodyplace (2026-12-21, fixtures/library 053/054)：PartDesign::Body
       // 自身的 `Placement` 在文档空间整体变换该 Body 的累积结果（FreeCAD 只在
@@ -1910,6 +1932,7 @@ export function generateModel(
       }
       const withTerminal = [
         ...bodyCalls,
+        ...staleBodyCalls,
         ...bodyPlaceCalls,
         { out: termName, op: 'identity', source: b, inputs: [termInput], params: {} } as CadCall,
       ];
