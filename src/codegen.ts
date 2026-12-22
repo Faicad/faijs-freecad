@@ -1201,10 +1201,22 @@ export function generateModel(
       // geometry. FreeCAD does not fuse it into the Body solid, and OCCT
       // rejects `fuse(solid, faces)` outright (`kernel fuse failed`) — leave
       // the chain untouched so the next solid feature becomes/extends the head.
+      //
+      // 032 (2026-12-22, fixtures/library): 同类「引用几何」还有 Body 内的
+      // PartDesign::ShapeBinder / Part::SubShapeBinder——它们可以是**实体**
+      // （ShapeBinder002 = 上一 Body Hole 的整块拷贝，vol 5.706050），所以上面
+      // 按 solidless 的判据抓不到。FreeCAD 的 Body.Shape/Tip 从不包含 binder：
+      // 实测 Body003.Tip=Pad003、体积 5.341878 恰为 Pad003 单件；折叠进链则把
+      // 被引用件的材料又 union 一遍（032 总体积 +11.41 mm³/+0.57%，四块 0.01
+      // 薄板被并成两块 0.02 厚）。故按类型排除，不参与链累积。
+      const referenceMember =
+        obj.type === 'PartDesign::ShapeBinder' ||
+        obj.type === 'Part::SubShapeBinder';
       const solidlessReference =
-        solidlessShapeAssets?.has(name) === true &&
-        verdict.calls.length === 1 &&
-        verdict.calls[0]!.op === 'cad.import_brep';
+        referenceMember ||
+        (solidlessShapeAssets?.has(name) === true &&
+          verdict.calls.length === 1 &&
+          verdict.calls[0]!.op === 'cad.import_brep');
       if (body && !solidlessReference) {
         const prev = chainVar.get(body);
         // UpToLast/UpToFirst: FreeCAD's "up to" support is the Body's ACCUMULATED

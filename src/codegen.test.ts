@@ -1390,6 +1390,45 @@ describe('M5 codegen', () => {
     expect(r.files.map((f) => f.code).join('\n')).toContain('let assembly = Sweep;');
   });
 
+  // 032 (2026-12-22, fixtures/library)：Body 内的 PartDesign::ShapeBinder 是
+  // 「引用几何」——其实体形状是被引用件（上一 Body 的 Hole）整块 cumulative
+  // 形状的拷贝。FreeCAD 的 Body.Shape / Tip 从不包含 binder（实测 032
+  // Body003.Tip=Pad003，体积 5.341878 恰为 Pad003 单件；而 ShapeBinder002
+  // 自身 vol 5.706050）。旧行为把 binder 当链基再 union 进链，等于把被引用件
+  // 的材料重复计入（032 总体积 +11.41 mm³/+0.57%，四块 0.01 薄板被并成两块
+  // 0.02 厚）。断言：binder 不产生任何 chain 级布尔，Body 终端就是 Pad。
+  it('does not fold a Body ShapeBinder into the accumulation chain (032)', () => {
+    const body = simpleObj('PartDesign::Body', 'Body');
+    body.properties.set('Group', {
+      name: 'Group', type: 'App::PropertyLinkList', tagName: 'Property',
+      children: [{
+        name: 'LinkList', type: '', tagName: 'LinkList',
+        children: [
+          { name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: 'ShapeBinder' } },
+          { name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: 'Pad' } },
+        ],
+        valueXml: '', valueText: '', attributes: { count: '2' },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    });
+    const doc: FcstdDocument = {
+      objects: [
+        body,
+        simpleObj('PartDesign::ShapeBinder', 'ShapeBinder', { Shape: { file: 'ShapeBinder.Shape.brp' } }),
+        simpleObj('Sketcher::SketchObject', 'Sketch', {}),
+        simpleObj('PartDesign::Pad', 'Pad', { Profile: { value: 'Sketch' }, Length: { value: '10' } }),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([['Sketch', { level: 'L0' as const, loopCount: 1 }]]);
+    const contours = new Map([['Sketch', square()]]);
+    const r = generateModel(doc, verdicts, contours, 't', undefined, new Set(['ShapeBinder']));
+    expect(r.calls.filter((c) => c.op === 'cad.union' || c.op === 'cad.subtract')).toEqual([]);
+    expect(r.code).not.toContain('cad.union(ShapeBinder');
+    expect(r.files.map((f) => f.code).join('\n')).toContain('let assembly = Pad;');
+  });
+
   // M10.3: two Bodies with geometry → one file per Body + aggregate main
   // referencing <Body>_out terminals via cad.compound.
   it('splits multi-Body models into per-Body files + aggregate main (M10.3)', () => {
