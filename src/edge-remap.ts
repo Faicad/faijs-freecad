@@ -475,6 +475,49 @@ function sameFp(a: EdgeFp, b: EdgeFp): boolean {
   return a.every((p, i) => b[i]!.every((c, j) => Math.abs(c - p[j]!) < 1e-9));
 }
 
+/** 与 matchEdgeOrdinals 同口径的近似相等（每坐标 < 1e-6，顶点已排序）。 */
+function fpNear(a: EdgeFp, b: EdgeFp): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((p, i) => Math.abs(p[0] - b[i]![0]!) < 1e-6 && Math.abs(p[1] - b[i]![1]!) < 1e-6 && Math.abs(p[2] - b[i]![2]!) < 1e-6);
+}
+
+/**
+ * N-6 重放域一致性守卫（2026-12-22，fixtures/library 094 Fillet001）：
+ * `matchEdgeOrdinals` 只要求**被引用边**在重放域唯一命中（R-C），可重放链与
+ * 冻结 Base 是**两个不同的边域**时仍会放行——094 实测 frozen=51 / replay=33
+ * （delta=-18），三个被引用棱在小子集里唯一命中后映射成 `Pocket` 的 8/5/2，
+ * 而 FreeCAD 锚定的 Edge42/40/8 对应运行期序 42/40/8（用 `{40,8,2}`+r5 复算
+ * 体积 123079.2307090825 与文档保存态逐位一致；已发的 8/5/2 得 123100.6909，
+ * 偏 21.46 mm³）。即「子集巧合命中」≠ 序号域相同。
+ *
+ * 判据升级为**多重集相等**：重放必须解释冻结 Base 的每一条边（含重数），
+ * 且不得携带冻结没有的边。不满足 ⇒ 确定性域漂移 ⇒ 调用方对该特征 bake
+ * （导入自身冻结 `.Shape`，FCStd 保存态即真值口径）。Body-less PartDesign
+ * 单步域的既有守卫（N-4.3）是本判据的真子集，保留其更具体的失败原因。
+ */
+function replayDomainMatches(
+  frozen: readonly EdgeFp[],
+  replay: readonly EdgeFp[],
+): { ok: true } | { ok: false; reason: string } {
+  const fail = (): { ok: false; reason: string } => ({
+    ok: false,
+    reason: `replay domain drift: frozen ${frozen.length} edges vs replay ${replay.length} (no perfect fingerprint correspondence)`,
+  });
+  if (frozen.length !== replay.length) return fail();
+  // 贪心完美匹配：每条冻结边占用一条不同的重放边。同指纹重复边（对称几何）
+  // 不影响判定——它们彼此可互换；真正的域漂移会留下无法对应的边。
+  const used = new Array<boolean>(replay.length).fill(false);
+  for (const fp of frozen) {
+    let hit = -1;
+    for (let j = 0; j < replay.length; j++) {
+      if (!used[j] && fpNear(fp, replay[j]!)) { hit = j; break; }
+    }
+    if (hit < 0) return fail();
+    used[hit] = true;
+  }
+  return { ok: true };
+}
+
 function looseLink(obj: FcstdObject, prop: string): string | undefined {
   return obj.properties.get(prop)?.children[0]?.attributes['value'];
 }
@@ -1177,5 +1220,9 @@ export async function computeEdgeOrdinalRemap(deps: {
       }
     }
   }
+  // N-6：先证「重放域 == 冻结域」（多重集相等），再谈被引用边的唯一对应。
+  // 没有这一步，R-C 的宽松判据会在两个不同边域之间按指纹巧合放行（094）。
+  const domain = replayDomainMatches(frozenPrints, replayPrints);
+  if (!domain.ok) return { ok: false, reason: domain.reason };
   return matchEdgeOrdinals(frozenPrints, replayPrints, only);
 }

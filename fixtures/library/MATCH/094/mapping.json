@@ -996,7 +996,7 @@
       "name": "Fillet",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: frozen edge 2 degenerate (vertex count 1) fallback",
+      "reason": "shape-asset: fillet-edge-lineage-unresolvable: replay domain drift: frozen 7 edges vs replay 12 (no perfect fingerprint correspondence) fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape30.brp"
@@ -1005,7 +1005,7 @@
       "provenance": {
         "asset": "assets/PartShape30.brp",
         "sha256": "7645589be58570c0254048b6102c7d6da52ef53973947c538d983372f9ef3f87",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: frozen edge 2 degenerate (vertex count 1) fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: replay domain drift: frozen 7 edges vs replay 12 (no perfect fingerprint correspondence) fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -1298,11 +1298,19 @@
       "name": "Fillet001",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: fillet-edge-lineage-unresolvable: replay domain drift: frozen 51 edges vs replay 33 (no perfect fingerprint correspondence) fallback",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape42.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape42.brp",
+        "sha256": "9f75b02afaa9bda1d14c03989ee3939d49370ccffe28fe530db255070e7d6097",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: replay domain drift: frozen 51 edges vs replay 33 (no perfect fingerprint correspondence) fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     }
   ]
 }

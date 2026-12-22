@@ -33,7 +33,7 @@ for stem in stems:
         print('%s %-9s NO-CANDIDATE' % (stem, bucket), flush=True)
         continue
     p = subprocess.run(['node', 'scripts/_judge-occt.mjs', truth[stem], cand],
-                       cwd=ROOT, capture_output=True, text=True, timeout=2400)
+                       cwd=ROOT, capture_output=True, text=True, timeout=7200)
     line = next((ln for ln in (p.stdout or '').splitlines() if ln.startswith('__OCCTJ__')), None)
     if not line:
         print('%s %-9s JUDGE-FAIL %s' % (stem, bucket, (p.stderr or '')[-200:]), flush=True)

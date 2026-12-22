@@ -596,6 +596,78 @@ describe('computeEdgeOrdinalRemap × N-4.4 轮廓域保真守卫（frozen wire v
   })
 })
 
+// ---- N-6 重放域一致性守卫（2026-12-22，fixtures/library 094 Fillet001）----
+//
+// matchEdgeOrdinals 的 R-C 判据只要求**被引用边**在重放域唯一命中。094 实证：
+// Body 链上 Fillet001.Base=Pocket，冻结 Pocket 51 边、重放链只有 33 边
+// （delta=-18），三个被引用棱在小子集里按指纹唯一命中后被映射成运行期序
+// 8/5/2，而 FreeCAD 锚定的 Edge42/40/8 对应 42/40/8——候选 fillet 体积
+// 123100.6909 vs 文档真值 123079.2307（差 21.46 mm³）。守卫：重放必须先
+// **完美解释整个冻结边域**（条数相等 + 贪心一一对应），否则诚实 bake。
+describe('computeEdgeOrdinalRemap × N-6 重放域一致性守卫（094）', () => {
+  const archiveOf = (...files: string[]) => ({
+    members: new Map(files.map((f) => [f, new TextEncoder().encode(`brp:${f}`)])),
+    zipComment: '',
+  })
+  const VERTS: Record<string, [number, number, number]> = {
+    v1: [0, 0, 0], v2: [1, 0, 0], v3: [2, 0, 0], v4: [3, 0, 0], v5: [4, 0, 0], v6: [5, 0, 0],
+    w1: [0, 0, 0], w2: [1, 0, 0], w3: [2, 0, 0], w4: [3, 0, 0], w5: [4, 0, 0], w6: [5, 0, 0],
+  }
+  const EDGE_VERTS: Record<string, string[]> = {
+    f1: ['v1', 'v2'], f2: ['v3', 'v4'], f3: ['v5', 'v6'],
+    r1: ['w1', 'w2'], r2: ['w3', 'w4'], r3: ['w5', 'w6'],
+  }
+  /** 冻结 Base 恒为 3 边；重放链边数由 `replayEdges` 控制（1 = 域漂移）。 */
+  const kernelWith = (replayEdges: 1 | 3): EdgeRemapKernel => fakeKernel({
+    fromBREP: (s: string) => ({ id: s }),
+    getSubShapes: (shape: unknown, type: string) => {
+      const id = (shape as { id: string }).id
+      if (type === 'edge') {
+        if (id === 'brp:Pad001.Shape.brp') return [{ id: 'f1' }, { id: 'f2' }, { id: 'f3' }]
+        if (id === 'extruded') return replayEdges === 3 ? [{ id: 'r1' }, { id: 'r2' }, { id: 'r3' }] : [{ id: 'r1' }]
+        return []
+      }
+      if (type === 'vertex') return (EDGE_VERTS[id] ?? []).map((v) => ({ id: v }))
+      return []
+    },
+    vertexPosition: (v: unknown) => {
+      const p = VERTS[(v as { id: string }).id]!
+      return { x: p[0], y: p[1], z: p[2] }
+    },
+  })
+  const doc = {
+    objects: [
+      simpleObj('Sketcher::SketchObject', 'Sketch001', { Shape: { file: 'Sketch001.Shape.brp' } }),
+      simpleObj('PartDesign::Pad', 'Pad001', {
+        Sketch: { value: 'Sketch001' }, Length: { value: '5' }, Shape: { file: 'Pad001.Shape.brp' },
+      }),
+    ],
+    typeIndex: new Map(), meta: new Map(),
+  } as never
+  const run = (replayEdges: 1 | 3) => computeEdgeOrdinalRemap({
+    kernel: kernelWith(replayEdges),
+    doc,
+    archive: archiveOf('Sketch001.Shape.brp', 'Pad001.Shape.brp') as never,
+    chainFeatureNames: ['Pad001'],
+    baseFeatureName: 'Pad001',
+    baseBrpFile: 'Pad001.Shape.brp',
+    only: [1],
+  })
+
+  it('重放边域是冻结边域的真子集（被引用边仍唯一命中）→ 诚实 bake', async () => {
+    // 变异守卫：加守卫前这里返回 {ok:true, map:{1→1}}，运行期落在错边上
+    const r = await run(1)
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('replay domain drift')
+  })
+
+  it('重放边域与冻结边域完美对应 → 守卫放行并完成映射（正向对照）', async () => {
+    const r = await run(3)
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.map.get(1)).toBe(1)
+  })
+})
+
 describe('translateObject × edgeRemaps（G3-2b）', () => {
   const docObjects: FcstdObject[] = [
     simpleObj('Sketcher::SketchObject', 'Sketch001'),

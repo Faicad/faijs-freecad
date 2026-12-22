@@ -13,6 +13,7 @@
 //   surface:  worst = max(|dA|/A, |dL|/L, |dSize_i|/scale, |dCenter_i|/scale)
 //             MATCH 还需 solids/faces/wires/edges/vertices 计数相等
 //   scale = max(bbox 尺寸, 1e-9)；MATCH worst<=1e-5 且 solids 相等；NEAR <=1e-3。
+// 计数开关（大样本提速）：FAIJS_OCCTJ_COUNTS=full(默认)/fast(仅 solid+shell+face)/none(只 solid)。
 import '@faicad/faijs';
 import { executeScript } from '@faicad/faijs/node';
 
@@ -23,15 +24,18 @@ if (!truthPath || !candPath) {
 }
 
 async function readStep(path) {
+  // 大样本（051：6 MB 候选、上万面薄壳）上 subShapeCount('edge'|'vertex') 会拖到
+  // 数十分钟；计数只用于展示，判据不需要。length 同理只在 full 下计算。
+  const mode = process.env.FAIJS_OCCTJ_COUNTS || 'full';
+  const want = (k) => mode === 'full' || (mode === 'fast' && (k === 'solid' || k === 'shell' || k === 'face')) || k === 'solid';
+  const decl = [];
+  for (const [k, t] of [['nSolid', 'solid'], ['nShell', 'shell'], ['nFace', 'face'], ['nWire', 'wire'], ['nEdge', 'edge'], ['nVertex', 'vertex']]) {
+    if (want(t)) decl.push(`const ${k} = cad.subShapeCount(s, '${t}');`);
+  }
+  if (mode === 'full') decl.push('const sLength = await cad.length(s);');
   const code = `
 const s = cad.import_step({ path: ${JSON.stringify(path)} });
-const nSolid = cad.subShapeCount(s, 'solid');
-const nShell = cad.subShapeCount(s, 'shell');
-const nFace = cad.subShapeCount(s, 'face');
-const nWire = cad.subShapeCount(s, 'wire');
-const nEdge = cad.subShapeCount(s, 'edge');
-const nVertex = cad.subShapeCount(s, 'vertex');
-const sLength = await cad.length(s);
+${decl.join('\n')}
 `;
   const r = await executeScript(code, { measure: true, includeOutputs: true });
   if (r.failedAt) return { ok: false, error: `${r.failedAt.callee}: ${r.failedAt.message}` };
