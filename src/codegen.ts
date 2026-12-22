@@ -943,7 +943,17 @@ export function generateModel(
       // 体积/面积/实体数却逐位相同。Body-less 文档里 revival 的 `fp` wrap 会
       // 顺手补上这一帧，所以缺陷只在有 Body 的文档里现形。
       const isPrePlaced =
-        (prePlacedAssets?.has(name) ?? false) && verdict.calls.at(-1)?.op === 'cad.import_brep';
+        (prePlacedAssets?.has(name) ?? false) &&
+        (verdict.calls.at(-1)?.op === 'cad.import_brep'
+          // P1-C 扩展（2026-12-22，fixtures/library 101 Body003001）：
+          // `brep-rebuilt:*` 的发射几何同样**就是**那份 .brp（逐 solid 分析后
+          // 在 kernel 里重建，帧与 .brp 头一致），不是草图局部系重建。旧判据
+          // 只认 `cad.import_brep`，于是 rebuilt Part::Feature 被 M8.3 再施
+          // 一次 Document Placement：101 候选 bbox z[-17.1,9.3] / xMax 7.97，
+          // 真值 z[-8.55,9.3] / xMax 7.82（体积/面积/实体数却逐位相同——
+          // 纯平移特征）。G-2002 的草图重建抑制依旧成立：PartDesign 特征的
+          // verdict.reason 不是 `brep-rebuilt:`，不走本分支。
+          || (typeof verdict.reason === 'string' && verdict.reason.startsWith('brep-rebuilt:')));
       // Subtractive features (Pocket/Cut) pair a profile-extrude CUT with an
       // already-placed base inside `cad.subtract`. Re-orient the CUT (not the
       // subtracted result) so the boolean runs in one frame — the carved result
