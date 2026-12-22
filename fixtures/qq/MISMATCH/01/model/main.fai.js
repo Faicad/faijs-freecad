@@ -20,6 +20,6 @@ let Surface = cad.import_brep({ asset: "PartShape17" }); // s16 Surface
 let BooleanFragments001 = cad.import_brep({ asset: "PartShape18" }); // s17 BooleanFragments001
 let Part__Mirroring = cad.mirror(BooleanFragments001, { normal: [1,0,0], at: [0,0,0] }); // s18 Part__Mirroring
 let BooleanFragments002 = cad.import_brep({ asset: "PartShape20" }); // s19 BooleanFragments002
-let GrExplode_Slice = cad.compound({ members: [Slice_child0, Slice_child1, Sketch003] }); // s20 GrExplode_Slice
+let GrExplode_Slice = cad.compound({ members: [Slice_child0, Slice_child1] }); // s20 GrExplode_Slice
 let GrExplode_Slice001 = cad.compound({ members: [Slice001_child0, Slice001_child1] }); // s21 GrExplode_Slice001
 let assembly = cad.compound({ members: [BooleanFragments002, GrExplode_Slice, GrExplode_Slice001] });

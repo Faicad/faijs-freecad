@@ -160,11 +160,19 @@
       "name": "Pad",
       "type": "PartDesign::Pad",
       "disposition": "translated",
-      "reason": "pad-UpToLast-via-baseFeature",
+      "reason": "shape-asset: pad-uptolast-oblique-bbox-overshoot",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape11.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape11.brp",
+        "sha256": "10a76441053c5aaf995d53ad5bfcc420c022f5ec176252ae483fc644ada18d2c",
+        "l1Attempt": "UpToLast along an oblique profile normal: kernel up-to last clips at the base bbox far support plane, which overshoots the actual last support face",
+        "l2Attempt": "the FreeCAD termination plane is the real support face plane (clip depth baked into the cumulative frozen shape), not a recoverable cylinder/box parameter",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "Sketch003",

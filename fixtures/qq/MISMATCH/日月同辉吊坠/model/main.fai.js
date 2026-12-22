@@ -12,3 +12,4 @@ let Clone001 = cad.import_brep({ asset: "PartShape16" }); // s8 Clone001
 let Clone_solid = cad.import_brep({ asset: "PartShape20" }); // s9 Clone_solid
 let Body004_solid = cad.import_brep({ asset: "PartShape21" }); // s10 Body004_solid
 let Projection_Object = cad.import_brep({ asset: "PartShape40" }); // s11 Projection_Object
+let assembly = cad.compound({ members: [Body005_out, Body007_out] });

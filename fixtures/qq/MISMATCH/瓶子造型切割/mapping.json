@@ -1209,7 +1209,7 @@
       "name": "ShapeString",
       "type": "Part::Part2DObjectPython",
       "disposition": "translated",
-      "reason": "draft-draw(20 closed, 0 open)",
+      "reason": "draft-draw(18 closed, 0 open)",
       "artifacts": [
         "model/main.fai.js"
       ],
