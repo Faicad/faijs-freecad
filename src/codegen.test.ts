@@ -2486,6 +2486,59 @@ describe('A1 Draft emission — closed contours are faces, open contours are wir
     expect(grp2).toBeDefined();
     expect(grp2!.params!.members).toEqual(['Sketch']);
   });
+
+  // keys（2026-12-22）：FreeCAD 1.1 的 DocumentObjectGroup 只有存在可见成员时
+  // 才有运行时 Shape（且 Shape = 可见成员 compound）；全隐藏组不做根也不消费
+  // 成员，半隐藏组只把可见成员折进 compound，但仍消费全部 Group 成员。
+  it('G-group: honors Visibility — all-hidden group emits nothing and consumes nothing; mixed group compounds visible only', () => {
+    function groupOf(members: string[]): FcstdObject {
+      const g = simpleObj('App::DocumentObjectGroup', 'Grupo');
+      g.properties.set('Group', {
+        name: 'Group', type: '', tagName: 'Property',
+        children: members.map((m) => ({
+          name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: m },
+        })),
+        valueXml: '', valueText: '', attributes: {},
+      } as never);
+      return g;
+    }
+    function withVisibility(o: FcstdObject, visible: boolean): FcstdObject {
+      o.properties.set('Visibility', {
+        name: 'Visibility', type: '', tagName: 'Property',
+        children: [{ name: 'Bool', type: '', tagName: 'Bool', children: [], valueXml: '', valueText: '', attributes: { value: String(visible) } }],
+        valueXml: '', valueText: '', attributes: {},
+      } as never);
+      return o;
+    }
+    const hiddenDoc: FcstdDocument = {
+      objects: [
+        groupOf(['Box', 'Cyl']),
+        withVisibility(simpleObj('Part::Box', 'Box'), false),
+        withVisibility(simpleObj('Part::Cylinder', 'Cyl'), false),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const rh = generateModel(hiddenDoc, new Map(), NO_CONTOURS, 't');
+    expect(rh.calls.find((c) => c.op === 'cad.compound' && c.source === 'Grupo')).toBeUndefined();
+    const hMembers = rh.code.match(/cad\.compound\(\{ members: \[([^\]]*)\]/)![1]!.split(',').map((s) => s.trim());
+    expect(hMembers).toEqual(expect.arrayContaining(['Box', 'Cyl']));
+
+    const mixedDoc: FcstdDocument = {
+      objects: [
+        groupOf(['Box', 'Cyl']),
+        withVisibility(simpleObj('Part::Box', 'Box'), true),
+        withVisibility(simpleObj('Part::Cylinder', 'Cyl'), false),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const rm = generateModel(mixedDoc, new Map(), NO_CONTOURS, 't');
+    const grp = rm.calls.find((c) => c.op === 'cad.compound' && c.source === 'Grupo');
+    expect(grp).toBeDefined();
+    expect(grp!.params!.members).toEqual(['Box']);
+    expect(grp!.docConsumes).toEqual(['Box', 'Cyl']);
+  });
 });
 
 // G3-1 (2026-10-06, Yellow_gearmotor_L): a PartDesign fillet/chamfer selects

@@ -1482,21 +1482,36 @@ export function generateModel(
           progressed = true;
           continue;
         }
-        // G-group（2026-12-22，fixtures/library 050）：FreeCAD 组的 Shape 只
-        // 累加「实体/面」成员的几何——草图成员的 Shape 是线框（Area=0；实测
-        // 050 Grupo011.Shape.area 恰等于其三个实体子件面积之和），不贡献面积。
-        // faijs 的 `cad.createSketch` 返回的却是**面**，一旦把草图变量塞进
-        // `cad.compound`，就会多出真值没有的面：050 的 Sketch026 环形轮廓
-        // （外 450×300 − 内 400×250 = 35000 mm²）经 Grupo011 泄漏进 assembly，
-        // 面积 +34791.6、worst 0.169 → MISMATCH。混合组剔除纯草图成员；整组
-        // 都是草图时保留（2D/草图产品，truth 走 sketch_fallback 通道）。
-        const solidMembers = memberNames.filter(
-          (m) => byName.get(m)?.type !== 'Sketcher::SketchObject',
-        );
-        const effectiveMembers =
-          solidMembers.length > 0 && solidMembers.length < memberNames.length
-            ? solidMembers
-            : memberNames;
+        // 2026-12-22（keys）：FreeCAD 1.1 的 DocumentObjectGroup 只有存在可见
+      // 成员时才生成运行时 Shape（Shape = 可见成员的 compound）；全成员隐藏的
+      // 组没有 Shape，truth pick_roots 既不把它当根，也不把它算作成员的
+      // InList 消费者。旧实现把所有非空组都发 compound，既多出全隐藏组几何，
+      // 又把其成员提前消费掉（keys 多 83 faces / area 近似 2×）。
+      const visibleNames = memberNames.filter((m) => {
+        const mo = byName.get(m);
+        return mo !== undefined && isObjectVisible(mo);
+      });
+      if (visibleNames.length === 0) {
+        // 无可读 Shape 的组：truth 不产出几何，也不消费成员。
+        pendingGroups.delete(gname);
+        progressed = true;
+        continue;
+      }
+      // G-group（2026-12-22，fixtures/library 050）：FreeCAD 组的 Shape 只
+      // 累加「实体/面」成员的几何——草图成员的 Shape 是线框（Area=0；实测
+      // 050 Grupo011.Shape.area 恰等于其三个实体子件面积之和），不贡献面积。
+      // faijs 的 `cad.createSketch` 返回的却是**面**，一旦把草图变量塞进
+      // `cad.compound`，就会多出真值没有的面：050 的 Sketch026 环形轮廓
+      // （外 450×300 − 内 400×250 = 35000 mm²）经 Grupo011 泄漏进 assembly，
+      // 面积 +34791.6、worst 0.169 → MISMATCH。混合组剔除纯草图成员；整组
+      // 都是草图时保留（2D/草图产品，truth 走 sketch_fallback 通道）。
+      const solidMembers = visibleNames.filter(
+        (m) => byName.get(m)?.type !== 'Sketcher::SketchObject',
+      );
+      const effectiveMembers =
+        solidMembers.length > 0 && solidMembers.length < visibleNames.length
+          ? solidMembers
+          : visibleNames;
         const memberVars: string[] = [];
         let allResolved = true;
         for (const m of effectiveMembers) {
@@ -1595,7 +1610,14 @@ export function generateModel(
   const docHasBody = doc.objects.some((o) => o.type === 'PartDesign::Body');
   const docHasContainer = doc.objects.some((o) => TRUTH_CONTAINER_TYPES.has(o.type));
   if (bodiesWithGeo.size === 0 && !docHasBody) {
-    const linkReferenced = collectShapeObjectLinkRefs(doc);
+    const linkReferenced = collectShapeObjectLinkRefs(
+      doc,
+      new Set(
+        results
+          .filter((r) => r.disposition === 'translated' && r.variable)
+          .map((r) => r.name),
+      ),
+    );
     doc.objects.forEach((o, idx) => {
       // truth roots: EVERY shape-carrying object invisible to
       // `<Link value=…>` extraction, any type — containers carry no Shape
@@ -2380,6 +2402,15 @@ function groupMemberNames(o: FcstdObject): string[] {
   return out;
 }
 
+/** FreeCAD object Visibility（缺省 true；仅显式 false 视为隐藏）。 */
+function isObjectVisible(o: FcstdObject): boolean {
+  const p = o.properties.get('Visibility');
+  if (!p) return true;
+  const el = p.children[0];
+  if (!el) return true;
+  return el.attributes.value !== 'false';
+}
+
 /**
  * E6b — mirror of truth's runtime-InList consumption
  * (`pick_roots`: a shape object is consumed when ANY other non-sketch /
@@ -2399,7 +2430,10 @@ function groupMemberNames(o: FcstdObject): string[] {
  * container's `<Object>` member list is not an InList edge to a shape, and
  * sketches/datum are excluded by truth anyway.
  */
-function collectShapeObjectLinkRefs(doc: FcstdDocument): Set<string> {
+function collectShapeObjectLinkRefs(
+  doc: FcstdDocument,
+  dynamicShapeNames?: ReadonlySet<string>,
+): Set<string> {
   const refs = new Set<string>();
   // Truth (`pick_roots`) only lets NON-sketch / NON-datum / NON-pure-container
   // consumers with a readable Shape mark a target consumed. A sketch's own
@@ -2427,14 +2461,24 @@ function collectShapeObjectLinkRefs(doc: FcstdDocument): Set<string> {
     }
     for (const c of p.children) walk(c);
   };
+  const byName = new Map(doc.objects.map((o) => [o.name, o] as const));
   for (const o of doc.objects) {
     if (NON_CONSUMER_TYPES.has(o.type)) continue;
     // G-group: a DocumentObjectGroup carries no `<Part file>` Shape member, but
-    // its runtime Shape is the compound of the `Group` list's members and truth
-    // counts those InList edges as consumption. Collect them regardless.
+    // when it has at least one visible shape member FreeCAD gives it a runtime
+    // Shape equal to the visible members' compound, and truth counts those
+    // InList edges as consumption. A group whose members are all hidden has no
+    // runtime Shape (truth neither roots it nor consumes its members).
     const isGroup = o.type === 'App::DocumentObjectGroup';
-    if (!isGroup && shapeFileMemberOf(o) === undefined) continue;
+    if (!isGroup && shapeFileMemberOf(o) === undefined && dynamicShapeNames?.has(o.name) !== true) continue;
     if (isGroup) {
+      const hasRuntimeShape = groupMemberNames(o).some((m) => {
+        const mo = byName.get(m);
+        if (!mo || !isObjectVisible(mo)) return false;
+        if (NON_CONSUMER_TYPES.has(mo.type)) return false;
+        return shapeFileMemberOf(mo) !== undefined || dynamicShapeNames?.has(m) === true || mo.type === 'Sketcher::SketchObject';
+      });
+      if (!hasRuntimeShape) continue;
       const gp = o.properties.get('Group');
       if (gp) walk(gp);
     } else {
