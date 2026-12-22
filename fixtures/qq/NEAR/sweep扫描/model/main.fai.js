@@ -2,3 +2,4 @@
 // Units: mm (faijs contract; FCStd internal units are mm)
 import { assembly } from './Body.fai.js'; // module Body
 let Projection_Object = cad.import_brep({ asset: "PartShape8" }); // s1 Projection_Object
+let product = cad.compound({ members: [assembly] });

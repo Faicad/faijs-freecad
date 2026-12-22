@@ -127,7 +127,7 @@
       "name": "Chamfer",
       "type": "PartDesign::Chamfer",
       "disposition": "translated",
-      "reason": "shape-asset: chamfer-edge-lineage-unresolvable: frozen edge 38 matched 0 replay edges (need exactly 1) fallback",
+      "reason": "shape-asset: chamfer-edge-lineage-unresolvable: replay domain drift: frozen 42 edges vs replay 30 (no perfect fingerprint correspondence) fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape8.brp"
@@ -136,7 +136,7 @@
       "provenance": {
         "asset": "assets/PartShape8.brp",
         "sha256": "f828bcb4b49f81403990be020806187fc42c169a61040c5100aa45fd4a278dd5",
-        "l1Attempt": "PartDesign::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: frozen edge 38 matched 0 replay edges (need exactly 1) fallback)",
+        "l1Attempt": "PartDesign::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: replay domain drift: frozen 42 edges vs replay 30 (no perfect fingerprint correspondence) fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }

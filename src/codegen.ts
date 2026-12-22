@@ -2351,7 +2351,19 @@ export function generateModel(
       rootVar = singleBody ? 'product' : 'assembly';
       lines.push(`let ${rootVar} = cad.compound({ members: [${productMembers.join(', ')}] });`);
     } else if (productMembers.length === 1) {
-      rootVar = productMembers[0]!;
+      const term = productMembers[0]!;
+      const lastOut = finalMain.length > 0 ? finalMain[finalMain.length - 1]!.out : undefined;
+      // 与 lower() 2870–2877 同构：唯一 root 不是最后一条语句（被消费的中间量 /
+      // 导入的 Body 终端排在它后面，如 基本草图 / 飞羽2.2）⇒ 显式以 compound
+      // 收口，使 main.fai.js 自身只有一个正确终终端，任何 cliRun 消费者都得到
+      // 真根；无需新增 manifest 字段或调用方传 part。singleBody 时 `assembly`
+      // 已被 Body 模块 import 占用，收口名用 `product`。
+      if (term !== lastOut) {
+        rootVar = singleBody ? 'product' : 'assembly';
+        lines.push(`let ${rootVar} = cad.compound({ members: [${term}] });`);
+      } else {
+        rootVar = term;
+      }
     }
     // AGENTS.md 铁律：判不了 ⇒ 显式 gap，不静默发射零语句 main 等运行期报
     // `No statements to export`（空文档已由 modelKind='empty' 在单文件分支处理）。

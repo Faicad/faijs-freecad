@@ -1276,8 +1276,12 @@ describe('M5 codegen', () => {
     // Pad001's union consumes the Pocket output (chain head), not the raw Pad
     const pocketOut = chainOps[0]!.out;
     expect(chainOps[1]!.inputs).toContain(pocketOut);
-    // a single Body's chain must not emit any cad.compound aggregation
-    expect(r.code).not.toContain('cad.compound(');
+    // a single Body's chain must not emit any cad.compound aggregation; the
+    // only compound allowed is main's trailing root closure (faijs exports the
+    // last terminal, so importing `assembly` alone must be followed by a
+    // terminal bound to it, otherwise residual `Body__chain` would be exported).
+    expect(r.code).toContain('let product = cad.compound({ members: [assembly] });');
+    expect(r.code.match(/cad\.compound\(/g)?.length).toBe(1);
   });
 
   // N-7.1 (2026-10-17): a subtractive feature whose BaseFeature was FOLDED
@@ -1657,10 +1661,13 @@ describe('M5 codegen', () => {
     expect(bodyFile.path).toBe('model/Body.fai.js');
     expect(bodyFile.code).toContain('let assembly =');
     expect(bodyFile.code).not.toContain('let Body_out =');
-    // main imports `assembly` directly, NO alias that leaks a second terminal
+    // main imports `assembly` directly, then closes with a single-member
+    // compound so `cliRun` exports that terminal instead of a residual
+    // non-root statement (`product` avoids colliding with the import binding).
     expect(r.code).toContain(`import { assembly } from './Body.fai.js';`);
     expect(r.code).not.toContain('let assembly = Body_out');
-    expect(r.rootVar).toBe('assembly');
+    expect(r.code).toContain('let product = cad.compound({ members: [assembly] });');
+    expect(r.rootVar).toBe('product');
   });
 
   // M10.5: loose Part features (no Body) stay in main.fai.js even when
