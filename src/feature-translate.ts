@@ -3423,6 +3423,32 @@ export function translateObject(
         }
         return { kind: 'baked', reason: `pocket-face-profile-no-addsubshape:${profile}` };
       }
+      // 2026-12-22（山峰吊坠）：Pocket 的保存态 `Shape` 按对象上的
+      // `Direction` 拉伸轮廓（如 Sketch001 法向 = (−0.9397,0,0.342)，Direction
+      // = (−1,0,0)，保存态刀体是沿 X 的斜拉伸面 SurfaceOfExtrusion）；faijs 的
+      // `cad.extrude` 只能沿草图法向拉伸，无法复现该方向。静态检测到
+      // Direction 与草图法向不平行且保存态 Shape 可用时，直接按 L3′ 冻结
+      // 该 Pocket 结果，不发射猜测方向的参数化刀体。
+      if (profileObjType === 'Sketcher::SketchObject' && shapeCarriers?.has(obj.name)) {
+        const dir = propVecXYZ(obj, 'Direction');
+        const sk = profile ? docObjects?.find((o) => o.name === profile) : undefined;
+        if (dir && sk) {
+          const skM = quatToMatrix(placementOf(sk).q);
+          const n: [number, number, number] = [skM[2]!, skM[5]!, skM[8]!];
+          const dl = Math.hypot(dir[0]!, dir[1]!, dir[2]!);
+          const nl = Math.hypot(n[0]!, n[1]!, n[2]!);
+          const dot = dl > 0 && nl > 0
+            ? Math.abs((dir[0]! * n[0]! + dir[1]! * n[1]! + dir[2]! * n[2]!) / (dl * nl))
+            : 1;
+          if (dot < 1 - 1e-6) {
+            return {
+              kind: 'translated',
+              calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+              reason: 'shape-asset: pocket-direction-off-profile-normal fallback',
+            };
+          }
+        }
+      }
       // M9.1/M9.2/M9.3: Type-driven semantics — explicit bake for anything
       // beyond the supported set (no silent downgrade).
       const ftype = featureTypeOf(obj, 'pocket');
