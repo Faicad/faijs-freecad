@@ -49,7 +49,9 @@ export const NON_CONSUMING_TYPES: ReadonlySet<string> = new Set([
   // annotation / metadata / 表格 / 网格：无 Shape 语义
   'App::Annotation', 'App::TextDocument', 'App::MeasureDistance', 'Measure::MeasureLength',
   'Image::ImagePlane', 'Mesh::Feature', 'Spreadsheet::Sheet', 'App::VarSet',
-  'App::DocumentObjectGroup',
+  // 注意：App::DocumentObjectGroup 不在此列——FreeCAD 1.1 的文档对象组有运行时
+  // Shape（Group 成员的 compound，实测 轴线.FCStd：Group E=2 L=303000），它消费
+  // Group 成员，自身又被 GeometryPython 容器对象消费（真值因此只剩 Line 一条边）。
 ]);
 
 /** 文档对象属性链接图。 */

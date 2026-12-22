@@ -71,6 +71,20 @@ describe('resolveDocumentRoots', () => {
     expect(g.roots.has('Origin')).toBe(false);
   });
 
+  it('DocumentObjectGroup has a Shape in FC 1.1: consumes Group members, and is consumed by its container (轴线.FCStd)', () => {
+    const g = resolveDocumentRoots(docOf(
+      { type: 'Part::FeaturePython', name: 'Axis001', properties: new Map() },
+      { type: 'Part::FeaturePython', name: 'Line', properties: new Map() },
+      { type: 'App::DocumentObjectGroup', name: 'Group', properties: new Map([['Group', linkList('Group', ['Axis001'])]]) },
+      { type: 'App::GeometryPython', name: 'BuildingPart', properties: new Map([['Group', linkList('Group', ['Group'])]]) },
+    ));
+    expect(NON_CONSUMING_TYPES.has('App::DocumentObjectGroup')).toBe(false);
+    expect(g.consumed.has('Axis001')).toBe(true);
+    expect(g.consumed.has('Group')).toBe(true);
+    expect(g.consumed.has('Line')).toBe(false);
+    expect(g.roots.has('Line')).toBe(true);
+  });
+
   it('empty document yields empty graph', () => {
     const g = resolveDocumentRoots(docOf());
     expect(g.consumed.size).toBe(0);
