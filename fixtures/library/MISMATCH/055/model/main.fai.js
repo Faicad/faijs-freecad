@@ -21,4 +21,4 @@ let Screw = cad.import_brep({ asset: "PartShape221" }); // s17 Screw
 let Screw002 = cad.import_brep({ asset: "PartShape222" }); // s18 Screw002
 let Insert = cad.import_brep({ asset: "PartShape223" }); // s19 Insert
 let Screw003 = cad.import_brep({ asset: "PartShape224" }); // s20 Screw003
-let assembly = cad.compound({ members: [Body_out, Body001_out, Body003_out, Body004_out, Body005_out, Body006_out, Body007_out, Body008_out, Body009_out, Body010_out, Body011_out, Body012_out, Body013_out, Body014_out, Body015_out, Body016_out, Body017_out, Screw, Screw002, Insert, Screw003] });
+let assembly = cad.compound({ members: [Body_out, Body001_out, Body003_out, Body004_out, Body005_out, Body006_out, Body007_out, Body008_out, Body010_out, Body011_out, Body012_out, Body013_out, Body014_out, Body015_out, Body016_out, Body017_out, Insert] });

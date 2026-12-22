@@ -821,8 +821,22 @@ function propStr(obj: FcstdObject, name: string): string | undefined {
  * about an in-plane Z axis degenerates and OCCT fails with REVOLVE_FAILED.
  * Hence `subs[0]` first, `propStr` only as the last resort.
  */
-export function resolveAxisRef(obj: FcstdObject, name: string): { axis: [number, number, number]; at: [number, number, number] } | undefined {
-  const ls = propLinkSub(obj, name);
+/**
+ * R-REV：FC 旋转类特征（Revolution / Groove / Part::Revolution）的 `Reversed`
+ * 把扫掠方向整体取反。faijs `cad.revolve` 没有方向开关，几何上等价于「轴取负、
+ * 角度不变」（绕 −a 转 θ = 绕 a 转 −θ），故在这里折算。
+ *
+ * 实测（fixtures/library 079/Body009 Revolution007，Angle=180、Reversed=true）：
+ * 旧实现忽略该属性时实体落在镜像侧（bb[-2.11,-2.11,6.27,0,2.11,8.5]，体积
+ * 13.473881），与 FC 工具形状（bb[0,6.27,-2.11,2.11,8.5,2.11]，同体积）相差一次
+ * 镜面；取负轴后两者一致。360° 旋转不受影响（两个方向扫出同一实体）。
+ */
+function reversedAxis(axis: [number, number, number], obj: FcstdObject): [number, number, number] {
+  if (!propBool(obj, 'Reversed')) return axis;
+  return [-axis[0], -axis[1], -axis[2]];
+}
+
+export function resolveAxisRef(obj: FcstdObject, name: string): { axis: [number, number, number]; at: [number, number, number] } | undefined {  const ls = propLinkSub(obj, name);
   if (ls) {
     const sub = ls.subs[0];
     if (sub) {
@@ -3691,7 +3705,12 @@ export function translateObject(
         // `cad.revolve({ axis, axisPoint, angle })` with no geometry →
         // REVOLVE_FAILED at run.
         out, op: 'cad.revolve', source: obj.name, inputs: [profileVar],
-        params: { axis, axisPoint: at, angle: revAngle },
+        // R-REV (fixtures/library 079 Body009)：FC 的 `Reversed` 把扫掠方向
+        // 整体取反（等价于「同轴反向、同角」）。faijs 的 revolve 没有方向参数，
+        // 只能把轴取负来表达——旧实现从不读该属性，180° 旋转特征的实体落在
+        // 镜像侧（实测候选 bb[-2.11,-2.11,6.27,0,2.11,8.5] vs 真值工具
+        // bb[0,6.27,-2.11,2.11,8.5,2.11]，体积同为 13.473881）。
+        params: { axis: reversedAxis(axis, obj), axisPoint: at, angle: revAngle },
       });
       return { kind: 'translated', calls };
     }
@@ -3729,7 +3748,7 @@ export function translateObject(
         calls: [{
           out, op: 'cad.revolve', source: obj.name, inputs: [profileVar],
           // FC 的 Angle 是度，脚本面 0.51 起是弧度；at → axisPoint。
-          params: { axis: axisInfo.axis, axisPoint: axisInfo.at, angle: angleDeg * DEG_TO_RAD },
+          params: { axis: reversedAxis(axisInfo.axis, obj), axisPoint: axisInfo.at, angle: angleDeg * DEG_TO_RAD },
         }],
       };
     }
@@ -3787,7 +3806,7 @@ export function translateObject(
           {
             out: grooveVar, op: 'cad.revolve', source: obj.name, inputs: [grooveProfileVar],
             // FC 的 Angle 是度，脚本面 0.51 起是弧度；at → axisPoint。
-            params: { axis: gAxis.axis, axisPoint: gAxis.at, angle: gAngleDeg * DEG_TO_RAD },
+            params: { axis: reversedAxis(gAxis.axis, obj), axisPoint: gAxis.at, angle: gAngleDeg * DEG_TO_RAD },
           },
           { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, grooveVar], params: {} },
         ],

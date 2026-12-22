@@ -1110,6 +1110,40 @@ describe('M4.6 Pad/Pocket', () => {
     }
   });
 
+  // R-REV（fixtures/library 079 Body009，2026-12-22）：FC 的 `Reversed` 反转
+  // 扫掠方向；faijs revolve 无方向参数，等价于把轴取负。旧实现忽略该属性，
+  // 180° 旋转特征落到镜像侧（体积相同、外廓镜像）。
+  it('negates the revolve axis when PartDesign::Revolution is Reversed', () => {
+    const rev = obj('PartDesign::Revolution', 'Rev', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch' } }),
+      prop('Angle', { name: 'Float', attrs: { value: '180' } }),
+      prop('ReferenceAxis', { name: 'LinkSub', attrs: { value: 'V_Axis' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'true' } }),
+    ]);
+    const v = translateObject(rev, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls[0]!.op).toBe('cad.revolve');
+      const p = v.calls[0]!.params as { axis: number[] };
+      expect(p.axis.every((c) => c <= 0)).toBe(true);
+      expect(p.axis).not.toEqual([0, 0, 1]);
+    }
+  });
+
+  it('keeps the axis when Reversed is false/absent', () => {
+    const rev = obj('PartDesign::Revolution', 'Rev', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch' } }),
+      prop('Angle', { name: 'Float', attrs: { value: '360' } }),
+      prop('ReferenceAxis', { name: 'LinkSub', attrs: { value: 'Z_Axis' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'false' } }),
+    ]);
+    const v = translateObject(rev, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls[0]!.params).toMatchObject({ axis: [0, 0, 1] });
+    }
+  });
+
   it('bakes Revolution referencing an edge/vertex axis (unsupported)', () => {
     const rev = obj('PartDesign::Revolution', 'Rev', [
       prop('Profile', { name: 'Link', attrs: { value: 'Sketch' } }),

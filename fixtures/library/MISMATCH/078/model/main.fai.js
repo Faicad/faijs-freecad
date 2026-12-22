@@ -22,4 +22,4 @@ import { Body021_out } from './Body021.fai.js'; // module Body021
 import { Body022_out } from './Body022.fai.js'; // module Body022
 import { Body_out } from './Body.fai.js'; // module Body
 import { Body023_out } from './Body023.fai.js'; // module Body023
-let assembly = cad.compound({ members: [Body002_out, Body003_out, Body004_out, Body005_out, Body006_out, Body007_out, Body008_out, Body009_out, Body010_out, Body011_out, Body012_out, Body013_out, Body014_out, Body015_out, Body016_out, Body017_out, Body019_out, Body020_out, Body021_out, Body022_out, Body_out, Body023_out] });
+let assembly = cad.compound({ members: [Body003_out, Body004_out, Body005_out, Body006_out, Body007_out, Body008_out, Body010_out, Body012_out, Body013_out, Body014_out, Body015_out, Body016_out, Body017_out, Body019_out, Body022_out, Body023_out] });
