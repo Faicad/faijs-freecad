@@ -92,20 +92,22 @@ export function resolveDocumentRoots(doc: FcstdDocument): DocRootGraph {
     }
     outgoing.set(obj.name, refs);
   }
-  // App::GeometryPython（BuildingPart）会把 Group 链接的 DocumentObjectGroup
-  // 当作几何提供者：运行期该 Group 才获得 Shape（_Part_ShapeCache）并消费其
-  // Group 成员。未被 GeometryPython 引用的 DocumentObjectGroup 无 Shape 属性。
-  const groupProviders = new Set<string>();
-  for (const obj of doc.objects) {
-    if (obj.type !== 'App::GeometryPython') continue;
-    for (const r of outgoing.get(obj.name) ?? []) {
-      const target = doc.objects.find((o) => o.name === r);
-      if (target?.type === 'App::DocumentObjectGroup') groupProviders.add(r);
-    }
-  }
   const actsAsConsumer = (obj: (typeof doc.objects)[number]): boolean => {
     if (isNonConsuming(obj.type)) return false;
-    if (obj.type === 'App::DocumentObjectGroup' && !groupProviders.has(obj.name)) return false;
+    if (obj.type === 'App::DocumentObjectGroup') {
+      // FreeCAD 1.1：组的运行时 Shape = 可见成员的 compound；**组自身**的
+      // Visibility 不参与（keys 的 GrExplode_Slice002 自身隐藏但有 1 个可见成员，
+      // truth 仍把它当 root；buick022 的 GrExplode_Slice/Fillet_child0 与
+      // 投影曲面示例的 GrExplode_* 全部成员隐藏 ⇒ 无 Shape，既不消费成员也不作
+      // root，隐藏成员反而自己成为 roots）。这与 codegen.ts 的可见成员过滤同源。
+      const hasVisibleMember = [...(outgoing.get(obj.name) ?? [])].some((r) => {
+        const target = doc.objects.find((o) => o.name === r);
+        if (!target) return false;
+        const vis = target.properties.get('Visibility')?.children[0]?.attributes['value'];
+        return vis !== 'false';
+      });
+      if (!hasVisibleMember) return false;
+    }
     return true;
   };
   const consumed = new Set<string>();

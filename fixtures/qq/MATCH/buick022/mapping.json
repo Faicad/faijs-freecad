@@ -233,12 +233,10 @@
     {
       "name": "GrExplode_Slice",
       "type": "App::DocumentObjectGroup",
-      "disposition": "translated",
-      "reason": "group-container",
-      "artifacts": [
-        "model/main.fai.js"
-      ],
-      "parametricLevel": "native"
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
     },
     {
       "name": "Slice_child0",
@@ -711,12 +709,10 @@
     {
       "name": "GrExplode_Slice001",
       "type": "App::DocumentObjectGroup",
-      "disposition": "translated",
-      "reason": "group-container",
-      "artifacts": [
-        "model/main.fai.js"
-      ],
-      "parametricLevel": "native"
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
     },
     {
       "name": "Sketch004",
@@ -989,12 +985,10 @@
     {
       "name": "GrExplode_Slice002",
       "type": "App::DocumentObjectGroup",
-      "disposition": "translated",
-      "reason": "group-container",
-      "artifacts": [
-        "model/main.fai.js"
-      ],
-      "parametricLevel": "native"
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
     },
     {
       "name": "Slice002_child0",
@@ -1245,12 +1239,10 @@
     {
       "name": "GrExplode_Fillet_child0",
       "type": "App::DocumentObjectGroup",
-      "disposition": "translated",
-      "reason": "group-container",
-      "artifacts": [
-        "model/main.fai.js"
-      ],
-      "parametricLevel": "native"
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
     },
     {
       "name": "Fillet_child0_child0",

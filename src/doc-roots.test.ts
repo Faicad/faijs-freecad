@@ -84,7 +84,7 @@ describe('resolveDocumentRoots', () => {
     expect(g.roots.has('Origin')).toBe(false);
   });
 
-  it('DocumentObjectGroup: 只有被 GeometryPython 引用（运行期有 Shape）才消费成员；未引用的 GrExplode 不消费 (轴线 vs 投影曲面示例)', () => {
+  it('DocumentObjectGroup: 有可见成员才消费（轴线 Group / keys GrExplode_Slice002），全隐藏组不消费（投影曲面示例 / buick022）', () => {
     const g = resolveDocumentRoots(docOf(
       { type: 'Part::FeaturePython', name: 'Axis001', properties: new Map() },
       { type: 'Part::FeaturePython', name: 'Line', properties: new Map() },
@@ -96,13 +96,42 @@ describe('resolveDocumentRoots', () => {
     expect(g.consumed.has('Line')).toBe(false);
     expect(g.roots.has('Line')).toBe(true);
 
+    const vis = (value: string) => prop('Visibility', [link('Bool', 'Bool', { value })]);
     const tq = resolveDocumentRoots(docOf(
-      { type: 'Part::FeaturePython', name: 'Slice_child0', properties: new Map() },
+      { type: 'Part::FeaturePython', name: 'Slice_child0', properties: new Map([['Visibility', vis('false')]]) },
       { type: 'App::DocumentObjectGroup', name: 'GrExplode_Slice', properties: new Map([['Group', linkList('Group', ['Slice_child0'])]]) },
     ));
     expect(tq.consumed.has('Slice_child0')).toBe(false);
     expect(tq.roots.has('Slice_child0')).toBe(true);
     expect(tq.roots.has('GrExplode_Slice')).toBe(false);
+
+    // 组自身隐藏、但有可见成员 ⇒ FreeCAD 仍有运行时 Shape ⇒ 作 root 且消费成员。
+    const keys = resolveDocumentRoots(docOf(
+      { type: 'Part::FeaturePython', name: 'Slice003_child1', properties: new Map([['Visibility', vis('true')]]) },
+      { type: 'App::DocumentObjectGroup', name: 'GrExplode_Slice002', properties: new Map([
+        ['Group', linkList('Group', ['Slice003_child1'])], ['Visibility', vis('false')],
+      ]) },
+    ));
+    expect(keys.consumed.has('Slice003_child1')).toBe(true);
+    expect(keys.roots.has('GrExplode_Slice002')).toBe(true);
+  });
+
+  it('all-hidden-member DocumentObjectGroup (buick022 GrExplode_Slice) 不消费成员、也不作 root', () => {
+    const vis = (value: string) => prop('Visibility', [link('Bool', 'Bool', { value })]);
+    const g = resolveDocumentRoots(docOf(
+      { type: 'Part::FeaturePython', name: 'Slice_child1', properties: new Map([['Visibility', vis('false')]]) },
+      { type: 'App::DocumentObjectGroup', name: 'GrExplode_Slice', properties: new Map([
+        ['Group', linkList('Group', ['Slice_child1'])],
+        ['Visibility', vis('false')],
+      ]) },
+      { type: 'Part::FeaturePython', name: 'GrExplode_Slice003', properties: new Map([
+        ['Visibility', vis('true')],
+      ]) },
+    ));
+    expect(g.consumed.has('Slice_child1')).toBe(false);
+    expect(g.roots.has('Slice_child1')).toBe(true);
+    expect(g.roots.has('GrExplode_Slice')).toBe(false);
+    expect(g.roots.has('GrExplode_Slice003')).toBe(true);
   });
 
   it('empty document yields empty graph', () => {

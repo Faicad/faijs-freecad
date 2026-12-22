@@ -4,3 +4,4 @@ import { assembly } from './Body.fai.js'; // module Body
 let Projection = cad.import_brep({ asset: "Projection.Shape" }); // s1 Projection
 let Extrude = cad.import_brep({ asset: "Extrude.Shape" }); // s2 Extrude
 let Offset = cad.import_brep({ asset: "Offset.Shape" }); // s3 Offset
+let product = cad.compound({ members: [assembly, Offset] });
