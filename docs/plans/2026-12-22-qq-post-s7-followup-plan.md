@@ -12,7 +12,9 @@
 > S1–S7 全部完成，归档为 107 件 MATCH、17 件 NEAR、37 件 MISMATCH；
 > 请接手继续后续的任务
 
-后文全部从以上原话推导：接手 S7 收口后的遗留任务，即 `fixtures/qq` 33 件历史 parity MISMATCH 按根因处理，以及 4 件暂缓大模型口径维护。
+> 给我全局记住，本机开发时不允许跑ci，不允许跑全量回归。只允许跑改动的代码影响到的测试。本机性能很差，跑不了全量。
+
+后文全部从以上原话推导：接手 S7 收口后的遗留任务，即 `fixtures/qq` 33 件历史 parity MISMATCH 按根因处理，以及 4 件暂缓大模型口径维护；并且本机只跑改动代码影响到的定向测试，严禁 CI 与全量回归。
 
 ## 1. 接手基线（2026-12-22 收口，commit `a390c9b`）
 
@@ -78,13 +80,13 @@
 | T3 | C2 面分裂/额外 seam（8 件） | `src/feature-translate.ts`、`src/codegen.ts` | 按共同根因批量收敛到 MATCH/NEAR |
 | T4 | C3 根集合缺失/重复（11 件） | `src/doc-roots.ts`、`src/codegen.ts`、`src/feature-translate.ts` | 逐件对齐 truth `pick_roots`，无判定级回退 |
 | T5 | C4 surface root（4 件）+ C5 几何偏差（2 件） | 同上 | 逐件 MATCH/NEAR 或明确静态 gap |
-| T6 | 全量回归与归档刷新 | `scripts/bench-sweep.ts`、`scripts/p1-parity-judge.ts`、`out/qq/archive-s8.mjs` | 161 件全量无回退；4 件暂缓大模型口径保留 |
+| T6 | 定向验证与归档刷新（禁止全量回归） | `scripts/bench-worker.ts`、`scripts/p1-parity-judge.ts`、`out/qq/archive-s8.mjs` | 仅对改动影响的定向集合无回退；4 件暂缓大模型口径保留 |
 
 ## 5. 风险与注意事项
 
 1. 第二读数通道只用于**放行更优判定**（MISMATCH/NEAR 复核），不得把忠实通道差异更大的件（`TWS`、`曲面拆分实例`）当作通道改进；主判据仍是 FreeCAD `Part.read`，与 truth 生成同源。
 2. 禁止运行期尝试（AGENTS.md 铁律）；冻结/回退/负体积处理必须在转换期静态判定并写入 reason。
-3. 每步只跑对应单步验证（`tsc --noEmit` / 定向 vitest / 定向 bench-worker + parity），不跑整条 CI；每步 `git pull --rebase gitcode main` 后 push，代码与文档同一提交。
+3. 本机开发**严禁跑 CI、严禁跑全量回归**（本机性能很差，跑不了全量）；每步只允许跑改动代码影响到的定向测试（`tsc --noEmit` / 定向 vitest / 定向 bench-worker + parity，用 `--only` 或最小显式清单），不得以「后台续跑」「resume 分多次跑完」等方式变相跑全量；每步 `git pull --rebase gitcode main` 后 push，代码与文档同一提交。
 4. 4 件暂缓大模型（`百花缭乱`/`BUICK`/`Gear Box`/`testaglin`）本轮仍不改性能架构。
 5. 用户原话逐字置于 §0，是本计划的纲；后续每轮结果追加到 §7 实施日志。
 
@@ -93,4 +95,4 @@
 - **T0**（2026-12-22）：对 33 件 MISMATCH 的 STEP 对执行 occt-wasm 第二读数通道复判（`scripts/_judge-occt.mjs` 扩展 channel 与 `cad.length`/全拓扑计数；`out/qq/occt-recheck-33.jsonl`）。查出 5 件假 MISMATCH（MATCH）+ 1 件假 MISMATCH（NEAR），其余 26 件为真实转换/几何缺陷，按 C1–C5 分簇。
 - **T1**（2026-12-22）：`scripts/p1-parity-judge.ts` 落地双通道复核（默认开启，`--occt-recheck=0` 关闭；通道以主判据实际选择为准；仅当第二通道给出严格更优判定且 solids/表面计数相等才采信，并保留 `fcVerdict`/`fcWorst`/`fcDelta` 审计字段）；顺带修正 FreeCAD 默认路径为 `AppData\Local\Programs\FreeCAD 1.1\bin\freecadcmd.exe`（支持 `--freecad` 覆盖）。8 件最小测试（`out/qq/t1-mini`）复现 5 MATCH / 1 NEAR / 2 MISMATCH。归档迁移 6 件：`fixtures/qq/{MATCH:112,NEAR:18,MISMATCH:31}`；同步更新 `docs/analysis/2026-12-22-qq-parity.md`。
 - **T2**（2026-12-22，C1 清零）：逐边定位 `face`（E06 BSpline003 40.139→23.775）、`honeyhole`（E36–38 Draft Line 13.694→12.748），根因是 `Part::Part2DObjectPython` 带局部 z≠0 的 3D 点仍被 L2 `cad.sketchOnPlane(XY)` 投影压平。`src/draft-draw.ts` 新增静态平面门 `isLocalPlanarDraftShape`（对边采样点与 NURBS poles 经 `invertApplyPlacement` 回局部系，|z|>1e-4 则拒绝 L2，使 codegen 落 L3′ certified `shape-asset`）；`src/draft-draw.test.ts` 增 1 用例（37 tests）。定向重跑 `out/qq/t2` + `out/qq/t2-reg`（14 件 Draft 相关回归）无回退，`face` worst 4e-6、`honeyhole` worst 0 均 MATCH；归档更新为 `fixtures/qq/{MATCH:114,NEAR:18,MISMATCH:29}`。
-- **T3**（2026-12-22，C2 部分清零）：`buick022` 的 8 个 solid 与真值逐位相同（V/A/F/E 全等），但候选多 29 个非实体面（A +23568）；逐面差集定位到 `GrExplode_Slice`/`GrExplode_Fillet_child0` 两个全隐藏组被误发 `cad.compound` 并消费子对象。真值 `pick_roots` 显示 FreeCAD 1.1 的 `App::DocumentObjectGroup` 运行时 Shape = **可见成员**的 compound：全隐藏组无 Shape（buick022/投影曲面示例），自身隐藏但有可见成员的组仍有 Shape（keys `GrExplode_Slice002`）。`src/doc-roots.ts` 的 `actsAsConsumer` 改按可见成员判定（替换旧 GeometryPython provider 特判），`src/doc-roots.test.ts` 覆盖两向；定向重跑 `out/qq/t3` + `out/qq/t3b`：`buick022`/`devre`/`keys`/`110`/`飞羽2-2`/`NewMI` 六件转 MATCH（faces 214/214、543/543，worst ≤3e-6），`轴线`/`投影曲面示例` 无回退；归档 `fixtures/qq/{MATCH:120,NEAR:17,MISMATCH:24}`。全量回归 `out/qq/t3-full` 进行中。
+- **T3**（2026-12-22，C2 部分清零）：`buick022` 的 8 个 solid 与真值逐位相同（V/A/F/E 全等），但候选多 29 个非实体面（A +23568）；逐面差集定位到 `GrExplode_Slice`/`GrExplode_Fillet_child0` 两个全隐藏组被误发 `cad.compound` 并消费子对象。真值 `pick_roots` 显示 FreeCAD 1.1 的 `App::DocumentObjectGroup` 运行时 Shape = **可见成员**的 compound：全隐藏组无 Shape（buick022/投影曲面示例），自身隐藏但有可见成员的组仍有 Shape（keys `GrExplode_Slice002`）。`src/doc-roots.ts` 的 `actsAsConsumer` 改按可见成员判定（替换旧 GeometryPython provider 特判），`src/doc-roots.test.ts` 覆盖两向；定向重跑 `out/qq/t3` + `out/qq/t3b`：`buick022`/`devre`/`keys`/`110`/`飞羽2-2`/`NewMI` 六件转 MATCH（faces 214/214、543/543，worst ≤3e-6），`轴线`/`投影曲面示例` 无回退；归档 `fixtures/qq/{MATCH:120,NEAR:17,MISMATCH:24}`。按用户新规已中止全量回归 `out/qq/t3-full`，后续改为仅跑改动影响到的定向验证。
