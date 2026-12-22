@@ -32,6 +32,8 @@ export interface FcstdObject {
   /** e.g. "Sketcher::SketchObject", "PartDesign::Pad" */
   type: string;
   properties: Map<string, FcstdProperty>;
+  /** FreeCAD save-time recompute state from the <Objects> index (<Object Touched/Invalid/Error>). */
+  state?: { touched: boolean; invalid: boolean; error?: string };
 }
 
 /** Parsed Document.xml: objects, the <Objects> type index and document-level meta. */
@@ -108,6 +110,7 @@ export async function parseDocumentXml(xml: string): Promise<Result<FcstdDocumen
 
   const objects: FcstdObject[] = [];
   const typeIndex = new Map<string, string>();
+  const stateIndex = new Map<string, { touched: boolean; invalid: boolean; error?: string }>();
   const meta = new Map<string, FcstdProperty>();
 
   for (let n = root.firstChild; n; n = n.nextSibling) {
@@ -122,6 +125,12 @@ export async function parseDocumentXml(xml: string): Promise<Result<FcstdDocumen
           const name = oe.getAttribute('name');
           const type = oe.getAttribute('type');
           if (name && type) typeIndex.set(name, type);
+          if (name) {
+            const touched = oe.getAttribute('Touched') === '1' || oe.getAttribute('Touched') === 'true';
+            const invalid = oe.getAttribute('Invalid') === '1' || oe.getAttribute('Invalid') === 'true';
+            const error = oe.getAttribute('Error') ?? undefined;
+            if (touched || invalid || error) stateIndex.set(name, { touched, invalid, error });
+          }
         }
         break;
       }
@@ -152,7 +161,8 @@ export async function parseDocumentXml(xml: string): Promise<Result<FcstdDocumen
               if (prop.name) properties.set(prop.name, prop);
             }
           }
-          objects.push({ name, type, properties });
+          const state = stateIndex.get(name);
+          objects.push(state ? { name, type, properties, state } : { name, type, properties });
         }
         break;
       }

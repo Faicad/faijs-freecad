@@ -2571,6 +2571,19 @@ export function translateObject(
     }
     return { kind: 'baked', reason: `draft-array-unhandled-type-${arrayType}` };
   }
+  // FreeCAD recompute failure: a feature saved as Touched whose upstream link is
+  // Invalid (e.g. bwbpt19 Sketch002 "redundant constraints") fails on the truth
+  // pipeline's recompute; its frozen Shape is stale from an older state. FreeCAD
+  // then leaves the Body at the previous valid feature — emit nothing so the
+  // chain head stays on that feature instead of importing the stale cache.
+  if (obj.state?.touched && docObjects) {
+    const deps: string[] = [];
+    for (const prop of obj.properties.values()) collectLinkValues(prop, deps);
+    const invalidDep = deps.find((d) => docObjects.some((o) => o.name === d && o.state?.invalid));
+    if (invalidDep) {
+      return { kind: 'preserved-only', reason: `feature-recompute-failed:invalid-dependency:${invalidDep}` };
+    }
+  }
   if (!isWhitelisted(obj.type) && shapeCarriers?.has(obj.name) && obj.properties.has('SubShape')) {
     // The result cache is a real, addressable solid: downstream features
     // (Fillet Base→Pocket, Cut Base→…) must resolve it as a variable, so the

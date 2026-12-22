@@ -2378,6 +2378,18 @@ describe('H7 Part::Feature pure-Shape carrier', () => {
     if (rb.kind === 'translated') expect(rb.reason).not.toBe('shape-asset');
   });
 
+  it('bwbpt19: Touched feature depending on Invalid sketch is preserved-only (stale Shape not imported)', () => {
+    const sketch = obj('Sketcher::SketchObject', 'Sketch002', []);
+    sketch.state = { touched: true, invalid: true, error: 'Sketch with redundant constraints' };
+    const pipe = obj('PartDesign::AdditivePipe', 'AdditivePipe', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch002' } }),
+      prop('Shape', { name: 'Part', attrs: { file: 'PartShape12.brp' } }),
+    ]);
+    pipe.state = { touched: true, invalid: false };
+    const r = translateObject(pipe, () => undefined, [sketch, pipe], new Set(['AdditivePipe']));
+    expect(r).toMatchObject({ kind: 'preserved-only', reason: 'feature-recompute-failed:invalid-dependency:Sketch002' });
+  });
+
   it('GOTCHA (EngineBlock 2026-09-20): Shape-asset evidence PRECEDES python-opaque — a Proxy-bearing Draft circle with a Shape asset imports, not bakes', () => {
     // Draft circles carry Proxy (python-opaque evidence) AND a real Shape
     // .brp member. python-opaque baked them silently, downstream
