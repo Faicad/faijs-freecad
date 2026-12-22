@@ -1,0 +1,360 @@
+{
+  "objects": [
+    {
+      "name": "Spreadsheet",
+      "type": "Spreadsheet::Sheet",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Body",
+      "type": "PartDesign::Body",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Origin",
+      "type": "App::Origin",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "X_Axis",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Y_Axis",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Z_Axis",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XY_Plane",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XZ_Plane",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "YZ_Plane",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Sketch",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 3.2174255591641477e-14,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Pad",
+      "type": "PartDesign::Pad",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch001",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 1.4210854715202004e-14,
+          "loopCount": 2
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Part",
+      "type": "App::Part",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Origin001",
+      "type": "App::Origin",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "X_Axis001",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Y_Axis001",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Z_Axis001",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XY_Plane001",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XZ_Plane001",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "YZ_Plane001",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "PolarPattern",
+      "type": "PartDesign::PolarPattern",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Groove",
+      "type": "PartDesign::Groove",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch002",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Pad001",
+      "type": "PartDesign::Pad",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch003",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Pocket",
+      "type": "PartDesign::Pocket",
+      "disposition": "translated",
+      "reason": "pocket-ThroughAll-symmetric",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    }
+  ],
+  "params": [
+    {
+      "name": "p_P",
+      "source": "Spreadsheet::Sheet.Alias:Data.P"
+    },
+    {
+      "name": "p_Wc",
+      "source": "Spreadsheet::Sheet.Alias:Data.Wc"
+    },
+    {
+      "name": "p_Dr",
+      "source": "Spreadsheet::Sheet.Alias:Data.Dr"
+    },
+    {
+      "name": "p_Tr",
+      "source": "Spreadsheet::Sheet.Alias:Data.Tr"
+    },
+    {
+      "name": "p_Rw",
+      "source": "Spreadsheet::Sheet.Alias:Data.Rw"
+    },
+    {
+      "name": "p_Wt",
+      "source": "Spreadsheet::Sheet.Alias:Data.Wt"
+    },
+    {
+      "name": "p_z",
+      "source": "Spreadsheet::Sheet.Alias:Data.z"
+    },
+    {
+      "name": "p_De",
+      "source": "Spreadsheet::Sheet.Alias:Data.De"
+    },
+    {
+      "name": "p_Dp",
+      "source": "Spreadsheet::Sheet.Alias:Data.Dp"
+    },
+    {
+      "name": "p_d",
+      "source": "Spreadsheet::Sheet.Alias:Data.d"
+    },
+    {
+      "name": "p_D",
+      "source": "Spreadsheet::Sheet.Alias:Data.D"
+    },
+    {
+      "name": "p_H",
+      "source": "Spreadsheet::Sheet.Alias:Data.H"
+    },
+    {
+      "name": "p_Sketch_Dp",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.Dp"
+    },
+    {
+      "name": "p_Sketch_P",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.P"
+    },
+    {
+      "name": "p_Sketch_Dr",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.Dr"
+    },
+    {
+      "name": "p_Sketch_Di",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.Di"
+    },
+    {
+      "name": "p_Sketch_De",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.De"
+    },
+    {
+      "name": "p_Sketch_Ru",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.Ru"
+    },
+    {
+      "name": "p_Sketch001_Tr",
+      "source": "Sketcher::SketchObject.Constraint:Sketch001.Tr"
+    },
+    {
+      "name": "p_Sketch001_Rw",
+      "source": "Sketcher::SketchObject.Constraint:Sketch001.Rw"
+    },
+    {
+      "name": "p_Sketch001_Re",
+      "source": "Sketcher::SketchObject.Constraint:Sketch001.Re"
+    },
+    {
+      "name": "p_Sketch001_Wt",
+      "source": "Sketcher::SketchObject.Constraint:Sketch001.Wt"
+    },
+    {
+      "name": "p_Sketch002_d",
+      "source": "Sketcher::SketchObject.Constraint:Sketch002.d"
+    },
+    {
+      "name": "p_Sketch003_D",
+      "source": "Sketcher::SketchObject.Constraint:Sketch003.D"
+    }
+  ]
+}
