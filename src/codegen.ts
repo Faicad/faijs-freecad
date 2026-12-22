@@ -356,6 +356,9 @@ export function generateModel(
   const variables = new Map<string, string>();
   const results: GenObjectResult[] = [];
   const calls: CadCall[] = [];
+  // plan §3.1 / S5 续查：sketch2d 独立草图需要导出草图**全部**非构造边（真值
+  // Sketch.Shape = 各边 wire，不只闭合环）；这里收集每条边的 wire 终端变量。
+  const sketch2dEdgeVars: string[] = [];
   // faijs 变量名 = 任意合法 JS 标识符。FCStd→faijs 翻译器用**源对象的名字**
   // （`obj.name`）作变量名——可追溯、可读，且绝不可能是 `partN`。
   // `partN` 只是 UI 层生成用户操作代码的细节（`lang/allocate-id.ts` 的
@@ -552,6 +555,23 @@ export function generateModel(
           },
         };
         calls.push(sketchCall);
+        if (modelKind === 'sketch2d') {
+          // createSketch 只导出 extractContours 找到的闭合环；sketch2d 文档的
+          // 真值是 Sketch.Shape 的全部非构造边（含开放链），逐段发射 wire 补全。
+          const edgeContours = sketch2dEdgeContours(oriented.geoms);
+          if (edgeContours) {
+            const ev = `${v}__edges`;
+            calls.push({
+              out: ev, op: 'cad.sketchOnPlane', source: name, inputs: [],
+              params: {
+                contours: prepareContoursForEmission(edgeContours),
+                plane: plane ?? { name: 'XY' },
+                as: 'wire',
+              },
+            });
+            sketch2dEdgeVars.push(ev);
+          }
+        }
         // C3: record that the frame (if any) is already baked into this call.
         if (plane) frameCarriers.add(name);
         results.push({
@@ -2133,6 +2153,17 @@ export function generateModel(
     }
     code = lines.join('\n') + '\n';
   } else {
+    if (modelKind === 'sketch2d' && sketch2dEdgeVars.length > 0) {
+      // 消费每个 sketch 的边 wire 终端，使 assembly 成为唯一 root（lower() 的
+      // 根过滤按 inputs 判消费；否则边 wire 会被各别当 root 丢掉或漏导出）。
+      // docConsumes 让 lower() 的根过滤把各 sketch 边 wire 视作已消费（不渲染），
+      // assembly 成为唯一终端；inputs 必须为空，否则 renderArgs 会把成员名当位置参数。
+      calls.push({
+        out: 'assembly', op: 'cad.compound', source: 'sketch-edges',
+        inputs: [], docConsumes: [...sketch2dEdgeVars], params: { members: [...sketch2dEdgeVars] },
+      });
+      rootVar = 'assembly';
+    }
     code = lower(calls, baseName, params, truthRootRevival, modelKind === 'empty');
     if (calls.length === 0 && modelKind === 'empty') rootVar = 'assembly';
   }
@@ -2350,6 +2381,51 @@ function collectClosedProfileSketchRefs(doc: FcstdDocument): ReadonlySet<string>
  * right before the terminal compound — the reconstruction mirrors the
  * feature's brep_local, so the Placement is what lifts it into the truth
  * frame. Identity placements emit nothing (byte-identical legacy). */
+/**
+ * sketch2d 独立草图的「全部非构造边」轮廓（plan §3.1 / S5 续查）。
+ * 每段单独一个 contour：line/arc 为开口、circle 为整圆闭合；仅支持 line/arc/circle，
+ * 其余（ellipse/bspline/…）返回 undefined 让调用方保留原 createSketch-only 行为。
+ */
+function sketch2dEdgeContours(
+  geoms: readonly SketchGeom[],
+): { closed: boolean; segments: Record<string, unknown>[] }[] | undefined {
+  const out: { closed: boolean; segments: Record<string, unknown>[] }[] = [];
+  for (const raw of geoms) {
+    const g = raw as unknown as Record<string, unknown>;
+    if (g.construction === true) continue;
+    const kind = g.kind;
+    if (kind === 'point') continue;
+    if (kind === 'line') {
+      const { x1, y1, x2, y2 } = g as { x1: number; y1: number; x2: number; y2: number };
+      if (![x1, y1, x2, y2].every(Number.isFinite)) return undefined;
+      out.push({ closed: false, segments: [{ kind: 'line', x1, y1, x2, y2 }] });
+    } else if (kind === 'circle') {
+      const { cx, cy, r } = g as { cx: number; cy: number; r: number };
+      if (![cx, cy, r].every(Number.isFinite)) return undefined;
+      out.push({
+        closed: true,
+        segments: [{
+          kind: 'arc', cx, cy, radius: r, startAngle: 0, endAngle: 0, ccw: true,
+          x1: cx + r, y1: cy, x2: cx + r, y2: cy,
+        }],
+      });
+    } else if (kind === 'arc') {
+      const { cx, cy, r, a0, a1 } = g as { cx: number; cy: number; r: number; a0: number; a1: number };
+      if (![cx, cy, r, a0, a1].every(Number.isFinite)) return undefined;
+      const ccw = g.ccw !== false;
+      out.push({
+        closed: false,
+        segments: [{
+          kind: 'arc', cx, cy, radius: r, startAngle: a0, endAngle: a1, ccw,
+          x1: cx + r * Math.cos(a0), y1: cy + r * Math.sin(a0),
+          x2: cx + r * Math.cos(a1), y2: cy + r * Math.sin(a1),
+        }],
+      });
+    } else return undefined;
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 function lower(
   calls: CadCall[],
   baseName: string,

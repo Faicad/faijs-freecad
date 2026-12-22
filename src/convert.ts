@@ -829,13 +829,18 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       if (!member) continue;
       if (!brpHasFaces(member)) wireProfileObjects.add(obj.name);
     }
+    // sketch-only 文档（plan §1.2 / S5 续查）：只有草图与元数据对象 ⇒ 提前告知
+    // codegen 按 sketch2d 发射草图全部边（createSketch 只导出闭合环）。
+    const sketchOnlyDoc =
+      doc.value.objects.some((o) => o.type === 'Sketcher::SketchObject') &&
+      doc.value.objects.every((o) => o.type === 'Sketcher::SketchObject' || isNonModelingType(o.type));
     gen = generateModel(
       doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
       brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,
 mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjects, solidlessShapeAssets, emptyShapeAssets,
       // 空文档（0 对象）：codegen 需要提前知道，才能按 §2.5 发射空 assembly 而不是
       // 零语句脚本（其余类别由下方 viability 静态判出，写 manifest.modelKind）。
-      doc.value.objects.length === 0 ? 'empty' : undefined,
+      doc.value.objects.length === 0 ? 'empty' : sketchOnlyDoc ? 'sketch2d' : undefined,
     );
   } catch (e) {
     return fail(`codegen failed: ${(e as Error).message}`);

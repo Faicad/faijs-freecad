@@ -38,6 +38,10 @@ describe('2D/surface/empty 文档产物契约 (modelKind)', () => {
       expect(manifest.modelKind).toBe('sketch2d');
       expect(manifest.empty).toBeUndefined();
       expect(main).toContain('cad.createSketch(');
+      // S5 续查：sketch2d 独立草图还要逐段导出草图全部边（开放链 + 闭合环），
+      // 否则 createSketch 只交闭合环（Helloworld4_ 丢 11 边开放链）。
+      expect(main).toContain('__edges = cad.sketchOnPlane(');
+      expect(main).toContain('cad.compound({ members: [');
     });
   }
 
