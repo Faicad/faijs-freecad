@@ -1,0 +1,158 @@
+{
+  "sketch": "Sketch",
+  "level": "L1",
+  "reason": "sketch-projected-no-closed-loop: projected solve drifted 4.969e+1 from stored geometry",
+  "geoms": [
+    {
+      "kind": "ellipse",
+      "index": 0,
+      "cx": 0,
+      "cy": 0,
+      "cz": 0,
+      "majorRadius": 57.87909694694314,
+      "minorRadius": 29.678183589256925,
+      "angleXU": 0,
+      "fx1": 49.690998,
+      "fy1": 0,
+      "fx2": -49.690998,
+      "fy2": 0,
+      "construction": false
+    },
+    {
+      "kind": "line",
+      "index": 1,
+      "x1": 57.87909694694314,
+      "y1": 0,
+      "z1": 0,
+      "x2": -57.87909694694314,
+      "y2": 0,
+      "z2": 0,
+      "construction": true
+    },
+    {
+      "kind": "line",
+      "index": 2,
+      "x1": 0,
+      "y1": 29.678183589256925,
+      "z1": 0,
+      "x2": 0,
+      "y2": -29.678183589256925,
+      "z2": 0,
+      "construction": true
+    },
+    {
+      "kind": "point",
+      "index": 3,
+      "x": 49.690998,
+      "y": 0,
+      "z": 0,
+      "construction": true
+    },
+    {
+      "kind": "point",
+      "index": 4,
+      "x": -49.690998,
+      "y": 0,
+      "z": 0,
+      "construction": true
+    }
+  ],
+  "constraints": [
+    {
+      "index": 0,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 1,
+          "pos": 0
+        },
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 1,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 2,
+          "pos": 0
+        },
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 2,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 3,
+          "pos": 1
+        },
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 3,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 4,
+          "pos": 1
+        },
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 4,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 3
+        },
+        {
+          "geoId": -1,
+          "pos": 1
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 5,
+      "type": 13,
+      "refs": [
+        {
+          "geoId": 1,
+          "pos": 1
+        },
+        {
+          "geoId": -1,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    }
+  ]
+}

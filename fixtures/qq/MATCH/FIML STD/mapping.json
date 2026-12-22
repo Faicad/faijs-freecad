@@ -386,11 +386,19 @@
       "name": "Fillet001",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: chained-dressup fallback",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape20.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape20.brp",
+        "sha256": "224ca4dc26acb5780ade9c7e39520f094cbb0033046380f6e57c6e7512d993a0",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: chained-dressup fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "Sketch008",
@@ -424,7 +432,7 @@
       "name": "Fillet002",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: frozen edge 32 matched 0 replay edges (need exactly 1) fallback",
+      "reason": "shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape25.brp"
@@ -433,7 +441,7 @@
       "provenance": {
         "asset": "assets/PartShape25.brp",
         "sha256": "b1743d4d110493ff1e9dd519358c6579c10458cc4485aba9b71f86e4c84eb856",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: frozen edge 32 matched 0 replay edges (need exactly 1) fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -646,11 +654,19 @@
       "name": "Fillet003",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape50.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape50.brp",
+        "sha256": "1f5448bf92f90c20fa8d1f0378ea29ed7d4b87bba62a8a473ebbf64e90d7ea14",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "DatumPoint004",

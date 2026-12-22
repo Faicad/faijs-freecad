@@ -218,11 +218,19 @@
       "name": "Loft",
       "type": "Part::Loft",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: loft-non-sketch-section",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape13.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape13.brp",
+        "sha256": "7fad05bd276970a1010d8caff9c30fd81454cd84346b3477878ea182c3d4a1a4",
+        "l1Attempt": "Part::Loft has no structural parameterisation path in this converter (reason: shape-asset: loft-non-sketch-section)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "Face",

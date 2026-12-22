@@ -1,7 +1,7 @@
 {
   "sketch": "Sketch002",
   "level": "L1",
-  "reason": "delta-exceeds-t1",
+  "reason": "sketch-projected-no-closed-loop: projected solve drifted 1.526e-6 from stored geometry",
   "geoms": [
     {
       "kind": "circle",

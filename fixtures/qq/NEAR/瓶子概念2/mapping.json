@@ -152,7 +152,7 @@
       "name": "Fillet",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-non-edge-sub fallback",
+      "reason": "shape-asset: chained-dressup fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape11.brp"
@@ -161,8 +161,8 @@
       "provenance": {
         "asset": "assets/PartShape11.brp",
         "sha256": "17693cd5a7eb11484cac8fd8ab89fb2e2c69952a191fdfefcc5a4316edc86033",
-        "l1Attempt": "edge-subset selection not expressible: the feature references a face/edge set whose lineage cannot be resolved statically",
-        "l2Attempt": "the frozen .brp is a cumulative result of the whole chain, not an analytically reconstructible surface",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: chained-dressup fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
@@ -378,7 +378,7 @@
       "name": "Fillet001",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback",
+      "reason": "shape-asset: fillet-transformed-base:PartDesign::PolarPattern fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape30.brp"
@@ -387,7 +387,7 @@
       "provenance": {
         "asset": "assets/PartShape30.brp",
         "sha256": "08a80715e8a88861580ab851ab6098ae183ff8cd4dbec8fc5c0866b30cad06ca",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-transformed-base:PartDesign::PolarPattern fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }

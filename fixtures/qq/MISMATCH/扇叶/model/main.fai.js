@@ -4,4 +4,3 @@ import { assembly } from './Body.fai.js'; // module Body
 let AdditivePipe = cad.import_brep({ asset: "AdditivePipe.Shape" }); // s1 AdditivePipe
 let PolarPattern__inst0 = cad.circularPattern(AdditivePipe, [0,1.1102230246251565e-16,1], 6, 1.0471975511965976, [0,0,0]); // s2 PolarPattern
 let PolarPattern = cad.union(AdditivePipe, PolarPattern__inst0); // s3 PolarPattern
-let product = cad.compound({ members: [assembly, PolarPattern] });

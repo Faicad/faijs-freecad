@@ -196,7 +196,7 @@
       "name": "Fillet",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: Pad: Pad/Pocket Type=UpToFace not replayable fallback",
+      "reason": "shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/Fillet.Shape.brp"
@@ -205,7 +205,7 @@
       "provenance": {
         "asset": "assets/Fillet.Shape.brp",
         "sha256": "4f45c8e77358d26cda559333bf964dcbedc6b6e73ca054aa96c1f977123347f9",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: Pad: Pad/Pocket Type=UpToFace not replayable fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }

@@ -9,4 +9,4 @@ let Screw001 = cad.import_brep({ asset: "PartShape181" }); // s5 Screw001
 let Screw002 = cad.import_brep({ asset: "PartShape182" }); // s6 Screw002
 let Screw003 = cad.import_brep({ asset: "PartShape183" }); // s7 Screw003
 let Screw004 = cad.import_brep({ asset: "PartShape184" }); // s8 Screw004
-let assembly = cad.compound({ members: [Body_out, Body001_out, Body002_out, Body003_out, Screw, Screw001, Screw002, Screw003, Screw004] });
+let assembly = cad.compound({ members: [Body001_out, Body002_out, Body003_out, Screw, Screw001, Screw002, Screw003, Screw004] });

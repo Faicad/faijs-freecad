@@ -452,19 +452,22 @@
       "name": "Sketch003",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "pending-sketch-channel",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve drifted 2.121e+2 from stored geometry",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/Sketch003.contour.json"
       ],
       "sketch": {
-        "level": "solved",
+        "level": "initial-value",
+        "reason": "sketch-projected-no-closed-loop: projected solve drifted 2.121e+2 from stored geometry",
         "gcs": {
-          "level": "L0",
+          "level": "L1",
           "maxDelta": 8.118387739290826e-15,
+          "reason": "sketch-projected-no-closed-loop: projected solve drifted 2.121e+2 from stored geometry",
           "loopCount": 1
         }
       },
-      "parametricLevel": "native"
+      "parametricLevel": "rebuilt"
     },
     {
       "name": "DatumPoint004",

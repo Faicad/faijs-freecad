@@ -6,4 +6,3 @@ let SectionCutCompound = cad.import_brep({ asset: "PartShape1" }); // s2 Section
 let SectionCutBoxY = cad.box({ width: 111, depth: 111, height: 21, pnt: [0,0,0] }); // s3 SectionCutBoxY
 let SectionCutBoxY__place = cad.place(SectionCutBoxY, { rotation: [0,0,0,1], position: [-55.5,-114.5,-0.5] }); // s4 SectionCutBoxY
 let SectionCutY = cad.subtract(SectionCutCompound, SectionCutBoxY__place); // s5 SectionCutY
-let product = cad.compound({ members: [assembly, Tube, SectionCutY] });

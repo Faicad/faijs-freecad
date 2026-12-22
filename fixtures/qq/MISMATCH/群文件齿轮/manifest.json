@@ -32,5 +32,6 @@
     "file": "群文件齿轮.FCStd",
     "programVersion": "unknown",
     "schemaVersion": 4
-  }
+  },
+  "modelKind": "solid"
 }

@@ -1,0 +1,22 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "龙骨扫掠"
+    },
+    {
+      "id": "BodyBottom",
+      "entry": "model/BodyBottom.fai.js",
+      "label": "BodyBottom"
+    }
+  ],
+  "source": {
+    "file": "龙骨扫掠.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  },
+  "modelKind": "solid"
+}

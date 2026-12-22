@@ -18,4 +18,4 @@ let Slice001 = cad.import_brep({ asset: "PartShape20" }); // s14 Slice001
 let Slice001_child0 = cad.import_brep({ asset: "PartShape21" }); // s15 Slice001_child0
 let Slice001_child1 = cad.import_brep({ asset: "PartShape22" }); // s16 Slice001_child1
 let Fusion = cad.union(Body001_out, Body004_out); // s17 Fusion
-let assembly = cad.compound({ members: [Body_out, Body002_out, Body005_out, Body006_out, Body007_out, Slice_child0, Slice_child1, Slice_child2, Slice001_child0, Slice001_child1, Fusion] });
+let assembly = cad.compound({ members: [Slice_child2, Slice001_child1] });

@@ -32,5 +32,6 @@
     "file": "德尔塔D型耦合超声片.FCStd",
     "programVersion": "unknown",
     "schemaVersion": 4
-  }
+  },
+  "modelKind": "solid"
 }

@@ -24,4 +24,3 @@ let Surface008 = cad.import_brep({ asset: "PartShape35" }); // s20 Surface008
 let Surface009 = cad.import_brep({ asset: "PartShape36" }); // s21 Surface009
 let Compound = cad.compound({ members: [Surface, Surface001, Surface002, Surface003, Surface004, Surface005, Surface006, Surface007, Surface008, Surface009] }); // s22 Compound
 let Compound_solid = cad.import_brep({ asset: "PartShape38" }); // s23 Compound_solid
-let assembly = cad.compound({ members: [Body001_out, Body002_out, Sketch002, Sketch003, Sketch004, Sketch008, Sketch009, Compound, Compound_solid] });

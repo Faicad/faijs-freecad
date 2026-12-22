@@ -3,4 +3,3 @@
 import { Body_out } from './Body.fai.js'; // module Body
 import { Body001_out } from './Body001.fai.js'; // module Body001
 import { Body002_out } from './Body002.fai.js'; // module Body002
-let assembly = cad.compound({ members: [Body_out, Body001_out, Body002_out] });

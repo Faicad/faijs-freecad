@@ -1,0 +1,32 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "箱庭镂空吊坠"
+    },
+    {
+      "id": "Body",
+      "entry": "model/Body.fai.js",
+      "label": "Body"
+    },
+    {
+      "id": "Body001",
+      "entry": "model/Body001.fai.js",
+      "label": "Body001"
+    },
+    {
+      "id": "Body002",
+      "entry": "model/Body002.fai.js",
+      "label": "Body002"
+    }
+  ],
+  "source": {
+    "file": "箱庭镂空吊坠.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  },
+  "modelKind": "solid"
+}

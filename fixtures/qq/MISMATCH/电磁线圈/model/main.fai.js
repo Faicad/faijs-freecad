@@ -2,4 +2,3 @@
 // Units: mm (faijs contract; FCStd internal units are mm)
 import { Body_out } from './Body.fai.js'; // module Body
 import { Body001_out } from './Body001.fai.js'; // module Body001
-let assembly = cad.compound({ members: [Body_out, Body001_out] });

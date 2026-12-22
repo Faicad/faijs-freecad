@@ -2,8 +2,5 @@
 // Units: mm (faijs contract; FCStd internal units are mm)
 let Sketch017 = cad.createSketch({ geoms: [{ kind: "arc", cx: 0, cy: 0, r: 1.5, a0: RADIAN(1.5707963267948966), a1: RADIAN(4.71238898038469), ccw: true }, {"kind":"line","x1":1e-16,"y1":1.5,"x2":-3e-16,"y2":-1.5}], constraints: [{"kind":"coincident","a":{"index":0,"at":"center"},"b":{"index":-1,"at":"start"}},{"kind":"diameter","of":{"index":0},"value":3},{"kind":"pointOnObject","p":{"index":1,"at":"start"},"on":{"index":-2}},{"kind":"pointOnObject","p":{"index":1,"at":"end"},"on":{"index":-2}},{"kind":"coincident","a":{"index":1,"at":"start"},"b":{"index":0,"at":"start"}},{"kind":"coincident","a":{"index":1,"at":"end"},"b":{"index":0,"at":"end"}}], plane: {"origin":[0,0,0],"normal":[1,-3.3306690738754696e-16,2.220446049250313e-16],"xAxis":[2.220446049250313e-16,1,-3.3306690738754696e-16]} }); // s0 Sketch017
 let Revolution002 = cad.revolve(Sketch017, { axis: [-3.3306690738754696e-16,2.220446049250313e-16,1], axisPoint: [0,0,0], angle: 6.283185307179586 }); // s1 Revolution002
-let Part__Mirroring001 = cad.mirror(Revolution002, { normal: [1,0,0], at: [0,0,0] }); // s2 Part__Mirroring001
-let Compound = cad.compound({ members: [Part__Mirroring001] }); // s3 Compound
-let Compound__place = cad.place(Compound, { rotation: [1,0,0,1e-16], position: [0,0,0] }); // s4 Compound
-let Body005__bodyplace = cad.place(Revolution002, { rotation: [0,0,0,1], position: [1.4500000000000002,0,20.35] }); // s5 Body005
+let Body005__bodyplace = cad.place(Revolution002, { rotation: [0,0,0,1], position: [1.4500000000000002,0,20.35] }); // s2 Body005
 let Body005_out = Body005__bodyplace; // s? Body005 terminal

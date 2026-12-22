@@ -68,9 +68,10 @@
       "name": "Sketch",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
+      "reason": "shape-asset: sketch-fallback(sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR))",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape1.brp"
       ],
       "sketch": {
         "level": "solved",
@@ -79,10 +80,17 @@
           "level": "L0",
           "maxDelta": 0,
           "reason": "sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
-          "loopCount": 1
+          "loopCount": 0
         }
       },
-      "parametricLevel": "rebuilt"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape1.brp",
+        "sha256": "c003f49591b4e10c83a1acea6c4be8b5c60473111bfb902a4236a354b38dfc69",
+        "l1Attempt": "Sketcher::SketchObject has no structural parameterisation path in this converter (reason: shape-asset: sketch-fallback(sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)))",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "SketchRightBottom",
@@ -160,9 +168,10 @@
       "name": "SketchLastBottom",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
+      "reason": "shape-asset: sketch-fallback(sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR))",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape6.brp"
       ],
       "sketch": {
         "level": "solved",
@@ -171,10 +180,17 @@
           "level": "L0",
           "maxDelta": 0,
           "reason": "sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
-          "loopCount": 1
+          "loopCount": 0
         }
       },
-      "parametricLevel": "rebuilt"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape6.brp",
+        "sha256": "c741c493439f0a347545e05ff9708887102ffff56e51e0c2e01355a6b44d6494",
+        "l1Attempt": "Sketcher::SketchObject has no structural parameterisation path in this converter (reason: shape-asset: sketch-fallback(sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)))",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "SketchLastLeft",
@@ -198,11 +214,19 @@
       "name": "Pad",
       "type": "PartDesign::Pad",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: pad-frozen-profile",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape9.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape9.brp",
+        "sha256": "d3f3d0e0470be19cf76ecc5c8d468b0399fd5fa990c9ca004a18c8189e707c5e",
+        "l1Attempt": "PartDesign::Pad has no structural parameterisation path in this converter (reason: shape-asset: pad-frozen-profile)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "_________",
@@ -388,7 +412,7 @@
       "name": "Copy______5",
       "type": "PartDesign::ShapeBinder",
       "disposition": "preserved-only",
-      "reason": "empty-shape-binder",
+      "reason": "empty-shape-asset",
       "artifacts": [],
       "parametricLevel": "datum"
     },
@@ -396,7 +420,7 @@
       "name": "Copy______006",
       "type": "PartDesign::ShapeBinder",
       "disposition": "preserved-only",
-      "reason": "empty-shape-binder",
+      "reason": "empty-shape-asset",
       "artifacts": [],
       "parametricLevel": "datum"
     },
@@ -404,7 +428,7 @@
       "name": "Copy______007",
       "type": "PartDesign::ShapeBinder",
       "disposition": "preserved-only",
-      "reason": "empty-shape-binder",
+      "reason": "empty-shape-asset",
       "artifacts": [],
       "parametricLevel": "datum"
     },
@@ -412,7 +436,7 @@
       "name": "Copy______008",
       "type": "PartDesign::ShapeBinder",
       "disposition": "preserved-only",
-      "reason": "empty-shape-binder",
+      "reason": "empty-shape-asset",
       "artifacts": [],
       "parametricLevel": "datum"
     },
@@ -428,7 +452,7 @@
       "name": "Copy______2",
       "type": "PartDesign::ShapeBinder",
       "disposition": "preserved-only",
-      "reason": "empty-shape-binder",
+      "reason": "empty-shape-asset",
       "artifacts": [],
       "parametricLevel": "datum"
     },
@@ -436,7 +460,7 @@
       "name": "Copy______009",
       "type": "PartDesign::ShapeBinder",
       "disposition": "preserved-only",
-      "reason": "empty-shape-binder",
+      "reason": "empty-shape-asset",
       "artifacts": [],
       "parametricLevel": "datum"
     },

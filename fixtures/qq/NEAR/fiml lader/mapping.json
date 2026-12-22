@@ -184,7 +184,7 @@
       "name": "Fillet",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback",
+      "reason": "shape-asset: chained-dressup fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape13.brp"
@@ -193,7 +193,7 @@
       "provenance": {
         "asset": "assets/PartShape13.brp",
         "sha256": "49059ab951a9ef4b8eb5d4150ec9cbcd48f4c3ccda396f4d73577e9b9bc39fda",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: chained-dressup fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -294,11 +294,19 @@
       "name": "Fillet001",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape19.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape19.brp",
+        "sha256": "1679f649bd5c2ee1ab3ac122f293cb5f679feae2a01d6d13b334c33c7f6b0716",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "Thickness001",
@@ -366,7 +374,7 @@
       "name": "Fillet002",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback",
+      "reason": "shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape28.brp"
@@ -375,7 +383,7 @@
       "provenance": {
         "asset": "assets/PartShape28.brp",
         "sha256": "b0c16ddad405fc0ce074587b8e0365f13b370a930927ed0d8a51d4722e9580dd",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }

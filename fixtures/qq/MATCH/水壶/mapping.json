@@ -186,11 +186,19 @@
       "name": "Offset",
       "type": "Part::Offset",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: offset-of-open-shell",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/Offset.Shape.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Offset.Shape.brp",
+        "sha256": "254287fbdbee6d2f7fa85e6e4ce659569cda7d04f2cc512acd1f392e19c86747",
+        "l1Attempt": "Part::Offset has no structural parameterisation path in this converter (reason: shape-asset: offset-of-open-shell)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     }
   ]
 }

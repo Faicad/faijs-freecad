@@ -1,0 +1,239 @@
+{
+  "sketch": "Sketch001",
+  "level": "L1",
+  "reason": "sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
+  "geoms": [
+    {
+      "kind": "line",
+      "index": 0,
+      "x1": 185,
+      "y1": 20,
+      "z1": 0,
+      "x2": 121.68675492651083,
+      "y2": 20,
+      "z2": 0,
+      "construction": false,
+      "id": 1
+    },
+    {
+      "kind": "arc",
+      "index": 1,
+      "cx": 121.68675492651083,
+      "cy": -50,
+      "cz": 0,
+      "radius": 70,
+      "startAngle": 1.5707963267948966,
+      "endAngle": 2.5333470746795834,
+      "x1": 121.68675492651083,
+      "y1": 20,
+      "z1": 0,
+      "x2": 64.24112846113056,
+      "y2": -9.999999999999986,
+      "z2": 0,
+      "construction": false,
+      "id": 2
+    },
+    {
+      "kind": "line",
+      "index": 2,
+      "x1": 64.24112846113054,
+      "y1": -10,
+      "z1": 0,
+      "x2": 185,
+      "y2": -10,
+      "z2": 0,
+      "construction": false,
+      "id": 6
+    },
+    {
+      "kind": "line",
+      "index": 3,
+      "x1": 185,
+      "y1": 20,
+      "z1": 0,
+      "x2": 185,
+      "y2": -10,
+      "z2": 0,
+      "construction": false,
+      "id": 7
+    }
+  ],
+  "constraints": [
+    {
+      "index": 0,
+      "type": 2,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 1,
+      "type": 6,
+      "refs": [
+        {
+          "geoId": -3,
+          "pos": 1
+        },
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 10,
+      "isDriving": true
+    },
+    {
+      "index": 2,
+      "type": 11,
+      "refs": [
+        {
+          "geoId": 1,
+          "pos": 0
+        }
+      ],
+      "value": 70,
+      "isDriving": true
+    },
+    {
+      "index": 3,
+      "type": 13,
+      "refs": [
+        {
+          "geoId": -4,
+          "pos": 1
+        },
+        {
+          "geoId": 1,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 4,
+      "type": 5,
+      "refs": [
+        {
+          "geoId": 1,
+          "pos": 1
+        },
+        {
+          "geoId": 0,
+          "pos": 2
+        }
+      ],
+      "value": -1.5707963267948966,
+      "isDriving": true
+    },
+    {
+      "index": 5,
+      "type": 2,
+      "refs": [
+        {
+          "geoId": 2,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 6,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 3,
+          "pos": 1
+        },
+        {
+          "geoId": 0,
+          "pos": 1
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 7,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 3,
+          "pos": 2
+        },
+        {
+          "geoId": 2,
+          "pos": 2
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 8,
+      "type": 3,
+      "refs": [
+        {
+          "geoId": 3,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 9,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 2,
+          "pos": 1
+        },
+        {
+          "geoId": 1,
+          "pos": 2
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 10,
+      "type": 3,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 1
+        },
+        {
+          "geoId": -3,
+          "pos": 2
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 11,
+      "type": 8,
+      "refs": [
+        {
+          "geoId": 3,
+          "pos": 2
+        },
+        {
+          "geoId": 3,
+          "pos": 1
+        }
+      ],
+      "value": 30,
+      "isDriving": true
+    }
+  ]
+}

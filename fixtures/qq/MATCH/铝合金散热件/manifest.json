@@ -17,5 +17,6 @@
     "file": "铝合金散热件.FCStd",
     "programVersion": "unknown",
     "schemaVersion": 4
-  }
+  },
+  "modelKind": "solid"
 }

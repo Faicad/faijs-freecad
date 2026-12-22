@@ -196,7 +196,7 @@
       "name": "Extrude",
       "type": "Part::Extrusion",
       "disposition": "translated",
-      "reason": "shape-asset: extrusion-shell",
+      "reason": "shape-asset: extrusion-non-sketch-base",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape6.brp"
@@ -205,7 +205,7 @@
       "provenance": {
         "asset": "assets/PartShape6.brp",
         "sha256": "0253187d1f4fcbe25f8da5dd615a7bd613ae9381f3442018a1465a77e76e493b",
-        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-shell)",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -797,19 +797,19 @@
       "name": "Sketch004",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "pending-sketch-channel",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve drifted 2.033e-6 from stored geometry",
       "artifacts": [
         "model/main.fai.js",
         "assets/Sketch004.contour.json"
       ],
       "sketch": {
         "level": "initial-value",
-        "reason": "delta-exceeds-t1",
+        "reason": "sketch-projected-no-closed-loop: projected solve drifted 2.033e-6 from stored geometry",
         "gcs": {
           "level": "L1",
-          "reason": "delta-exceeds-t1",
+          "reason": "sketch-projected-no-closed-loop: projected solve drifted 2.033e-6 from stored geometry",
           "maxDelta": 0.0000020325411566836456,
-          "loopCount": 0
+          "loopCount": 2
         }
       },
       "parametricLevel": "rebuilt"
@@ -1048,11 +1048,10 @@
       "name": "Sketch007",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "shape-asset: sketch-fallback(sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR))",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
       "artifacts": [
         "model/main.fai.js",
-        "assets/Sketch007.contour.json",
-        "assets/PartShape60.brp"
+        "assets/Sketch007.contour.json"
       ],
       "sketch": {
         "level": "initial-value",
@@ -1061,35 +1060,20 @@
           "level": "L1",
           "reason": "sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
           "maxDelta": 0.000005872313522559125,
-          "loopCount": 0
+          "loopCount": 1
         }
       },
-      "parametricLevel": "L3-prime",
-      "provenance": {
-        "asset": "assets/PartShape60.brp",
-        "sha256": "ad89aba905d8dd247ab42220fcc0522049c130cbb530b0e4c3c3670fae159765",
-        "l1Attempt": "Sketcher::SketchObject has no structural parameterisation path in this converter (reason: shape-asset: sketch-fallback(sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)))",
-        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
-      }
+      "parametricLevel": "rebuilt"
     },
     {
       "name": "Pocket003",
       "type": "PartDesign::Pocket",
       "disposition": "translated",
-      "reason": "shape-asset: pocket-missing-dependency fallback",
+      "reason": "pocket-ThroughAll-symmetric",
       "artifacts": [
-        "model/main.fai.js",
-        "assets/PartShape62.brp"
+        "model/main.fai.js"
       ],
-      "parametricLevel": "L3-prime",
-      "provenance": {
-        "asset": "assets/PartShape62.brp",
-        "sha256": "1904749ec4bf08a37381549415200b0be0571bfaeda9025ea19452e0a7dcd0bc",
-        "l1Attempt": "up-to-face / dependency target unresolved: the referenced base object has no emitted geometry",
-        "l2Attempt": "no profile or direction can be recovered from the frozen .brp alone",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
-      }
+      "parametricLevel": "native"
     },
     {
       "name": "DatumPoint006",
@@ -1207,7 +1191,7 @@
       "name": "Extrude002",
       "type": "Part::Extrusion",
       "disposition": "translated",
-      "reason": "shape-asset: extrusion-shell",
+      "reason": "shape-asset: extrusion-non-sketch-base",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape74.brp"
@@ -1216,7 +1200,7 @@
       "provenance": {
         "asset": "assets/PartShape74.brp",
         "sha256": "bab694d9a88a66816a75a7a5f5456f4d12d5e21bd9b35bfb44a45df75b1fdf98",
-        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-shell)",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }

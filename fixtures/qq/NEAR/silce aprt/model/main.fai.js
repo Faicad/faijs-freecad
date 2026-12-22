@@ -6,4 +6,4 @@ let Extrude = cad.import_brep({ asset: "PartShape2" }); // s2 Extrude
 let Slice = cad.import_brep({ asset: "PartShape3" }); // s3 Slice
 let Slice_child0 = cad.import_brep({ asset: "PartShape4" }); // s4 Slice_child0
 let Slice_child1 = cad.import_brep({ asset: "PartShape5" }); // s5 Slice_child1
-let assembly = cad.compound({ members: [Slice_child0, Slice_child1] });
+let GrExplode_Slice = cad.compound({ members: [Slice_child0, Slice_child1] }); // s6 GrExplode_Slice

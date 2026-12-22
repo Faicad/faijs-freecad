@@ -144,19 +144,19 @@
       "name": "Sketch002",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "pending-sketch-channel",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve drifted 1.526e-6 from stored geometry",
       "artifacts": [
         "model/main.fai.js",
         "assets/Sketch002.contour.json"
       ],
       "sketch": {
         "level": "initial-value",
-        "reason": "delta-exceeds-t1",
+        "reason": "sketch-projected-no-closed-loop: projected solve drifted 1.526e-6 from stored geometry",
         "gcs": {
           "level": "L1",
-          "reason": "delta-exceeds-t1",
+          "reason": "sketch-projected-no-closed-loop: projected solve drifted 1.526e-6 from stored geometry",
           "maxDelta": 0.000001525843419614148,
-          "loopCount": 0
+          "loopCount": 11
         }
       },
       "parametricLevel": "rebuilt"
@@ -175,19 +175,11 @@
       "name": "Fillet001",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay cut failed: OcctError: cut: boolean operation failed fallback",
+      "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js",
-        "assets/PartShape15.brp"
+        "model/main.fai.js"
       ],
-      "parametricLevel": "L3-prime",
-      "provenance": {
-        "asset": "assets/PartShape15.brp",
-        "sha256": "05411c0cc36370853c92d06d5451cb6e7edfe9181d8913eaa6eda5f692a34585",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay cut failed: OcctError: cut: boolean operation failed fallback)",
-        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
-      }
+      "parametricLevel": "native"
     },
     {
       "name": "Sketch003",
@@ -221,7 +213,7 @@
       "name": "Fillet002",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay cut failed: OcctError: cut: boolean operation failed fallback",
+      "reason": "shape-asset: fillet-edge-lineage-unresolvable: frozen edge 101 degenerate (vertex count 1) fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape20.brp"
@@ -230,7 +222,7 @@
       "provenance": {
         "asset": "assets/PartShape20.brp",
         "sha256": "eae2d9b2a6ab7fae9879f851487352f8b36f19b65d0d3536e1d356624c115d3f",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay cut failed: OcctError: cut: boolean operation failed fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: frozen edge 101 degenerate (vertex count 1) fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }

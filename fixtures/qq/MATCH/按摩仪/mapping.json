@@ -370,19 +370,22 @@
       "name": "Sketch005",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "pending-sketch-channel",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve drifted 2.124e+1 from stored geometry",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/Sketch005.contour.json"
       ],
       "sketch": {
-        "level": "solved",
+        "level": "initial-value",
+        "reason": "sketch-projected-no-closed-loop: projected solve drifted 2.124e+1 from stored geometry",
         "gcs": {
-          "level": "L0",
+          "level": "L1",
           "maxDelta": 3.552713678800501e-15,
+          "reason": "sketch-projected-no-closed-loop: projected solve drifted 2.124e+1 from stored geometry",
           "loopCount": 5
         }
       },
-      "parametricLevel": "native"
+      "parametricLevel": "rebuilt"
     },
     {
       "name": "Pad003",

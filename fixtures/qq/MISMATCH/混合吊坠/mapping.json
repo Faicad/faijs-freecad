@@ -550,7 +550,7 @@
       "name": "Fillet001",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback",
+      "reason": "shape-asset: chained-dressup fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape37.brp"
@@ -559,7 +559,7 @@
       "provenance": {
         "asset": "assets/PartShape37.brp",
         "sha256": "a51ab853252b57ce6af956ab3932df2cdb05aeb3f0e88b9d2dd9fe86baab8f61",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: chained-dressup fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -690,19 +690,22 @@
       "name": "Sketch007",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "pending-sketch-channel",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve drifted 7.781e+1 from stored geometry",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/Sketch007.contour.json"
       ],
       "sketch": {
-        "level": "solved",
+        "level": "initial-value",
+        "reason": "sketch-projected-no-closed-loop: projected solve drifted 7.781e+1 from stored geometry",
         "gcs": {
-          "level": "L0",
+          "level": "L1",
           "maxDelta": 0,
+          "reason": "sketch-projected-no-closed-loop: projected solve drifted 7.781e+1 from stored geometry",
           "loopCount": 1
         }
       },
-      "parametricLevel": "native"
+      "parametricLevel": "rebuilt"
     },
     {
       "name": "DatumPoint005",

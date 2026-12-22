@@ -344,7 +344,7 @@
       "name": "Fillet",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback",
+      "reason": "shape-asset: fillet-transformed-base:PartDesign::LinearPattern fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape32.brp"
@@ -353,7 +353,7 @@
       "provenance": {
         "asset": "assets/PartShape32.brp",
         "sha256": "6c1653801e121922b794a5a666adeec5874e2619bec1a484c328bc552c55fe77",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-transformed-base:PartDesign::LinearPattern fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -470,7 +470,7 @@
       "name": "Fillet004",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: Fillet003: PartDesign::Fillet: Base selection is not an EdgeN set fallback",
+      "reason": "shape-asset: fillet-transformed-base:PartDesign::LinearPattern fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape46.brp"
@@ -479,7 +479,7 @@
       "provenance": {
         "asset": "assets/PartShape46.brp",
         "sha256": "4674aabb58e331486c7597b2d40a8343e15b3e32aa5c3bb03336ee43f83ffa48",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: Fillet003: PartDesign::Fillet: Base selection is not an EdgeN set fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-transformed-base:PartDesign::LinearPattern fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }

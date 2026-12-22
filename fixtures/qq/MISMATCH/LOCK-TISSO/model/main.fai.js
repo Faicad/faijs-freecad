@@ -5,4 +5,3 @@ import { Body001_out } from './Body001.fai.js'; // module Body001
 import { Body002_out } from './Body002.fai.js'; // module Body002
 let Projection_Object = cad.import_brep({ asset: "PartShape12" }); // s3 Projection_Object
 let Slice = cad.import_brep({ asset: "PartShape14" }); // s4 Slice
-let assembly = cad.compound({ members: [Body_out, Body001_out, Body002_out, Projection_Object, Slice] });

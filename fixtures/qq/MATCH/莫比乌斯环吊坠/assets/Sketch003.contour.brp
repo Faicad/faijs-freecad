@@ -1,0 +1,174 @@
+{
+  "sketch": "Sketch003",
+  "level": "L1",
+  "reason": "sketch-projected-no-closed-loop: projected solve drifted 1.229e+1 from stored geometry",
+  "geoms": [
+    {
+      "kind": "ellipse",
+      "index": 0,
+      "cx": 0,
+      "cy": 0,
+      "cz": 0,
+      "majorRadius": 14.24,
+      "minorRadius": 7.190463999999852,
+      "angleXU": 1.5707963267948966,
+      "fx1": 7.526220007482928e-16,
+      "fy1": 12.291250036701154,
+      "fx2": -7.526220007482928e-16,
+      "fy2": -12.291250036701154,
+      "construction": false
+    },
+    {
+      "kind": "line",
+      "index": 1,
+      "x1": 0,
+      "y1": 14.24,
+      "z1": 0,
+      "x2": 0,
+      "y2": -14.24,
+      "z2": 0,
+      "construction": true
+    },
+    {
+      "kind": "line",
+      "index": 2,
+      "x1": -7.190463999999852,
+      "y1": 0,
+      "z1": 0,
+      "x2": 7.190463999999852,
+      "y2": 0,
+      "z2": 0,
+      "construction": true
+    },
+    {
+      "kind": "point",
+      "index": 3,
+      "x": 0,
+      "y": 12.291250036701154,
+      "z": 0,
+      "construction": true
+    },
+    {
+      "kind": "point",
+      "index": 4,
+      "x": 0,
+      "y": -12.291250036701154,
+      "z": 0,
+      "construction": true
+    }
+  ],
+  "constraints": [
+    {
+      "index": 0,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 1,
+          "pos": 0
+        },
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 1,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 2,
+          "pos": 0
+        },
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 2,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 3,
+          "pos": 1
+        },
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 3,
+      "type": 15,
+      "refs": [
+        {
+          "geoId": 4,
+          "pos": 1
+        },
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 4,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 3
+        },
+        {
+          "geoId": -1,
+          "pos": 1
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 5,
+      "type": 13,
+      "refs": [
+        {
+          "geoId": 1,
+          "pos": 1
+        },
+        {
+          "geoId": -2,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 6,
+      "type": 8,
+      "refs": [
+        {
+          "geoId": 1,
+          "pos": 2
+        },
+        {
+          "geoId": 1,
+          "pos": 1
+        }
+      ],
+      "value": 28.48,
+      "isDriving": true
+    }
+  ]
+}

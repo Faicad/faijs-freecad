@@ -10,4 +10,3 @@ let Part__Mirroring = cad.mirror(Surface, { normal: [0,1,0], at: [0,0,0] }); // 
 let Part__Mirroring001 = cad.mirror(Surface, { normal: [1,0,0], at: [0,0,0] }); // s7 Part__Mirroring001
 let Part__Mirroring002 = cad.mirror(Part__Mirroring, { normal: [1,0,0], at: [0,0,0] }); // s8 Part__Mirroring002
 let Binder_solid = cad.import_brep({ asset: "PartShape8" }); // s9 Binder_solid
-let assembly = cad.compound({ members: [Body001_out, Body002_out, Binder, Surface, Part__Mirroring, Part__Mirroring001, Part__Mirroring002, Binder_solid] });

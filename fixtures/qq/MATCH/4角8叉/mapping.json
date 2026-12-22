@@ -124,11 +124,19 @@
       "name": "Mirrored",
       "type": "PartDesign::Mirrored",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: mirrored-frozen",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape7.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape7.brp",
+        "sha256": "5746aadb7d6cd4335549fa4fb952d44d5edd1523092db9156df80fef687aca52",
+        "l1Attempt": "PartDesign::Mirrored has no structural parameterisation path in this converter (reason: shape-asset: mirrored-frozen)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "MultiTransform",

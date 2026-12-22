@@ -27,5 +27,6 @@
     "file": "饮水机2.0.FCStd",
     "programVersion": "unknown",
     "schemaVersion": 4
-  }
+  },
+  "modelKind": "solid"
 }

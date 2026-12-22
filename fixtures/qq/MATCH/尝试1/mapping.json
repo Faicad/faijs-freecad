@@ -68,9 +68,10 @@
       "name": "Sketch",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
+      "reason": "shape-asset: sketch-fallback(sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR))",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape1.brp"
       ],
       "sketch": {
         "level": "solved",
@@ -79,20 +80,35 @@
           "level": "L0",
           "maxDelta": 0,
           "reason": "sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
-          "loopCount": 1
+          "loopCount": 0
         }
       },
-      "parametricLevel": "rebuilt"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape1.brp",
+        "sha256": "2956a0d44fa1c9d2b7b68b0343a6ea652b205d38384f3313251b85b5d6ab2e7a",
+        "l1Attempt": "Sketcher::SketchObject has no structural parameterisation path in this converter (reason: shape-asset: sketch-fallback(sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)))",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "Pad",
       "type": "PartDesign::Pad",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: pad-frozen-profile",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape3.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape3.brp",
+        "sha256": "23b4b60a4e3ff096bb4e6a744364dfcff15f5a8594990466bf0a07b11cbd4ff7",
+        "l1Attempt": "PartDesign::Pad has no structural parameterisation path in this converter (reason: shape-asset: pad-frozen-profile)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "SketchRightBottom",
@@ -170,9 +186,10 @@
       "name": "SketchLastBottom",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
+      "reason": "shape-asset: sketch-fallback(sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR))",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape8.brp"
       ],
       "sketch": {
         "level": "solved",
@@ -181,10 +198,17 @@
           "level": "L0",
           "maxDelta": 0,
           "reason": "sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
-          "loopCount": 1
+          "loopCount": 0
         }
       },
-      "parametricLevel": "rebuilt"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape8.brp",
+        "sha256": "c741c493439f0a347545e05ff9708887102ffff56e51e0c2e01355a6b44d6494",
+        "l1Attempt": "Sketcher::SketchObject has no structural parameterisation path in this converter (reason: shape-asset: sketch-fallback(sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)))",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "SketchLastLeft",

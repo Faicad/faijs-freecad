@@ -11,4 +11,4 @@ let Connect = cad.import_brep({ asset: "PartShape8" }); // s7 Connect
 let Connect001 = cad.import_brep({ asset: "PartShape9" }); // s8 Connect001
 let Connect002 = cad.import_brep({ asset: "PartShape10" }); // s9 Connect002
 let Connect003 = cad.import_brep({ asset: "PartShape11" }); // s10 Connect003
-let assembly = cad.compound({ members: [Sketch, Line, Line003, Line005, Connect, Connect001, Connect002, Connect003] });
+let assembly = cad.compound({ members: [Line, Line003, Line005, Connect, Connect001, Connect002, Connect003] });

@@ -11,4 +11,4 @@ let Clone001 = cad.import_brep({ asset: "PartShape3" }); // s7 Clone001
 let Cut = cad.subtract(Body002_out, Torus); // s8 Cut
 let Cut001__place = cad.place(Torus001, { rotation: [0,0,0,1], position: [-4,0,0] }); // s9 Cut001
 let Cut001 = cad.subtract(Body003_out, Cut001__place); // s10 Cut001
-let assembly = cad.compound({ members: [Body_out, Body001_out, InvoluteGear, Clone001, Cut, Cut001] });
+let assembly = cad.compound({ members: [Cut, Cut001] });

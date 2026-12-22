@@ -124,7 +124,7 @@
       "name": "Chamfer",
       "type": "PartDesign::Chamfer",
       "disposition": "translated",
-      "reason": "shape-asset: chamfer-edge-lineage-unresolvable: frozen edge 16 degenerate (vertex count 1) fallback",
+      "reason": "shape-asset: chamfer-edge-lineage-unresolvable: unstable-chain fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape8.brp"
@@ -133,7 +133,7 @@
       "provenance": {
         "asset": "assets/PartShape8.brp",
         "sha256": "4cbeb6b010d08d296039ce903432bb0a42ae44d0a760d6251269e9e071dd20a1",
-        "l1Attempt": "PartDesign::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: frozen edge 16 degenerate (vertex count 1) fallback)",
+        "l1Attempt": "PartDesign::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: unstable-chain fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -298,17 +298,25 @@
       "name": "Mirrored",
       "type": "PartDesign::Mirrored",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: mirrored-frozen",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape26.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape26.brp",
+        "sha256": "755585fc87b5758e72bff4de1a5ef1feae8ba32d0354471844cbcf8d212fcb16",
+        "l1Attempt": "PartDesign::Mirrored has no structural parameterisation path in this converter (reason: shape-asset: mirrored-frozen)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "Fillet001",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: Chamfer: PartDesign::Chamfer: a referenced edge is degenerate (vertex count < 2) fallback",
+      "reason": "shape-asset: fillet-transformed-base:PartDesign::Mirrored fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape28.brp"
@@ -317,7 +325,7 @@
       "provenance": {
         "asset": "assets/PartShape28.brp",
         "sha256": "4ababca16807c26b4f5de89310aa4c7bfdac970174e50dcf8dd087e54d3e847c",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: Chamfer: PartDesign::Chamfer: a referenced edge is degenerate (vertex count < 2) fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-transformed-base:PartDesign::Mirrored fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -410,7 +418,7 @@
       "name": "Fillet002",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: Chamfer: PartDesign::Chamfer: a referenced edge is degenerate (vertex count < 2) fallback",
+      "reason": "shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape39.brp"
@@ -419,7 +427,7 @@
       "provenance": {
         "asset": "assets/PartShape39.brp",
         "sha256": "1f617f56370932bb338d44cad294ef03851c79a11d2ff97f4cbf8c95b9fc4802",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: Chamfer: PartDesign::Chamfer: a referenced edge is degenerate (vertex count < 2) fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -502,7 +510,7 @@
       "name": "Chamfer005",
       "type": "PartDesign::Chamfer",
       "disposition": "translated",
-      "reason": "shape-asset: chamfer-edge-lineage-unresolvable: Chamfer: PartDesign::Chamfer: a referenced edge is degenerate (vertex count < 2) fallback",
+      "reason": "shape-asset: chamfer-edge-lineage-unresolvable: unstable-chain fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape49.brp"
@@ -511,7 +519,7 @@
       "provenance": {
         "asset": "assets/PartShape49.brp",
         "sha256": "1c7e950c51ad0e86712bb471770dcb68392ec7600deb17f38a9b34b5c2418c39",
-        "l1Attempt": "PartDesign::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: Chamfer: PartDesign::Chamfer: a referenced edge is degenerate (vertex count < 2) fallback)",
+        "l1Attempt": "PartDesign::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: unstable-chain fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }

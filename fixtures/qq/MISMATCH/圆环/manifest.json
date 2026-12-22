@@ -17,5 +17,6 @@
     "file": "圆环.FCStd",
     "programVersion": "unknown",
     "schemaVersion": 4
-  }
+  },
+  "modelKind": "solid"
 }

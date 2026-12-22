@@ -227,7 +227,7 @@
       "name": "Chamfer",
       "type": "PartDesign::Chamfer",
       "disposition": "translated",
-      "reason": "shape-asset: chamfer-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback",
+      "reason": "shape-asset: chamfer-edge-lineage-unresolvable: unstable-chain fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/Chamfer.Shape.brp"
@@ -236,7 +236,7 @@
       "provenance": {
         "asset": "assets/Chamfer.Shape.brp",
         "sha256": "b0a5a46a0b45b5ab0ffef922f1712221b4f7fe9cbfa95eeb2573946d629aa69b",
-        "l1Attempt": "PartDesign::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback)",
+        "l1Attempt": "PartDesign::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: unstable-chain fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -302,7 +302,7 @@
       "name": "Fillet",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: Chamfer: PartDesign::Chamfer: a referenced edge is degenerate (vertex count < 2) fallback",
+      "reason": "shape-asset: fillet-transformed-base:PartDesign::LinearPattern fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/Fillet.Shape.brp"
@@ -311,7 +311,7 @@
       "provenance": {
         "asset": "assets/Fillet.Shape.brp",
         "sha256": "c9997db789ca514d76ade3d15c225ebae36b0176df7d3673e53c1b2591955427",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: Chamfer: PartDesign::Chamfer: a referenced edge is degenerate (vertex count < 2) fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-transformed-base:PartDesign::LinearPattern fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }

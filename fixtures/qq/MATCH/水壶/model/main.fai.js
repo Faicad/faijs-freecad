@@ -2,5 +2,5 @@
 // Units: mm (faijs contract; FCStd internal units are mm)
 import { assembly } from './Body.fai.js'; // module Body
 let Shell = cad.import_brep({ asset: "Shell.Shape" }); // s1 Shell
-let Offset = cad.thicken(Shell, -1); // s2 Offset
+let Offset = cad.import_brep({ asset: "Offset.Shape" }); // s2 Offset
 let product = cad.compound({ members: [assembly, Offset] });

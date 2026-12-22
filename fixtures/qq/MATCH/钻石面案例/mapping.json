@@ -194,7 +194,7 @@
       "name": "Chamfer",
       "type": "Part::Chamfer",
       "disposition": "translated",
-      "reason": "shape-asset: chamfer-edge-lineage-unresolvable: Array: Part::FeaturePython: no frozen Shape and not a profile feature fallback",
+      "reason": "shape-asset: chamfer-non-partdesign-base:Part::MultiFuse fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape11.brp"
@@ -203,7 +203,7 @@
       "provenance": {
         "asset": "assets/PartShape11.brp",
         "sha256": "2384996146ba810c3e071f7e8235d47cc691eb088167eaf8cda82ac24bb0c6c4",
-        "l1Attempt": "Part::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: Array: Part::FeaturePython: no frozen Shape and not a profile feature fallback)",
+        "l1Attempt": "Part::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-non-partdesign-base:Part::MultiFuse fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }

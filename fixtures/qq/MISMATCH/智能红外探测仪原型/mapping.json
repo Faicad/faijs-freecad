@@ -1490,7 +1490,7 @@
       "name": "Extrude",
       "type": "Part::Extrusion",
       "disposition": "translated",
-      "reason": "shape-asset: extrusion-shell",
+      "reason": "shape-asset: extrusion-non-sketch-base",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape83.brp"
@@ -1499,7 +1499,7 @@
       "provenance": {
         "asset": "assets/PartShape83.brp",
         "sha256": "ed241a83bb616ba73e18954f7e2030329651611f6ff0cb9c4fb39877dfdeb32d",
-        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-shell)",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }

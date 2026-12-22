@@ -22,4 +22,4 @@ let Projection_Object006 = cad.import_brep({ asset: "PartShape68" }); // s18 Pro
 let Projection_Object007 = cad.import_brep({ asset: "PartShape69" }); // s19 Projection_Object007
 let BooleanFragments = cad.import_brep({ asset: "PartShape70" }); // s20 BooleanFragments
 let Fusion = cad.import_brep({ asset: "PartShape25" }); // s21 Fusion
-let assembly = cad.compound({ members: [Body_out, Body001_out, Body002_out, Body003_out, Body004_out, Projection_Object, Slice002, Projection_Object004, Projection_Object005, ShapeString, ShapeString001, BooleanFragments, Fusion] });
+let assembly = cad.compound({ members: [Projection_Object, ShapeString, ShapeString001, BooleanFragments] });

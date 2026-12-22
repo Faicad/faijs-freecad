@@ -17,5 +17,6 @@
     "file": "twist-drill-bit-10mm.FCStd",
     "programVersion": "unknown",
     "schemaVersion": 4
-  }
+  },
+  "modelKind": "solid"
 }

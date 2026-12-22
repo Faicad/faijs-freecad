@@ -42,5 +42,6 @@
     "file": "FIML STD.FCStd",
     "programVersion": "unknown",
     "schemaVersion": 4
-  }
+  },
+  "modelKind": "solid"
 }

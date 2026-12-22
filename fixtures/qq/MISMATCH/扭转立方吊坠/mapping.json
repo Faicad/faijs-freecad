@@ -234,7 +234,7 @@
       "name": "Fillet",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback",
+      "reason": "shape-asset: fillet-transformed-base:PartDesign::PolarPattern fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape16.brp"
@@ -243,7 +243,7 @@
       "provenance": {
         "asset": "assets/PartShape16.brp",
         "sha256": "54be9ee2f7cb25761342d2126bd51dc9d0c54462c4651c12cf6bb90fdfd1bdfa",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-transformed-base:PartDesign::PolarPattern fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -504,7 +504,7 @@
       "name": "Fillet001",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback",
+      "reason": "shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape38.brp"
@@ -513,7 +513,7 @@
       "provenance": {
         "asset": "assets/PartShape38.brp",
         "sha256": "9c62537b06aa8b7ec07ece7b7e3d086b3604371bb2a91aa6ea6ee4f6f776861c",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: chain replay failed: chain replay fuse failed: OcctError: fuse: boolean operation failed fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -654,19 +654,22 @@
       "name": "Sketch008",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "pending-sketch-channel",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve drifted 7.920e+1 from stored geometry",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/Sketch008.contour.json"
       ],
       "sketch": {
-        "level": "solved",
+        "level": "initial-value",
+        "reason": "sketch-projected-no-closed-loop: projected solve drifted 7.920e+1 from stored geometry",
         "gcs": {
-          "level": "L0",
+          "level": "L1",
           "maxDelta": 3.0310008278896993e-15,
+          "reason": "sketch-projected-no-closed-loop: projected solve drifted 7.920e+1 from stored geometry",
           "loopCount": 1
         }
       },
-      "parametricLevel": "native"
+      "parametricLevel": "rebuilt"
     },
     {
       "name": "DatumPoint012",

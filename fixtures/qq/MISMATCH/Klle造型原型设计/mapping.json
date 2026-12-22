@@ -314,7 +314,7 @@
       "name": "Extrude001",
       "type": "Part::Extrusion",
       "disposition": "translated",
-      "reason": "shape-asset: extrusion-shell",
+      "reason": "shape-asset: extrusion-non-sketch-base",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape20.brp"
@@ -323,7 +323,7 @@
       "provenance": {
         "asset": "assets/PartShape20.brp",
         "sha256": "d5475aa87f733475d52975f7d97df191c8051f2362d8fe4127a8067542386ffc",
-        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-shell)",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -1446,11 +1446,19 @@
       "name": "Extrude002",
       "type": "Part::Extrusion",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: extrusion-non-sketch-base",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape69.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape69.brp",
+        "sha256": "f73b1f92b3d1f6c0e36cd91e02554d8ba7557a4c012fe8639f66c0eb05e8791f",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "Extrude002_solid",

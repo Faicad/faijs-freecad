@@ -68,55 +68,64 @@
       "name": "Sketch",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "pending-sketch-channel",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve drifted 4.000e+1 from stored geometry",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/Sketch.contour.json"
       ],
       "sketch": {
-        "level": "solved",
+        "level": "initial-value",
+        "reason": "sketch-projected-no-closed-loop: projected solve drifted 4.000e+1 from stored geometry",
         "gcs": {
-          "level": "L0",
+          "level": "L1",
           "maxDelta": 0,
+          "reason": "sketch-projected-no-closed-loop: projected solve drifted 4.000e+1 from stored geometry",
           "loopCount": 1
         }
       },
-      "parametricLevel": "native"
+      "parametricLevel": "rebuilt"
     },
     {
       "name": "Sketch001",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "pending-sketch-channel",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve drifted 4.899e+1 from stored geometry",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/Sketch001.contour.json"
       ],
       "sketch": {
-        "level": "solved",
+        "level": "initial-value",
+        "reason": "sketch-projected-no-closed-loop: projected solve drifted 4.899e+1 from stored geometry",
         "gcs": {
-          "level": "L0",
+          "level": "L1",
           "maxDelta": 0,
+          "reason": "sketch-projected-no-closed-loop: projected solve drifted 4.899e+1 from stored geometry",
           "loopCount": 1
         }
       },
-      "parametricLevel": "native"
+      "parametricLevel": "rebuilt"
     },
     {
       "name": "Sketch002",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "pending-sketch-channel",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve drifted 4.000e+1 from stored geometry",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/Sketch002.contour.json"
       ],
       "sketch": {
-        "level": "solved",
+        "level": "initial-value",
+        "reason": "sketch-projected-no-closed-loop: projected solve drifted 4.000e+1 from stored geometry",
         "gcs": {
-          "level": "L0",
+          "level": "L1",
           "maxDelta": 0,
+          "reason": "sketch-projected-no-closed-loop: projected solve drifted 4.000e+1 from stored geometry",
           "loopCount": 1
         }
       },
-      "parametricLevel": "native"
+      "parametricLevel": "rebuilt"
     },
     {
       "name": "AdditiveLoft",
@@ -700,55 +709,64 @@
       "name": "Sketch006",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "pending-sketch-channel",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve drifted 3.162e+1 from stored geometry",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/Sketch006.contour.json"
       ],
       "sketch": {
-        "level": "solved",
+        "level": "initial-value",
+        "reason": "sketch-projected-no-closed-loop: projected solve drifted 3.162e+1 from stored geometry",
         "gcs": {
-          "level": "L0",
+          "level": "L1",
           "maxDelta": 0,
+          "reason": "sketch-projected-no-closed-loop: projected solve drifted 3.162e+1 from stored geometry",
           "loopCount": 1
         }
       },
-      "parametricLevel": "native"
+      "parametricLevel": "rebuilt"
     },
     {
       "name": "Sketch007",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "pending-sketch-channel",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve drifted 3.873e+1 from stored geometry",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/Sketch007.contour.json"
       ],
       "sketch": {
-        "level": "solved",
+        "level": "initial-value",
+        "reason": "sketch-projected-no-closed-loop: projected solve drifted 3.873e+1 from stored geometry",
         "gcs": {
-          "level": "L0",
+          "level": "L1",
           "maxDelta": 0,
+          "reason": "sketch-projected-no-closed-loop: projected solve drifted 3.873e+1 from stored geometry",
           "loopCount": 1
         }
       },
-      "parametricLevel": "native"
+      "parametricLevel": "rebuilt"
     },
     {
       "name": "Sketch008",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "pending-sketch-channel",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve drifted 3.162e+1 from stored geometry",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/Sketch008.contour.json"
       ],
       "sketch": {
-        "level": "solved",
+        "level": "initial-value",
+        "reason": "sketch-projected-no-closed-loop: projected solve drifted 3.162e+1 from stored geometry",
         "gcs": {
-          "level": "L0",
+          "level": "L1",
           "maxDelta": 0,
+          "reason": "sketch-projected-no-closed-loop: projected solve drifted 3.162e+1 from stored geometry",
           "loopCount": 1
         }
       },
-      "parametricLevel": "native"
+      "parametricLevel": "rebuilt"
     },
     {
       "name": "AdditiveLoft001",

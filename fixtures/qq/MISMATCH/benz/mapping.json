@@ -261,10 +261,12 @@
     {
       "name": "GrExplode_Slice",
       "type": "App::DocumentObjectGroup",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Slice_child0",
@@ -415,10 +417,12 @@
     {
       "name": "GrExplode_BooleanFragments",
       "type": "App::DocumentObjectGroup",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "BooleanFragments_child0",
@@ -459,10 +463,12 @@
     {
       "name": "GrExplode_BooleanFragments_child0",
       "type": "App::DocumentObjectGroup",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "BooleanFragments_child0_child0",

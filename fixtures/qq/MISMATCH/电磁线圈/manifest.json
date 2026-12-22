@@ -22,5 +22,6 @@
     "file": "电磁线圈.FCStd",
     "programVersion": "unknown",
     "schemaVersion": 4
-  }
+  },
+  "modelKind": "solid"
 }

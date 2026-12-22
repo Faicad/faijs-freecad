@@ -43,4 +43,4 @@ let Slice002_child1_child0_child4 = cad.import_brep({ asset: "PartShape83" }); /
 let BooleanFragments = cad.import_brep({ asset: "PartShape84" }); // s40 BooleanFragments
 let Surface001 = cad.import_brep({ asset: "PartShape85" }); // s41 Surface001
 let BooleanFragments001 = cad.import_brep({ asset: "PartShape86" }); // s42 BooleanFragments001
-let assembly = cad.compound({ members: [Body_out, Body001_out, Body002_out, Body003_out, Slice_child0, Slice001_child1, Slice001_child0_child4, Connect001, Connect001_solid, Slice002_child1_child0_child0, BooleanFragments001] });
+let assembly = cad.compound({ members: [Slice_child0, Slice001_child1, Slice001_child0_child4, Connect001, Slice002_child1_child0_child0] });

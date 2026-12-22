@@ -96,19 +96,19 @@
       "name": "Sketch007",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "pending-sketch-channel",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve drifted 1.607e-6 from stored geometry",
       "artifacts": [
         "model/main.fai.js",
         "assets/Sketch007.contour.json"
       ],
       "sketch": {
         "level": "initial-value",
-        "reason": "delta-exceeds-t1",
+        "reason": "sketch-projected-no-closed-loop: projected solve drifted 1.607e-6 from stored geometry",
         "gcs": {
           "level": "L1",
-          "reason": "delta-exceeds-t1",
+          "reason": "sketch-projected-no-closed-loop: projected solve drifted 1.607e-6 from stored geometry",
           "maxDelta": 0.000001606827112254906,
-          "loopCount": 0
+          "loopCount": 1
         }
       },
       "parametricLevel": "rebuilt"

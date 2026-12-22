@@ -96,53 +96,38 @@
       "name": "Sketch001",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "shape-asset: sketch-fallback(sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR))",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
       "artifacts": [
         "model/main.fai.js",
-        "assets/PartShape4.brp"
+        "assets/Sketch001.contour.json"
       ],
       "sketch": {
-        "level": "solved",
+        "level": "initial-value",
         "reason": "sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
         "gcs": {
-          "level": "L0",
+          "level": "L1",
           "maxDelta": 3.814540203705974e-7,
           "reason": "sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
-          "loopCount": 0
+          "loopCount": 1
         }
       },
-      "parametricLevel": "L3-prime",
-      "provenance": {
-        "asset": "assets/PartShape4.brp",
-        "sha256": "dedf4d0169eaccfbe8d50743ff274919df669064438a07faa2636b4e814862f0",
-        "l1Attempt": "Sketcher::SketchObject has no structural parameterisation path in this converter (reason: shape-asset: sketch-fallback(sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)))",
-        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
-      }
+      "parametricLevel": "rebuilt"
     },
     {
       "name": "Groove",
       "type": "PartDesign::Groove",
       "disposition": "translated",
-      "reason": "shape-asset: groove-frozen-profile",
+      "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js",
-        "assets/PartShape6.brp"
+        "model/main.fai.js"
       ],
-      "parametricLevel": "L3-prime",
-      "provenance": {
-        "asset": "assets/PartShape6.brp",
-        "sha256": "49af709744a16418d0bd0f8d300c79dc4a8b293152b11047ce3c3b4ceb973f02",
-        "l1Attempt": "PartDesign::Groove has no structural parameterisation path in this converter (reason: shape-asset: groove-frozen-profile)",
-        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
-      }
+      "parametricLevel": "native"
     },
     {
       "name": "Chamfer",
       "type": "PartDesign::Chamfer",
       "disposition": "translated",
-      "reason": "shape-asset: chamfer-edge-lineage-unresolvable: Groove: profile sketch Sketch001: frozen Shape carries 9 edge(s) but the solved contours carry 0 — replay ordinal domain diverges from the runtime emission (interior geometry) fallback",
+      "reason": "shape-asset: chamfer-edge-lineage-unresolvable: frozen edge 38 matched 0 replay edges (need exactly 1) fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape8.brp"
@@ -151,7 +136,7 @@
       "provenance": {
         "asset": "assets/PartShape8.brp",
         "sha256": "f828bcb4b49f81403990be020806187fc42c169a61040c5100aa45fd4a278dd5",
-        "l1Attempt": "PartDesign::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: Groove: profile sketch Sketch001: frozen Shape carries 9 edge(s) but the solved contours carry 0 — replay ordinal domain diverges from the runtime emission (interior geometry) fallback)",
+        "l1Attempt": "PartDesign::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: frozen edge 38 matched 0 replay edges (need exactly 1) fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }

@@ -98,13 +98,14 @@
       "disposition": "translated",
       "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/Sketch001.contour.json"
       ],
       "sketch": {
-        "level": "solved",
+        "level": "initial-value",
         "reason": "sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
         "gcs": {
-          "level": "L0",
+          "level": "L1",
           "maxDelta": 3.7834563245246756e-7,
           "reason": "sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
           "loopCount": 1

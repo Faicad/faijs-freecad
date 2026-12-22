@@ -150,11 +150,19 @@
       "name": "Mirrored",
       "type": "PartDesign::Mirrored",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: mirrored-frozen",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape9.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape9.brp",
+        "sha256": "a062c0818f3475e6ac89ea03d7fa7c4319a42662df27e420bbfb37b4ea241618",
+        "l1Attempt": "PartDesign::Mirrored has no structural parameterisation path in this converter (reason: shape-asset: mirrored-frozen)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "Pad002",
@@ -178,11 +186,19 @@
       "name": "Mirrored001",
       "type": "PartDesign::Mirrored",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: mirrored-frozen",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape13.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape13.brp",
+        "sha256": "4e56a1b7f0a9b25124c09f799dbf5fbc0cac2e83dd9d5d6020444f298ccffa9a",
+        "l1Attempt": "PartDesign::Mirrored has no structural parameterisation path in this converter (reason: shape-asset: mirrored-frozen)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "Sketch003",

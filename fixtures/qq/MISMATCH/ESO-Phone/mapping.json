@@ -138,7 +138,7 @@
       "name": "Extrude",
       "type": "Part::Extrusion",
       "disposition": "translated",
-      "reason": "shape-asset: extrusion-shell",
+      "reason": "shape-asset",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape7.brp"
@@ -147,7 +147,7 @@
       "provenance": {
         "asset": "assets/PartShape7.brp",
         "sha256": "ffe975a4d21c26ccb0f96d98ec1a798dbd5ae874d48edc846f0ebc4407e3ea41",
-        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-shell)",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -790,11 +790,19 @@
       "name": "Pad001",
       "type": "PartDesign::Pad",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: pad-non-sketch-profile",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape35.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape35.brp",
+        "sha256": "423299a5287c9abf4ea4898adba42502ffed5e6e098513ccd1a4840d90066992",
+        "l1Attempt": "PartDesign::Pad has no structural parameterisation path in this converter (reason: shape-asset: pad-non-sketch-profile)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "DatumPoint002",
@@ -1179,11 +1187,19 @@
       "name": "Pad004",
       "type": "PartDesign::Pad",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: pad-non-sketch-profile",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape71.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape71.brp",
+        "sha256": "8fe2b3462e497997b134b2a1730a9adadacec03c14d74c5335b0916a5be1dd7e",
+        "l1Attempt": "PartDesign::Pad has no structural parameterisation path in this converter (reason: shape-asset: pad-non-sketch-profile)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "DatumPoint006",
@@ -1277,7 +1293,7 @@
       "name": "Chamfer",
       "type": "PartDesign::Chamfer",
       "disposition": "translated",
-      "reason": "shape-asset: chamfer-edge-lineage-unresolvable: LinearPattern: frozen member PartShape50.brp missing fallback",
+      "reason": "shape-asset: chamfer-edge-lineage-unresolvable: unstable-chain fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape83.brp"
@@ -1286,7 +1302,7 @@
       "provenance": {
         "asset": "assets/PartShape83.brp",
         "sha256": "90c7e277eb138358674c56fea8369dbe3369aa18c690d847f13aa9acd1c03129",
-        "l1Attempt": "PartDesign::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: LinearPattern: frozen member PartShape50.brp missing fallback)",
+        "l1Attempt": "PartDesign::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: unstable-chain fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -1323,7 +1339,7 @@
       "name": "Fillet003",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: LinearPattern: frozen member PartShape50.brp missing fallback",
+      "reason": "shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape88.brp"
@@ -1332,7 +1348,7 @@
       "provenance": {
         "asset": "assets/PartShape88.brp",
         "sha256": "9f9ad2f628844595697caf26e11d95e8af894d4cb8eb3fef545167fcd0a502d4",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: LinearPattern: frozen member PartShape50.brp missing fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: unstable-chain fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }

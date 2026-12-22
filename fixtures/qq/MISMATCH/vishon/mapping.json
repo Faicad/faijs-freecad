@@ -112,19 +112,22 @@
       "name": "Sketch001",
       "type": "Sketcher::SketchObject",
       "disposition": "translated",
-      "reason": "pending-sketch-channel",
+      "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve drifted 7.529e+0 from stored geometry",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/Sketch001.contour.json"
       ],
       "sketch": {
-        "level": "solved",
+        "level": "initial-value",
+        "reason": "sketch-projected-no-closed-loop: projected solve drifted 7.529e+0 from stored geometry",
         "gcs": {
-          "level": "L0",
+          "level": "L1",
           "maxDelta": 1.1102230246251565e-16,
+          "reason": "sketch-projected-no-closed-loop: projected solve drifted 7.529e+0 from stored geometry",
           "loopCount": 1
         }
       },
-      "parametricLevel": "native"
+      "parametricLevel": "rebuilt"
     },
     {
       "name": "Pocket",
@@ -220,7 +223,7 @@
       "name": "Fillet",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: chained-dressup fallback",
+      "reason": "shape-asset: fillet-transformed-base:PartDesign::PolarPattern fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape17.brp"
@@ -229,7 +232,7 @@
       "provenance": {
         "asset": "assets/PartShape17.brp",
         "sha256": "d9308e6fef847b3b1719ec5d785cc597712fe48d77601c7c6e940010da6d6b5a",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: chained-dressup fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-transformed-base:PartDesign::PolarPattern fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }

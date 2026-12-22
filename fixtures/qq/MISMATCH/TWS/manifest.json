@@ -12,5 +12,6 @@
     "file": "TWS.FCStd",
     "programVersion": "unknown",
     "schemaVersion": 4
-  }
+  },
+  "modelKind": "solid"
 }

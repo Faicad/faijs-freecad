@@ -86,11 +86,19 @@
       "name": "Extrude",
       "type": "Part::Extrusion",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "shape-asset: extrusion-non-sketch-base",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape5.brp"
       ],
-      "parametricLevel": "native"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape5.brp",
+        "sha256": "e2df5334ef2b70775835a74ecb8cb83daf4fd08e9bf04677786562a515cd1e27",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "Sketch",
@@ -157,10 +165,12 @@
     {
       "name": "GrExplode_Slice",
       "type": "App::DocumentObjectGroup",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Slice_child0",

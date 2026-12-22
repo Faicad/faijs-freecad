@@ -25,4 +25,5 @@ let Clone = cad.import_brep({ asset: "Clone.Shape" }); // s21 Clone
 let BlendCurve = cad.import_brep({ asset: "BlendCurve.Shape" }); // s22 BlendCurve
 let BlendCurve001 = cad.import_brep({ asset: "BlendCurve001.Shape" }); // s23 BlendCurve001
 let BlendCurve002 = cad.import_brep({ asset: "BlendCurve002.Shape" }); // s24 BlendCurve002
-let assembly = cad.compound({ members: [Slice_child1, Slice_child2, Slice_child3, Slice_child4, Clone2D001, Clone, BlendCurve, BlendCurve001, BlendCurve002] });
+let GrExplode_Slice = cad.compound({ members: [Slice_child0, Slice_child1, Slice_child2, Slice_child3, Slice_child4, Slice_child5] }); // s25 GrExplode_Slice
+let assembly = cad.compound({ members: [Clone2D001, Clone, BlendCurve, BlendCurve001, BlendCurve002, GrExplode_Slice] });

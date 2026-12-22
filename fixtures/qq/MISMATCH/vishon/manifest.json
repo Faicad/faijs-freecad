@@ -17,5 +17,6 @@
     "file": "vishon.FCStd",
     "programVersion": "unknown",
     "schemaVersion": 4
-  }
+  },
+  "modelKind": "solid"
 }
