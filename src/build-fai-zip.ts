@@ -32,6 +32,7 @@ import type { FcstdArchive } from './unpack.js';
 import { memberText } from './unpack.js';
 import { parseDocumentXml, type FcstdDocument } from './document.js';
 import { initialDisposition, type FaiMapping, type ObjectMappingEntry } from './container.js';
+import type { ModelKind } from './product-viability.js';
 
 /** Build output: the .fai.zip bytes, the written manifest, the per-object mapping and the shadow hash table. */
 export interface FaiZipResult {
@@ -50,6 +51,16 @@ function sha256(bytes: Uint8Array): string {
 
 const FREECAD_SHADOW_PREFIX = 'freecad/';
 
+/** Optional knobs for {@link buildFaiZip}. */
+export interface BuildFaiZipOptions {
+  /**
+   * plan §2.1: 产物类别写进 `manifest.json` 的 `modelKind` 字段。
+   * faijs 规范 §4 rule 6：未定义字段 reader 必须忽略，生产者不得借未定义字段
+   * 改变已定义字段的语义——这里只是声明性标注。`empty` 时同时写 `empty: true`。
+   */
+  modelKind?: ModelKind;
+}
+
 /**
  * Build the .fai.zip container: byte-exact freecad/ shadow of every source
  * member, mapping ledger and manifest. No `assets/*.brp` is written here (P1);
@@ -65,6 +76,7 @@ export async function buildFaiZip(
   source: FcstdArchive,
   sourceFileName: string,
   models: ContainerModel[],
+  opts?: BuildFaiZipOptions,
 ): Promise<{ result?: FaiZipResult; error?: string }> {
   const xml = memberText(source, 'Document.xml');
   if (xml === undefined) return { error: 'Document.xml missing from source archive' };
@@ -101,7 +113,7 @@ export async function buildFaiZip(
 
   // M2.4 — units: FCStd stores mm internally; faijs contract is mm. No
   // scaling is applied; manifest.units records the normalized unit (D7).
-  const manifest = createManifest({
+  const baseManifest = createManifest({
     models,
     meta: {
       source: {
@@ -111,6 +123,15 @@ export async function buildFaiZip(
       },
     },
   });
+  // plan §2.1：modelKind（+ empty）是 producer-defined 的顶层声明字段，
+  // ContainerManifest 类型未列（core 规范未定义），按规范 §4 rule 6 reader 忽略。
+  const manifest = (opts?.modelKind !== undefined
+    ? {
+        ...baseManifest,
+        modelKind: opts.modelKind,
+        ...(opts.modelKind === 'empty' ? { empty: true } : {}),
+      }
+    : baseManifest) as ContainerManifest;
   out['manifest.json'] = encodeMemberText(JSON.stringify(manifest, null, 2));
   out['mapping.json'] = encodeMemberText(JSON.stringify(mapping, null, 2));
 

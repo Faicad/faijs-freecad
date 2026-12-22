@@ -55,6 +55,17 @@ try {
     writeFileSync(join(prodDir, 'product.fai.zip'), Buffer.from(zipBytes));
 
     const { loader, assets, activeModel, manifest: ctrManifest } = openContainer(zipBytes);
+    // plan §2.1/§2.6: manifest.modelKind（producer-defined 字段，core 类型未列）。
+    // openContainer 返回的是规范化 manifest（未知字段按规范被忽略丢弃），所以
+    // 从容器成员原样读 manifest.json 拿 modelKind，并把原始 manifest 落盘。
+    // 非 solid 产物（surface/sketch2d/annotation）按 2D 导出：STEP 规范支持
+    // face/wire/edge（include2D），不走「必须 solid」的默认导出闸门。
+    const rawManifestBytes = readContainerMember(zipBytes, 'manifest.json');
+    const rawManifest = rawManifestBytes
+      ? JSON.parse(new TextDecoder().decode(rawManifestBytes)) as Record<string, unknown>
+      : undefined;
+    const modelKind = typeof rawManifest?.modelKind === 'string' ? rawManifest.modelKind : undefined;
+    row.modelKind = modelKind;
     // 解出「faijs 代码」本体：model/** + assets/** + mapping.json/manifest.json，
     // 让转换产物可直接被人在仓库外打开核对。
     for (const key of loader.listModules()) {
@@ -71,7 +82,9 @@ try {
     // 用 readContainerMember 原样取出，别从 manifest 对象上猜。
     const mappingBytes = readContainerMember(zipBytes, 'mapping.json');
     if (mappingBytes) writeFileSync(join(prodDir, 'mapping.json'), Buffer.from(mappingBytes));
-    writeFileSync(join(prodDir, 'manifest.json'), JSON.stringify(ctrManifest, null, 2));
+    writeFileSync(join(prodDir, 'manifest.json'), rawManifestBytes
+      ? Buffer.from(rawManifestBytes)
+      : JSON.stringify(ctrManifest, null, 2));
 
     const scratch = mkdtempSync(join(tmpdir(), 'bench-'));
     const runAssets = join(scratch, 'assets');
@@ -91,6 +104,7 @@ try {
       const r = await cliRun(entry, join(productOut, 'out.step'), {
         assetsDir: runAssets,
         projectRoot: prodDir,
+        ...(modelKind !== undefined && modelKind !== 'solid' ? { include2D: true } : {}),
       });
       if (!r.ok) {
         row.runError = String(r.error ?? '(no error text)');

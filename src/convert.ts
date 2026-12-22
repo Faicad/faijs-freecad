@@ -28,7 +28,7 @@ import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { classifySketch } from '@faicad/faijs/sketch';
 import { resolveExternalGeometry, resolveMirrorPlaneFace, shapeBrpFile } from './external-geo.js';
 import { computeEdgeOrdinalRemap, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
-import { checkProductViability } from './product-viability.js';
+import { checkProductViability, countBrepTopology, type ModelKind } from './product-viability.js';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { bodyFeatureNames } from './codegen.js';
 import { hasConstraintClosedLoop, selfClosedSplineContours } from './sketch-loop-topology.js';
@@ -115,6 +115,8 @@ export interface ConvertSummary {
    */
   counts: { translated: number; pythonBaked: number; preservedOnly: number; baked: number; l3Prime: number };
   sketches: { total: number; l0: number; l1: number; l2: number };
+  /** plan §2.1: 产物类别（viability 放行时给出；同时写入 manifest.modelKind） */
+  modelKind?: ModelKind;
   /** container bytes (undefined when ok=false, unless `keepGappedContainer`) */
   zip?: Uint8Array;
   /** human-readable failure when the pipeline itself failed */
@@ -496,12 +498,22 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // reference geometry, but must never be folded into a Body's solid chain
   // (`cad.union(chain, faces)` -> kernel fuse failed).
   const solidlessShapeAssets = new Set<string>();
+  // plan §2.3/§2.4 (2026-12-22): 冻结 .brp 是 CASCADE 文本但零拓扑记录（只有
+  // `Co` 空 compound，如 轴线 BuildingPart、侧面花纹尝试 Projection_Object_cs）。
+  // `cad.import_brep` 在运行期对这种空资产必然抛错（loadBrep 的 hasAnyTopology
+  // 守卫），所以转换期静态判为 preserved-only `empty-shape-asset`，不发射。
+  const emptyShapeAssets = new Set<string>();
   for (const obj of doc.value.objects) {
     if (!shapeCarriers.has(obj.name)) continue;
     const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file']
       ?? obj.properties.get('SubShape')?.children[0]?.attributes['file'];
     if (shapeFile === undefined) continue;
-    if (!brepAssetHasSolid(unpacked.value.members.get(shapeFile))) solidlessShapeAssets.add(obj.name);
+    const bytes = unpacked.value.members.get(shapeFile);
+    if (!brepAssetHasSolid(bytes)) solidlessShapeAssets.add(obj.name);
+    const topo = countBrepTopology(bytes === undefined ? undefined : new TextDecoder().decode(bytes));
+    if (topo !== undefined && topo.solids + topo.shells + topo.faces + topo.wires + topo.edges + topo.vertices === 0) {
+      emptyShapeAssets.add(obj.name);
+    }
   }
 
   // P8: parse the binary PropertyFilletEdges members for Part::Chamfer /
@@ -820,11 +832,30 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     gen = generateModel(
       doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
       brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,
-mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjects, solidlessShapeAssets,
+mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjects, solidlessShapeAssets, emptyShapeAssets,
+      // 空文档（0 对象）：codegen 需要提前知道，才能按 §2.5 发射空 assembly 而不是
+      // 零语句脚本（其余类别由下方 viability 静态判出，写 manifest.modelKind）。
+      doc.value.objects.length === 0 ? 'empty' : undefined,
     );
   } catch (e) {
     return fail(`codegen failed: ${(e as Error).message}`);
   }
+
+  // plan §2.1 (2026-12-22): 产物契约 —— 是否「有实体」不再是把 2D/空文档拒之门外的
+  // 唯一条件；按显式 ModelKind 分类放行（solid/surface/sketch2d/annotation/empty）。
+  // 纯静态判定：codegen 的 op 集合 + 冻结 .brp 的拓扑 token 计数 + 源档对象类型，
+  // 不拉内核、不试运行（AGENTS.md 铁律）。kind 同时写进 manifest.modelKind。
+  const vacuousSource =
+    gen.objects.length > 0 &&
+    gen.objects.every((o) => (o.disposition as string) !== 'translated' && o.reason === 'sketch-empty-geoms');
+  const annotationOnly =
+    doc.value.objects.length > 0 && doc.value.objects.every((o) => isNonModelingType(o.type));
+  const viability = checkProductViability(
+    gen.calls,
+    (asset) => memberText(unpacked.value, `${asset}.brp`),
+    { vacuous: vacuousSource, objectCount: doc.value.objects.length, annotationOnly },
+  );
+  const modelKind: ModelKind | undefined = viability.ok ? viability.kind : undefined;
 
   // M2: container with shadow, then inject model/ + updated mapping
   const built = await buildFaiZip(
@@ -835,6 +866,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       { id: 'main', entry: 'model/main.fai.js', label: baseName },
       ...gen.files.map((f) => ({ id: f.body, entry: f.path, label: f.body })),
     ],
+    { modelKind },
   );
   if (built.error || !built.result) return fail(`container build failed: ${built.error ?? 'unknown'}`);
   const members: Record<string, Uint8Array> = {};
@@ -957,21 +989,8 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
   // 只在**没有其他 gap** 时才发射：已经有别的 gap ⇒ 产物本来就不发货，再挂一条
   // 理由只是噪声，还会打破「gap 理由白名单」类契约（FCBL_curtain 早有
   // `extrusion-missing-base`，被这条冗余理由误伤过）。
-  if (gaps.length === 0) {
-    const vacuousSource =
-      countsAny.skippedEmpty! > 0 &&
-      counts.translated === 0 &&
-      counts.pythonBaked === 0 &&
-      counts.preservedOnly === 0 &&
-      counts.baked === 0;
-    const viability = checkProductViability(
-      gen.calls,
-      (asset) => memberText(unpacked.value, `${asset}.brp`),
-      vacuousSource,
-    );
-    if (!viability.ok) {
-      gaps.push({ name: baseName, type: '*product*', reason: viability.reason });
-    }
+  if (gaps.length === 0 && !viability.ok) {
+    gaps.push({ name: baseName, type: '*product*', reason: viability.reason });
   }
   const sketches = { total: sketchVerdict.size, l0: 0, l1: 0, l2: 0 };
   for (const v of sketchVerdict.values()) sketches[v.level.toLowerCase() as 'l0' | 'l1' | 'l2']++;
@@ -980,14 +999,14 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
     // C4: translation gaps → no container produced (exit contract: 2).
     // `keepGappedContainer` is a diagnostics-only escape hatch (see ConvertOptions).
     if (!opts?.keepGappedContainer) {
-      return { file: input, ok: false, gaps, counts, sketches, elapsedMs: Date.now() - t0 };
+      return { file: input, ok: false, gaps, counts, sketches, modelKind, elapsedMs: Date.now() - t0 };
     }
     const gappedZip = writeZipEntries(members);
-    return { file: input, ok: false, gaps, counts, sketches, zip: gappedZip, elapsedMs: Date.now() - t0 };
+    return { file: input, ok: false, gaps, counts, sketches, modelKind, zip: gappedZip, elapsedMs: Date.now() - t0 };
   }
 
   const zip = writeZipEntries(members);
-  return { file: input, ok: true, gaps, counts, sketches, zip, elapsedMs: Date.now() - t0 };
+  return { file: input, ok: true, gaps, counts, sketches, modelKind, zip, elapsedMs: Date.now() - t0 };
 }
 
 // Public conversion surface re-exports (former top-level `fcstd-convert` barrel).
