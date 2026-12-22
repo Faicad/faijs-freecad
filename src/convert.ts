@@ -896,7 +896,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       { id: 'main', entry: 'model/main.fai.js', label: baseName },
       ...gen.files.map((f) => ({ id: f.body, entry: f.path, label: f.body })),
     ],
-    { modelKind, rootVar: gen.rootVar },
+    { modelKind },
   );
   if (built.error || !built.result) return fail(`container build failed: ${built.error ?? 'unknown'}`);
   const members: Record<string, Uint8Array> = {};

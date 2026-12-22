@@ -76,7 +76,6 @@ try {
       ? JSON.parse(new TextDecoder().decode(rawManifestBytes)) as Record<string, unknown>
       : undefined;
     const modelKind = typeof rawManifest?.modelKind === 'string' ? rawManifest.modelKind : undefined;
-    const rootVar = typeof rawManifest?.rootVar === 'string' ? rawManifest.rootVar : undefined;
     row.modelKind = modelKind;
     // 解出「faijs 代码」本体：model/** + assets/** + mapping.json/manifest.json，
     // 让转换产物可直接被人在仓库外打开核对。
@@ -117,9 +116,6 @@ try {
         assetsDir: runAssets,
         projectRoot: prodDir,
         ...(modelKind !== undefined && modelKind !== 'solid' ? { include2D: true } : {}),
-        // 多终端导出时 cliRun 默认只写最后一个终端；main 中可能残留非根顶层
-        // 语句（如单根 Body 文档里的草图/投影件），显式指定 codegen 根变量。
-        ...(rootVar && modelKind !== 'empty' ? { part: rootVar } : {}),
       });
       if (!r.ok) {
         row.runError = String(r.error ?? '(no error text)');

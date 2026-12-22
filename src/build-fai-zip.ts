@@ -59,13 +59,6 @@ export interface BuildFaiZipOptions {
    * 改变已定义字段的语义——这里只是声明性标注。`empty` 时同时写 `empty: true`。
    */
   modelKind?: ModelKind;
-  /**
-   * plan §2.1 (2026-12-22): codegen 计算出的聚合入口根变量名（如 `assembly` /
-   * `product` / `<Body>_out`）。与 `modelKind` 同为 producer-defined 顶层声明
-   * 字段，core reader 按规范 §4 rule 6 忽略；bench-worker 用它给 `cliRun`
-   * 传 `part`，避免 main 中残留的非根顶层语句抢占「默认导出最后一个终端」。
-   */
-  rootVar?: string;
 }
 
 /**
@@ -132,12 +125,11 @@ export async function buildFaiZip(
   });
   // plan §2.1：modelKind（+ empty）是 producer-defined 的顶层声明字段，
   // ContainerManifest 类型未列（core 规范未定义），按规范 §4 rule 6 reader 忽略。
-  const manifest = (opts?.modelKind !== undefined || opts?.rootVar !== undefined
+  const manifest = (opts?.modelKind !== undefined
     ? {
         ...baseManifest,
-        ...(opts.modelKind !== undefined ? { modelKind: opts.modelKind } : {}),
+        modelKind: opts.modelKind,
         ...(opts.modelKind === 'empty' ? { empty: true } : {}),
-        ...(opts.rootVar !== undefined ? { rootVar: opts.rootVar } : {}),
       }
     : baseManifest) as ContainerManifest;
   out['manifest.json'] = encodeMemberText(JSON.stringify(manifest, null, 2));
