@@ -12,7 +12,7 @@
 3. **暂不处理**：超大模型运行期超时：`百花缭乱.FCStd`（29.6MB）、`BUICK.FCStd`（19.2MB）、`Gear Box.FCStd`（17.0MB）、`testaglin.FCStd`（6.3MB）。本轮不为它们改性能架构，仅保留归档状态和复现记录。
 4. **总目标**：所有 FreeCAD 文档都有合法产物类型与明确判定；转换结果不再因为“没有 solid”或“ZIP 成员过多”而被拒绝；MISMATCH 按根因逐类清零。
 
-## 1. 当前基线（2026-12-22）
+## 1. 开工基线（2026-12-22 开始时）
 
 | 状态 | 数量 |
 |---|---:|
@@ -239,3 +239,11 @@
 - **S6 续查（2026-12-22 第十七轮，`keys.FCStd`）**：根因是 `App::DocumentObjectGroup` 的可见性语义与 InList 消费规则。FreeCAD 1.1 组只在存在可见成员时有运行时 Shape（Shape = 可见成员 compound）；全隐藏组既不做 truth root 也不消费成员。旧实现把所有非空组都发 `cad.compound` 并消费全部成员，导致多出全隐藏组几何、且提前消费子对象；另外 `collectShapeObjectLinkRefs` 只认带 `<Part file>` 的消费者，漏掉 `Array` 这类运行时 Shape 载体（其 `Base=Fillet007` 应消费 Fillet007），多带出一个 Fillet007 root。修法：`codegen.ts` 组按 `Visibility` 过滤成员（全隐藏跳过、只 compound 可见成员但仍 `docConsumes` 全部 Group 成员）、`collectShapeObjectLinkRefs` 仅对存在可见形状成员的组收集组链接，并把 translated 动态 Shape 对象纳入消费者。验证 `keys` 从 MISMATCH(worst 0.865，area 2×) 改善为 **NEAR**（worst 1.57e-5；solids 8/faces 543/shells 46/edges 1496/vertices 1009 全部相等，bbox 完全一致，V 7889.7553 vs 7889.8792、A 328502.16 vs 328497.19）。回归：`codegen.test.ts` 新增 G-group Visibility 用例；定向 tsc + 246 tests 绿。
 
 - **S6 续查（2026-12-22 第十八轮，`3D02-05.FCStd` 超时）**：定位到 codegen 的 main 无条件 `import` 了所有 `bodiesWithGeo` 的 Body 模块——ESM import 急切求值，truth 仅 `Body009` 一个 root（上游 Body 已被 Clone/Boolean BaseFeature 消费进链），候选却把 10 个 Body（含多处 30s+ 的 Pocket 布尔）全跑一遍并超时。修法：`main` 只 import 真正出现在聚合成员或 main 语句引用集合里的 Body 终端（被消费的上游 Body 不再 eager 执行）。验证 `3D02-05` converted+ran 17.6s（原 300s 超时），parity **MATCH**（worst 2.10e-8，V 18317.443 vs 18317.443、110 faces/270 edges/162 vertices 全等）。回归：`codegen.test.ts` 新增“multi-Body main imports only referenced terminals”用例；定向 tsc + 247 tests 绿。
+
+## 8. 当前进度快照（2026-12-22 收口）
+
+- **S1–S7 全部完成**；S5 的 10 件 C 类特征 bug 全部达到 MATCH/NEAR；S6 小模型运行期问题清零（`keys` NEAR、`3D02-05` MATCH）。
+- **最新归档**：`fixtures/qq/MATCH` 107 件、`fixtures/qq/NEAR` 17 件、`fixtures/qq/MISMATCH` 37 件（其中 33 件为 parity MISMATCH，4 件为暂缓大模型 `百花缭乱`/`BUICK`/`Gear Box`/`testaglin`）。
+- **关键收口修复**：`.keys`（组可见性 + 动态 Shape 消费者，NEAR worst 1.57e-5，计数/bbox 全等）；`3D02-05`（aggregate main 只 import 被引用 Body 模块，17.6s，MATCH worst 2.10e-8）；`007`/`山峰吊坠`/`龙骨扫掠2版（非svg）`/`电磁线圈`/`扇叶` 均 MATCH。
+- **回归状态**：`regress18` 11 件（150/录音笔/6060×2/电磁线圈/扇叶/007/山峰/龙骨/3D02-05/keys）10 MATCH + 1 NEAR，无判定级回退；定向 `tsc --noEmit` 与 `codegen.test.ts` + `feature-translate.test.ts`（247 tests）通过。
+- **后续待办**：33 件历史 MISMATCH 按根因另立项；4 件暂缓大模型不改性能架构。详细 parity 统计与清单见 `docs/analysis/2026-12-22-qq-parity.md`。
