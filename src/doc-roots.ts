@@ -75,7 +75,14 @@ function isNonConsuming(type: string): boolean {
  * @param doc - 已解析的 FCStd 文档。
  * @returns `outgoing` / `consumed` / `roots`（均为原始文档对象名）；空文档返回空图。
  */
-export function resolveDocumentRoots(doc: FcstdDocument): DocRootGraph {
+export function resolveDocumentRoots(
+  doc: FcstdDocument,
+  /** 0 字节的 `Shape` `.brp` 文件名集合（静态从 FCStd ZIP 成员长度得出）。
+   * FreeCAD 打开这类文档时 `Part.read` 报 `shape is invalid`，`o.Shape` 为 null，
+   * 因此该对象既不是 root，也不消费它引用的其他对象（飞羽2.2 的 `Offset` →
+   * `Extrude`、曲面异形吊坠的无 Tip `Body` → `Binder`）。 */
+  nullShapeFiles?: ReadonlySet<string>,
+): DocRootGraph {
   const known = new Set(doc.objects.map((o) => o.name));
   const outgoing = new Map<string, Set<string>>();
   for (const obj of doc.objects) {
@@ -94,6 +101,16 @@ export function resolveDocumentRoots(doc: FcstdDocument): DocRootGraph {
   }
   const actsAsConsumer = (obj: (typeof doc.objects)[number]): boolean => {
     if (isNonConsuming(obj.type)) return false;
+    // Shape 缓存为 0 字节的 .brp 在 FreeCAD 读取时抛 `shape is invalid`，
+    // 运行期 `o.Shape` 为 null ⇒ 不是 root，也不构成消费边。
+    // 例外：带 Tip 的 PartDesign::Body 会在打开文档时从 Tip 链重算 Shape
+    // （圆环 (1) 的 Body.Tip=Hole），其 0 字节缓存不代表运行期 Shape 为 null。
+    const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file'];
+    if (shapeFile !== undefined && nullShapeFiles?.has(shapeFile)) {
+      if (obj.type !== 'PartDesign::Body') return false;
+      const tip = obj.properties.get('Tip')?.children[0]?.attributes['value'];
+      if (!tip) return false;
+    }
     if (obj.type === 'App::DocumentObjectGroup') {
       // FreeCAD 1.1：组的运行时 Shape = 可见成员的 compound；**组自身**的
       // Visibility 不参与（keys 的 GrExplode_Slice002 自身隐藏但有 1 个可见成员，

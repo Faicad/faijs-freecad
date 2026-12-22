@@ -134,6 +134,40 @@ describe('resolveDocumentRoots', () => {
     expect(g.roots.has('GrExplode_Slice003')).toBe(true);
   });
 
+  it('0 字节 Shape .brp 的消费者（飞羽2.2 Offset / 曲面异形吊坠 Body）不消费、不作 root', () => {
+    const shapeProp = (file: string) => prop('Shape', [link('Part', 'Part', { file })]);
+    const d = docOf(
+      { type: 'Part::Extrusion', name: 'Extrude', properties: new Map([['Shape', shapeProp('Extrude.Shape.brp')]]) },
+      { type: 'Part::Offset', name: 'Offset', properties: new Map([
+        ['Base', link('Link', 'Link', { value: 'Extrude' })],
+        ['Shape', shapeProp('Offset.Shape.brp')],
+      ]) },
+      { type: 'PartDesign::SubShapeBinder', name: 'Binder', properties: new Map([['Shape', shapeProp('PartShape7.brp')]]) },
+      { type: 'PartDesign::Body', name: 'Body', properties: new Map([['Shape', shapeProp('PartShape.brp')]]) },
+    );
+    const g = resolveDocumentRoots(d, new Set(['Offset.Shape.brp', 'PartShape.brp']));
+    expect(g.consumed.has('Extrude')).toBe(false);
+    expect(g.roots.has('Extrude')).toBe(true);
+    expect(g.roots.has('Offset')).toBe(false);
+    expect(g.consumed.has('Binder')).toBe(false);
+    expect(g.roots.has('Binder')).toBe(true);
+    expect(g.roots.has('Body')).toBe(false);
+    // outgoing 仍保留文档链接事实，只是不产生消费边
+    expect(g.outgoing.get('Offset')?.has('Extrude')).toBe(true);
+
+    // 带 Tip 的 Body 即使缓存 0 字节也会从 Tip 重算，仍是消费者
+    const g2 = resolveDocumentRoots(docOf(
+      { type: 'PartDesign::ShapeBinder', name: 'CopySectionCutY', properties: new Map([['Shape', shapeProp('PartShapeA.brp')]]) },
+      { type: 'PartDesign::Body', name: 'Body', properties: new Map([
+        ['Shape', shapeProp('Body.Shape.brp')],
+        ['Group', linkList('Group', ['CopySectionCutY'])],
+        ['Tip', prop('Tip', [link('Link', 'Link', { value: 'Hole' })])],
+      ]) },
+    ), new Set(['Body.Shape.brp']));
+    expect(g2.consumed.has('CopySectionCutY')).toBe(true);
+    expect(g2.roots.has('CopySectionCutY')).toBe(false);
+  });
+
   it('empty document yields empty graph', () => {
     const g = resolveDocumentRoots(docOf());
     expect(g.consumed.size).toBe(0);

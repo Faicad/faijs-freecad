@@ -261,6 +261,8 @@ export function generateModel(
    *  (detectStaleBodyShapes) → value is the `.brp` asset base name to emit as
    *  the Body terminal (L3′ certified frozen asset), matching truth `Body.Shape`. */
   staleBodyShapes?: ReadonlyMap<string, string>,
+  /** 0 字节 `Shape` `.brp` 文件名（FreeCAD 运行期 Shape=null ⇒ 不消费、不作 root）。 */
+  nullShapeFiles?: ReadonlySet<string>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -784,7 +786,7 @@ export function generateModel(
       // bwbpt10-b Clone2D005: 真值里它是未被消费的独立 Wire root（Shape 无 FACE）。
       // closed contour 默认发 face 会多出一块平面面积（123648 vs 123354）；独立根
       // 且源 Shape 无面时按 wire 发，和真值 Wire 口径一致。
-      const standaloneWire = drawing.wireOnly === true && !resolveDocumentRoots(doc).consumed.has(name);
+      const standaloneWire = drawing.wireOnly === true && !resolveDocumentRoots(doc, nullShapeFiles).consumed.has(name);
       // One part per emitted shape: the closed group (one face / face-compound),
       // then one wire per open contour.
       const parts: { contours: DraftDrawing['contours']; as?: 'wire' }[] = [];
@@ -1471,7 +1473,12 @@ export function generateModel(
   // `o.Shape`). Nested groups are handled by repeating passes. Guarded to the
   // single-file shape: in a multi-Body document the member vars may be internal
   // to another Body module, which main cannot reference (SEC_FREE_IDENT).
-  if (bodiesWithGeo.size === 0) {
+  {
+    // 多 Body 文档也允许发射组，只要组的成员全部是 main-local 变量；若成员
+    // 被路由进某个 Body 模块（assigned 有归属），main 无法引用该变量，仍跳过
+    // （原 guard `bodiesWithGeo.size === 0` 的 SEC_FREE_IDENT 理由）。
+    // 壹式吊坠 Group001 的成员都是 main 的 Draft Wire/ShapeString，T3 把组
+    // 判为消费后成员不再进 product，整组又因 guard 不发射 ⇒ 净丢 31 条面。
     const pendingGroups = new Set(
       doc.objects.filter((o) => o.type === 'App::DocumentObjectGroup').map((o) => o.name),
     );
@@ -1510,13 +1517,18 @@ export function generateModel(
       // （外 450×300 − 内 400×250 = 35000 mm²）经 Grupo011 泄漏进 assembly，
       // 面积 +34791.6、worst 0.169 → MISMATCH。混合组剔除纯草图成员；整组
       // 都是草图时保留（2D/草图产品，truth 走 sketch_fallback 通道）。
-      const solidMembers = visibleNames.filter(
+      // 无 Shape 属性的标注成员（壹式吊坠/启明星 Group001 的 Dimension）对
+      // 组 Shape 零贡献，不能让它阻塞整组发射；仅在全部成员都无 Shape 时
+      // 保留原列表（保持纯标注组的既有行为）。
+      const shapedNames = visibleNames.filter((m) => byName.get(m)?.properties.has('Shape'));
+      const carriers = shapedNames.length > 0 ? shapedNames : visibleNames;
+      const solidMembers = carriers.filter(
         (m) => byName.get(m)?.type !== 'Sketcher::SketchObject',
       );
       const effectiveMembers =
-        solidMembers.length > 0 && solidMembers.length < visibleNames.length
+        solidMembers.length > 0 && solidMembers.length < carriers.length
           ? solidMembers
-          : visibleNames;
+          : carriers;
         const memberVars: string[] = [];
         let allResolved = true;
         for (const m of effectiveMembers) {
@@ -1528,6 +1540,11 @@ export function generateModel(
           memberVars.push(variables.get(r.variable) ?? r.variable);
         }
         if (!allResolved) continue; // retry: a nested group may not be emitted yet
+        // 成员属于某个 Body 模块时 main 不能引用；跳过该组（原多 Body guard）。
+        if (bodiesWithGeo.size > 0 && effectiveMembers.some((m) => memberToBody.has(m))) {
+          pendingGroups.delete(gname);
+          continue;
+        }
         pendingGroups.delete(gname);
         progressed = true;
         const call: CadCall = {
@@ -1761,7 +1778,7 @@ export function generateModel(
       if (Array.isArray(m)) for (const x of m) if (typeof x === 'string') refs.push(x);
       return refs;
     };
-    const docGraph = resolveDocumentRoots(doc);
+    const docGraph = resolveDocumentRoots(doc, nullShapeFiles);
     const mainPending: CadCall[] = [];
     const mainOuts = new Set<string>();
     for (const c of calls) {
@@ -2354,7 +2371,7 @@ export function generateModel(
       });
       rootVar = 'assembly';
     }
-    code = lower(calls, baseName, params, truthRootRevival, modelKind === 'empty', resolveDocumentRoots(doc).consumed);
+    code = lower(calls, baseName, params, truthRootRevival, modelKind === 'empty', resolveDocumentRoots(doc, nullShapeFiles).consumed);
     if (calls.length === 0 && modelKind === 'empty') rootVar = 'assembly';
   }
   return { calls, objects: results, code, files, rootVar };

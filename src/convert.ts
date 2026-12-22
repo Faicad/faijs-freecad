@@ -849,6 +849,14 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     const sketchOnlyDoc =
       doc.value.objects.some((o) => o.type === 'Sketcher::SketchObject') &&
       doc.value.objects.every((o) => o.type === 'Sketcher::SketchObject' || isNonModelingType(o.type));
+    // 0 字节的 `Shape` .brp 在 FreeCAD 读文档时 `Part.read` 失败、o.Shape=null：
+    // 静态判定不消费、不作 root，与真值 pick_roots 对齐（飞羽2.2 Offset、
+    // 曲面异形吊坠无 Tip Body）。
+    const nullShapeFiles = new Set<string>(
+      [...unpacked.value.members.entries()]
+        .filter(([k, v]) => k.endsWith('.brp') && v.length === 0)
+        .map(([k]) => k),
+    );
     gen = generateModel(
       doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
       brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,
@@ -857,6 +865,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       // 零语句脚本（其余类别由下方 viability 静态判出，写 manifest.modelKind）。
       doc.value.objects.length === 0 ? 'empty' : sketchOnlyDoc ? 'sketch2d' : undefined,
       detectStaleBodyShapes(doc.value.objects, (f) => memberText(unpacked.value, f)),
+      nullShapeFiles,
     );
   } catch (e) {
     return fail(`codegen failed: ${(e as Error).message}`);
@@ -887,7 +896,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       { id: 'main', entry: 'model/main.fai.js', label: baseName },
       ...gen.files.map((f) => ({ id: f.body, entry: f.path, label: f.body })),
     ],
-    { modelKind },
+    { modelKind, rootVar: gen.rootVar },
   );
   if (built.error || !built.result) return fail(`container build failed: ${built.error ?? 'unknown'}`);
   const members: Record<string, Uint8Array> = {};
