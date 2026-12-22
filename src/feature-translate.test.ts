@@ -3274,3 +3274,56 @@ describe('P2-R4 T-C Part::Feature turned-nut rebuild (revolve∩prism emission)'
     expect(inter.inputs).toEqual(['Nut__nut_prismbody', 'Nut__nut_ring']);
   });
 });
+
+describe('S5 65-34: oblique Pad UpToLast 静态冻结（L3′）', () => {
+  function linkProp(name: string, target: string): [string, FcstdProperty] {
+    return [name, {
+      name, type: 'App::PropertyLink', tagName: 'Property',
+      children: [{ name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: target } }],
+      valueText: '', attributes: {},
+    }];
+  }
+  function sketchWithQuat(qx: string, qw: string): FcstdObject {
+    const sk = obj('Sketcher::SketchObject', 'Sketch001', [prop('Placement', { name: 'PropertyPlacement', attrs: {} })]);
+    sk.properties.get('Placement')!.children = [{
+      name: 'PropertyPlacement', type: '', tagName: 'PropertyPlacement',
+      children: [], valueXml: '', valueText: '',
+      attributes: { Px: '0', Py: '0', Pz: '0', Q0: qx, Q1: '0', Q2: '0', Q3: qw },
+    }];
+    return sk;
+  }
+  function padWithFrozenShape(): { pad: FcstdObject; base: FcstdObject } {
+    const base = obj('PartDesign::Pad', 'BasePad', [
+      prop('Type', { name: 'String', attrs: { value: 'Length' } }),
+      linkProp('Profile', 'Sketch0'),
+    ]);
+    const pad = obj('PartDesign::Pad', 'Pad001', [
+      linkProp('Profile', 'Sketch001'),
+      linkProp('BaseFeature', 'BasePad'),
+      prop('Type', { name: 'String', attrs: { value: 'UpToLast' } }),
+      prop('Shape', { name: 'Part', attrs: { file: 'Pad001.Shape.brp' } }),
+    ]);
+    return { pad, base };
+  }
+  const dep = (name: string): string | undefined =>
+    name === 'Sketch001' || name === 'Sketch0' ? 'sketch0' : name === 'BasePad' ? 'base0' : undefined;
+
+  it('oblique normal + frozen Shape → shape-asset L3-prime import (no kernel last overshoot)', () => {
+    const { pad, base } = padWithFrozenShape();
+    const sketch = sketchWithQuat('0.3826834323650898', '0.9238795325112867');
+    const v = translateObject(pad, dep, [pad, base, sketch], new Set(['Pad001']));
+    expect(v).toMatchObject({ kind: 'translated', reason: 'shape-asset: pad-uptolast-oblique-bbox-overshoot' });
+    if (v.kind === 'translated') {
+      expect(v.calls[0]!.op).toBe('cad.import_brep');
+      expect(v.calls[0]!.params).toEqual({ asset: 'Pad001.Shape' });
+    }
+  });
+
+  it('axis-aligned normal keeps parametric cad.extrude upTo:last even with frozen Shape', () => {
+    const { pad, base } = padWithFrozenShape();
+    const sketch = sketchWithQuat('0', '1');
+    const v = translateObject(pad, dep, [pad, base, sketch], new Set(['Pad001']));
+    expect(v).toMatchObject({ kind: 'translated', reason: 'pad-UpToLast-via-baseFeature' });
+    if (v.kind === 'translated') expect(v.calls[0]!.op).toBe('cad.extrude');
+  });
+});
