@@ -245,6 +245,7 @@ export function generateModel(
   /** qq 2026-12-22: shape carriers whose frozen .brp contains no solid (faces/
    *  wires only). They are reference geometry, never Body-chain boolean operands. */
   solidlessShapeAssets?: ReadonlySet<string>,
+  negativeSolidAssets?: ReadonlySet<string>,
   /** plan §2.3/§2.4 (2026-12-22): shape carriers whose frozen .brp is a CASCADE
    *  file with ZERO topology records (only `Co` — a bare empty compound, e.g.
    *  轴线 BuildingPart / 侧面花纹尝试 Projection_Object_cs). Importing those at
@@ -869,6 +870,7 @@ export function generateModel(
       // C3-D7: 同侧跨度（Length2<0）的偏移方向需与 M8.3 的帧判定同源。
       placements,
       solidlessShapeAssets,
+      negativeSolidAssets,
       frozenSketchNames);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`

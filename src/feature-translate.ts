@@ -1883,6 +1883,9 @@ export function translateObject(
    *  cad.circularPattern 的 fuseAll 会因无 solid 失败；改发逐副本 cad.place +
    *  cad.compound。 */
   solidlessShapeAssets?: ReadonlySet<string>,
+  /** 冻结 .brp 实体体积为负（壳朝向反转，如 keys Connect003_solid）。布尔
+   *  内核拒绝负体积 union 操作数，MultiFuse 静态过滤这些操作数。 */
+  negativeSolidAssets?: ReadonlySet<string>,
   /** 参数化路径失败后改为冻结 `.brp` 导入的草图名（纯曲线 Shape，无面）。
    *  Pad/Pocket/Revolution/Groove/Sweep 等轮廓消费特征遇到它们时应直接回退
    *  自身冻结 Shape，不能把 wire 喂给需要 face/wire 的参数化 op。 */
@@ -2917,6 +2920,31 @@ export function translateObject(
       // (normalizeBooleanOperands requires >=2 operands for union/intersect).
       // A compound-of-one preserves the solid set/volume/bbox exactly and keeps
       // the downstream chain (here Part::Scale -> Group) alive instead of baking.
+      if (negativeSolidAssets && shapes.some((s) => negativeSolidAssets.has(s))) {
+        const positiveInputs = shapes
+          .filter((s) => !negativeSolidAssets.has(s))
+          .map(inputVar)
+          .filter((v): v is string => v !== undefined);
+        if (positiveInputs.length === 1) {
+          return {
+            kind: 'translated',
+            reason: 'multifuse-filter-negative-solid:single-operand',
+            calls: [{
+              out, op: 'cad.compound', source: obj.name,
+              inputs: [positiveInputs[0]!], noPositionalArgs: true,
+              params: { members: [positiveInputs[0]!] },
+            }],
+          };
+        }
+        if (positiveInputs.length >= 2) {
+          return {
+            kind: 'translated',
+            reason: 'multifuse-filter-negative-solid',
+            calls: [{ out, op: 'cad.union', source: obj.name, inputs: positiveInputs, params: {} }],
+          };
+        }
+        return { kind: 'preserved-only', reason: 'multifuse-negative-solid-only' };
+      }
       if (shapes.length === 1 && inputs[0] !== undefined) {
         return {
           kind: 'translated',

@@ -573,6 +573,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // gap reason. Every verdict is therefore decided before any code is emitted
   // (iron rule); the translator stays synchronous by reading this map.
   const partFeatureRebuilds = new Map<string, PartFeatureRebuild>();
+  const negativeSolidAssets = new Set<string>();
   // P2-R3 Tier H: Part::MultiCommon joins the analytic-rebuild targets — its
   // frozen boolean result is just another shape carrier (the HJC_040 Insert
   // family's `Common` verifies as a pocket-prism; it was the last import_brep
@@ -589,6 +590,19 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       if (!brpText) continue;
       const r = analyzePartFeatureBrp(kernel, brpText);
       partFeatureRebuilds.set(obj.name, r);
+      if (r.tier === 'gap') {
+        const bytes = unpacked.value.members.get(shapeFile);
+        if (brepAssetHasSolid(bytes)) {
+          try {
+            const h = kernel.fromBREP(brpText);
+            if (h) {
+              const vol = kernel.getVolume(h);
+              kernel.release(h);
+              if (Number.isFinite(vol) && vol < 0) negativeSolidAssets.add(obj.name);
+            }
+          } catch { /* static probe refused; leave positive/unknown */ }
+        }
+      }
     }
     // P2-R4 T-A (plan §3.2): every stacked-chamfer-prism plan — single or a
     // compound member — goes through the convert-time emit rehearsal BEFORE
@@ -837,7 +851,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     gen = generateModel(
       doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
       brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,
-mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjects, solidlessShapeAssets, emptyShapeAssets,
+mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjects, solidlessShapeAssets, negativeSolidAssets, emptyShapeAssets,
       // 空文档（0 对象）：codegen 需要提前知道，才能按 §2.5 发射空 assembly 而不是
       // 零语句脚本（其余类别由下方 viability 静态判出，写 manifest.modelKind）。
       doc.value.objects.length === 0 ? 'empty' : sketchOnlyDoc ? 'sketch2d' : undefined,
