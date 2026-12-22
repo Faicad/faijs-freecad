@@ -2421,6 +2421,40 @@ function sketch2dEdgeContours(
           x2: cx + r * Math.cos(a1), y2: cy + r * Math.sin(a1),
         }],
       });
+    } else if (kind === 'bspline') {
+      const b = g as {
+        degree?: number; periodic?: boolean; weights?: number[];
+        poles?: { x: number; y: number }[]; knots?: number[];
+        x1?: number; y1?: number; x2?: number; y2?: number;
+      };
+      const poles = b.poles ?? [];
+      const expanded = b.knots ?? [];
+      const degree = b.degree;
+      if (!poles.length || expanded.length < 2 || typeof degree !== 'number') return undefined;
+      // 展开 knot 向量 → (distinct knots, multiplicities)，DraftSplineSegment 口径。
+      const knots: number[] = [];
+      const multiplicities: number[] = [];
+      for (const k of expanded) {
+        if (!Number.isFinite(k)) return undefined;
+        if (knots.length > 0 && knots[knots.length - 1] === k) multiplicities[multiplicities.length - 1]! += 1;
+        else { knots.push(k); multiplicities.push(1); }
+      }
+      const first = knots[0]!;
+      const last = knots[knots.length - 1]!;
+      const x1 = Number.isFinite(b.x1) ? b.x1! : poles[0]!.x;
+      const y1 = Number.isFinite(b.y1) ? b.y1! : poles[0]!.y;
+      const x2 = Number.isFinite(b.x2) ? b.x2! : poles[poles.length - 1]!.x;
+      const y2 = Number.isFinite(b.y2) ? b.y2! : poles[poles.length - 1]!.y;
+      const flat: number[] = [];
+      for (const p of poles) flat.push(p.x, p.y);
+      out.push({
+        closed: false,
+        segments: [{
+          kind: 'spline', degree, poles: flat, knots, multiplicities,
+          periodic: b.periodic === true, ...(b.weights ? { weights: b.weights } : {}),
+          first, last, x1, y1, x2, y2,
+        }],
+      });
     } else return undefined;
   }
   return out.length > 0 ? out : undefined;
