@@ -2197,6 +2197,55 @@ describe('M5 codegen', () => {
     // the generated code must not leak the marker as an identifier
     expect(r.code).not.toContain('::body-chain-base::');
   });
+
+  // 071 (2026-12-22, fixtures/library)：纯容器（App::Part）文档里 truth 的
+  // pick_roots **不看容器**——空 BaseFeature 的 Pocket 不引用 Pad，两者都是
+  // truth roots；而参数化链把 Pad 当基体消费掉。旧门「有 TRUTH 容器 ⇒ 不
+  // revive」让候选只剩 Pocket（实测 solids 4 vs 5、体积 -327.14）。纯容器
+  // 文档必须照常 revive。
+  it('revives unconsumed loose roots in a pure-container document (071)', () => {
+    const doc: FcstdDocument = {
+      objects: [
+        simpleObj('App::Part', 'Part', {}),
+        simpleObj('Sketcher::SketchObject', 'Sketch', {}),
+        simpleObj('PartDesign::Pad', 'Pad', {
+          Profile: { value: 'Sketch' },
+          Shape: { file: 'Pad.Shape.brp' },
+        }),
+        simpleObj('Sketcher::SketchObject', 'Sketch001', {}),
+        simpleObj('PartDesign::Pocket', 'Pocket', {
+          Profile: { value: 'Sketch001' },
+          BaseFeature: { value: '' }, // 空链 ≠ 引用 Pad
+          Length: { value: '5' },
+          Shape: { file: 'Pocket.Shape.brp' },
+        }),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const square = () => [{
+      closed: true,
+      segments: [
+        { kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 },
+        { kind: 'line', x1: 10, y1: 0, x2: 10, y2: 10 },
+        { kind: 'line', x1: 10, y1: 10, x2: 0, y2: 10 },
+        { kind: 'line', x1: 0, y1: 10, x2: 0, y2: 0 },
+      ],
+    }] as never;
+    const contours = new Map([['Sketch', square()], ['Sketch001', square()]]);
+    const geoms = [{ kind: 'line' as const, x1: 0, y1: 0, x2: 40, y2: 0 }];
+    const inputs = new Map([['Sketch', { geoms, constraints: [] }], ['Sketch001', { geoms, constraints: [] }]]);
+    const r = generateModel(doc, new Map(), contours, 't', undefined, undefined, undefined, undefined, undefined, inputs);
+    // 终端 compound 同时含 Pad 与 Pocket（truth 两根都在，drop 被容器关掉）
+    const padVar = r.objects.find((o) => o.name === 'Pad')!.variable!;
+    const pocketVar = r.objects.find((o) => o.name === 'Pocket')!.variable!;
+    const assembly = r.code.split('\n').find((l) => l.includes('cad.compound'));
+    expect(assembly).toBeDefined();
+    expect(assembly!).toContain(padVar);
+    expect(assembly!).toContain(pocketVar);
+    // 容器存在 ⇒ 不得发 dropSubsumed（truth 此时不跑 PD drop）
+    expect(assembly!).not.toContain('dropSubsumed');
+  });
 });
 
 /**

@@ -31,4 +31,4 @@ let Cut004 = cad.subtract(Cut003, Cylinder003__place); // s27 Cut004
 let Cut005 = cad.subtract(Cut004, Cylinder004__place); // s28 Cut005
 let Chamfer = cad.import_brep({ asset: "PartShape7" }); // s29 Chamfer
 let Chamfer001 = cad.import_brep({ asset: "PartShape6" }); // s30 Chamfer001
-let assembly = cad.compound({ members: [Chamfer001001, Pocket001, Pocket, Chamfer001] });
+let assembly = cad.compound({ members: [Chamfer001001, Revolve, Pocket, Chamfer001, Pocket001] });

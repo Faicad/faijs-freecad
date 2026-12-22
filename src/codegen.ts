@@ -1527,15 +1527,16 @@ export function generateModel(
   // object that no `<Link value=…>` references — and Support chains serialize
   // as `<LinkSub value=…">`, invisible to that extraction, so a support-only
   // chain's intermediates are ALL truth roots while our parametric chain
-  // consumes them and lower() collapses the terminal set to the tail. In
-  // container-less documents (truth applies its drop exactly then too) revive
+  // consumes them and lower() collapses the terminal set to the tail. Revive
   // every translated truth root into the terminal compound in doc order (any
   // type: `Part::Revolution` support chains compound exactly like PD
   // features); the drop participants stay PD-gated per truth's
-  // `drop_cumulative_part_design` (`is_pd`), which lower() marks per entry.
-  // Body-full documents never revive: their intermediates ARE
-  // `<Link value=…>`-referenced (BaseFeature/Model), so they are not truth
-  // roots and their emission is byte-identical.
+  // `drop_cumulative_part_design` (`is_pd`) AND disabled for documents that
+  // contain any truth container (`has_container`), which lower() mirrors via
+  // the per-entry `pd` flag. Body-full documents never revive: their
+  // intermediates ARE `<Link value=…>`-referenced (BaseFeature/Model), so they
+  // are not truth roots and their emission is byte-identical; pure-container
+  // documents DO revive (071 实证，见下方 071 注释).
   //
   // E6b-2 (feature Placement, SAE380_80_2): truth reads each root's saved brep
   // and applies the feature's OWN Document Placement
@@ -1582,7 +1583,16 @@ export function generateModel(
     if ((c.inputs ?? []).some((i) => worldFramedVars.has(i))) worldFramedVars.add(c.out);
   }
   const truthRootRevival: { v: string; idx: number; pd: boolean; place?: { rotation: [number, number, number, number]; position: [number, number, number] } }[] = [];
-  if (bodiesWithGeo.size === 0 && !doc.objects.some((o) => TRUTH_CONTAINER_TYPES.has(o.type))) {
+  // 071 (2026-12-22, fixtures/library)：旧门把 `App::Part`/`PartGroup` 也当作
+  // 「有容器 ⇒ 不 revive」，但 truth 的 pick_roots **完全不看容器**——纯容器
+  // 只是不作为根、也不消费子对象；只有 `drop_cumulative_part_design` 被
+  // `has_container` 关掉。071（pure=3、无 Body）真值 5 根含 `Revolve`，而
+  // Pocket 的空 BaseFeature 链把它当刀具体消费掉，候选只剩 4  solids/体积
+  // -327.14。故只排除含 `PartDesign::Body` 的文档（Body 成员由 Body 终端
+  // 代表），纯容器文档照常 revive。
+  const docHasBody = doc.objects.some((o) => o.type === 'PartDesign::Body');
+  const docHasContainer = doc.objects.some((o) => TRUTH_CONTAINER_TYPES.has(o.type));
+  if (bodiesWithGeo.size === 0 && !docHasBody) {
     const linkReferenced = collectShapeObjectLinkRefs(doc);
     doc.objects.forEach((o, idx) => {
       // truth roots: EVERY shape-carrying object invisible to
@@ -1590,6 +1600,7 @@ export function generateModel(
       // member and drop out via shapeFileMemberOf. Objects missing from
       // `results` (untranslated / preserved) stay out: their truth breps are
       // the convert-gap bucket, not revival candidates.
+      if (PURE_CONTAINER_TYPES.has(o.type)) return;
       if (shapeFileMemberOf(o) === undefined) return;
       // plan §3.1 (S4) / truth SKETCH_TYPES：草图永不作为 truth root（无论它
       // 是否带 `.brp`——RE-TOP 的 Sketch/Sketch002 带着 Shape 成员，被 revive
@@ -1617,11 +1628,16 @@ export function generateModel(
           ? { rotation: fpRot, position: fpPos }
           : undefined;
       // truth's drop (`drop_cumulative_part_design`) is PD-gated: only
-      // PartDesign features (never the Body) join the drop participants.
-      // Non-PD roots compound but neither drop nor subsume — lower() keeps
-      // them out of `dropSubsumed` (kernel: unlisted members never
-      // participate in either direction).
-      const pd = o.type.startsWith('PartDesign::') && o.type !== 'PartDesign::Body';
+      // PartDesign features (never the Body) join the drop participants,
+      // AND truth only runs it for `not has_container` documents. A pure
+      // container turns the drop off, so its PD roots must not be listed as
+      // drop participants either (else the kernel would subsume intermediates
+      // truth keeps). Non-PD roots compound but neither drop nor subsume —
+      // lower() keeps them out of `dropSubsumed`.
+      const pd =
+        !docHasContainer &&
+        o.type.startsWith('PartDesign::') &&
+        o.type !== 'PartDesign::Body';
       truthRootRevival.push({ v: resolved, idx, pd, place });
     });
   }
@@ -2241,6 +2257,8 @@ const PROFILE_OPS = new Set(['cad.createSketch', 'cad.profile']);
  * its `drop_cumulative_part_design` there).
  */
 const TRUTH_CONTAINER_TYPES = new Set(['App::Part', 'PartDesign::Body', 'App::PartGroup']);
+/** 纯容器：truth `pick_roots` 既不作为根也不消费子对象（与 Body 不同）。 */
+const PURE_CONTAINER_TYPES = new Set(['App::Part', 'App::PartGroup', 'App::LinkGroup']);
 
 /**
  * E6b — truth's `o["shape"]`: the object's Shape property `<Part file="…">`
