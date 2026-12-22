@@ -2413,6 +2413,17 @@ export function translateObject(
   // step rule (same as PartDesign::PolarPattern: full 360 ⇒ Angle/count,
   // partial ⇒ Angle/(count-1)).
   if (obj.type === 'Part::FeaturePython' && obj.properties.has('ArrayType') && obj.properties.has('Base')) {
+    // 冻结资产优先（2026-12-22，library 回归修正）：Draft Array 若在 FCStd
+    // 里保存了 Shape .brp，导入它才是真值口径——参数化重放会因共面/融合差异
+    // 产生面积漂移（009/010 MATCH→MISMATCH ~5e-3；048 solids 16→12）。
+    // 参数化路径只服务于「无保存态资产」（Shape 是 Python 实时输出）的情形。
+    if (shapeCarriers?.has(obj.name)) {
+      return {
+        kind: 'translated',
+        calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+        reason: 'shape-asset: draft-array-frozen',
+      };
+    }
     const baseName = propLink(obj, 'Base');
     const baseVar = baseName ? inputVar(baseName) : undefined;
     if (!baseVar) return { kind: 'baked', reason: 'draft-array-missing-base' };

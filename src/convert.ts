@@ -713,7 +713,20 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
           const t = doc.value.objects.find((o) => o.name === n)?.type;
           return t !== undefined && unstableBaseTypes.has(t);
         });
-      if (unstableChain) continue;
+      if (unstableChain) {
+        // qq 的 unstable-chain 门（Pattern/Mirrored/Loft/Thickness 链）跳过
+        // 重放式 remap；但「跳过」不能变成「赌原始 EdgeN」——翻译器在缺
+        // remap 条目时按恒等序发射 cad.fillet，078 Fillet（Base=Pocket003，
+        // 链含 Mirrored）实测运行期选错边 E_FILLET_RADIUS_TOO_LARGE，
+        // 整件 RUN-FAIL（v8 有 remap 时因 frozen edge 37 degenerate 诚实
+        // 回退导入 Fillet.Shape.brp）。故只要该特征自带冻结 Shape 资产，
+        // 就登记 ok:false，让翻译器走 frozenShapeFallback（G3-2i）导入自身
+        // `.Shape`（FCStd 保存态即真值口径）；无资产时保持原行为。
+        if (shapeCarriers.has(obj.name)) {
+          edgeRemaps.set(obj.name, { ok: false, reason: 'unstable-chain' });
+        }
+        continue;
+      }
       // only the REFERENCED EdgeN ordinals need a unique match (R-C: the
       // full-30 uniqueness is over-conservative on symmetric geometry)
       const only = (baseRef.subs ?? [])
