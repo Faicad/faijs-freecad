@@ -4142,6 +4142,73 @@ export function translateObject(
       // 封闭（-k·step ≡ (occ-k)·step），几何等价——即本分支当前无 fixtures
       // 覆盖，按 FC 属性语义实现，留待非整周样本验证。
       if (propBool(obj, 'Reversed')) stepDeg = -stepDeg;
+      // 2026-12-22（扇叶）：损坏/松散 FCStd 里 PolarPattern 不在任何 Body.Group，
+      // BaseFeature=Pad 而 Originals=AdditivePipe（AdditivePipe 自己也挂在
+      // BaseFeature=Pad 下，且不在 Body.Group 中）。FreeCAD 重算后 PolarPattern
+      // 只含 k=1..occ-1 的旋转副本（不含 k=0 原件，也不含独立 base）；常规
+      // Body 内特征阵列仍走 cad.circularPattern 路径，已有大量 MATCH 依赖它。
+      const polBaseLink = propLink(obj, 'BaseFeature');
+      const inAnyBody = docObjects?.some((o) =>
+        o.type === 'PartDesign::Body' && propLinkList(o, 'Group').includes(obj.name)) ?? false;
+      const originalsShareBase = polBaseLink !== undefined && polPlan.originals.length > 0 &&
+        polPlan.originals.every((o) => {
+          const orig = docObjects?.find((x) => x.name === o.name);
+          return orig !== undefined && propLink(orig, 'BaseFeature') === polBaseLink;
+        });
+      if (!inAnyBody && originalsShareBase && polPlan.originals.every((o) => o.additive)) {
+        const rawLen = Math.hypot(axisInfo.axis[0], axisInfo.axis[1], axisInfo.axis[2]);
+        const ax: [number, number, number] = rawLen > 1e-12
+          ? [axisInfo.axis[0] / rawLen, axisInfo.axis[1] / rawLen, axisInfo.axis[2] / rawLen]
+          : [0, 0, 1];
+        const center = axisInfo.at;
+        const rotVec = (v: readonly number[], ang: number): [number, number, number] => {
+          const s = Math.sin(ang), c = Math.cos(ang);
+          const dot = ax[0] * v[0]! + ax[1] * v[1]! + ax[2] * v[2]!;
+          const cross: [number, number, number] = [
+            ax[1] * v[2]! - ax[2] * v[1]!,
+            ax[2] * v[0]! - ax[0] * v[2]!,
+            ax[0] * v[1]! - ax[1] * v[0]!,
+          ];
+          return [
+            v[0]! * c + cross[0] * s + ax[0] * dot * (1 - c),
+            v[1]! * c + cross[1] * s + ax[1] * dot * (1 - c),
+            v[2]! * c + cross[2] * s + ax[2] * dot * (1 - c),
+          ];
+        };
+        const calls: CadCall[] = [];
+        const rotCopyVars: string[] = [];
+        for (let oi = 0; oi < polPlan.originals.length; oi++) {
+          const toolVar = polPlan.originals[oi]!.toolVar;
+          for (let k = 1; k < occ; k++) {
+            const ang = k * stepDeg * DEG_TO_RAD;
+            const s = Math.sin(ang / 2), c = Math.cos(ang / 2);
+            const q: [number, number, number, number] = [ax[0] * s, ax[1] * s, ax[2] * s, c];
+            const rc = rotVec(center, ang);
+            const pos: [number, number, number] = [center[0] - rc[0], center[1] - rc[1], center[2] - rc[2]];
+            const cv = `${out}__rot${oi}_${k}`;
+            calls.push({
+              out: cv, op: 'cad.place', source: obj.name, inputs: [toolVar],
+              params: { rotation: q, position: pos },
+            });
+            rotCopyVars.push(cv);
+          }
+        }
+        let acc = rotCopyVars[0]!;
+        for (let i = 1; i < rotCopyVars.length; i++) {
+          const nv = i === rotCopyVars.length - 1 ? out : `${out}__acc${i}`;
+          calls.push({
+            out: nv, op: 'cad.union', source: obj.name,
+            inputs: [acc, rotCopyVars[i]!], params: {},
+          });
+          acc = nv;
+        }
+        return {
+          kind: 'translated',
+          chainComplete: true,
+          reason: 'polar-pattern-loose-exclude-identity',
+          calls,
+        };
+      }
       // 第 5 槽 `center` = 轴线上一点（缺省原点）。PolarPattern 的 Axis
       // 可以是**偏移**的 datum line（bench：7f1816e911 DatumLine001 @
       // y=92.91、b463e06803 @ y=-80），只传方向会把副本绕原点转，

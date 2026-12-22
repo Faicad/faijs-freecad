@@ -3429,3 +3429,53 @@ describe('S5 电磁线圈: Draft Array 极阵列 Fuse=false 逐副本 compound',
     }
   });
 });
+
+describe('S5 扇叶: 松散 PolarPattern 排除恒等原件（FreeCAD 重算口径）', () => {
+  function linkProp(name: string, target: string): [string, FcstdProperty] {
+    return [name, {
+      name, type: 'App::PropertyLink', tagName: 'Property',
+      children: [{ name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: target } }],
+      valueText: '', attributes: {},
+    }];
+  }
+  function linkListProp(name: string, targets: readonly string[]): [string, FcstdProperty] {
+    return [name, {
+      name, type: 'App::PropertyLinkList', tagName: 'Property',
+      children: [{
+        name: 'LinkList', type: '', tagName: 'LinkList',
+        children: targets.map((value) => ({
+          name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value },
+        })),
+        valueXml: '', valueText: '', attributes: { count: String(targets.length) },
+      }],
+      valueText: '', attributes: {},
+    }];
+  }
+  const pad = obj('PartDesign::Pad', 'Pad', []);
+  const pipe = obj('PartDesign::AdditivePipe', 'AdditivePipe', [
+    linkProp('BaseFeature', 'Pad'),
+    prop('Shape', { name: 'Part', attrs: { file: 'AdditivePipe.Shape.brp' } }),
+  ]);
+  const pp = obj('PartDesign::PolarPattern', 'PolarPattern', [
+    linkProp('BaseFeature', 'Pad'),
+    linkListProp('Originals', ['AdditivePipe']),
+    prop('Axis', { name: 'LinkSub', attrs: { value: 'Z_Axis' } }),
+    prop('Angle', { name: 'Float', attrs: { value: '360' } }),
+    prop('Occurrences', { name: 'Integer', attrs: { value: '6' } }),
+  ]);
+
+  it('loose pattern with BaseFeature=original.BaseFeature emits rotations k=1..occ-1 only', () => {
+    const v = translateObject(
+      pp,
+      (dep) => (dep === 'AdditivePipe' ? 'AdditivePipe' : dep === 'Pad' ? 'Pad' : undefined),
+      [pad, pipe, pp],
+    );
+    expect(v).toMatchObject({ kind: 'translated', reason: 'polar-pattern-loose-exclude-identity' });
+    if (v.kind === 'translated') {
+      expect(v.calls.filter((c) => c.op === 'cad.place')).toHaveLength(5);
+      expect(v.calls.filter((c) => c.op === 'cad.union')).toHaveLength(4);
+      expect(v.calls.some((c) => c.op === 'cad.circularPattern')).toBe(false);
+      expect(v.calls[v.calls.length - 1]).toMatchObject({ out: 'PolarPattern', op: 'cad.union' });
+    }
+  });
+});
