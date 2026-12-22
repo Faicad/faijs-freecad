@@ -3483,6 +3483,36 @@ describe('S6 keys: MultiFuse 静态过滤负体积操作数', () => {
       expect(v.calls[0]!.inputs).toEqual(['A', 'B']);
     }
   });
+
+  it('imports the frozen Shape when a single-operand MultiFuse has one (100)', () => {
+    const o = multiFuse('Fusion', ['Extrude']);
+    o.properties.set('Shape', {
+      name: 'Shape', type: 'Part::PropertyPartShape', tagName: 'Property',
+      children: [{ name: 'Part', type: '', tagName: 'Part', children: [], valueXml: '', valueText: '', attributes: { file: 'PartShape8.brp' } }],
+      valueText: '', attributes: {},
+    });
+    const v = translateObject(
+      o, dep, undefined, new Set(['Fusion']), undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+    );
+    expect(v).toMatchObject({ kind: 'translated', reason: 'shape-asset: multifuse-single-operand' });
+    if (v.kind === 'translated') {
+      expect(v.calls[0]!.op).toBe('cad.import_brep');
+      expect(v.calls[0]!.params).toEqual({ asset: 'PartShape8' });
+      // 操作数仍登记为被消费，避免上游形状被 lower() 误判为 truth root。
+      expect(v.calls[0]!.docConsumes).toEqual(['Extrude']);
+    }
+  });
+
+  it('falls back to compound-of-one when a single-operand MultiFuse has no .brp member', () => {
+    const v = translateObject(
+      multiFuse('Fusion', ['Extrude']), dep, undefined, new Set(['Fusion']),
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined,
+    );
+    expect(v).toMatchObject({ kind: 'translated', reason: 'multifuse-single-operand identity (compound-of-one)' });
+    if (v.kind === 'translated') expect(v.calls[0]!.op).toBe('cad.compound');
+  });
 });
 
 describe('S5 电磁线圈: Draft Array 极阵列 Fuse=false 逐副本 compound', () => {

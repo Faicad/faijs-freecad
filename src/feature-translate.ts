@@ -3036,7 +3036,21 @@ export function translateObject(
         }
         return { kind: 'preserved-only', reason: 'multifuse-negative-solid-only' };
       }
+      // P1.2 (2026-12-22, fixtures/library 100): 「单操作数 = 恒等」只是意图，
+      // 保存态 `.Shape` 才是事实。100 的 `Fusion = MultiFuse([Extrude])` 里
+      // Extrude.Shape（PartShape7：11 solids / 161.25）与 Fusion.Shape
+      // （PartShape8：7 solids / 153.2018）并不一致——操作数的缓存是陈旧的，
+      // truth 直读 `o.Shape`，故有冻结资产时按 shape-asset 忠实承接；只有
+      // 确实没有 .brp 成员时才退回 compound-of-one 恒等发射。
       if (shapes.length === 1 && inputs[0] !== undefined) {
+        const singleFrozen = shapeBrpFile(obj);
+        if (singleFrozen && shapeCarriers?.has(obj.name)) {
+          return {
+            kind: 'translated',
+            reason: 'shape-asset: multifuse-single-operand',
+            calls: [shapeAssetCall(obj, singleFrozen)],
+          };
+        }
         return {
           kind: 'translated',
           reason: 'multifuse-single-operand identity (compound-of-one)',
