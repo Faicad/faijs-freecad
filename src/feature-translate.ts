@@ -2799,11 +2799,15 @@ export function translateObject(
         return { kind: 'baked', reason: 'mirroring-missing-normal' };
       }
       const normal = normalize3(normalRaw);
-      // FreeCAD mirrors across the plane through (Base + Placement translation)
-      // — Placement here is a pure translation in all corpus samples; the
-      // plane point is Base shifted by it.
-      const [px, py, pz] = placementPos(obj);
-      const at = [base[0]! + px, base[1]! + py, base[2]! + pz] as [number, number, number];
+      // FC 语义（FeatureMirrored/Mirroring::execute）：镜像面就是过 `Base`、
+      // 法向 `Normal` 的平面，**不含**对象自身 Placement；Placement 由特征
+      // 外部统一施加（codegen M8.3 的 `cad.place`）。旧实现把 Placement 平移
+      // 也加进 `at`，于是同一个平移被算两遍：005 Part__Mirroring010
+      // Base=(0,0,0)/Normal=+Y/Placement y=140，Fillet010 y∈[-10,0]，真值
+      // 镜像+place 后 y∈[140,150]，候选却是 [420,430]（worst 0.1414，唯一
+      // 失配 solid，体积/面积全对）。全语料侧证：所有 MATCH 样本的
+      // `cad.mirror` at 都是 [0,0,0]，两个非零 at（140/150）全在 MISMATCH。
+      const at = [base[0]!, base[1]!, base[2]!] as [number, number, number];
       return {
         kind: 'translated',
         calls: [{

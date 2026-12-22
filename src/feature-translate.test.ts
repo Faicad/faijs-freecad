@@ -208,8 +208,12 @@ describe('P5 Part::Mirroring', () => {
     if (v.kind !== 'translated') return;
     expect(v.calls[0]!.op).toBe('cad.mirror');
     expect(v.calls[0]!.inputs).toEqual(['Fillet007']);
-    // normal normalized; plane point = Base + Placement translation
-    expect(v.calls[0]!.params).toMatchObject({ normal: [0, 1, 0], at: [0, 190, 0] });
+    // normal normalized; plane point = Base ONLY. The object's own Placement
+    // (Py=190) must NOT be folded into `at`: codegen applies it separately via
+    // `cad.place`, so folding it here double-translates (fixtures/library 005:
+    // Fillet010 y∈[-10,0] mirrored about +Y then placed +140 → truth y∈[140,150],
+    // old code produced [420,430], worst 0.1414).
+    expect(v.calls[0]!.params).toMatchObject({ normal: [0, 1, 0], at: [0, 0, 0] });
   });
 
   it('bakes with explicit reason when Source is missing', () => {
