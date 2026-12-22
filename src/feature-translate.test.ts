@@ -3327,3 +3327,64 @@ describe('S5 65-34: oblique Pad UpToLast 静态冻结（L3′）', () => {
     if (v.kind === 'translated') expect(v.calls[0]!.op).toBe('cad.extrude');
   });
 });
+
+describe('S6 keys: MultiFuse 静态过滤负体积操作数', () => {
+  function linkListProp(name: string, targets: readonly string[]): [string, FcstdProperty] {
+    return [name, {
+      name, type: 'App::PropertyLinkList', tagName: 'Property',
+      children: [{
+        name: 'LinkList', type: '', tagName: 'LinkList',
+        children: targets.map((value) => ({
+          name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value },
+        })),
+        valueXml: '', valueText: '', attributes: { count: String(targets.length) },
+      }],
+      valueText: '', attributes: {},
+    }];
+  }
+  function multiFuse(name: string, targets: readonly string[]): FcstdObject {
+    return obj('Part::MultiFuse', name, [linkListProp('Shapes', targets)]);
+  }
+  const dep = (name: string): string | undefined => name;
+  function translateWithNegatives(o: FcstdObject, negatives: ReadonlySet<string>) {
+    return translateObject(
+      o, dep,
+      undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined,
+      negatives,
+    );
+  }
+
+  it('filters a negative-volume operand and keeps remaining union (two positives)', () => {
+    const v = translateWithNegatives(multiFuse('Fusion', ['Extrude002', 'Connect003_solid', 'Tool']), new Set(['Connect003_solid']));
+    expect(v).toMatchObject({ kind: 'translated', reason: 'multifuse-filter-negative-solid' });
+    if (v.kind === 'translated') {
+      expect(v.calls[0]!.op).toBe('cad.union');
+      expect(v.calls[0]!.inputs).toEqual(['Extrude002', 'Tool']);
+    }
+  });
+
+  it('emits compound-of-one when filtering leaves a single positive operand', () => {
+    const v = translateWithNegatives(multiFuse('Fusion', ['Connect003_solid', 'Extrude002']), new Set(['Connect003_solid']));
+    expect(v).toMatchObject({ kind: 'translated', reason: 'multifuse-filter-negative-solid:single-operand' });
+    if (v.kind === 'translated') {
+      expect(v.calls[0]!.op).toBe('cad.compound');
+      expect(v.calls[0]!.inputs).toEqual(['Extrude002']);
+      expect(v.calls[0]!.params).toEqual({ members: ['Extrude002'] });
+    }
+  });
+
+  it('degrades to preserved-only when every operand is negative', () => {
+    const v = translateWithNegatives(multiFuse('Fusion', ['BadA', 'BadB']), new Set(['BadA', 'BadB']));
+    expect(v).toMatchObject({ kind: 'preserved-only', reason: 'multifuse-negative-solid-only' });
+  });
+
+  it('leaves normal all-positive MultiFuse as cad.union', () => {
+    const v = translateWithNegatives(multiFuse('Fusion', ['A', 'B']), new Set());
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls[0]!.op).toBe('cad.union');
+      expect(v.calls[0]!.inputs).toEqual(['A', 'B']);
+    }
+  });
+});
