@@ -775,10 +775,14 @@ export function generateModel(
       }
       const closedContours = drawing.contours.filter((c) => c.closed);
       const openContours = drawing.contours.filter((c) => !c.closed);
+      // bwbpt10-b Clone2D005: 真值里它是未被消费的独立 Wire root（Shape 无 FACE）。
+      // closed contour 默认发 face 会多出一块平面面积（123648 vs 123354）；独立根
+      // 且源 Shape 无面时按 wire 发，和真值 Wire 口径一致。
+      const standaloneWire = drawing.wireOnly === true && !resolveDocumentRoots(doc).consumed.has(name);
       // One part per emitted shape: the closed group (one face / face-compound),
       // then one wire per open contour.
       const parts: { contours: DraftDrawing['contours']; as?: 'wire' }[] = [];
-      if (closedContours.length > 0) parts.push({ contours: closedContours });
+      if (closedContours.length > 0) parts.push({ contours: closedContours, ...(standaloneWire ? { as: 'wire' as const } : {}) });
       for (const c of openContours) parts.push({ contours: [c], as: 'wire' });
       const draftCalls: CadCall[] = [];
       // A single part IS the object; two or more are compounded under its name.

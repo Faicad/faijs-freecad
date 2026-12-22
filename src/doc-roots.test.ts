@@ -71,18 +71,25 @@ describe('resolveDocumentRoots', () => {
     expect(g.roots.has('Origin')).toBe(false);
   });
 
-  it('DocumentObjectGroup has a Shape in FC 1.1: consumes Group members, and is consumed by its container (轴线.FCStd)', () => {
+  it('DocumentObjectGroup: 只有被 GeometryPython 引用（运行期有 Shape）才消费成员；未引用的 GrExplode 不消费 (轴线 vs 投影曲面示例)', () => {
     const g = resolveDocumentRoots(docOf(
       { type: 'Part::FeaturePython', name: 'Axis001', properties: new Map() },
       { type: 'Part::FeaturePython', name: 'Line', properties: new Map() },
       { type: 'App::DocumentObjectGroup', name: 'Group', properties: new Map([['Group', linkList('Group', ['Axis001'])]]) },
       { type: 'App::GeometryPython', name: 'BuildingPart', properties: new Map([['Group', linkList('Group', ['Group'])]]) },
     ));
-    expect(NON_CONSUMING_TYPES.has('App::DocumentObjectGroup')).toBe(false);
     expect(g.consumed.has('Axis001')).toBe(true);
     expect(g.consumed.has('Group')).toBe(true);
     expect(g.consumed.has('Line')).toBe(false);
     expect(g.roots.has('Line')).toBe(true);
+
+    const tq = resolveDocumentRoots(docOf(
+      { type: 'Part::FeaturePython', name: 'Slice_child0', properties: new Map() },
+      { type: 'App::DocumentObjectGroup', name: 'GrExplode_Slice', properties: new Map([['Group', linkList('Group', ['Slice_child0'])]]) },
+    ));
+    expect(tq.consumed.has('Slice_child0')).toBe(false);
+    expect(tq.roots.has('Slice_child0')).toBe(true);
+    expect(tq.roots.has('GrExplode_Slice')).toBe(false);
   });
 
   it('empty document yields empty graph', () => {

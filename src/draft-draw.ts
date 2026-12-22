@@ -63,6 +63,7 @@ import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { memberText, type FcstdArchive } from './unpack.js';
 import type { FcstdObject } from './document.js';
 import { shapeBrpFile } from './external-geo.js';
+import { invertApplyPlacement, type Placement } from './placement.js';
 
 /** Tessellation deflection (mm) for the per-edge fallback path. */
 const DRAFT_DEFLECTION = 0.01;
@@ -190,6 +191,8 @@ export interface DraftContour {
 /** The rebuilt drawing of one Draft object: one contour per wire. */
 export interface DraftDrawing {
   contours: DraftContour[];
+  /** Source Shape carries no FACE (wire/edge-only drafting object). */
+  wireOnly?: boolean;
 }
 
 /** The kernel surface this module reads (declared structurally: occt-wasm types are heavy). */
@@ -651,14 +654,16 @@ export function isDraft2DObject(obj: FcstdObject): boolean {
  * @param wf - the kernel wireframe payload.
  * @returns the edge polylines, each with at least two distinct points.
  */
-function edgePolylines(wf: { points: Float32Array; edgeGroups: number[] }): Point2[][] {
+function edgePolylines(wf: { points: Float32Array; edgeGroups: number[] }, mapPoint: PointMapper): Point2[][] {
   const polylines: Point2[][] = [];
   for (let g = 0; g * 3 + 1 < wf.edgeGroups.length; g++) {
     const g0 = wf.edgeGroups[g * 3]!;
     const n = Math.floor(wf.edgeGroups[g * 3 + 1]! / 3);
     if (n < 2) continue;
     const pts: Point2[] = [];
-    for (let p = 0; p < n; p++) pts.push([wf.points[g0 + p * 3]!, wf.points[g0 + p * 3 + 1]!]);
+    for (let p = 0; p < n; p++) {
+      pts.push(mapPoint(wf.points[g0 + p * 3]!, wf.points[g0 + p * 3 + 1]!, wf.points[g0 + p * 3 + 2]!));
+    }
     // Collapse consecutive repeats so a zero-length edge cannot anchor the walk.
     const deduped = pts.filter(
       (pt, i) => i === 0 || Math.hypot(pt[0] - pts[i - 1]![0], pt[1] - pts[i - 1]![1]) > 1e-9,
@@ -668,13 +673,33 @@ function edgePolylines(wf: { points: Float32Array; edgeGroups: number[] }): Poin
   return polylines;
 }
 
+/** Map a kernel (world-space, placement applied) point into the drawing's 2D frame. */
+type PointMapper = (x: number, y: number, z: number) => Point2;
+
+const XY_MAPPER: PointMapper = (x, y) => [x, y];
+
+/**
+ * Map kernel points (world-space, BREP `Locations` applied) back into a Draft
+ * object's own 2D drawing frame. Without a placement the XY projection is used.
+ *
+ * @param placement - the object's placement (identity / undefined ⇒ plain XY).
+ * @returns a mapper returning local `(x, y)` for the drawing.
+ */
+export function draftPointMapper(placement?: Placement): (x: number, y: number, z: number) => Point2 {
+  if (!placement) return XY_MAPPER;
+  return (x, y, z) => {
+    const local = invertApplyPlacement(placement, [x, y, z]);
+    return [local[0], local[1]];
+  };
+}
+
 /** Read one edge as an analytic `DraftEdge`, or undefined when it is unreadable. */
-function readEdge(kernel: DraftKernel, edge: number): DraftEdge | undefined {
+function readEdge(kernel: DraftKernel, edge: number, mapPoint: PointMapper = XY_MAPPER): DraftEdge | undefined {
   let kind: string;
   let params: { first: number; last: number };
-  let p0: { x: number; y: number };
-  let p1: { x: number; y: number };
-  let pm: { x: number; y: number };
+  let p0: { x: number; y: number; z: number };
+  let p1: { x: number; y: number; z: number };
+  let pm: { x: number; y: number; z: number };
   try {
     kind = kernel.curveType(edge);
     params = kernel.curveParameters(edge);
@@ -684,8 +709,8 @@ function readEdge(kernel: DraftKernel, edge: number): DraftEdge | undefined {
   } catch {
     return undefined;
   }
-  const a: Point2 = [p0.x, p0.y];
-  const b: Point2 = [p1.x, p1.y];
+  const a: Point2 = mapPoint(p0.x, p0.y, p0.z);
+  const b: Point2 = mapPoint(p1.x, p1.y, p1.z);
 
   if (kind === 'line') {
     if (Math.hypot(b[0] - a[0], b[1] - a[1]) <= 0) return undefined;
@@ -706,7 +731,7 @@ function readEdge(kernel: DraftKernel, edge: number): DraftEdge | undefined {
       // builder's own two-half-arc split).
       const t1 = kernel.curvePointAtParam(edge, params.first + (params.last - params.first) / 3);
       const t2 = kernel.curvePointAtParam(edge, params.first + (2 * (params.last - params.first)) / 3);
-      const circ = circumcircle(a, [t1.x, t1.y], [t2.x, t2.y]);
+      const circ = circumcircle(a, mapPoint(t1.x, t1.y, t1.z), mapPoint(t2.x, t2.y, t2.z));
       if (circ) {
         const a0 = Math.atan2(a[1] - circ.cy, a[0] - circ.cx);
         const s0 = arcPoint(circ.cx, circ.cy, circ.radius, a0);
@@ -720,7 +745,7 @@ function readEdge(kernel: DraftKernel, edge: number): DraftEdge | undefined {
         };
       }
     } else {
-      const arc = arcSegment(a, [pm.x, pm.y], b);
+      const arc = arcSegment(a, mapPoint(pm.x, pm.y, pm.z), b);
       if (arc) return { a, b, segments: [arc] };
       return { a, b, segments: [lineSegment(a, b)] };
     }
@@ -741,7 +766,10 @@ function readEdge(kernel: DraftKernel, edge: number): DraftEdge | undefined {
     }
     if (nr && nr.poles.length >= 6) {
       const poles: number[] = [];
-      for (let i = 0; i + 2 < nr.poles.length; i += 3) poles.push(nr.poles[i]!, nr.poles[i + 1]!);
+      for (let i = 0; i + 2 < nr.poles.length; i += 3) {
+        const pt = mapPoint(nr.poles[i]!, nr.poles[i + 1]!, nr.poles[i + 2]!);
+        poles.push(pt[0], pt[1]);
+      }
       return {
         a,
         b,
@@ -771,7 +799,7 @@ function readEdge(kernel: DraftKernel, edge: number): DraftEdge | undefined {
   // tessellate THIS edge only, never the whole object.
   let segs: DraftSegment[] = [];
   try {
-    const polylines = edgePolylines(kernel.wireframe(edge, DRAFT_DEFLECTION));
+    const polylines = edgePolylines(kernel.wireframe(edge, DRAFT_DEFLECTION), mapPoint);
     const line = polylines[0];
     if (line) {
       // `wireframe` may hand the run back against the curve's own direction.
@@ -804,9 +832,18 @@ function readEdge(kernel: DraftKernel, edge: number): DraftEdge | undefined {
  *
  * @param obj - the Draft 2D object.
  * @param archive - the FCStd container (to read the .brp member).
+ * @param placement - the object's placement when its stored Shape carries the
+ *   location baked in (FreeCAD writes a `Locations` block in the .brp); points
+ *   are mapped back into the drawing's own 2D frame before reading `(x, y)` so
+ *   the emitted `sketchOnPlane` plane re-applies the placement exactly once
+ *   (bwbpt10-b Clone2D005: a YZ-plane ellipse otherwise read as global (x, y)).
  * @returns the rebuilt drawing, or undefined when the object has no readable shape.
  */
-export async function extractDraftDrawing(obj: FcstdObject, archive: FcstdArchive): Promise<DraftDrawing | undefined> {
+export async function extractDraftDrawing(
+  obj: FcstdObject,
+  archive: FcstdArchive,
+  placement?: Placement,
+): Promise<DraftDrawing | undefined> {
   const brpFile = shapeBrpFile(obj);
   if (!brpFile) return undefined;
   const brp = memberText(archive, brpFile);
@@ -817,6 +854,15 @@ export async function extractDraftDrawing(obj: FcstdObject, archive: FcstdArchiv
     shape = kernel.fromBREP(brp);
   } catch {
     return undefined;
+  }
+  const mapPoint: PointMapper = draftPointMapper(placement);
+  let wireOnly = false;
+  try {
+    const faces = kernel.getSubShapes(shape, 'face');
+    wireOnly = faces.length === 0;
+    for (const f of faces) kernel.release(f);
+  } catch {
+    wireOnly = false;
   }
   const contours: DraftContour[] = [];
   const collect = (handle: number): void => {
@@ -829,7 +875,7 @@ export async function extractDraftDrawing(obj: FcstdObject, archive: FcstdArchiv
     const pieces: DraftEdge[] = [];
     for (const edge of edges) {
       try {
-        const piece = readEdge(kernel, edge);
+        const piece = readEdge(kernel, edge, mapPoint);
         if (piece) pieces.push(piece);
       } catch {
         // One unreadable edge must not lose the object's other contours.
@@ -867,5 +913,5 @@ export async function extractDraftDrawing(obj: FcstdObject, archive: FcstdArchiv
   } finally {
     kernel.release(shape);
   }
-  return contours.length > 0 ? { contours } : undefined;
+  return contours.length > 0 ? { contours, ...(wireOnly ? { wireOnly: true } : {}) } : undefined;
 }

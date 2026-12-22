@@ -29,6 +29,7 @@ import {
   arcSegment,
   chainDraftEdges,
   circumcircle,
+  draftPointMapper,
   draftTolerance,
   isDraft2DObject,
   lineSegment,
@@ -503,4 +504,11 @@ describe('DraftSplineSegment (A2 exact-curve emission)', () => {
     expect(r.first).toBeCloseTo(0.2, 12);
     expect(r.last).toBeCloseTo(0.8, 12);
   });
-});
+  it('draftPointMapper 把 BREP 世界坐标还原回草图局部 2D（bwbpt10-b Clone2D005：YZ 平面）', () => {
+    // local (x,y) -> global: x'=-65.5, y'=localX, z'=localY（绕 (1,1,1) 轴 120°）
+    const map = draftPointMapper({ p: [-65.5, 0, 0], q: [0.5, 0.5, 0.5, 0.5] });
+    const [u, v] = map(-65.5, 15.6, 132.1544);
+    expect(u).toBeCloseTo(15.6, 6);
+    expect(v).toBeCloseTo(132.1544, 6);
+    expect(draftPointMapper(undefined)(1, 2, 3)).toEqual([1, 2]);
+  });});

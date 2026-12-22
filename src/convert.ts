@@ -437,22 +437,6 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     }
   }
 
-  // A1 (2026-09-29): rebuild Draft drawing objects (`Part::Part2DObjectPython`)
-  // from their frozen Shape .brp geometry — each wire is re-emitted as a
-  // `ProfileLoop` and placed by `cad.sketchOnPlane` (see codegen.ts / draft-draw.ts).
-  // The superseded `cad.draw` pen-chain emission was removed.
-  const draftDrawings = new Map<string, DraftDrawing>();
-  for (const obj of doc.value.objects) {
-    if (!isDraft2DObject(obj)) continue;
-    if (!obj.properties.get('Shape')?.children[0]?.attributes['file']) continue; // no frozen shape → not drawable
-    try {
-      const d = await extractDraftDrawing(obj, unpacked.value);
-      if (d) draftDrawings.set(obj.name, d);
-    } catch {
-      // leave unbuilt — the object falls through to its previous handling
-    }
-  }
-
   // M4/M5: translate + codegen
   // H3: attachment-resolved placements — an attached sketch's stored Placement
   // is recomputed by FreeCAD from Support ∘ AttachmentOffset; resolve the chain
@@ -462,6 +446,22 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   const objectsByName = new Map(doc.value.objects.map((o) => [o.name, o]));
   for (const obj of doc.value.objects) {
     placements.set(obj.name, effectivePlacement(obj, placements, objectsByName));
+  }
+
+  // A1 (2026-09-29): rebuild Draft drawing objects (`Part::Part2DObjectPython`)
+  // from their frozen Shape .brp geometry — each wire is re-emitted as a
+  // `ProfileLoop` and placed by `cad.sketchOnPlane` (see codegen.ts / draft-draw.ts).
+  // The superseded `cad.draw` pen-chain emission was removed.
+  const draftDrawings = new Map<string, DraftDrawing>();
+  for (const obj of doc.value.objects) {
+    if (!isDraft2DObject(obj)) continue;
+    if (!obj.properties.get('Shape')?.children[0]?.attributes['file']) continue; // no frozen shape → not drawable
+    try {
+      const d = await extractDraftDrawing(obj, unpacked.value, placements.get(obj.name));
+      if (d) draftDrawings.set(obj.name, d);
+    } catch {
+      // leave unbuilt — the object falls through to its previous handling
+    }
   }
   // H7: objects whose Shape is stored as a ZIP .brp member (pure-Shape
   // carriers, e.g. Part::Feature) — collected from the archive members so the

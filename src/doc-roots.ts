@@ -49,9 +49,10 @@ export const NON_CONSUMING_TYPES: ReadonlySet<string> = new Set([
   // annotation / metadata / 表格 / 网格：无 Shape 语义
   'App::Annotation', 'App::TextDocument', 'App::MeasureDistance', 'Measure::MeasureLength',
   'Image::ImagePlane', 'Mesh::Feature', 'Spreadsheet::Sheet', 'App::VarSet',
-  // 注意：App::DocumentObjectGroup 不在此列——FreeCAD 1.1 的文档对象组有运行时
-  // Shape（Group 成员的 compound，实测 轴线.FCStd：Group E=2 L=303000），它消费
-  // Group 成员，自身又被 GeometryPython 容器对象消费（真值因此只剩 Line 一条边）。
+  // 注意：App::DocumentObjectGroup 默认无 Shape（不消费、不作根，如 投影曲面示例
+  // 的 GrExplode_*）；只有当它被 App::GeometryPython 容器引用时才在运行期获得
+  // _Part_ShapeCache/Shape（轴线.FCStd 的 Group：E=2，消费 Axis001/Axis002），
+  // 由 resolveDocumentRoots 里的 provider 特判处理，不放进静态集合。
 ]);
 
 /** 文档对象属性链接图。 */
@@ -77,7 +78,6 @@ function isNonConsuming(type: string): boolean {
 export function resolveDocumentRoots(doc: FcstdDocument): DocRootGraph {
   const known = new Set(doc.objects.map((o) => o.name));
   const outgoing = new Map<string, Set<string>>();
-  const consumed = new Set<string>();
   for (const obj of doc.objects) {
     const refs = new Set<string>();
     for (const prop of obj.properties.values()) {
@@ -88,12 +88,31 @@ export function resolveDocumentRoots(doc: FcstdDocument): DocRootGraph {
       }
     }
     outgoing.set(obj.name, refs);
-    if (isNonConsuming(obj.type)) continue;
-    for (const r of refs) consumed.add(r);
+  }
+  // App::GeometryPython（BuildingPart）会把 Group 链接的 DocumentObjectGroup
+  // 当作几何提供者：运行期该 Group 才获得 Shape（_Part_ShapeCache）并消费其
+  // Group 成员。未被 GeometryPython 引用的 DocumentObjectGroup 无 Shape 属性。
+  const groupProviders = new Set<string>();
+  for (const obj of doc.objects) {
+    if (obj.type !== 'App::GeometryPython') continue;
+    for (const r of outgoing.get(obj.name) ?? []) {
+      const target = doc.objects.find((o) => o.name === r);
+      if (target?.type === 'App::DocumentObjectGroup') groupProviders.add(r);
+    }
+  }
+  const actsAsConsumer = (obj: (typeof doc.objects)[number]): boolean => {
+    if (isNonConsuming(obj.type)) return false;
+    if (obj.type === 'App::DocumentObjectGroup' && !groupProviders.has(obj.name)) return false;
+    return true;
+  };
+  const consumed = new Set<string>();
+  for (const obj of doc.objects) {
+    if (!actsAsConsumer(obj)) continue;
+    for (const r of outgoing.get(obj.name) ?? []) consumed.add(r);
   }
   const roots = new Set<string>();
   for (const obj of doc.objects) {
-    if (!isNonConsuming(obj.type) && !consumed.has(obj.name)) roots.add(obj.name);
+    if (actsAsConsumer(obj) && !consumed.has(obj.name)) roots.add(obj.name);
   }
   return { outgoing, consumed, roots };
 }
