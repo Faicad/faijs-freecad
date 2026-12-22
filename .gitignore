@@ -8,3 +8,4 @@ ci.log
 .atomcode
 .arts
 **/__pycache__
+fixtures/bench/.homegraph/
