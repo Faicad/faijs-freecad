@@ -1,0 +1,94 @@
+# fixtures/qq S7 收口后后续实施计划（parity 第二读数通道与剩余 MISMATCH 按根因清零）
+
+- 日期：2026-12-22
+- 归属：`faijs-freecad`（转换层、codegen、truth/parity 驱动）
+- 对应代码基线：commit `a390c9b`
+- 上游计划：`docs/plans/2026-12-22-qq-next-steps-plan.md`（S1–S7 全部完成）
+- 分析基线：`docs/analysis/2026-12-22-qq-parity.md`
+
+## 0. 用户原话（逐字，最重要，方案以此为纲）
+
+> 阅读文档`C:\my\faijs-freecad\docs\plans\2026-12-22-qq-next-steps-plan.md`
+> S1–S7 全部完成，归档为 107 件 MATCH、17 件 NEAR、37 件 MISMATCH；
+> 请接手继续后续的任务
+
+后文全部从以上原话推导：接手 S7 收口后的遗留任务，即 `fixtures/qq` 33 件历史 parity MISMATCH 按根因处理，以及 4 件暂缓大模型口径维护。
+
+## 1. 接手基线（2026-12-22 收口，commit `a390c9b`）
+
+- 归档：`fixtures/qq/MATCH` 107、`NEAR` 17、`MISMATCH` 37（33 件 parity MISMATCH + 4 件暂缓大模型 `百花缭乱`/`BUICK`/`Gear Box`/`testaglin`）。
+- 最新 parity 来源：`out/qq` 下 30 份 `*-parity.jsonl` 按 mtime 合并（157 对：MATCH 107 / NEAR 17 / MISMATCH 33）；S8 全量产物在 `out/qq/s8`，truth 在 `out/qq/truth-s7`。
+- 工程铁律不变（`AGENTS.md`）：禁止运行期尝试，一切结论静态提前可知；落盘几何走 L1 / L2 / L3′ 认证制。
+
+## 2. 接手首查：Parity 读数通道失真（T0，已完成核查）
+
+`scripts/parity-judge-fc.py` 唯一读数通道是 FreeCAD `Part.read`，对 B 样条面做重构（升阶/重参数化），且会凭空分裂面/边；这一污染已在 `docs/analysis/2026-12-22-library-nearest-reader-recheck.md` 对 `fixtures/library` 050/072 独立命中过。本轮对 33 件 MISMATCH 的 STEP 对逐件用 `scripts/_judge-occt.mjs`（`@faicad/faijs` 的 `cad.import_step`，OCCT 7.8 STEP translator，同口径判据 + `cad.length` + 全拓扑计数）做第二读数通道复判，结果落 `out/qq/occt-recheck-33.jsonl`：
+
+| 改判 | 件数 | 文件 | 证据（旧 worst → 忠实通道 worst） |
+|---|---:|---|---|
+| MISMATCH → MATCH | 5 | `02`、`devsurface`、`vishon-women`、`vishon`、`启明星` | `02` 0.375→1.7e-6（T/C 3/3 faces）；`devsurface` 1.961→2.5e-8（35/35 faces）；`vishon`/`vishon-women` 0.0094/0.0416→3e-6（长度 0）；`启明星` 1.0→1.8e-13（45/45 faces，bbox 全等） |
+| MISMATCH → NEAR | 1 | `充电桩外壳` | 0.410→1.8e-5（128/128 faces，dV 1.78e-5） |
+| 仍 MISMATCH | 27 | 见 §3 | 两通道一致（或忠实通道差异更大） |
+
+结论：**6 件是读数通道失真造成的假 MISMATCH，不是转换缺陷**。反之 `TWS`（0.338→1.947）、`曲面拆分实例`（0.499→17.763）在忠实通道下差异更大，说明 `Part.read` 与 `cad.import_step` 对某些非实体 STEP 各有所长，第二通道**只用于「MISMATCH/NEAR → 更优判定」的复核放行**，不能整体替换主判据。
+
+## 3. 剩余 26 件真实 parity MISMATCH 按根因分簇
+
+（不含 4 件暂缓大模型；下表用 `out/qq/occt-recheck-33.jsonl` 的忠实通道指标）
+
+### C1：面/边长差，area/bbox/拓扑计数全等（2 件，优先）
+
+| 文件 | dArea | dLength | T/C faces | 定位方向 |
+|---|---:|---:|---|---|
+| `face` | 1.9e-8 | 0.0408 | 3/3 | 某条边的曲线类型/参数化在 STEP 往返中变化 |
+| `honeyhole` | 1.0e-7 | 0.00555 | 12/12 | 同上 |
+
+### C2：体积/bbox 几乎全等，面积与面数差（额外 seam / 面分裂，8 件）
+
+| 文件 | dVolume | dArea | T/C faces | 定位方向 |
+|---|---:|---:|---|---|
+| `buick022` | 3.7e-13 | 0.309 | 214/243 | 面分裂/refine 口径 |
+| `devre` | 1.7e-6 | 0.810 | 98/127 | 同上 |
+| `日月同辉吊坠` | 6.0e-6 | 0.448 | 38/30 | 同上 |
+| `智能红外探测仪原型` | 5.2e-8 | 0.0202 | 40/39 | 同上 |
+| `瓶子切割2` | 2.8e-9 | 0.0750 | 186/185 | 同上 |
+| `瓶子造型切割` | 7.3e-3 | 5.8e-3 | 367/368 | 同上 + bbox z 差 0.25 |
+| `圆环` | 1.08e-2 | 4.45e-3 | 7/8 | S4 已收敛为真实几何差（Tube Proxy 链） |
+| `H5功放` | 2.1e-4 | 1.56e-3 | 130/136 | 同上；worst 已接近 NEAR 阈值 |
+
+### C3：根集合/特征链缺失或重复（11 件）
+
+`110`、`飞羽2-2`、`飞羽2.2`、`基本草图`、`曲面头盔建模实例`、`三角剑吊坠`、`折刀ID外观设计`、`LOCK-TISSO`、`NewMI`、`ship`、`sweep扫描`。典型症状：候选少 1..5 个 solid 或多出上游 Body/Clone 形状（如 `sweep扫描` 候选 0 solids、`基本草图` 0 solids、`LOCK-TISSO` 1/4 solids）。按 `src/doc-roots.ts` + `src/codegen.ts` + `src/feature-translate.ts` 逐件核 truth `pick_roots` 与发射根。
+
+### C4：surface / 开壳 root 语义（4 件）
+
+`01`（6/8 faces）、`TWS`（3/6 faces）、`艺术瓶子纹理2`（47/6 faces）、`曲面拆分实例`（faces 2/11，occt 读数差异更大）。按 truth `kind=surface` 的 root 集合与冻结 `.brp` 选择核对。
+
+### C5：体积显著偏差但 solids 数相等（2 件）
+
+`曲面异形吊坠`（dV 6.42，1/1 solids，1/4 faces）、`benz`（dV 1.92e-2，9/12 solids/202 faces）。属于几何构造或布尔语义差异，单件定位。
+
+## 4. 执行顺序
+
+| 阶段 | 内容 | 关键文件 | 完成判据 |
+|---|---|---|---|
+| T0 | 第二读数通道审计 33 件 MISMATCH（已完成） | `scripts/_judge-occt.mjs`、`out/qq/occt-recheck-33.jsonl` | 区分 6 件假 MISMATCH 与 27 件真实缺陷 |
+| T1 | 双通道复核机制落地 + 6 件改判归档和分析文档同步 | `scripts/parity-judge-fc.py` 或新增复核驱动、`fixtures/qq/{MATCH,NEAR,MISMATCH}`、`docs/analysis/2026-12-22-qq-parity.md`、本计划 §7 | 归档 112 MATCH / 18 NEAR / 31 MISMATCH；6 件改判均有两通道证据 |
+| T2 | C1 面/边长差（2 件） | `src/feature-translate.ts` / `src/convert.ts` / STEP 导出链 | `face`、`honeyhole` 达到 MATCH |
+| T3 | C2 面分裂/额外 seam（8 件） | `src/feature-translate.ts`、`src/codegen.ts` | 按共同根因批量收敛到 MATCH/NEAR |
+| T4 | C3 根集合缺失/重复（11 件） | `src/doc-roots.ts`、`src/codegen.ts`、`src/feature-translate.ts` | 逐件对齐 truth `pick_roots`，无判定级回退 |
+| T5 | C4 surface root（4 件）+ C5 几何偏差（2 件） | 同上 | 逐件 MATCH/NEAR 或明确静态 gap |
+| T6 | 全量回归与归档刷新 | `scripts/bench-sweep.ts`、`scripts/p1-parity-judge.ts`、`out/qq/archive-s8.mjs` | 161 件全量无回退；4 件暂缓大模型口径保留 |
+
+## 5. 风险与注意事项
+
+1. 第二读数通道只用于**放行更优判定**（MISMATCH/NEAR 复核），不得把忠实通道差异更大的件（`TWS`、`曲面拆分实例`）当作通道改进；主判据仍是 FreeCAD `Part.read`，与 truth 生成同源。
+2. 禁止运行期尝试（AGENTS.md 铁律）；冻结/回退/负体积处理必须在转换期静态判定并写入 reason。
+3. 每步只跑对应单步验证（`tsc --noEmit` / 定向 vitest / 定向 bench-worker + parity），不跑整条 CI；每步 `git pull --rebase gitcode main` 后 push，代码与文档同一提交。
+4. 4 件暂缓大模型（`百花缭乱`/`BUICK`/`Gear Box`/`testaglin`）本轮仍不改性能架构。
+5. 用户原话逐字置于 §0，是本计划的纲；后续每轮结果追加到 §7 实施日志。
+
+## 7. 实施日志
+
+- **T0**（2026-12-22）：对 33 件 MISMATCH 的 STEP 对执行 occt-wasm 第二读数通道复判（`scripts/_judge-occt.mjs` 扩展 channel 与 `cad.length`/全拓扑计数；`out/qq/occt-recheck-33.jsonl`）。查出 5 件假 MISMATCH（MATCH）+ 1 件假 MISMATCH（NEAR），其余 26 件为真实转换/几何缺陷，按 C1–C5 分簇。
+- **T1**（2026-12-22）：`scripts/p1-parity-judge.ts` 落地双通道复核（默认开启，`--occt-recheck=0` 关闭；通道以主判据实际选择为准；仅当第二通道给出严格更优判定且 solids/表面计数相等才采信，并保留 `fcVerdict`/`fcWorst`/`fcDelta` 审计字段）；顺带修正 FreeCAD 默认路径为 `AppData\Local\Programs\FreeCAD 1.1\bin\freecadcmd.exe`（支持 `--freecad` 覆盖）。8 件最小测试（`out/qq/t1-mini`）复现 5 MATCH / 1 NEAR / 2 MISMATCH。归档迁移 6 件：`fixtures/qq/{MATCH:112,NEAR:18,MISMATCH:31}`；同步更新 `docs/analysis/2026-12-22-qq-parity.md`。

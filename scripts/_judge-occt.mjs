@@ -6,17 +6,19 @@
 // 与 050 都被这个失真从 MATCH 推到 NEAR/MISMATCH。faijs 的 `cad.import_step`
 // （OCCT 7.8 STEP translator）是忠实读数，用作裁决的第二通道。
 //
-// 用法：node scripts/_judge-occt.mjs <truth.step> <cand.step>
+// 用法：node scripts/_judge-occt.mjs <truth.step> <cand.step> [channel]
 // stdout 末行：__OCCTJ__<json>
-// 判据与 parity-judge-fc.py 的 solid 通道一致：
-//   worst = max(|dv|/|v|, |dA|/A, |dSize_i|/scale, |dCenter_i|/scale)
+// 判据与 parity-judge-fc.py 逐通道同口径：
+//   solid:    worst = max(|dv|/|v|, |dA|/A, |dSize_i|/scale, |dCenter_i|/scale)
+//   surface:  worst = max(|dA|/A, |dL|/L, |dSize_i|/scale, |dCenter_i|/scale)
+//             MATCH 还需 solids/faces/wires/edges/vertices 计数相等
 //   scale = max(bbox 尺寸, 1e-9)；MATCH worst<=1e-5 且 solids 相等；NEAR <=1e-3。
 import '@faicad/faijs';
 import { executeScript } from '@faicad/faijs/node';
 
-const [truthPath, candPath] = process.argv.slice(2);
+const [truthPath, candPath, channelReq = 'solid'] = process.argv.slice(2);
 if (!truthPath || !candPath) {
-  console.log('__OCCTJ__' + JSON.stringify({ ok: false, error: 'usage: _judge-occt.mjs <truth.step> <cand.step>' }));
+  console.log('__OCCTJ__' + JSON.stringify({ ok: false, error: 'usage: _judge-occt.mjs <truth.step> <cand.step> [channel]' }));
   process.exit(2);
 }
 
@@ -24,9 +26,12 @@ async function readStep(path) {
   const code = `
 const s = cad.import_step({ path: ${JSON.stringify(path)} });
 const nSolid = cad.subShapeCount(s, 'solid');
+const nShell = cad.subShapeCount(s, 'shell');
 const nFace = cad.subShapeCount(s, 'face');
+const nWire = cad.subShapeCount(s, 'wire');
 const nEdge = cad.subShapeCount(s, 'edge');
 const nVertex = cad.subShapeCount(s, 'vertex');
+const sLength = await cad.length(s);
 `;
   const r = await executeScript(code, { measure: true, includeOutputs: true });
   if (r.failedAt) return { ok: false, error: `${r.failedAt.callee}: ${r.failedAt.message}` };
@@ -42,11 +47,14 @@ const nVertex = cad.subShapeCount(s, 'vertex');
     invariants: {
       volume: v.volume,
       area: v.area,
+      length: Number(av.get('sLength') ?? 0),
       bbox: [...min, ...max],
       center: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2],
       com: v.centerOfMass ?? null,
       solids: Number(av.get('nSolid') ?? 0),
+      shells: Number(av.get('nShell') ?? 0),
       faces: Number(av.get('nFace') ?? 0),
+      wires: Number(av.get('nWire') ?? 0),
       edges: Number(av.get('nEdge') ?? 0),
       vertices: Number(av.get('nVertex') ?? 0),
     },
@@ -67,19 +75,40 @@ const csize = [ci.bbox[3] - ci.bbox[0], ci.bbox[4] - ci.bbox[1], ci.bbox[5] - ci
 const scale = Math.max(Math.max(...tsize), 1e-9);
 const dVol = Math.abs(ti.volume - ci.volume) / Math.max(Math.abs(ti.volume), 1e-9);
 const dArea = Math.abs(ti.area - ci.area) / Math.max(Math.abs(ti.area), 1e-9);
+const dLen = Math.abs(ti.length - ci.length) / Math.max(Math.abs(ti.length), Math.abs(ci.length), 1e-9);
 const dSize = tsize.map((s, i) => Math.abs(s - csize[i]) / scale);
 const dCenter = ti.center.map((x, i) => Math.abs(x - ci.center[i]) / scale);
-const worst = Math.max(dVol, dArea, ...dSize, ...dCenter);
+const counts = ['solids', 'shells', 'faces', 'wires', 'edges', 'vertices'];
+const countsEqual = counts.every((k) => ti[k] === ci[k]);
 const solidsEqual = ti.solids === ci.solids;
-const verdict = worst <= 1e-5 && solidsEqual ? 'MATCH' : worst <= 1e-3 && solidsEqual ? 'NEAR' : 'MISMATCH';
+let worst, matchOk, nearOk, delta;
+if (channelReq === 'surface' || channelReq === 'annotation') {
+  worst = Math.max(dArea, dLen, ...dSize, ...dCenter);
+  matchOk = worst <= 1e-5 && solidsEqual && countsEqual;
+  nearOk = worst <= 1e-3 && solidsEqual;
+  delta = { volume: null, area: dArea, length: dLen, size: dSize, center: dCenter, counts: Object.fromEntries(counts.map((k) => [k, [ti[k], ci[k]]])) };
+} else if (channelReq === 'sketch2d') {
+  worst = Math.max(dLen, ...dSize, ...dCenter);
+  matchOk = worst <= 1e-5;
+  nearOk = worst <= 1e-3;
+  delta = { volume: null, area: dArea, length: dLen, size: dSize, center: dCenter, counts: Object.fromEntries(counts.map((k) => [k, [ti[k], ci[k]]])) };
+} else {
+  worst = Math.max(dVol, dArea, ...dSize, ...dCenter);
+  matchOk = worst <= 1e-5 && solidsEqual;
+  nearOk = worst <= 1e-3 && solidsEqual;
+  delta = { volume: dVol, area: dArea, length: dLen, size: dSize, center: dCenter };
+}
+const verdict = matchOk ? 'MATCH' : nearOk ? 'NEAR' : 'MISMATCH';
 
 console.log('__OCCTJ__' + JSON.stringify({
   ok: true,
   reader: 'occt-wasm',
+  channel: channelReq,
   verdict,
   worst,
   solids_equal: solidsEqual,
+  counts_equal: countsEqual,
   truth: ti,
   candidate: ci,
-  delta: { volume: dVol, area: dArea, size: dSize, center: dCenter },
+  delta,
 }, null, 0));

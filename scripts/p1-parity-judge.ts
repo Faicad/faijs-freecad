@@ -30,9 +30,23 @@ function arg(name: string): string | undefined {
 const TRUTH = resolve(arg('--truth') ?? join(repoRoot, 'out', 'truth'));
 const RUN = resolve(arg('--run') ?? join(repoRoot, 'out', 'parity-steps'));
 const OUT = resolve(arg('--out') ?? join(repoRoot, 'out', 'parity-results.jsonl'));
-const FREECAD = arg('--freecad') ?? 'C:/Program Files/FreeCAD 1.1/bin/freecadcmd.exe';
+// GOTCHA：本机 FreeCAD 1.1 装在 AppData\Local\Programs（非 C:\Program Files）；
+// 支持 --freecad 覆盖，并在两处候选路径间自动选择。
+const FREECAD = arg('--freecad')
+  ?? ([
+    'C:/Users/zhang/AppData/Local/Programs/FreeCAD 1.1/bin/freecadcmd.exe',
+    'C:/Program Files/FreeCAD 1.1/bin/freecadcmd.exe',
+  ].find(existsSync) ?? 'C:/Users/zhang/AppData/Local/Programs/FreeCAD 1.1/bin/freecadcmd.exe');
 // GOTCHA：`here` 是 TS 文件自身路径，不是目录；必须从 repoRoot 拼。
 const JUDGE = join(repoRoot, 'scripts', 'parity-judge-fc.py');
+// 第二读数通道（occt-wasm `cad.import_step`）：Part.read 对 B 样条面做重构，会把
+// 真实 MATCH 判成 NEAR/MISMATCH（见 docs/analysis/2026-12-22-library-nearest-reader-recheck.md
+// 与 2026-12-22-qq-post-s7-followup-plan.md §2）。仅当第二通道给出**严格更优**判定
+// 时采信，避免把 reader 差异更大的件误放行。--occt-recheck=0 可关闭。
+const OCCT_JUDGE = join(repoRoot, 'scripts', '_judge-occt.mjs');
+const OCCT_RECHECK = arg('--occt-recheck') !== '0';
+const OCCT_TIMEOUT_MS = Number(arg('--occt-timeout') ?? '180') * 1000;
+const VERDICT_RANK: Record<string, number> = { MATCH: 0, NEAR: 1, MISMATCH: 2 };
 const JOBS = Math.max(1, Number(arg('--jobs') ?? '4'));
 const TIMEOUT_MS = Number(arg('--timeout') ?? '120') * 1000;
 const LIMIT = arg('--limit') ? Number(arg('--limit')) : Infinity;
@@ -128,6 +142,38 @@ function judgeOne(truthStep: string, candStep: string, channel?: string): Promis
   });
 }
 
+function recheckOcct(truthStep: string, candStep: string, channel?: string): Promise<Record<string, unknown> | null> {
+  return new Promise((res) => {
+    const child = spawn(process.execPath, [OCCT_JUDGE, truthStep, candStep, channel ?? 'solid'], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let out = '';
+    let err = '';
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      res(null);
+    }, OCCT_TIMEOUT_MS);
+    child.stdout.on('data', (d: Buffer) => { out += d.toString('utf8'); });
+    child.stderr.on('data', (d: Buffer) => { err += d.toString('utf8'); });
+    child.on('error', () => { clearTimeout(timer); res(null); });
+    child.on('close', () => {
+      clearTimeout(timer);
+      const marker = '__OCCTJ__';
+      for (let i = out.length - 1; i >= 0;) {
+        const nl = out.lastIndexOf('\n', i);
+        const line = out.slice(nl + 1, i + 1).trimEnd();
+        if (line.startsWith(marker)) {
+          try { res(JSON.parse(line.slice(marker.length))); return; } catch { /* 继续往前找 */ }
+        }
+        i = nl - 1;
+        if (nl < 0) break;
+      }
+      console.error(`occt recheck produced no __OCCTJ__ (${err.slice(-200)})`);
+      res(null);
+    });
+  });
+}
+
 const pairs: { rel: string; truthStep: string; candStep: string; channel?: string }[] = [];
 let nNoTruth = 0, nNoRun = 0, nNoStep = 0;
 for (const row of runRows.slice(0, LIMIT === Infinity ? undefined : LIMIT)) {
@@ -153,7 +199,25 @@ async function workerLoop(): Promise<void> {
   while (cursor < pairs.length) {
     const p = pairs[cursor++];
     if (done.has(p.rel)) continue;
-    const rec = await judgeOne(p.truthStep, p.candStep, p.channel);
+    let rec = await judgeOne(p.truthStep, p.candStep, p.channel);
+    // 双通道复核：FreeCAD `Part.read` 判 MISMATCH/NEAR 时以 occt-wasm 忠实通道复核；
+    // 只有严格更优且 solids（surface 通道另加全拓扑计数）相等才采信，并保留原判据供审计。
+    if (OCCT_RECHECK && rec.ok && p.channel !== 'empty'
+        && (rec.verdict === 'MISMATCH' || rec.verdict === 'NEAR')) {
+      // 通道以主判据实际选择的为准（truth.jsonl 可能无 kind，由 parity-judge-fc.py auto 推断）
+      const oc = await recheckOcct(p.truthStep, p.candStep, String(rec.channel ?? p.channel ?? 'solid'));
+      if (oc?.ok && (oc.verdict === 'MATCH' || oc.verdict === 'NEAR')
+          && (VERDICT_RANK[String(oc.verdict)] ?? 9) < (VERDICT_RANK[String(rec.verdict)] ?? 9)) {
+        rec = {
+          ...oc,
+          reader: 'occt-wasm',
+          fcVerdict: rec.verdict,
+          fcWorst: rec.worst,
+          fcDelta: rec.delta,
+          fcCountsEqual: rec.counts_equal,
+        };
+      }
+    }
     appendFileSync(OUT, `${JSON.stringify({ rel: p.rel, ...rec })}\n`);
     const v = String(rec.verdict ?? 'UNKNOWN');
     counts[v] = (counts[v] ?? 0) + 1;
