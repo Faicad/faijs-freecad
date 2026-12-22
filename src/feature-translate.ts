@@ -24,6 +24,17 @@ import type { PartFeatureRebuild } from './rebuild/brep-analytic.js';
 /** FreeCAD 属性角度以「度」序列化；faijs 0.51 起脚本面角度槽基单位是**弧度**。 */
 const DEG_TO_RAD = Math.PI / 180;
 
+/**
+ * pocket-prism 链里 `cad.subtract` 的 BOP Fuzzy 容差（mm）。
+ *
+ * faijs core 缺陷（fixtures/library 016 Feature009 复现）：`cad.subtract(实体, 完全位于其实
+ * 内部的刀体)` 会**静默**返回零体积壳（area 非零、solids 0），既不抛错也不发 W_BOOLEAN_AUTO_
+ * RECOVERED —— 出口体检放过了「有面无体」的结果。同一算式独立执行却给出另一（仍错）体积，即
+ * 结果依赖上下文。显式 `{ fuzzyValue: 1e-6 }` 后实测得到精确几何（016 最终 solid 体积 =
+ * 真值 17738.815…）。faijs 侧 bug 已上报，转换器侧先加稳定化保证交付正确。
+ */
+const POCKET_PRISM_FUZZY = 1e-6;
+
 
 /**
  * One cad-op call in the M4 call plan (lowered to .fai.js by M5).
@@ -2091,7 +2102,9 @@ export function translateObject(
               },
               {
                 out: outVar, op: 'cad.subtract', source: obj.name, inputs: [curVar, toolVar],
-                params: {},
+                // faijs core 布尔静默退化缓解（见 POCKET_PRISM_FUZZY）：合法实体减完全
+                // 内部刀体时会返回零体积壳且不告警；显式 fuzzyValue 走 BOP Fuzzy 得到精确几何。
+                params: { fuzzyValue: POCKET_PRISM_FUZZY },
               },
             );
             curVar = outVar;

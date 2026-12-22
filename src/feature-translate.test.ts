@@ -2800,6 +2800,9 @@ describe('P2-F1 Part::Feature prism rebuild (brep-analytic wiring)', () => {
     expect(cut.op).toBe('cad.subtract');
     expect(cut.out).toBe('Block');
     expect(cut.inputs).toEqual(['Block__pbase', 'Block__ptool_0']);
+    // faijs core subtract 静默退化缓解（016 Feature009）：必须显式 fuzzyValue，
+    // 否则「实体 − 完全内部刀体」会返回零体积壳且无告警。
+    expect(cut.params['fuzzyValue']).toBe(1e-6);
   });
 
   it('rebuilds a Part::MultiCommon through the same wiring (HJC Insert Common family)', () => {
