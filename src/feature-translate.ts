@@ -2670,6 +2670,13 @@ export function translateObject(
     if (invalidDep) {
       return { kind: 'preserved-only', reason: `feature-recompute-failed:invalid-dependency:${invalidDep}` };
     }
+    // 2026-12-22（龙骨扫掠2版）：SubtractivePipe 标记 Touched（dirty）且无
+    // Invalid 链接时，保存态 Shape 是未完成计算的残片（V≈0.046），Body 保存态
+    // Shape 仍等于前一有效特征 Pad；FreeCAD 未采用该 touched 结果。静态保持
+    // preserved-only，让 Body 链头停在 BaseFeature，不导入损坏的冻结 Shape。
+    if (obj.type === 'PartDesign::SubtractivePipe') {
+      return { kind: 'preserved-only', reason: 'feature-recompute-pending:subtractive-pipe' };
+    }
   }
   if (!isWhitelisted(obj.type) && shapeCarriers?.has(obj.name) && obj.properties.has('SubShape')) {
     // The result cache is a real, addressable solid: downstream features
