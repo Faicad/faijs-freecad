@@ -1734,6 +1734,7 @@ export function generateModel(
       if (Array.isArray(m)) for (const x of m) if (typeof x === 'string') refs.push(x);
       return refs;
     };
+    const docGraph = resolveDocumentRoots(doc);
     const mainPending: CadCall[] = [];
     const mainOuts = new Set<string>();
     for (const c of calls) {
@@ -1770,7 +1771,17 @@ export function generateModel(
       const mixed = own === undefined && foreignInBody;
       const touchesMain = c.inputs.some((i) => mainOuts.has(i));
       const staysHome = own !== undefined && bodiesWithGeo.has(own) && !touchesMain;
-      if (staysHome || (b !== undefined && bodiesWithGeo.has(b) && !mixed && !touchesMain && (own === undefined || own === b))) {
+      // A loose call (no own Body) routes into a Body only when it is a
+      // Body-chain/helper call: either its source object belongs to that Body
+      // (chain folds) or it is a synthetic helper whose `out` differs from its
+      // source object (`Loft__sec0`, generated place copies referenced via
+      // JsExpr/params). A loose document feature's own result call
+      // (out === source, e.g. 电磁线圈 Draft Array / Part::Compound consuming
+      // Body001's AdditivePipe) must stay in main — routing it into the Body
+      // lets body DCE drop it and the root never reaches the product compound.
+      const looseBodyHelper = own === undefined &&
+        (memberToBody.get(c.source) === b || c.out !== c.source);
+      if (staysHome || (b !== undefined && bodiesWithGeo.has(b) && !mixed && !touchesMain && (own === undefined ? looseBodyHelper : own === b))) {
         // D4a: when a call stays home (own Body), it lands in ITS OWN Body —
         // not in `b`, which is the input's Body. `b` only governs the loose
         // (no-own) path.
@@ -1783,6 +1794,20 @@ export function generateModel(
         mainOuts.add(c.out);
       }
     }
+    // A loose main call consuming a Body CONTAINER (`Fusion.Base=Body`) is
+    // wired to the module terminal (`<Body>_out`); a loose call consuming an
+    // INTERNAL feature (`Array.Base=AdditivePipe` inside Body001) must keep
+    // the internal var (imported by D4a below) so the Body container itself
+    // stays an unconsumed product root — truth roots are Body001 + Compound.
+    const remapHeadFor = (c: CadCall, ref: string): string => {
+      const term = headToTerminal.get(ref);
+      if (term === undefined) return ref;
+      const refs = docGraph.outgoing.get(c.source);
+      for (const b of bodiesWithGeo) {
+        if (chainVar.get(b) === ref && refs?.has(b)) return term;
+      }
+      return ref;
+    };
     for (const c of mainPending) {
       // plan §3.1 (S4): 文档级消费边落到发射名——`Fusion.Base=Body` /
       // `Compound.Links=[Body]` 的 docConsumes 仍是原始对象名 `Body`，而 main
@@ -1790,9 +1815,9 @@ export function generateModel(
       // 不映射 ⇒ mainConsumed 认不出消费，Body 终端与消费者一起进 compound（2×）。
       mainCalls.push({
         ...c,
-        inputs: c.inputs.map((i) => headToTerminal.get(i) ?? i),
+        inputs: c.inputs.map((i) => remapHeadFor(c, i)),
         ...(c.docConsumes
-          ? { docConsumes: c.docConsumes.map((d) => headToTerminal.get(d) ?? d) }
+          ? { docConsumes: c.docConsumes.map((d) => remapHeadFor(c, d)) }
           : {}),
       });
     }
@@ -2113,11 +2138,6 @@ export function generateModel(
       for (const ref of inputsOf(c)) mainConsumed.add(ref);
       for (const d of c.docConsumes ?? []) mainConsumed.add(d);
     }
-    // plan §3.1 (S4): 文档对象级消费图（truth pick_roots 的静态投影）。只在
-    // 「已发射变量名」层判断会漏掉发生在 Body 模块内部的消费（跨 Body Clone/
-    // BaseFeature）和未经 docConsumes 的属性链接（Python Proxy、中间表面/草图）。
-    // 规则是**只追加排除**：被任意有几何语义的消费者引用过的文档对象不再当 root。
-    const docGraph = resolveDocumentRoots(doc);
     const isMainRoot = (c: CadCall): boolean => {
       if (PROFILE_OPS.has(c.op)) return false;
       // G1-open fallback：开口导线是 path carrier，不是产品 root（未被消费时）。
@@ -2157,6 +2177,29 @@ export function generateModel(
       })
       .map((b) => (singleBody ? 'assembly' : `${b}_out`));
     const productMembers = [...activeBodyTerms, ...mainRoots];
+    // A Body terminal aliases its chain head (`Body001_out = AdditivePipe`). If
+    // a loose root consumes the INTERNAL head (Draft Array Base=AdditivePipe)
+    // while the Body itself is also a truth root, both roots hold the exact
+    // same BREP handle; OCCT compound dedupes identical handle+location pairs
+    // and the Body root vanishes (电磁线圈 51→50 solids). Materialize a distinct
+    // copy for the unconsumed Body terminal via identity placement — geometry
+    // unchanged (parity worst 7e-14) but the duplicate solid is preserved
+    // exactly like FreeCAD truth's Body001 + Compound roots.
+    const rootRefVars = new Set<string>();
+    for (const c of finalMain) for (const ref of renderedRefsOf(c)) rootRefVars.add(ref);
+    const rootPrelude: string[] = [];
+    for (let i = 0; i < productMembers.length; i++) {
+      const term = productMembers[i]!;
+      let head: string | undefined;
+      for (const [h, t] of headToTerminal) {
+        if (t === term) { head = h; break; }
+      }
+      if (head !== undefined && head !== term && rootRefVars.has(head)) {
+        const copyVar = `${term}__rootcopy`;
+        rootPrelude.push(`let ${copyVar} = cad.place(${term}, { rotation: [0,0,0,1], position: [0,0,0] });`);
+        productMembers[i] = copyVar;
+      }
+    }
     // Per-Body terminal imports (always imported when referenced as an input,
     // even if the terminal itself was consumed by a loose root). For a single
     // Body keep the historical unqualified `assembly` binding; the mixed
@@ -2172,10 +2215,19 @@ export function generateModel(
     const mainScan = finalMain.map((c) => `${c.op} ${renderArgs(c)}`).join('\n');
     const mainParams = paramLines(params, mainScan);
     for (const p of mainParams) lines.push(p);
+    const mainKeepVars = fanoutVars(finalMain);
+    const mainKept = new Set<string>();
     for (const c of finalMain) {
+      for (const ref of renderedRefsOf(c)) {
+        if (mainKeepVars.has(ref) && !mainKept.has(ref)) {
+          lines.push(`${ref}.keep();`);
+          mainKept.add(ref);
+        }
+      }
       const id = `s${lines.length - 2 - mainParams.length}`;
       lines.push(`let ${c.out} = ${c.op}(${renderArgs(c)}); // ${id} ${c.source}`);
     }
+    for (const l of rootPrelude) lines.push(l);
     if (productMembers.length > 1) {
       // Multi-Body keeps the historical `assembly` name; a single Body mixed
       // with loose roots names the aggregate `product` to leave the imported
@@ -2210,6 +2262,30 @@ export function generateModel(
  * `crossImports` (D4a) lists foreign var names this Body consumes, each with
  * its owning Body module — emitted as named imports at the top so a call that
  * lives here can reference an internal var defined in another Body file. */
+/** Variables read by more than one consuming call need an explicit script-level
+ * `x.keep();` directive (faijs R-A/R-B consume rule: first read releases the
+ * handle, later reads are E_USE_AFTER_CONSUME). Deliberately instruction-local:
+ * does not change `inputs`/roots bookkeeping, only keeps the handle live. */
+function renderedRefsOf(c: CadCall): string[] {
+  const refs = new Set<string>(c.inputs);
+  const members = c.params?.members;
+  if (Array.isArray(members)) {
+    for (const m of members) if (typeof m === 'string') refs.add(m);
+  }
+  return [...refs];
+}
+
+function fanoutVars(calls: CadCall[]): Set<string> {
+  const counts = new Map<string, number>();
+  for (const c of calls) {
+    if (c.op === 'identity') continue;
+    for (const ref of renderedRefsOf(c)) counts.set(ref, (counts.get(ref) ?? 0) + 1);
+  }
+  const out = new Set<string>();
+  for (const [v, n] of counts) if (n > 1) out.add(v);
+  return out;
+}
+
 function lowerBody(
   calls: CadCall[],
   label: string,
@@ -2228,8 +2304,18 @@ function lowerBody(
   // C1/C2/C4: the parameter block precedes every use.
   const plines = paramLines(params, calls.map((c) => `${c.op} ${renderArgs(c)}`).join('\n'));
   for (const p of plines) lines.push(p);
+  const keepVars = fanoutVars(calls);
+  const kept = new Set<string>();
   const idBase = lines.length;
   for (const call of calls) {
+    if (call.op !== 'identity') {
+      for (const ref of renderedRefsOf(call)) {
+        if (keepVars.has(ref) && !kept.has(ref)) {
+          lines.push(`${ref}.keep();`);
+          kept.add(ref);
+        }
+      }
+    }
     if (call.op === 'identity') {
       // terminal alias: `let <Body>_out = <chain head>;`
       lines.push(`let ${call.out} = ${call.inputs[0]}; // s? ${body} terminal`);
@@ -2510,7 +2596,17 @@ function lower(
   // C1/C2/C4: the parameter block precedes every use.
   const plines = paramLines(params, calls.map((c) => `${c.op} ${renderArgs(c)}`).join('\n'));
   for (const p of plines) lines.push(p);
+  const keepVars = fanoutVars(calls);
+  const kept = new Set<string>();
   for (const call of calls) {
+    if (call.op !== 'identity') {
+      for (const ref of renderedRefsOf(call)) {
+        if (keepVars.has(ref) && !kept.has(ref)) {
+          lines.push(`${ref}.keep();`);
+          kept.add(ref);
+        }
+      }
+    }
     const id = `s${lines.length - 2 - plines.length}`; // statement id sN
     const args = renderArgs(call);
     lines.push(`let ${call.out} = ${call.op}(${args}); // ${id} ${call.source}`);

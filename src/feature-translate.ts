@@ -2473,7 +2473,11 @@ export function translateObject(
         baseObj.type.startsWith('Surface::') ||
         solidlessShapeAssets?.has(baseObj.name) === true
       );
-      if (baseIsSolidless) {
+      // Draft Array Fuse=false（默认）是各刚体副本的 Compound，不是 fused 实体；
+      // 50 副本的 cad.circularPattern 在 WASM 内核会 fuse 挂死（电磁线圈），
+      // 逐副本 cad.place + cad.compound 既忠于 FreeCAD 语义又静态廉价。
+      const fuse = propBool(obj, 'Fuse');
+      if (baseIsSolidless || !fuse) {
         // Draft Array 对非实体 Base（面/壳/草图线）的保存态就是若干刚体副本
         // 的 Compound：cad.circularPattern 只 fuse solids，非实体路径逐副本
         // cad.place 旋转（绕 center 轴），最后 cad.compound。
@@ -2514,7 +2518,7 @@ export function translateObject(
           out: obj.name, op: 'cad.compound', source: obj.name, inputs: members,
           noPositionalArgs: true, params: { members },
         });
-        return { kind: 'translated', calls, reason: 'draft-array-polar-nonsolid' };
+        return { kind: 'translated', calls, reason: baseIsSolidless ? 'draft-array-polar-nonsolid' : 'draft-array-polar-unfused' };
       }
       return {
         kind: 'translated',

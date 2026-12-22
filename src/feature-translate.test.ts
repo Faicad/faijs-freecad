@@ -3388,3 +3388,44 @@ describe('S6 keys: MultiFuse 静态过滤负体积操作数', () => {
     }
   });
 });
+
+describe('S5 电磁线圈: Draft Array 极阵列 Fuse=false 逐副本 compound', () => {
+  function linkProp(name: string, target: string): [string, FcstdProperty] {
+    return [name, {
+      name, type: 'App::PropertyLink', tagName: 'Property',
+      children: [{ name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: target } }],
+      valueText: '', attributes: {},
+    }];
+  }
+  function draftPolar(fuse?: string): FcstdObject {
+    const props: [string, FcstdProperty][] = [
+      prop('ArrayType', { name: 'Integer', attrs: { value: '1' } }),
+      prop('NumberPolar', { name: 'Integer', attrs: { value: '3' } }),
+      prop('Angle', { name: 'Float', attrs: { value: '360' } }),
+      linkProp('Base', 'BaseShape'),
+    ];
+    if (fuse !== undefined) props.push(prop('Fuse', { name: 'Boolean', attrs: { value: fuse } }));
+    return obj('Part::FeaturePython', 'Array', props);
+  }
+  const base = obj('Part::Feature', 'BaseShape', []);
+  const dep = (name: string): string | undefined => name === 'BaseShape' ? 'BaseShape' : undefined;
+
+  it('Fuse=false (default absent): emits place copies + compound, no fused circularPattern', () => {
+    const arr = draftPolar();
+    const v = translateObject(arr, dep, [arr, base], undefined);
+    expect(v).toMatchObject({ kind: 'translated', reason: 'draft-array-polar-unfused' });
+    if (v.kind === 'translated') {
+      expect(v.calls.map((c) => c.op)).toEqual(['cad.place', 'cad.place', 'cad.compound']);
+      expect(v.calls[2]!.params).toEqual({ members: ['BaseShape', 'Array__copy1', 'Array__copy2'] });
+    }
+  });
+
+  it('Fuse=true keeps fused circularPattern path', () => {
+    const arr = draftPolar('true');
+    const v = translateObject(arr, dep, [arr, base], undefined);
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls.map((c) => c.op)).toEqual(['cad.circularPattern']);
+    }
+  });
+});
