@@ -60,7 +60,7 @@ describe('2D/surface/empty 文档产物契约 (modelKind)', () => {
 
   it('轴线: 参考线/轴几何放行为 surface（空 Shape 资产静态降为 preserved-only）', async () => {
     const { res, manifest, main, members } = await convert('轴线.FCStd');
-    expect(res.modelKind satisfies ModelKind).toBe('surface');
+    expect(res.modelKind as ModelKind | undefined).toBe('surface');
     expect(manifest.modelKind).toBe('surface');
     // BuildingPart.Shape.brp 是零拓扑空 compound ⇒ 不发射 import_brep（运行期必炸）
     expect(main).not.toContain('"BuildingPart.Shape"');

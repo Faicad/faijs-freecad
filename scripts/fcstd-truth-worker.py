@@ -47,6 +47,10 @@ def shape_invariants(shape):
     GOTCHA：FreeCAD 的 `Shape.CenterOfMass` 并非所有形状都有——顶点
     （`Part::Vertex`）、纯线框/面复合体（`Part.Compound`）会抛 AttributeError。
     零体积时质心退化为 bbox 中心（对体积无贡献的形状，质心不参与 parity 判据）。
+
+    2026-12-22（plan §2.6）：0-solid 形状的 `volume` 记 None（不可用），不再用
+    有符号体积冒充真值；同时给出 faces/wires/edges/vertices/shells、length、
+    bbox 中心 `center`，供 2D/surface 通道比较。
     """
     vol_total = 0.0
     cx = cy = cz = 0.0
@@ -62,24 +66,36 @@ def shape_invariants(shape):
         cz += c.z * v
         solids += 1
     bb = shape.BoundBox
-    if vol_total <= 1e-12:
-        # 纯面/线框/顶点：整体回退；质心取 bbox 中心，area/volume 如实报 0 量级
-        vol_total = shape.Volume
+    center = [(bb.XMin + bb.XMax) / 2, (bb.YMin + bb.YMax) / 2, (bb.ZMin + bb.ZMax) / 2]
+    if solids > 0 and vol_total > 1e-12:
+        cx /= vol_total
+        cy /= vol_total
+        cz /= vol_total
+        volume = vol_total
+    else:
+        volume = None
         try:
             c = shape.CenterOfMass
             cx, cy, cz = c.x, c.y, c.z
         except Exception:
-            cx, cy, cz = (bb.XMin + bb.XMax) / 2, (bb.YMin + bb.YMax) / 2, (bb.ZMin + bb.ZMax) / 2
-    else:
-        cx /= vol_total
-        cy /= vol_total
-        cz /= vol_total
+            cx, cy, cz = center
+    try:
+        length = float(sum(e.Length for e in shape.Edges))
+    except Exception:
+        length = 0.0
     return {
-        "volume": vol_total,
-        "area": shape.Area,
+        "volume": volume,
+        "area": float(shape.Area),
+        "length": length,
         "bbox": [bb.XMin, bb.YMin, bb.ZMin, bb.XMax, bb.YMax, bb.ZMax],
+        "center": center,
         "com": [cx, cy, cz],
         "solids": solids,
+        "shells": len(shape.Shells),
+        "faces": len(shape.Faces),
+        "wires": len(shape.Wires),
+        "edges": len(shape.Edges),
+        "vertices": len(shape.Vertexes),
     }
 
 
@@ -138,6 +154,29 @@ def pick_roots(doc):
     return [o for o in shape_objs if o.Name not in consumed]
 
 
+def pick_sketch_roots(doc):
+    """plan §2.6：sketch-only 文档（13/Cure/Helloworld4_/main）没有实体根，
+    truth 退到 `Sketcher::SketchObject` 的 Shape（真实边线/线框）——与候选侧
+    `cad.createSketch` 产物同等可判定（STEP 导出 GEOMETRIC_CURVE_SET）。"""
+    out = []
+    for o in doc.Objects:
+        if o.TypeId not in SKETCH_TYPES:
+            continue
+        try:
+            sh = o.Shape
+        except Exception:
+            continue
+        if sh is None or sh.isNull():
+            continue
+        try:
+            if len(sh.Edges) == 0 and len(sh.Vertexes) == 0:
+                continue
+        except Exception:
+            continue
+        out.append(o)
+    return out
+
+
 def drop_cumulative_part_design(entries):
     """遗留（无容器）PartDesign 链：后序根的体积与 bbox 包含前序根时，前序被取代。"""
 
@@ -163,6 +202,28 @@ def drop_cumulative_part_design(entries):
         if not superseded:
             kept.append(e)
     return kept
+
+
+def empty_record(out_step, step_ok=False, step_err="empty document (0 objects)"):
+    return {
+        "ok": True,
+        "kind": "empty",
+        "members": 0,
+        "volume": None,
+        "area": 0.0,
+        "length": 0.0,
+        "bbox": None,
+        "center": None,
+        "com": None,
+        "solids": 0,
+        "shells": 0,
+        "faces": 0,
+        "wires": 0,
+        "edges": 0,
+        "vertices": 0,
+        "roots": [],
+        "step": {"path": out_step, "ok": step_ok, "error": step_err},
+    }
 
 
 def main():
@@ -192,7 +253,26 @@ def main():
         except Exception as e:  # recompute 失败不致命，继续用现有 Shape
             log(f"# recompute warning: {type(e).__name__}: {e}", flush=True)
 
+    # plan §2.6 / §2.5：空文档（0 对象）不报错：结构标记 kind='empty'，
+    # 导出空 compound STEP 供 parity 判「双方为空」。
+    if len(doc.Objects) == 0:
+        step_ok = False
+        step_err = "empty document (0 objects)"
+        try:
+            Part.makeCompound([]).exportStep(out_step)
+            step_ok = exists_nonempty(out_step)
+            step_err = "" if step_ok else "exportStep returned but file missing/empty"
+        except Exception as e:
+            step_err = f"{type(e).__name__}: {e}"
+        rec = empty_record(out_step, step_ok, step_err)
+        log("__TRUTH__" + json.dumps(rec, ensure_ascii=False))
+        return 0
+
     roots = pick_roots(doc)
+    sketch_fallback = False
+    if not roots:
+        roots = pick_sketch_roots(doc)
+        sketch_fallback = len(roots) > 0
     has_container = any(o.TypeId in CONTAINER_TYPES for o in doc.Objects)
     entries = []
     for o in roots:
@@ -205,21 +285,51 @@ def main():
     if not has_container:
         entries = drop_cumulative_part_design(entries)
     if not entries:
-        log("__TRUTH__" + json.dumps({"ok": False, "error": "no readable root shapes"}))
-        return 1
+        # 有对象但没有任何可读形状（例如只含测量/标注对象）：annotation 通道，
+        # 不当错误处理；几何计数全 0。
+        rec = empty_record(out_step, False, "no root shapes (annotation-only document)")
+        kinds = [getattr(o, "TypeId", "") for o in doc.Objects]
+        rec["kind"] = "annotation"
+        rec["roots"] = [{"name": o.Name, "type": getattr(o, "TypeId", "")} for o in doc.Objects[:32]]
+        log("__TRUTH__" + json.dumps(rec, ensure_ascii=False))
+        return 0
 
-    # 复合体聚合（与旧 truth 同口径：体积累加 + 质量加权质心 + 合并 bbox）
-    vol = sum(e["inv"]["volume"] for e in entries)
+    # 复合体聚合（与旧 truth 同口径：体积累加 + 质量加权质心 + 合并 bbox）。
+    # 0-solid：volume=None（不可用），不再用有符号体积冒充真值。
+    solids = sum(e["inv"]["solids"] for e in entries)
+    vol = sum(e["inv"]["volume"] for e in entries if e["inv"]["volume"] is not None) if solids > 0 else None
     area = sum(e["inv"]["area"] for e in entries)
-    com = [sum(e["inv"]["com"][k] * e["inv"]["volume"] for e in entries) / vol for k in range(3)] if vol > 1e-12 \
-        else [0.0, 0.0, 0.0]
+    length = sum(e["inv"]["length"] for e in entries)
     bb = [min(e["inv"]["bbox"][0] for e in entries),
           min(e["inv"]["bbox"][1] for e in entries),
           min(e["inv"]["bbox"][2] for e in entries),
           max(e["inv"]["bbox"][3] for e in entries),
           max(e["inv"]["bbox"][4] for e in entries),
           max(e["inv"]["bbox"][5] for e in entries)]
-    solids = sum(e["inv"]["solids"] for e in entries)
+    center = [(bb[0] + bb[3]) / 2, (bb[1] + bb[4]) / 2, (bb[2] + bb[5]) / 2]
+    if vol is not None and vol > 1e-12:
+        com = [sum((e["inv"]["com"][k] or 0.0) * (e["inv"]["volume"] or 0.0) for e in entries) / vol for k in range(3)]
+    else:
+        com = center
+    faces = sum(e["inv"]["faces"] for e in entries)
+    wires = sum(e["inv"]["wires"] for e in entries)
+    edges = sum(e["inv"]["edges"] for e in entries)
+    vertices = sum(e["inv"]["vertices"] for e in entries)
+    shells = sum(e["inv"]["shells"] for e in entries)
+
+    # 产物类别（与转换侧 product-viability 的 ModelKind 同语义）：
+    # solids>0 ⇒ solid；纯草图根 ⇒ sketch2d；有面/壳/线框 ⇒ surface；
+    # 只有边/点 ⇒ annotation（参考线/轴）。
+    if solids > 0:
+        kind = "solid"
+    elif sketch_fallback:
+        kind = "sketch2d"
+    elif faces > 0 or shells > 0 or wires > 0:
+        kind = "surface"
+    elif edges > 0 or vertices > 0:
+        kind = "annotation"
+    else:
+        kind = "empty"
 
     # STEP 导出（根形状；容器不参与）。
     # GOTCHA：`Import.export(list, path)` 只接受**文档对象**列表，传裸 Shape
@@ -236,12 +346,20 @@ def main():
 
     rec = {
         "ok": True,
+        "kind": kind,
         "members": len(entries),
         "volume": vol,
         "area": area,
+        "length": length,
         "bbox": bb,
+        "center": center,
         "com": com,
         "solids": solids,
+        "shells": shells,
+        "faces": faces,
+        "wires": wires,
+        "edges": edges,
+        "vertices": vertices,
         "roots": [{"name": e["name"], "type": e["type"], "inv": e["inv"]} for e in entries],
         "step": {"path": out_step, "ok": step_ok, "error": step_err},
     }

@@ -77,12 +77,21 @@ if (existsSync(JSONL)) {
 
 interface Rec {
   ok: boolean;
+  /** plan §2.6: 产物类别（solid/surface/sketch2d/annotation/empty），parity 按它选通道 */
+  kind?: 'solid' | 'surface' | 'sketch2d' | 'annotation' | 'empty';
   members?: number;
-  volume?: number;
+  volume?: number | null;
   area?: number;
-  bbox?: number[];
-  com?: number[];
+  length?: number;
+  bbox?: number[] | null;
+  center?: number[] | null;
+  com?: number[] | null;
   solids?: number;
+  shells?: number;
+  faces?: number;
+  wires?: number;
+  edges?: number;
+  vertices?: number;
   roots?: { name: string; type: string }[];
   step?: { path: string; ok: boolean; error: string };
   error?: string;

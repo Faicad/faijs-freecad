@@ -37,15 +37,15 @@ const JOBS = Math.max(1, Number(arg('--jobs') ?? '4'));
 const TIMEOUT_MS = Number(arg('--timeout') ?? '120') * 1000;
 const LIMIT = arg('--limit') ? Number(arg('--limit')) : Infinity;
 
-const truthMap = new Map<string, { ok: boolean; step?: string; error?: string }>();
+const truthMap = new Map<string, { ok: boolean; step?: string; error?: string; kind?: string }>();
 {
   const p = join(TRUTH, 'truth.jsonl');
   if (!existsSync(p)) { console.error(`truth jsonl not found: ${p}`); process.exit(2); }
   for (const line of readFileSync(p, 'utf8').split('\n')) {
     if (!line.trim()) continue;
     try {
-      const r = JSON.parse(line) as { file: string; ok: boolean; step?: string | null; error?: string };
-      truthMap.set(r.file, { ok: r.ok, step: r.step ?? undefined, error: r.error });
+      const r = JSON.parse(line) as { file: string; ok: boolean; step?: string | null; error?: string; kind?: string };
+      truthMap.set(r.file, { ok: r.ok, step: r.step ?? undefined, error: r.error, kind: r.kind });
     } catch { /* 半行丢弃 */ }
   }
 }
@@ -80,10 +80,17 @@ if (existsSync(OUT)) {
   }
 }
 
-function judgeOne(truthStep: string, candStep: string): Promise<Record<string, unknown>> {
+function judgeOne(truthStep: string, candStep: string, channel?: string): Promise<Record<string, unknown>> {
   return new Promise((res) => {
     const child = spawn(FREECAD, [JUDGE], {
-      env: { ...process.env, FAIJS_TRUTH_STEP: truthStep, FAIJS_CAND_STEP: candStep },
+      // plan §2.6：按 truth 记录的 kind（solid/surface/sketch2d/annotation/empty）选通道；
+      // 缺省 auto 由判定器按 STEP 的 solid 计数决定（双方无 solid 且非空 ⇒ surface）。
+      env: {
+        ...process.env,
+        FAIJS_TRUTH_STEP: truthStep,
+        FAIJS_CAND_STEP: candStep,
+        ...(channel ? { FAIJS_CHANNEL: channel } : {}),
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let out = '';
@@ -121,7 +128,7 @@ function judgeOne(truthStep: string, candStep: string): Promise<Record<string, u
   });
 }
 
-const pairs: { rel: string; truthStep: string; candStep: string }[] = [];
+const pairs: { rel: string; truthStep: string; candStep: string; channel?: string }[] = [];
 let nNoTruth = 0, nNoRun = 0, nNoStep = 0;
 for (const row of runRows.slice(0, LIMIT === Infinity ? undefined : LIMIT)) {
   const rel = row.rel ?? row.file;
@@ -135,7 +142,7 @@ for (const row of runRows.slice(0, LIMIT === Infinity ? undefined : LIMIT)) {
   const cand = [join(RUN, candRel), join(RUN, 'steps', candRel)]
     .find((p) => existsSync(p));
   if (!cand) { nNoStep++; continue; }
-  pairs.push({ rel, truthStep: join(TRUTH, 'steps', t.step), candStep: cand });
+  pairs.push({ rel, truthStep: join(TRUTH, 'steps', t.step), candStep: cand, channel: t.kind });
 }
 
 console.log(`pairs=${pairs.length} 无真值=${nNoTruth} 未跑通=${nNoRun} 缺产物=${nNoStep}`);
@@ -146,7 +153,7 @@ async function workerLoop(): Promise<void> {
   while (cursor < pairs.length) {
     const p = pairs[cursor++];
     if (done.has(p.rel)) continue;
-    const rec = await judgeOne(p.truthStep, p.candStep);
+    const rec = await judgeOne(p.truthStep, p.candStep, p.channel);
     appendFileSync(OUT, `${JSON.stringify({ rel: p.rel, ...rec })}\n`);
     const v = String(rec.verdict ?? 'UNKNOWN');
     counts[v] = (counts[v] ?? 0) + 1;
