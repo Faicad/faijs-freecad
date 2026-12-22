@@ -1444,9 +1444,24 @@ export function generateModel(
           progressed = true;
           continue;
         }
+        // G-group（2026-12-22，fixtures/library 050）：FreeCAD 组的 Shape 只
+        // 累加「实体/面」成员的几何——草图成员的 Shape 是线框（Area=0；实测
+        // 050 Grupo011.Shape.area 恰等于其三个实体子件面积之和），不贡献面积。
+        // faijs 的 `cad.createSketch` 返回的却是**面**，一旦把草图变量塞进
+        // `cad.compound`，就会多出真值没有的面：050 的 Sketch026 环形轮廓
+        // （外 450×300 − 内 400×250 = 35000 mm²）经 Grupo011 泄漏进 assembly，
+        // 面积 +34791.6、worst 0.169 → MISMATCH。混合组剔除纯草图成员；整组
+        // 都是草图时保留（2D/草图产品，truth 走 sketch_fallback 通道）。
+        const solidMembers = memberNames.filter(
+          (m) => byName.get(m)?.type !== 'Sketcher::SketchObject',
+        );
+        const effectiveMembers =
+          solidMembers.length > 0 && solidMembers.length < memberNames.length
+            ? solidMembers
+            : memberNames;
         const memberVars: string[] = [];
         let allResolved = true;
-        for (const m of memberNames) {
+        for (const m of effectiveMembers) {
           const r = results.find((rr) => rr.name === m);
           if (!r || r.disposition !== 'translated' || !r.variable) {
             allResolved = false;

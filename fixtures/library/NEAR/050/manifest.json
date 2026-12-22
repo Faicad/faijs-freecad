@@ -5,12 +5,13 @@
     {
       "id": "main",
       "entry": "model/main.fai.js",
-      "label": "048"
+      "label": "050"
     }
   ],
   "source": {
-    "file": "048.FCStd",
+    "file": "050.FCStd",
     "programVersion": "unknown",
     "schemaVersion": 4
-  }
+  },
+  "modelKind": "solid"
 }

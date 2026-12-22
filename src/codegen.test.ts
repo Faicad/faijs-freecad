@@ -2337,6 +2337,67 @@ describe('A1 Draft emission — closed contours are faces, open contours are wir
     expect(r.code).toContain('cad.createSketch');
     expect(r.code).not.toContain('cad.compound');
   });
+
+  // G-group（2026-12-22，fixtures/library 050）：FreeCAD 组 Shape 只累加实体/面
+  // 成员的几何——草图成员的 Shape 是线框（Area=0；实测 050 Grupo011.Shape.area
+  // 恰等于三个实体子件面积之和）。faijs 的 `cad.createSketch` 返回的却是面，
+  // 混进 cad.compound 就多出真值没有的面：050 的 Sketch026 环面 35000 mm² 经
+  // Grupo011 泄漏进 assembly（面积 +34791.6、worst 0.169 → MISMATCH）。
+  it('G-group: drops sketch members from a mixed group compound, keeps them when alone', () => {
+    function groupOf(members: string[]): FcstdObject {
+      const g = simpleObj('App::DocumentObjectGroup', 'Grupo');
+      g.properties.set('Group', {
+        name: 'Group', type: '', tagName: 'Property',
+        children: members.map((m) => ({
+          name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: m },
+        })),
+        valueXml: '', valueText: '', attributes: {},
+      } as never);
+      return g;
+    }
+    const geoms = [
+      { kind: 'line' as const, x1: 0, y1: 0, x2: 10, y2: 0 },
+      { kind: 'line' as const, x1: 10, y1: 0, x2: 10, y2: 10 },
+      { kind: 'line' as const, x1: 10, y1: 10, x2: 0, y2: 10 },
+      { kind: 'line' as const, x1: 0, y1: 10, x2: 0, y2: 0 },
+    ];
+    const doc: FcstdDocument = {
+      objects: [
+        groupOf(['Sketch', 'Box', 'Cyl']),
+        simpleObj('Sketcher::SketchObject', 'Sketch', {}),
+        simpleObj('Part::Box', 'Box'),
+        simpleObj('Part::Cylinder', 'Cyl'),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const r = generateModel(
+      doc, new Map(), NO_CONTOURS, 't',
+      undefined, undefined, undefined, undefined, undefined,
+      new Map([['Sketch', { geoms, constraints: [] }]]),
+    );
+    const grp = r.calls.find((c) => c.op === 'cad.compound' && c.source === 'Grupo');
+    expect(grp, `group compound missing in:\n${r.code}`).toBeDefined();
+    expect(grp!.params!.members).toEqual(['Box', 'Cyl']);
+    // 草图仍被 Group 链接消费（不另作 root 折进 assembly）
+    expect(grp!.docConsumes).toEqual(['Sketch', 'Box', 'Cyl']);
+    expect(r.code).not.toMatch(/cad\.compound\(\{ members: \[[^\]]*Sketch/);
+
+    // 整组都是草图时保留（2D/草图产品通道）
+    const doc2: FcstdDocument = {
+      objects: [groupOf(['Sketch']), simpleObj('Sketcher::SketchObject', 'Sketch', {})],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const r2 = generateModel(
+      doc2, new Map(), NO_CONTOURS, 't',
+      undefined, undefined, undefined, undefined, undefined,
+      new Map([['Sketch', { geoms, constraints: [] }]]),
+    );
+    const grp2 = r2.calls.find((c) => c.op === 'cad.compound' && c.source === 'Grupo');
+    expect(grp2).toBeDefined();
+    expect(grp2!.params!.members).toEqual(['Sketch']);
+  });
 });
 
 // G3-1 (2026-10-06, Yellow_gearmotor_L): a PartDesign fillet/chamfer selects
