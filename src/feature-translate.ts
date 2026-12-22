@@ -1781,7 +1781,34 @@ function planPatternOriginals(
     // L3′ 登记按「一对象一份资产」认证，多份 import 会让先登记的那份失去
     // 覆盖（certifiedAssetFor 单键匹配）——与其发货一份不完整的阵列，不如显式
     // gap（AGENTS.md：映射不了就显式 gap）。
-    const addSubFile = docObjects?.find((o) => o.name === name)
+    // 2026-12-22（007）：PartDesign::Hole 的保存态 AddSubShape 不是实际钻孔
+// 刀体（bb 错位且与 Hole 切除量不符；FreeCAD 重算后亦然）。原件 Hole 的
+// Shape 与 BaseFeature（如 Fillet）的 Shape 都是冻结资产：用
+// `subtract(base.Shape, hole.Shape)` 静态还原被挖掉的刀体（就是那块钻孔
+// 体积），再交给阵列旋转/布尔，避免引用损坏的 AddSubShape 或猜 Hole 参数。
+if (type === 'PartDesign::Hole' && !out.some((p) => p.prelude)) {
+  const holeObj = docObjects?.find((o) => o.name === name);
+  const holeBaseName = holeObj ? propLink(holeObj, 'BaseFeature') : undefined;
+  const holeBaseObj = holeBaseName ? docObjects?.find((o) => o.name === holeBaseName) : undefined;
+  const holeVar = lookupVar?.(name) ?? inputVar(name);
+  const holeAssetFile = holeObj ? shapeBrpFile(holeObj) : undefined;
+  const baseAssetFile = holeBaseObj ? shapeBrpFile(holeBaseObj) : undefined;
+  if (holeBaseObj && holeVar && holeAssetFile && baseAssetFile) {
+    const strip = (f: string): string => f.replace(/^.*[/\\]/, '').replace(/\.brp$/i, '');
+    const idx = out.length;
+    const baseVar = `${obj.name}__holebase${idx}`;
+    const toolVar = `${obj.name}__tool${idx}`;
+    out.push({
+      name, type, additive: false, toolVar,
+      prelude: [
+        { out: baseVar, op: 'cad.import_brep', source: obj.name, inputs: [], params: { asset: strip(baseAssetFile) } },
+        { out: toolVar, op: 'cad.subtract', source: obj.name, inputs: [baseVar, holeVar], params: {} },
+      ],
+    });
+    continue;
+  }
+}
+const addSubFile = docObjects?.find((o) => o.name === name)
       ?.properties.get('AddSubShape')?.children[0]?.attributes['file'];
     if (addSubFile && !out.some((p) => p.prelude)) {
       const asset = addSubFile.replace(/^.*[/\\]/, '').replace(/\.brp$/i, '');
