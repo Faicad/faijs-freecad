@@ -1,0 +1,47 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "日月同辉吊坠"
+    },
+    {
+      "id": "Body",
+      "entry": "model/Body.fai.js",
+      "label": "Body"
+    },
+    {
+      "id": "Body003",
+      "entry": "model/Body003.fai.js",
+      "label": "Body003"
+    },
+    {
+      "id": "Body004",
+      "entry": "model/Body004.fai.js",
+      "label": "Body004"
+    },
+    {
+      "id": "Body005",
+      "entry": "model/Body005.fai.js",
+      "label": "Body005"
+    },
+    {
+      "id": "Body006",
+      "entry": "model/Body006.fai.js",
+      "label": "Body006"
+    },
+    {
+      "id": "Body007",
+      "entry": "model/Body007.fai.js",
+      "label": "Body007"
+    }
+  ],
+  "source": {
+    "file": "日月同辉吊坠.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  },
+  "modelKind": "solid"
+}

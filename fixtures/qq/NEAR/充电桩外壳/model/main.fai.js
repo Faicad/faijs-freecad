@@ -10,5 +10,4 @@ let Slice_child0 = cad.import_brep({ asset: "PartShape6" }); // s6 Slice_child0
 let Slice_child1 = cad.import_brep({ asset: "PartShape7" }); // s7 Slice_child1
 let Offset = cad.import_brep({ asset: "PartShape8" }); // s8 Offset
 let Fillet = cad.import_brep({ asset: "PartShape9" }); // s9 Fillet
-let GrExplode_Slice = cad.compound({ members: [Slice_child0, Slice_child1] }); // s10 GrExplode_Slice
-let assembly = cad.compound({ members: [Fillet, GrExplode_Slice] });
+let assembly = cad.compound({ members: [Slice_child1, Fillet] });

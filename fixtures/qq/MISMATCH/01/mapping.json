@@ -104,11 +104,19 @@
       "name": "BSpline",
       "type": "Part::Part2DObjectPython",
       "disposition": "translated",
-      "reason": "draft-draw(0 closed, 1 open)",
+      "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape3.brp"
       ],
-      "parametricLevel": "rebuilt"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape3.brp",
+        "sha256": "08407313c174bd106275a29d15311180ea99800304ff35c6f555d24cd59fbfe2",
+        "l1Attempt": "Part::Part2DObjectPython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "Sweep",
@@ -185,12 +193,10 @@
     {
       "name": "GrExplode_Slice",
       "type": "App::DocumentObjectGroup",
-      "disposition": "translated",
-      "reason": "group-container",
-      "artifacts": [
-        "model/main.fai.js"
-      ],
-      "parametricLevel": "native"
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
     },
     {
       "name": "Slice_child0",
@@ -232,11 +238,19 @@
       "name": "BSpline001",
       "type": "Part::Part2DObjectPython",
       "disposition": "translated",
-      "reason": "draft-draw(0 closed, 1 open)",
+      "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.fai.js",
+        "assets/PartShape10.brp"
       ],
-      "parametricLevel": "rebuilt"
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape10.brp",
+        "sha256": "a8512d1df2067275fc9e7e90e2b7d530efe68827830943dec87d9fc1997d59db",
+        "l1Attempt": "Part::Part2DObjectPython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
     },
     {
       "name": "Sketch003",
@@ -295,12 +309,10 @@
     {
       "name": "GrExplode_Slice001",
       "type": "App::DocumentObjectGroup",
-      "disposition": "translated",
-      "reason": "group-container",
-      "artifacts": [
-        "model/main.fai.js"
-      ],
-      "parametricLevel": "native"
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
     },
     {
       "name": "Slice001_child0",
