@@ -1,0 +1,270 @@
+{
+  "objects": [
+    {
+      "name": "Chamfer",
+      "type": "Part::Chamfer",
+      "disposition": "translated",
+      "reason": "shape-asset: chamfer-edge-lineage-unresolvable: frozen edge 20 degenerate (vertex count 1) fallback",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape.brp",
+        "sha256": "fd9b0e80e8942da374cbe47ff95ff207d369308371f87ad4a03c3921acb5e5ce",
+        "l1Attempt": "Part::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: frozen edge 20 degenerate (vertex count 1) fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch020",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 2.220446049250313e-16,
+          "loopCount": 2
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch024",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Group003",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Z_Axis287",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XY_Plane287",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "YZ_Plane287",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XY_Plane285",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Y_Axis287",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "X_Axis287",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Cut007",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cut",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Origin287",
+      "type": "App::Origin",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Origin285",
+      "type": "App::Origin",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Cut_solid",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape5.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape5.brp",
+        "sha256": "8ac798bdff267ed072604493d31fe0b63b578d68b97e291c648d61c2a803c3e4",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Pad007",
+      "type": "PartDesign::Pad",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Z_Axis285",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "X_Axis285",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XZ_Plane285",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "YZ_Plane285",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XZ_Plane287",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Y_Axis285",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Body003",
+      "type": "PartDesign::Body",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Body001",
+      "type": "PartDesign::Body",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Cut008001",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/PartShape10.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape10.brp",
+        "sha256": "38ad95e0abc5ed82fce9335d97def686e162fdf10f4cd07abf2ea3fbfae0be51",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Revolution001",
+      "type": "PartDesign::Revolution",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    }
+  ]
+}

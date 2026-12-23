@@ -1,0 +1,22 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "Screw tornillo screwdriver flat  M3x12 "
+    },
+    {
+      "id": "Body002",
+      "entry": "model/Body002.fai.js",
+      "label": "Body002"
+    }
+  ],
+  "source": {
+    "file": "Screw tornillo screwdriver flat  M3x12 .FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  },
+  "modelKind": "solid"
+}

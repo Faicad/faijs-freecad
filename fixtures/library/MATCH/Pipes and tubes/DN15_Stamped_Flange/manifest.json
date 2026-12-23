@@ -1,0 +1,17 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "DN15_Stamped_Flange"
+    }
+  ],
+  "source": {
+    "file": "DN15_Stamped_Flange.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  },
+  "modelKind": "solid"
+}

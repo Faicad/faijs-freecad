@@ -1,0 +1,27 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "Nut Tuerca M3"
+    },
+    {
+      "id": "Body003",
+      "entry": "model/Body003.fai.js",
+      "label": "Body003"
+    },
+    {
+      "id": "Body001",
+      "entry": "model/Body001.fai.js",
+      "label": "Body001"
+    }
+  ],
+  "source": {
+    "file": "Nut Tuerca M3.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  },
+  "modelKind": "solid"
+}

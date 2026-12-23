@@ -1,0 +1,22 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "Sprocket ISO606 simplex 8x3,0 z21"
+    },
+    {
+      "id": "Body",
+      "entry": "model/Body.fai.js",
+      "label": "Body"
+    }
+  ],
+  "source": {
+    "file": "Sprocket ISO606 simplex 8x3,0 z21.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  },
+  "modelKind": "solid"
+}

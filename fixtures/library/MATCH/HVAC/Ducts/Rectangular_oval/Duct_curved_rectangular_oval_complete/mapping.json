@@ -1,0 +1,523 @@
+{
+  "objects": [
+    {
+      "name": "Spreadsheet003",
+      "type": "Spreadsheet::Sheet",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "VarSet",
+      "type": "App::VarSet",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Group001",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Page",
+      "type": "TechDraw::DrawPage",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Template",
+      "type": "TechDraw::DrawSVGTemplate",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Sheet",
+      "type": "TechDraw::DrawViewSpreadsheet",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group002",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Arc",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(0 closed, 1 open)",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Sketch",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch032",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sweep002",
+      "type": "Part::Sweep",
+      "disposition": "translated",
+      "reason": "shape-asset: multi-section-sweep",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/Sweep002.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Sweep002.Shape.brp",
+        "sha256": "b14b9340b5dac947681b298969e591e48667a9eda7aaabdb451796f5a7e9315a",
+        "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: multi-section-sweep)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch034",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sweep003",
+      "type": "Part::Sweep",
+      "disposition": "translated",
+      "reason": "shape-asset: multi-section-sweep",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/Sweep003.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Sweep003.Shape.brp",
+        "sha256": "c411b10ff230911dcd405fa5fe08d989e7fd2f122b329afbf20a78c0ba5fd265",
+        "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: multi-section-sweep)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Cut",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch036",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sweep004",
+      "type": "Part::Sweep",
+      "disposition": "translated",
+      "reason": "shape-asset: multi-section-sweep",
+      "artifacts": [
+        "model/main.fai.js",
+        "assets/Sweep004.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Sweep004.Shape.brp",
+        "sha256": "1ba2d4a68b23a9bb5d665604ffcf64a8166f797360d42119c2c14088b5938b1d",
+        "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: multi-section-sweep)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Cut001",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch038",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 2
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude001",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "View004",
+      "type": "TechDraw::DrawViewPart",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "View",
+      "type": "TechDraw::DrawViewPart",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "View005",
+      "type": "TechDraw::DrawViewPart",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "View006",
+      "type": "TechDraw::DrawViewPart",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "SectionView",
+      "type": "TechDraw::DrawViewSection",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Sketch039",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch040",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch041",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 2
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Text_document",
+      "type": "App::TextDocument",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group003",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Material049",
+      "type": "App::MaterialObjectPython",
+      "disposition": "python-baked",
+      "reason": "python-opaque",
+      "artifacts": []
+    },
+    {
+      "name": "Material050",
+      "type": "App::MaterialObjectPython",
+      "disposition": "python-baked",
+      "reason": "python-opaque",
+      "artifacts": []
+    },
+    {
+      "name": "MaterialContainer001",
+      "type": "App::DocumentObjectGroupPython",
+      "disposition": "python-baked",
+      "reason": "python-opaque",
+      "artifacts": []
+    }
+  ],
+  "params": [
+    {
+      "name": "p_Duct_Opening1_height",
+      "source": "App::VarSet.Property:Duct_curved_rectangular_oval_properties.Duct_Opening1_height"
+    },
+    {
+      "name": "p_Duct_Opening1_horizontal_position",
+      "source": "App::VarSet.Property:Duct_curved_rectangular_oval_properties.Duct_Opening1_horizontal_position"
+    },
+    {
+      "name": "p_Duct_Opening1_vertical_position",
+      "source": "App::VarSet.Property:Duct_curved_rectangular_oval_properties.Duct_Opening1_vertical_position"
+    },
+    {
+      "name": "p_Duct_Opening1_width",
+      "source": "App::VarSet.Property:Duct_curved_rectangular_oval_properties.Duct_Opening1_width"
+    },
+    {
+      "name": "p_Duct_Opening2_diameter",
+      "source": "App::VarSet.Property:Duct_curved_rectangular_oval_properties.Duct_Opening2_diameter"
+    },
+    {
+      "name": "p_Duct_Opening2_distance_between_arcs",
+      "source": "App::VarSet.Property:Duct_curved_rectangular_oval_properties.Duct_Opening2_distance_between_arcs"
+    },
+    {
+      "name": "p_Duct_Opening2_horizontal_position",
+      "source": "App::VarSet.Property:Duct_curved_rectangular_oval_properties.Duct_Opening2_horizontal_position"
+    },
+    {
+      "name": "p_Duct_Opening2_vertical_position",
+      "source": "App::VarSet.Property:Duct_curved_rectangular_oval_properties.Duct_Opening2_vertical_position"
+    },
+    {
+      "name": "p_Duct_Sheet_thickness",
+      "source": "App::VarSet.Property:Duct_curved_rectangular_oval_properties.Duct_Sheet_thickness"
+    },
+    {
+      "name": "p_Flange_Height",
+      "source": "App::VarSet.Property:Duct_curved_rectangular_oval_properties.Flange_Height"
+    },
+    {
+      "name": "p_Flange_Thickness",
+      "source": "App::VarSet.Property:Duct_curved_rectangular_oval_properties.Flange_Thickness"
+    },
+    {
+      "name": "p_Insulation_Thickness",
+      "source": "App::VarSet.Property:Duct_curved_rectangular_oval_properties.Insulation_Thickness"
+    },
+    {
+      "name": "p_Sketch_Diameter",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.Diameter"
+    },
+    {
+      "name": "p_Sketch_Distance_between_arcs",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.Distance_between arcs"
+    },
+    {
+      "name": "p_Sketch032_Width",
+      "source": "Sketcher::SketchObject.Constraint:Sketch032.Width"
+    },
+    {
+      "name": "p_Sketch032_Height",
+      "source": "Sketcher::SketchObject.Constraint:Sketch032.Height"
+    },
+    {
+      "name": "p_Sketch034_Width",
+      "source": "Sketcher::SketchObject.Constraint:Sketch034.Width"
+    },
+    {
+      "name": "p_Sketch034_Height",
+      "source": "Sketcher::SketchObject.Constraint:Sketch034.Height"
+    },
+    {
+      "name": "p_Sketch036_Width",
+      "source": "Sketcher::SketchObject.Constraint:Sketch036.Width"
+    },
+    {
+      "name": "p_Sketch036_Height",
+      "source": "Sketcher::SketchObject.Constraint:Sketch036.Height"
+    },
+    {
+      "name": "p_Sketch038_Width_internal",
+      "source": "Sketcher::SketchObject.Constraint:Sketch038.Width_internal"
+    },
+    {
+      "name": "p_Sketch038_Height_internal",
+      "source": "Sketcher::SketchObject.Constraint:Sketch038.Height_internal"
+    },
+    {
+      "name": "p_Sketch038_Width_external",
+      "source": "Sketcher::SketchObject.Constraint:Sketch038.Width_external"
+    },
+    {
+      "name": "p_Sketch038_Height_external",
+      "source": "Sketcher::SketchObject.Constraint:Sketch038.Height_external"
+    },
+    {
+      "name": "p_Sketch039_Diameter",
+      "source": "Sketcher::SketchObject.Constraint:Sketch039.Diameter"
+    },
+    {
+      "name": "p_Sketch039_Distance_between_arcs",
+      "source": "Sketcher::SketchObject.Constraint:Sketch039.Distance_between arcs"
+    },
+    {
+      "name": "p_Sketch040_Diameter",
+      "source": "Sketcher::SketchObject.Constraint:Sketch040.Diameter"
+    },
+    {
+      "name": "p_Sketch040_Distance_between_arcs",
+      "source": "Sketcher::SketchObject.Constraint:Sketch040.Distance_between arcs"
+    },
+    {
+      "name": "p_Sketch041_Diameter_internal",
+      "source": "Sketcher::SketchObject.Constraint:Sketch041.Diameter_internal"
+    },
+    {
+      "name": "p_Sketch041_Distance_between_arcs",
+      "source": "Sketcher::SketchObject.Constraint:Sketch041.Distance_between arcs"
+    },
+    {
+      "name": "p_Sketch041_Diameter_external",
+      "source": "Sketcher::SketchObject.Constraint:Sketch041.Diameter_external"
+    }
+  ]
+}

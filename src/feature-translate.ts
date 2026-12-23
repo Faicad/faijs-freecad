@@ -1311,18 +1311,28 @@ function normalize3(v: [number, number, number]): [number, number, number] {
 }
 
 /**
- * Read an `App::PropertyLinkSub`: the target object name plus its sub-element
- * names. FreeCAD serializes this as
- * `<LinkSub value="Pad001" count="2"><Sub value="Edge17"/><Sub value="Edge18"/></LinkSub>`.
+ * Read an `App::PropertyLinkSub` / `App::PropertyLinkSubList`: the target object
+ * name plus its sub-element names. FreeCAD serializes a single link as
+ * `<LinkSub value="Pad001" count="2"><Sub value="Edge17"/><Sub value="Edge18"/></LinkSub>`,
+ * while a list (e.g. Sketch.Support in FreeCAD 1.1 - Winch Roll-Vertical) is
+ * `<LinkSubList count="1"><Link obj="Pad" sub="Face3"/></LinkSubList>`.
  */
 function propLinkSub(obj: FcstdObject, name: string): { obj: string; subs: string[] } | undefined {
   const el = obj.properties.get(name)?.children[0];
   if (!el) return undefined;
-  const target = el.attributes['value'];
-  if (!target || target.length === 0) return undefined;
+  let target = el.attributes['value'] ?? el.attributes['obj'];
+  if (!target || target.length === 0) {
+    // LinkSubList wrapper: unwrap the first `<Link obj="X" sub="Y"/>` entry.
+    const first = el.children.find((c) => c.tagName === 'Link' || c.tagName === 'LinkSub');
+    if (!first) return undefined;
+    target = first.attributes['value'] ?? first.attributes['obj'];
+    const sub = first.attributes['sub'];
+    if (target && target.length > 0) return { obj: target, subs: sub ? [sub] : [] };
+    return undefined;
+  }
   const subs: string[] = [];
   for (const sub of el.children) {
-    const v = sub.attributes['value'];
+    const v = sub.attributes['value'] ?? sub.attributes['sub'];
     if (v) subs.push(v);
   }
   return { obj: target, subs };
@@ -3853,11 +3863,18 @@ export function translateObject(
         const symmetric = propBool(obj, 'Symmetric');
         const fwd = lengthFwd ?? 0;
         const revRaw = lengthRev ?? 0;
-        // FreeCAD semantics: Symmetric extrudes LengthFwd on BOTH sides;
-        // Reversed swaps the fwd/rev sides (same magnitudes).
-        const fwdLen = symmetric ? fwd : (reversed ? revRaw : fwd);
-        const revLen = symmetric ? fwd : (reversed ? fwd : revRaw);
-        if (fwdLen > 0 && revLen > 0) {
+        // FreeCAD semantics: Symmetric splits LengthFwd as HALF on each side of
+        // the sketch plane (total extrusion length = LengthFwd, verified on
+        // Doors_windows Extrude039223: LengthFwd=400 + Symmetric=true gives
+        // Z=[-200,200], not [-400,400]); Reversed swaps the sides otherwise.
+        const half = fwd / 2;
+        const fwdLen = symmetric ? half : (reversed ? revRaw : fwd);
+        const revLen = symmetric ? half : (reversed ? fwd : revRaw);
+        // Opposite-sign lengths (e.g. Reversed=true with LengthFwd=5,
+        // LengthRev=-1 - Doors_windows Extrude039431) also emit two parts
+        // that must be unioned into `out`; otherwise downstream consumers
+        // reference an undeclared variable (`_fwd`/`_rev` only).
+        if (fwdLen !== 0 && revLen !== 0) {
           emitExtrude(out, fwdLen, revLen);
           calls.push({ out, op: 'cad.union', source: obj.name, inputs: [`${out}_fwd`, `${out}_rev`], params: {} });
         } else {
@@ -3914,6 +3931,17 @@ export function translateObject(
       const revVar = revSrc ? inputVar(revSrc) : undefined;
       if (!revVar) {
         return { kind: 'baked', reason: revSrc ? `part-revolution-source-baked-upstream:${revSrc}` : 'part-revolution-missing-source' };
+      }
+      // Same static gate as PartDesign::Revolution: a frozen sketch asset is a
+      // raw placeholder (not a solved planar profile), so revolving it yields a
+      // zero-thickness degenerate solid (Doors_windows Revolve001:
+      // volume=-28298). Use the feature's own frozen Shape when present.
+      if (revSrc && frozenSketchNames?.has(revSrc)) {
+        const revFrozen = shapeBrpFile(obj);
+        if (revFrozen) {
+          return { kind: 'translated', calls: [shapeAssetCall(obj, revFrozen)], reason: 'shape-asset: part-revolution-frozen-profile' };
+        }
+        return { kind: 'baked', reason: 'part-revolution-profile-frozen-wire' };
       }
       const axisRaw = propVecXYZ(obj, 'Axis');
       if (!axisRaw || Math.hypot(...axisRaw) <= 0) {
@@ -4796,12 +4824,18 @@ export function translateObject(
       const sweepNonReplayInput =
         (sweepProfile !== undefined && frozenSketchNames?.has(sweepProfile) === true) ||
         (sweepSpine !== undefined && frozenSketchNames?.has(sweepSpine) === true) ||
-        (sweepSpineSub !== undefined &&
-          sweepSpineSub.subs.length > 0 &&
-          sweepSpineObj !== undefined &&
-          sweepSpineObj.type !== 'Sketcher::SketchObject') ||
+        // Any explicit sub-edge selection is dropped when the emitted call
+        // passes the whole base sketch/feature as the spine. A subset (e.g.
+        // Kitchen_cabinet_base Sweep001: Sketch022 Edge4/3/2 = open U path
+        // out of 8 edges) sweeps the wrong wire/face; the frozen Shape is the
+        // exact reference. Previously the SketchObject case was excluded.
+        (sweepSpineSub !== undefined && sweepSpineSub.subs.length > 0) ||
         sweepProfObj?.type === 'Part::FeaturePython' ||
         sweepSpineObj?.type === 'Part::FeaturePython' ||
+        // Sweeping a section along a Part::Helix (threads; Screw M3x12)
+        // exercises a kernel path whose volume/section solve drifts from
+        // FreeCAD (18.61 vs 36.25 mm3) - take the frozen Shape statically.
+        sweepSpineObj?.type === 'Part::Helix' ||
         sweepSpineObj?.type === 'Part::Feature';
       if (sweepNonReplayInput) {
         const sweepFrozen = shapeBrpFile(obj);

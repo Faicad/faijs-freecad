@@ -1,0 +1,50 @@
+{
+  "objects": [
+    {
+      "name": "Sketch071",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Revolution",
+      "type": "PartDesign::Revolution",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
+    }
+  ],
+  "params": [
+    {
+      "name": "p_Sketch071_B_2",
+      "source": "Sketcher::SketchObject.Constraint:Sketch071.B/2"
+    },
+    {
+      "name": "p_Sketch071_h",
+      "source": "Sketcher::SketchObject.Constraint:Sketch071.h"
+    },
+    {
+      "name": "p_Sketch071_Hf",
+      "source": "Sketcher::SketchObject.Constraint:Sketch071.Hf"
+    },
+    {
+      "name": "p_Sketch071_Hb",
+      "source": "Sketcher::SketchObject.Constraint:Sketch071.Hb"
+    }
+  ]
+}

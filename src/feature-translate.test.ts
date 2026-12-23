@@ -853,7 +853,7 @@ describe('M4.6 Pad/Pocket', () => {
     expect(v).toMatchObject({ kind: 'baked', reason: 'extrusion-taper-unsupported' });
   });
 
-  it('GOTCHA: symmetric new-format Extrusion unions fwd+rev prisms of LengthFwd each', () => {
+  it('GOTCHA: symmetric new-format Extrusion splits LengthFwd in half on each side and unions the two prisms', () => {
     const ext = obj('Part::Extrusion', 'Ext', [
       prop('Base', { name: 'Link', attrs: { value: 'Sketch' } }),
       prop('LengthFwd', { name: 'Float', attrs: { value: '20' } }),
@@ -864,8 +864,9 @@ describe('M4.6 Pad/Pocket', () => {
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
       expect(v.calls).toHaveLength(3);
-      expect(v.calls[0]!.literals).toEqual([[0, 0, 20]]);
-      expect(v.calls[1]!.literals).toEqual([[0, 0, -20]]);
+      // FreeCAD symmetric extrusion: total length LengthFwd split ±LengthFwd/2.
+      expect(v.calls[0]!.literals).toEqual([[0, 0, 10]]);
+      expect(v.calls[1]!.literals).toEqual([[0, 0, -10]]);
       expect(v.calls[2]!.op).toBe('cad.union');
     }
   });

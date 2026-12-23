@@ -976,9 +976,18 @@ export function generateModel(
       // 已有的帧（不发 place）。
       const ownPlacementIgnored =
         obj.type.startsWith('PartDesign::') && obj.type !== 'PartDesign::Body';
+      const ownPl = ownPlacementIgnored ? undefined : placements?.get(name);
+      const sketchPl = sketchIsSketchObj && sketchLink !== undefined ? placements?.get(sketchLink) : undefined;
+      // Part::Extrusion owns a real Placement (unlike PartDesign features whose
+      // feature Placement is ignored): FreeCAD transforms the sketch by its own
+      // frame, extrudes in the sketch frame, then applies the Extrusion's
+      // Placement. Without composing both, Sketch-identity + Extrude-P=(0,0,900)
+      // (Doors Extrude039244/Extrude039375) stayed at z=0 and downstream Cut
+      // tools missed. Keep the old sketch-authoritative rule for PartDesign.
       const pl =
-        (sketchIsSketchObj ? placements?.get(sketchLink) : undefined) ??
-        (ownPlacementIgnored ? undefined : placements?.get(name));
+        obj.type === 'Part::Extrusion'
+          ? (ownPl && sketchPl ? composePlacement(ownPl, sketchPl) : (sketchPl ?? ownPl))
+          : (sketchPl ?? ownPl);
       // GOTCHA (H13 REVISED three times: 2026-09-26, C2 2026-10-01,
       // P1-C 2026-12-19): shape-asset .brp members SOMETIMES embed the
       // Placement in their Locations header (TO92, Beds Section) and sometimes
@@ -1161,7 +1170,8 @@ export function generateModel(
                 ? c
                 : undefined;
             })();
-      if (lastVar && pl && !isIdentityPlacement(pl) && !isPrePlaced && !sketchCarriesFrame && reorientVar) {
+      const placePl = obj.type === 'Part::Extrusion' && sketchCarriesFrame ? ownPl : pl;
+      if (lastVar && placePl && !isIdentityPlacement(placePl) && !isPrePlaced && (!sketchCarriesFrame || obj.type === 'Part::Extrusion') && reorientVar) {
         // C4: neutralise the double-applied translation BEFORE the placed copy is
         // built, so `cad.place` is the single authority for the Placement.
         if (bakedAtCall) (bakedAtCall.params as Record<string, unknown>).pnt = [0, 0, 0];
@@ -1175,7 +1185,7 @@ export function generateModel(
         const rv = emitVar(`${name}__place`);
         const placeCall: CadCall = {
           out: rv, op: 'cad.place', source: name, inputs: [cur],
-          params: { rotation: [...pl.q], position: [...pl.p] },
+          params: { rotation: [...placePl.q], position: [...placePl.p] },
         };
         if (featureIsSubtractive && subCall && cutVar) {
           // Re-orient the CUT only: retarget the subtract's tool input at the
@@ -1544,12 +1554,65 @@ export function generateModel(
         'App::DocumentObjectGroup', 'App::Part', 'App::PartGroup', 'App::LinkGroup',
         'PartDesign::Body', 'App::Link',
       ]);
-      const shapedNames = visibleNames.filter(
-        (m) => byName.get(m)?.properties.has('Shape') || carrierTypes.has(byName.get(m)!.type),
-      );
-      const carriers = shapedNames.length > 0 ? shapedNames : visibleNames;
+      // Static classification of a member's runtime Shape contribution
+      // (FreeCAD 1.1): DocumentObjectGroup.Shape is the compound of its
+      // visible shape-carrying members; groups whose visible members are only
+      // metadata (Spreadsheet/Text/Material/VarSet) or sketch-only have no
+      // solid/surface payload and must not block/leak into the parent group.
+      // Chair (Group286 -> Group248 solid + Group292 sketch-only + 7 metadata
+      // groups) previously failed to resolve because every DocumentObjectGroup
+      // counted as a carrier even when its runtime Shape was null/empty.
+      const metadataTypes = new Set([
+        'Spreadsheet::Sheet', 'App::VarSet', 'App::TextDocument', 'App::Annotation',
+        'App::MeasureDistance', 'Measure::MeasureLength', 'App::MaterialObjectPython',
+        'App::MaterialObject', 'App::DocumentObjectGroupPython',
+      ]);
+      const runtimeMemberKind = (name: string, stack = new Set<string>()): 'solid' | 'sketch' | 'none' => {
+        const o = byName.get(name);
+        if (!o) return 'none';
+        if (o.type === 'Sketcher::SketchObject') return 'sketch';
+        // App::FeaturePython (e.g. Part::Section) has a Shape member but is
+        // NOT a Part::Feature-family object, so FreeCAD's DocumentObjectGroup
+        // Shape cache ignores it (Kitchen Group002 only visible member
+        // Section001 -> no runtime group Shape; Section stays a root).
+        if (o.type === 'App::FeaturePython') return 'none';
+        // 0-byte / missing Shape .brp ⇒ FreeCAD runtime o.Shape is null; such a
+        // member contributes nothing to a parent group's compound and must not
+        // block group emission (Doors_windows Prop/Prop001… inside Group242).
+        if (brokenShapeAssets?.has(name)) return 'none';
+        if (carrierTypes.has(o.type)) {
+          if (o.type === 'PartDesign::Body' || o.type === 'App::Link') return 'solid';
+          if (stack.has(name)) return 'none';
+          stack.add(name);
+          let kind: 'solid' | 'sketch' | 'none' = 'none';
+          for (const m of groupMemberNames(o)) {
+            const mo = byName.get(m);
+            if (!mo || !isObjectVisible(mo)) continue;
+            const k = runtimeMemberKind(m, stack);
+            if (k === 'solid') { kind = 'solid'; break; }
+            if (k === 'sketch') kind = 'sketch';
+          }
+          stack.delete(name);
+          return kind;
+        }
+        if (o.properties.has('Shape')) return 'solid';
+        if (metadataTypes.has(o.type)) return 'none';
+        // Unit tests / hand-built docs may omit the Shape property on Part
+        // primitives; treat any remaining non-metadata object as geometry.
+        return 'solid';
+      };
+      const shapedNames = visibleNames.filter((m) => runtimeMemberKind(m) !== 'none');
+      if (shapedNames.length === 0) {
+        // Every visible member is metadata / broken-shape / a group with no
+        // visible shape payload — FreeCAD's group runtime Shape is None, so
+        // emit nothing and leave members to their own root eligibility.
+        pendingGroups.delete(gname);
+        progressed = true;
+        continue;
+      }
+      const carriers = shapedNames;
       const solidMembers = carriers.filter(
-        (m) => byName.get(m)?.type !== 'Sketcher::SketchObject',
+        (m) => byName.get(m)?.type !== 'Sketcher::SketchObject' && runtimeMemberKind(m) !== 'sketch',
       );
       const effectiveMembers =
         solidMembers.length > 0 && solidMembers.length < carriers.length

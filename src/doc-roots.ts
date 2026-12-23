@@ -112,19 +112,34 @@ export function resolveDocumentRoots(
       if (!tip) return false;
     }
     if (obj.type === 'App::DocumentObjectGroup') {
+      // Kitchen_cabinet_base 实测（FreeCAD 1.1）：组自身隐藏（Group002
+      // Visibility=false，尽管有可见成员 Section001）时 hasattr(o,'Shape')
+      // 为 False ⇒ 无运行时 Shape，既不消费成员也不作 root。
+      const groupShape = (g: (typeof doc.objects)[number], stack: Set<string>): boolean => {
+        if (stack.has(g.name)) return false;
+        stack.add(g.name);
+        const ok = [...(outgoing.get(g.name) ?? [])].some((r) => {
+          const t = doc.objects.find((o) => o.name === r);
+          if (!t) return false;
+          const tv = t.properties.get('Visibility')?.children[0]?.attributes['value'];
+          if (tv === 'false') return false;
+          if (t.type === 'App::DocumentObjectGroup') return groupShape(t, stack);
+          if (t.type === 'App::FeaturePython') return false;
+          if (!(t.type.startsWith('Part::') || t.type.startsWith('PartDesign::') || t.type.startsWith('Sketcher::'))) return false;
+          const sf = t.properties.get('Shape')?.children[0]?.attributes['file'];
+          if (sf !== undefined && nullShapeFiles?.has(sf)) return false;
+          return true;
+        });
+        stack.delete(g.name);
+        return ok;
+      };
+      if (!groupShape(obj, new Set())) return false;
       // FreeCAD 1.1：组的运行时 Shape = 可见成员的 compound；**组自身**的
       // Visibility 不参与（keys 的 GrExplode_Slice002 自身隐藏但有 1 个可见成员，
       // truth 仍把它当 root；buick022 的 GrExplode_Slice/Fillet_child0 与
       // 投影曲面示例的 GrExplode_* 全部成员隐藏 ⇒ 无 Shape，既不消费成员也不作
       // root，隐藏成员反而自己成为 roots）。这与 codegen.ts 的可见成员过滤同源。
-      const hasVisibleMember = [...(outgoing.get(obj.name) ?? [])].some((r) => {
-        const target = doc.objects.find((o) => o.name === r);
-        if (!target) return false;
-        const vis = target.properties.get('Visibility')?.children[0]?.attributes['value'];
-        return vis !== 'false';
-      });
-      if (!hasVisibleMember) return false;
-    }
+          }
     return true;
   };
   const consumed = new Set<string>();

@@ -105,7 +105,8 @@ describe('resolveDocumentRoots', () => {
     expect(tq.roots.has('Slice_child0')).toBe(true);
     expect(tq.roots.has('GrExplode_Slice')).toBe(false);
 
-    // 组自身隐藏、但有可见成员 ⇒ FreeCAD 仍有运行时 Shape ⇒ 作 root 且消费成员。
+    // 组自身隐藏但有可见的 Part::Feature 家族成员 ⇒ FreeCAD 仍生成运行时
+    // Shape（Doors_windows Group093 实测）⇒ 作 root 且消费成员。
     const keys = resolveDocumentRoots(docOf(
       { type: 'Part::FeaturePython', name: 'Slice003_child1', properties: new Map([['Visibility', vis('true')]]) },
       { type: 'App::DocumentObjectGroup', name: 'GrExplode_Slice002', properties: new Map([
