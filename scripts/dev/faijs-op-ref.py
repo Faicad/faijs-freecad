@@ -309,12 +309,63 @@ def ref_svgExtrude(shape, args=None):
             pass
 
 
+def _font_candidates():
+    """候选字体文件（与 src/to-fcstd/rehearse.ts resolveDefaultFontPath 同序）。
+
+    参考宏必须用**实际存在**的字体：缺字体时 OCC Font_FontMgr 找不到字形，
+    ShapeString 返回空形状、挤出报 `Cannot extrude empty shape`（CI 上曾因此整份自检失败）。
+    """
+    import glob
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    repo_root = os.path.dirname(os.path.dirname(here))
+    cands = [
+        os.environ.get("FAIJS_DEFAULT_FONT") or "",
+        os.path.join(repo_root, "node_modules", "@faicad", "faijs", "dist", "assets", "fonts", "OpenSans-Regular.ttf"),
+        os.path.join(repo_root, "node_modules", "@faicad", "faijs", "assets", "fonts", "OpenSans-Regular.ttf"),
+        os.path.join(os.getcwd(), "..", "faijs", "packages", "core", "src", "assets", "fonts", "OpenSans-Regular.ttf"),
+        r"C:\Windows\Fonts\arial.ttf",
+        r"C:\Windows\Fonts\segoeui.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/Library/Fonts/Arial.ttf",
+    ]
+    # conda / 其它前缀下的 fonts 目录、以及任意系统字体目录里的第一个 TTF（排序保证确定性）
+    prefixes = [os.environ.get("CONDA_PREFIX") or "", os.environ.get("MAMBA_ROOT_PREFIX") or ""]
+    try:
+        prefixes.append(FreeCAD.getResourceDir())
+    except Exception:  # noqa: BLE001
+        pass
+    for p in prefixes:
+        if not p:
+            continue
+        for pat in (os.path.join(p, "share", "fonts", "**", "*.ttf"), os.path.join(p, "**", "OpenSans*.ttf")):
+            cands.extend(sorted(glob.glob(pat, recursive=True)))
+    cands.extend(sorted(glob.glob("/usr/share/fonts/**/*.ttf", recursive=True)))
+    return cands
+
+
+def _resolve_font(explicit):
+    """找到第一个存在的字体文件；都没有则抛错（带搜索清单，便于定位环境问题）。"""
+    cands = ([explicit] if explicit else []) + _font_candidates()
+    seen = set()
+    missing = []
+    for p in cands:
+        if not p or p in seen:
+            continue
+        seen.add(p)
+        if os.path.isfile(p):
+            return p
+        missing.append(p)
+    raise RuntimeError("font not found; searched: %s" % "; ".join(missing))
+
+
 def ref_text(shape, args=None):
     """文字实体：FreeCAD Draft.make_shapestring + Part::Extrusion（同默认字体），按 faijs 口径居中。"""
     import Draft
 
     a = args or {}
-    font = a.get("font") or r"C:\my\faijs\packages\core\src\assets\fonts\OpenSans-Regular.ttf"
+    font = _resolve_font(a.get("font"))
     text = a.get("text", "X")
     size = float(a.get("size", 10))
     depth = float(a.get("depth", 2))
@@ -743,8 +794,17 @@ def main():
             print("REF_OK:%s volume=%.3f" % (name, vol))
         except Exception as exc:  # noqa: BLE001
             print("REF_FAIL:%s:%s" % (name, exc))
+            # freecadcmd 在 sys.exit(1) 时不刷新 Python stdout 缓冲，失败现场会丢；
+            # 显式 flush，保证 REF_FAIL 落到日志里。
+            sys.stdout.flush()
+            sys.stderr.flush()
             sys.exit(1)
     print("REF_CHECK_OK %d ops" % len(REF_OPS))
 
+# 自检前先报出实际选中的字体：CI 日志里能直接看到参考宏用了哪个字体文件。
+try:
+    print("FONT:%s" % _resolve_font(None))
+except Exception as exc:  # noqa: BLE001
+    print("FONT:none (%s)" % exc)
 
 main()
