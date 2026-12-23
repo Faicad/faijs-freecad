@@ -102,7 +102,16 @@ def shape_invariants(shape):
 CONTAINER_TYPES = {"App::Part", "App::PartGroup", "App::LinkGroup", "PartDesign::Body"}
 # 基准元素（原点三面三线一点）带「无限」Shape：BoundBox/Area 会爆到 1e79 量级，
 # 必须排除，否则真值 bbox/面积被污染（实测 Profile HEA.FCStd）。
-DATUM_TYPES = {"App::Line", "App::Plane", "App::Point"}
+DATUM_TYPES = {
+    "App::Line", "App::Plane", "App::Point",
+    # PartDesign / Part 工作台基准（2026-12-23，三角剑吊坠 实证）：
+    # PartDesign::Plane/Line 的 Shape 是 ±1e100 的无限面/线，若当作 root 会把
+    # 真值 bbox 撑到 1e100（worst=1 假 MISMATCH）、并虚增 faces。它们只是造型
+    # 参考，不是产品几何，与 App::Plane 同口径排除（与 src/doc-roots.ts 的
+    # NON_CONSUMING_TYPES 对齐）。
+    "PartDesign::Plane", "PartDesign::Line", "PartDesign::Point", "PartDesign::CoordinateSystem",
+    "Part::DatumPoint", "Part::DatumPlane", "Part::DatumLine", "Part::Line", "Part::Plane",
+}
 # 草图：Shape 只是构造线框（零体积），不是产品几何；且它会**引用基体**
 # （Screw ISO4762 实测：Sketch001.Support=Revolve），若参与 consumed 判定会
 # 把实体根误杀。与旧 truth（只收有 .brp 成员者）口径一致，排除。

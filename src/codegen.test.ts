@@ -1160,21 +1160,24 @@ describe('M5 codegen', () => {
       ['Sketch001', { p: [0, 0, 984], q: [0, 0, 0, 1] }],
     ]);
     const r = generateModel(doc, verdicts, contours, 't', placements);
+    // 聚合层 DCE（2026-12-23）：Body 内部链只在 Body 模块里发射，main 只保留
+    // 能到达 product 成员的语句。断言改为跨全部产物文件检查（语义不变）。
+    const all = r.files.map((f) => f.code).join('\n');
     // (a) the place call takes the ORIGINAL cut var — never a self-reference
-    expect(r.code).toMatch(/cad\.place\(Pocket_cut,/);
-    expect(r.code).not.toMatch(/cad\.place\(Pocket__place, Pocket__place\)/);
+    expect(all).toMatch(/cad\.place\(Pocket_cut,/);
+    expect(all).not.toMatch(/cad\.place\(Pocket__place, Pocket__place\)/);
     // (b) the feature's own subtract consumes the placed cut (tool retargeted);
     //     pocketCut always carries the coincident-contact fuzzy guard (020:
     //     coplanar tool/base walls leave zero-thickness sliver faces otherwise)
     //     055（2026-12-23）：带 clearance:0 的减性 cut 渲染降级为 cad.boolean(...)
-    expect(r.code).toMatch(/cad\.boolean\(\[Pad\], \[Pocket__place\], "cut", \{ fuzzyValue: 0\.000001, clearance: 0 \}\)/);
+    expect(all).toMatch(/cad\.boolean\(\[Pad\], \[Pocket__place\], "cut", \{ fuzzyValue: 0\.000001, clearance: 0 \}\)/);
     // (c) the placed cut is declared BEFORE the subtract (no forward ref)
-    const placeIdx = r.code.indexOf('cad.place(Pocket_cut');
-    const subIdx = r.code.indexOf('cad.boolean([Pad], [Pocket__place]');
+    const placeIdx = all.indexOf('cad.place(Pocket_cut');
+    const subIdx = all.indexOf('cad.boolean([Pad], [Pocket__place]');
     expect(placeIdx).toBeGreaterThanOrEqual(0);
     expect(subIdx).toBeGreaterThan(placeIdx);
     // and the placed var resolves to the sketch placement, not the origin
-    expect(r.code).toContain('position: [0,0,984]');
+    expect(all).toContain('position: [0,0,984]');
   });
 
   it('renders JsExpr edge anchors verbatim for Fillet/Chamfer (M6.1)', () => {
@@ -2773,10 +2776,12 @@ describe('G3-1: fillet/chamfer edgeRefs anchor at the chain accumulator', () => 
     const r = generateModel(doc, verdicts, contours, 't');
     // the fillet input AND both edgeRef bases must name the chain head var
     // (Body__chain = Pad001 + Pad003 fused), never the 6-edge per-step Pad003.
-    expect(r.code).toMatch(/cad\.edgeRef\(Body__chain, 16\)/);
-    expect(r.code).toMatch(/cad\.edgeRef\(Body__chain, 4\)/);
-    expect(r.code).toMatch(/cad\.fillet\(Body__chain,/);
-    expect(r.code).not.toMatch(/cad\.edgeRef\(Pad003,/);
+    // 聚合层 DCE（2026-12-23）后这些语句在 Body 模块里，跨文件检查。
+    const all = r.files.map((f) => f.code).join('\n');
+    expect(all).toMatch(/cad\.edgeRef\(Body__chain, 16\)/);
+    expect(all).toMatch(/cad\.edgeRef\(Body__chain, 4\)/);
+    expect(all).toMatch(/cad\.fillet\(Body__chain,/);
+    expect(all).not.toMatch(/cad\.edgeRef\(Pad003,/);
   });
 });
 

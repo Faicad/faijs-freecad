@@ -1,4 +1,4 @@
-/**
+﻿/**
  * M5 — code generation: object graph + M4 call plans → model/*.fai.js.
  *
  * M5.1 topological order: Body.Group order wins where present; otherwise
@@ -1445,6 +1445,24 @@ export function generateModel(
     }
   }
 
+  // Body whose ONLY member is reference geometry（2026-12-23，日月同辉吊坠 /
+  // 艺术瓶子纹理2 实证）：Group 里只有 ShapeBinder / FeatureBase 克隆这类
+  // 「无 solid 的冻结形状」，它在特征循环里被 `solidlessReference` 排除、不建
+  // 实体链，于是整个 Body 没有 chainVar ⇒ 既不发射模块也不成为 root。但 FreeCAD
+  // 真值 `pick_roots` 取的是 Body.Shape = Tip.Shape：这种 Body 仍是一个 4 面片体
+  // root（日月同辉 Body003/Body004），漏掉就少 2×4 面、面积 −45%。
+  // 静态判定：Body 没有实体链、`Tip` 指向**自己 Group 内**已发射的成员 ⇒ 直接
+  // 把该成员的产物当作 Body 终端（与 truth 的 Tip 口径一致，不试运行）。
+  for (const obj of doc.objects) {
+    if (obj.type !== 'PartDesign::Body') continue;
+    if (chainVar.has(obj.name)) continue;
+    const tip = obj.properties.get('Tip')?.children[0]?.attributes['value'];
+    if (!tip || memberToBody.get(tip) !== obj.name) continue;
+    const tipVar = variables.get(tip);
+    if (!tipVar) continue;
+    chainVar.set(obj.name, tipVar);
+  }
+
   // M10.3/M10.5 — split by Body: calls whose source object belongs to a Body
   // (including the chain union/subtract calls emitted for it) go to
   // model/<BodyName>.fai.js; everything else (loose Part features) stays in
@@ -2566,21 +2584,6 @@ export function generateModel(
         }
       }
     }
-    const extraImports = new Map<string, Set<string>>(); // body → var names
-    for (const c of finalMain) {
-      for (const ref of inputsOf(c)) {
-        if (mainReemit.has(ref)) continue; // satisfied by the local re-emit
-        const ob = assigned.get(ref);
-        if (!ob) continue;
-        const term = singleBody ? 'assembly' : `${ob}_out`;
-        if (ref === term) continue; // already imported above
-        if (!extraImports.has(ob)) extraImports.set(ob, new Set());
-        extraImports.get(ob)!.add(ref);
-      }
-    }
-    for (const [b, vars] of extraImports) {
-      for (const v of vars) lines.push(`import { ${v} } from './${b}.fai.js'; // cross-module (D4a)`);
-    }
     // P1-E (2026-12-20, parametric_axial_bearing): the aggregate used to fold
     // ONLY the Body terminals into `members`. Every unconsumed LOOSE main call
     // stayed a bare trailing statement, so the executed program exposed several
@@ -2645,13 +2648,30 @@ export function generateModel(
       })
       .map((b) => (singleBody ? 'assembly' : `${b}_out`));
     const productMembers = [...activeBodyTerms, ...mainRoots];
+    // 聚合层 DCE（2026-12-23，sweep扫描 实证）：只有能到达 product 成员的语句
+    // 才允许留在 main。被 Body 特征消费掉的松散对象（投影线 Projection_Object、
+    // Binder 支撑面…）在 docGraph 里已判 `consumed`、不当 root，但旧实现仍把它
+    // 作为语句发射 —— 运行期它就是一个**独立存活终端**，cliRun 导出时选中它、
+    // 把真正的 assembly 当多余终端忽略（sweep扫描 候选只有 2 条边、0 solid）。
+    // 静态判定：从 productMembers 沿 op 输入 / 渲染引用反向可达的调用集，其余
+    // 一律不发射（它们对 product 无几何贡献，且不应成为终端）。
+    const aggregateReachable = new Set<string>();
+    const markReachable = (v: string): void => {
+      if (aggregateReachable.has(v)) return;
+      const call = finalMain.find((c) => c.out === v);
+      if (!call) return;
+      aggregateReachable.add(v);
+      for (const r of [...inputsOf(call), ...renderedRefsOf(call)]) markReachable(r);
+    };
+    for (const m of productMembers) markReachable(m);
+    const emittedMain = finalMain.filter((c) => aggregateReachable.has(c.out));
     // 只导入真正被 main 消费/导出的 Body 模块。旧实现把 bodiesWithGeo 全量
     // import 进来——ESM import 会急切求值模块，于是文档里已被 Clone/Boolean
     // 消费的上游 Body 链也全跑一遍（3D02-05：truth 只有 Body009 一个 root，
     // 10 个 Body 却全被求值，300s 超时；且消费链上的中间布尔毫无意义）。
     const terminalImportRefs = new Set<string>();
     for (const term0 of productMembers) terminalImportRefs.add(term0);
-    for (const c of finalMain) {
+    for (const c of emittedMain) {
       for (const ref of inputsOf(c)) terminalImportRefs.add(ref);
       for (const ref of renderedRefsOf(c)) terminalImportRefs.add(ref);
     }
@@ -2688,15 +2708,30 @@ export function generateModel(
       if (!terminalImportRefs.has(tname)) continue;
       lines.push(`import { ${tname} } from './${b}.fai.js'; // module ${b}`);
     }
+    const extraImports = new Map<string, Set<string>>(); // body → var names
+    for (const c of emittedMain) {
+      for (const ref of inputsOf(c)) {
+        if (mainReemit.has(ref)) continue; // satisfied by the local re-emit
+        const ob = assigned.get(ref);
+        if (!ob) continue;
+        const term = singleBody ? 'assembly' : `${ob}_out`;
+        if (ref === term) continue; // already imported above
+        if (!extraImports.has(ob)) extraImports.set(ob, new Set());
+        extraImports.get(ob)!.add(ref);
+      }
+    }
+    for (const [b, vars] of extraImports) {
+      for (const v of vars) lines.push(`import { ${v} } from './${b}.fai.js'; // cross-module (D4a)`);
+    }
     // C1/C2/C4: `const p_*` must precede every use (a `const` is not hoisted? it
     // is, but TDZ still bites), so the block goes after the imports. The id
     // arithmetic subtracts it again so existing documents keep their `sN` ids.
-    const mainScan = finalMain.map((c) => `${c.op} ${renderArgs(c)}`).join('\n');
+    const mainScan = emittedMain.map((c) => `${c.op} ${renderArgs(c)}`).join('\n');
     const mainParams = paramLines(params, mainScan);
     for (const p of mainParams) lines.push(p);
-    const mainKeepVars = fanoutVars(finalMain);
+    const mainKeepVars = fanoutVars(emittedMain);
     const mainKept = new Set<string>();
-    for (const c of finalMain) {
+    for (const c of emittedMain) {
       for (const ref of renderedRefsOf(c)) {
         if (mainKeepVars.has(ref) && !mainKept.has(ref)) {
           lines.push(`${ref}.keep();`);
