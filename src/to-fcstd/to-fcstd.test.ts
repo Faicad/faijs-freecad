@@ -2221,7 +2221,7 @@ const s = cad.thicken(f, 2)
       out = await promisify(execFile)(candidates[0]!, [path.join(root, 'scripts', 'dev', 'faijs-op-ref.py')], { timeout: 60000 });
     } catch (e) {
       const err = e as { message?: string; stdout?: string; stderr?: string };
-      throw new Error(`freecadcmd ref self-check failed: ${err.message}\nSTDOUT:\n${err.stdout ?? ''}\nSTDERR:\n${err.stderr ?? ''}`);
+      throw new Error(`freecadcmd ref self-check failed: ${err.message}\nSTDOUT:\n${err.stdout ?? ''}\nSTDERR:\n${err.stderr ?? ''}`, { cause: e });
     }
     expect(out.stdout).toContain('REF_CHECK_OK');
     expect(out.stdout).toContain('REF_CHECK_OK 32 ops');
