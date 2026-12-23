@@ -1162,8 +1162,10 @@ describe('M5 codegen', () => {
     // (a) the place call takes the ORIGINAL cut var — never a self-reference
     expect(r.code).toMatch(/cad\.place\(Pocket_cut,/);
     expect(r.code).not.toMatch(/cad\.place\(Pocket__place, Pocket__place\)/);
-    // (b) the feature's own subtract consumes the placed cut (tool retargeted)
-    expect(r.code).toMatch(/cad\.subtract\(Pad, Pocket__place\)/);
+    // (b) the feature's own subtract consumes the placed cut (tool retargeted);
+    //     pocketCut always carries the coincident-contact fuzzy guard (020:
+    //     coplanar tool/base walls leave zero-thickness sliver faces otherwise)
+    expect(r.code).toMatch(/cad\.subtract\(Pad, Pocket__place, \{ fuzzyValue: 0\.000001 \}\)/);
     // (c) the placed cut is declared BEFORE the subtract (no forward ref)
     const placeIdx = r.code.indexOf('cad.place(Pocket_cut');
     const subIdx = r.code.indexOf('cad.subtract(Pad, Pocket__place');

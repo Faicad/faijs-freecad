@@ -1,5 +1,7 @@
 # library parity：`cad.compound` 无结构语义导致容器导出退化（020）
 
+> **已推翻（2026-12-23）**：本文的根因归因不成立。020 的真实缺口是「附着基面判据漏掉 `Part::Cut` 实体」+「Pocket 共面 sliver」，与容器语义无关；修复后 020 已 MATCH。见 `2026-12-23-library-020-support-fusion-and-pocket-fuzzy.md`。下文保留为过程记录。
+
 日期：2026-12-22　范围：`fixtures/library`（93 件语料，001–101）；样本 `020.FCStd`（舵机金属臂组件，6 个真值 root / 48 solids）
 
 ## 结论（一句话）

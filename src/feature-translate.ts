@@ -1526,6 +1526,27 @@ type PadSupportFusion =
  * `cad.place` fire on the POST-union var and double-place the support —
  * refuse the fusion there (standalone, pre-existing behavior).
  */
+/**
+ * 附着基面判据（`padSupportFusion` / Pocket 的 `supportBaseVar` 共用）。
+ *
+ * 判据是「目标**承载实体材料**」，不是「目标是 PartDesign 特征」：
+ * - non-modeling（datum / 容器 / 图纸 / FEM）一律排除——附着参照，不承载材料；
+ * - `PartDesign::*` 实体特征（非 Body）恒为基面；
+ * - 其余类型看保存态 `Shape`/`SubShape` `.brp` 成员（`shapeBrpFile`）——有实体
+ *   成员即承载材料（`Part::Cut` / `Part::Fuse` / `Part::Feature` …）。
+ *
+ * 020（FreeCAD 0.14 Body-less）实证：`Sketch012.Support` 指向 `Part::Cut`（Part
+ * 工作台布尔实体）。旧口径只认 `PartDesign::*` ⇒ 判 standalone ⇒ 只发裸 extrude
+ * （体积 2.8274 = π·3²·0.1）；而真值 `Pad002001003003.Shape` = Cut(32792.7232) ∪
+ * plate(2.8275) = 32795.5507——整块基座被丢掉。放宽到「带 Shape 成员」后 fuse 分支
+ * 命中，与真值一致。
+ */
+function isSolidSupportTarget(target: FcstdObject): boolean {
+  if (isNonModelingType(target.type)) return false;
+  if (target.type.startsWith('PartDesign::')) return target.type !== 'PartDesign::Body';
+  return shapeBrpFile(target) !== undefined;
+}
+
 function padSupportFusion(
   pad: FcstdObject,
   profile: string | undefined,
@@ -1545,13 +1566,9 @@ function padSupportFusion(
   if (!support) return { kind: 'standalone' };
   const target = docObjects.find((o) => o.name === support.obj);
   if (!target) return { kind: 'standalone' };
-  // Only a prior PartDesign SOLID feature is a fusion base (truth `is_pd`
-  // mirror). Datum planes / origin planes / sketches are attachment-only.
-  const isPdSolid =
-    target.type.startsWith('PartDesign::') &&
-    target.type !== 'PartDesign::Body' &&
-    !isNonModelingType(target.type);
-  if (!isPdSolid) return { kind: 'standalone' };
+  // Only a prior SOLID feature is a fusion base. Datum planes / origin planes /
+  // sketches are attachment-only (see isSolidSupportTarget).
+  if (!isSolidSupportTarget(target)) return { kind: 'standalone' };
   const pl = placementOf(sketch);
   if (!isIdentityPlacement(pl) && !(frameCarrierSketchNames?.has(sketch.name) ?? false)) {
     return { kind: 'standalone' };
@@ -3456,14 +3473,11 @@ export function translateObject(
           ? propLinkSub(sk, 'Support') ?? propLinkSub(sk, 'AttachmentSupport')
           : undefined;
         const target = support ? docObjects.find((o) => o.name === support.obj) : undefined;
-        // 与 padSupportFusion 同口径：只有**先前的 PartDesign 实体特征**才算基面；
-        // 基准面/草图/非 PartDesign 对象仅是附着参照，不承载材料。
-        const isPdSolid =
-          target !== undefined &&
-          target.type.startsWith('PartDesign::') &&
-          target.type !== 'PartDesign::Body' &&
-          !isNonModelingType(target.type);
-        if (isPdSolid && support) supportBaseVar = inputVar(support.obj);
+        // 与 padSupportFusion 同口径（isSolidSupportTarget）：只有**先前的实体特
+        // 征**才算基面；基准面/草图/容器仅是附着参照，不承载材料。
+        if (target !== undefined && isSolidSupportTarget(target) && support) {
+          supportBaseVar = inputVar(support.obj);
+        }
       }
       // P-next (2026-09-28, Foot corpus): the profile sketch often depends on
       // SOLID FEATURE edges (Pad.Edge8) whose projection degenerates to
@@ -3483,7 +3497,13 @@ export function translateObject(
       // P1.4：baseVar 已收窄为非 undefined；显式引用随行携带（仅 Body-less 生效）。
       const pocketCut = (cut: string): CadCall => ({
         out, op: 'cad.subtract', source: obj.name,
-        inputs: [baseVar, cut], params: {},
+        inputs: [baseVar, cut],
+        // faijs core 布尔静默退化缓解（同 POCKET_PRISM_FUZZY）：刀体边界与基体外
+        // 壁**共面贴齐**时（020：Pocket_cut 的 x/y/z 三个方向的边界平面与 Pad 外
+        // 壁重合），普通 BOP 会留下零厚 sliver 面——020 实测多出 4 个 7.92 mm²
+        // 面（面数 15→24，面积 +63.36），体积却正确；显式 fuzzyValue 走 BOP Fuzzy
+        // 后几何与真值逐位一致（worst 6.7e-9）。全 Pocket 统一加，避免按文档硬编码。
+        params: { fuzzyValue: POCKET_PRISM_FUZZY },
         ...((explicitBaseVar ?? supportBaseVar) !== undefined
           ? { chainBaseRef: explicitBaseVar ?? supportBaseVar }
           : {}),

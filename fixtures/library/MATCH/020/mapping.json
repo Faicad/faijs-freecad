@@ -40,7 +40,7 @@
         "level": "solved",
         "gcs": {
           "level": "L0",
-          "maxDelta": 9.414539671797563e-7,
+          "maxDelta": 9.414538849591044e-7,
           "loopCount": 2
         }
       },
@@ -441,7 +441,7 @@
       "name": "Pad002001003003",
       "type": "PartDesign::Pad",
       "disposition": "translated",
-      "reason": "feature-translation-pending",
+      "reason": "pad-support-fusion",
       "artifacts": [
         "model/main.fai.js"
       ],
@@ -487,7 +487,7 @@
         "level": "solved",
         "gcs": {
           "level": "L0",
-          "maxDelta": 2.7385956312516846e-11,
+          "maxDelta": 2.738564930382381e-11,
           "loopCount": 1
         }
       },
@@ -681,7 +681,7 @@
         "level": "solved",
         "gcs": {
           "level": "L0",
-          "maxDelta": 8.839303171644739e-13,
+          "maxDelta": 8.847701569826023e-13,
           "loopCount": 2
         }
       },
