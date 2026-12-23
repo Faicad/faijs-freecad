@@ -20,8 +20,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync, mkdirSync, writeFileSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { convertFcstdFile } from './convert.js';
 import { corpusPath } from './corpus-root.js';

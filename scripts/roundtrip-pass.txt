@@ -1,0 +1,11 @@
+# fcstd → faijs → fcstd 对拍通过清单（CI 门禁；每完成一个就追加一行）。
+#
+# 每行一个相对 fixtures/library 的样本路径（或裸文件名），`#` 开头为注释。
+# GitHub Actions（.github/workflows/ci.yml）跑本清单全量；
+# 本地 scripts/ci.ps1 只跑清单前几项（省算力，可用 FAIJS_ROUNDTRIP_LIMIT 调整）。
+#
+# 收录口径：library-truth 判定 MATCH，且本门禁几何一致（solids 数 / 精确体积 /
+# 包围盒逐对象一致，容差见 scripts/roundtrip-gate.mjs）。
+# 2026-12-23 首批：048 / 049（嵌套容器组修复后复验通过）。
+048.FCStd
+049.FCStd

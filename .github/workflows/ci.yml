@@ -8,8 +8,13 @@ on:
 
 # Keep this workflow STEP-ALIGNED with scripts/ci.ps1 (local Windows CI).
 # Both pipelines must run the same logical stages in the same order:
-#   lint -> typecheck -> build -> test (+stderr zero tolerance) -> pack.
+#   lint -> typecheck -> build -> test (+stderr zero tolerance)
+#   -> fcstd→faijs→fcstd parity gate -> pack.
 # If you add/remove/reorder a step here, mirror it in ci.ps1 (and vice versa).
+# Intentional scope difference: ci.ps1 runs only the first FAIJS_ROUNDTRIP_LIMIT
+# entries of scripts/roundtrip-pass.txt (local compute budget); this workflow
+# runs the whole pass list ("all already-passing samples"). The gate script,
+# corpus root and tolerances are identical on both sides.
 jobs:
   build-and-test:
     strategy:
@@ -56,6 +61,12 @@ jobs:
           fi
           rm -f vitest-ci.log
           exit $rc
+
+      # fcstd → faijs → fcstd 对拍门禁：跑「已通过清单」全量（每修好一个就往
+      # scripts/roundtrip-pass.txt 追加一行）。几何一致性用 faijs 自带 occt-wasm
+      # 读回比对（不依赖 FreeCAD），Linux 与 Windows 同路径同判据。
+      - name: Parity gate (fcstd → faijs → fcstd, pass list)
+        run: node scripts/roundtrip-gate.mjs --only scripts/roundtrip-pass.txt
 
       # Package-local packability.
       - name: npm pack (local packability)

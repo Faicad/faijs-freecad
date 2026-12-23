@@ -63,20 +63,24 @@ function Step {
 
 $ciMain = {
 # Standalone single-package repo: lint -> typecheck -> build -> test
-# (with stderr zero tolerance) -> pack. Mirrors ../faijs/scripts/ci.ps1's
-# skeleton, trimmed to one package (no workspaces / demo e2e / doc-sync).
+# (with stderr zero tolerance) -> fcstd->faijs->fcstd parity gate -> pack.
+# Mirrors ../faijs/scripts/ci.ps1's skeleton, trimmed to one package
+# (no workspaces / demo e2e / doc-sync).
+# Keep step order aligned with .github/workflows/ci.yml. Scope difference:
+# GitHub runs the whole scripts/roundtrip-pass.txt; this local run only the
+# first FAIJS_ROUNDTRIP_LIMIT entries (default 2) to save local compute.
 
-Step -Label '1/5  npm run lint' -Block { npm run lint }
+Step -Label '1/6  npm run lint' -Block { npm run lint }
 
-Step -Label '2/5  npm run typecheck' -Block { npm run typecheck }
+Step -Label '2/6  npm run typecheck' -Block { npm run typecheck }
 
-Step -Label '3/5  npm run build' -Block {
+Step -Label '3/6  npm run build' -Block {
     # build produces dist/ (gitignored); a fresh checkout has nothing until
     # this runs, and the pack step depends on it.
     npm run build
 }
 
-Write-Host "==> 4/5  npm run test (external hard watchdog; budget 5 minutes)"
+Write-Host "==> 4/6  npm run test (external hard watchdog; budget 5 minutes)"
 $start3 = Get-Date
 $tmpVitest = [System.IO.Path]::GetTempFileName()
 $testBudgetMs = if ($env:FAIJS_TEST_BUDGET_MS) { [int]$env:FAIJS_TEST_BUDGET_MS } else { 300000 } # 5 minutes
@@ -87,7 +91,7 @@ $testBudgetMs = if ($env:FAIJS_TEST_BUDGET_MS) { [int]$env:FAIJS_TEST_BUDGET_MS 
 node scripts/run-tests-with-watchdog.mjs --budget-ms $testBudgetMs -- npm run test 2>&1 | Tee-Object -FilePath $tmpVitest -Append
 if ($LASTEXITCODE -ne 0) {
     if ($allMode) {
-        $script:failures.Add('4/5  npm run test')
+        $script:failures.Add('4/6  npm run test')
     } else {
         exit $LASTEXITCODE
     }
@@ -114,7 +118,7 @@ if ($stderrLines.Count -gt 0) {
     Write-Host "`nERROR: Tests produced stderr output - all test stderr must be resolved." -ForegroundColor Red
     $stderrLines | ForEach-Object { Write-Host $_ }
     if ($allMode) {
-        $script:failures.Add('4/5  npm run test (stderr)')
+        $script:failures.Add('4/6  npm run test (stderr)')
     } else {
         exit 1
     }
@@ -123,7 +127,15 @@ Remove-Item $tmpVitest -ErrorAction SilentlyContinue
 $total3 = (Get-Date) - $script:globalStart
 Write-Host "    (total $($total3.TotalSeconds.ToString('0.0'))s)" -ForegroundColor DarkGray
 
-Step -Label '5/5  npm pack (local packability)' -Block {
+Step -Label '5/6  fcstd->faijs->fcstd parity gate (local subset)' -Block {
+    # Local runs only the first FAIJS_ROUNDTRIP_LIMIT entries of the pass list
+    # (default 2) to save local compute; the GitHub workflow runs the whole
+    # scripts/roundtrip-pass.txt. Same script, corpus root and tolerances.
+    $rtLimit = if ($env:FAIJS_ROUNDTRIP_LIMIT) { [int]$env:FAIJS_ROUNDTRIP_LIMIT } else { 2 }
+    node scripts/roundtrip-gate.mjs --only scripts/roundtrip-pass.txt --limit $rtLimit
+}
+
+Step -Label '6/6  npm pack (local packability)' -Block {
     npm pack
 }
 }
