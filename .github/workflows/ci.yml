@@ -19,7 +19,8 @@ jobs:
   build-and-test:
     strategy:
       matrix:
-        os: [ubuntu-latest]
+        # 固定 24.04：freecad-stable PPA 在 26.04(resolute) 上还没有 Release。
+        os: [ubuntu-24.04]
         node-version: [24]
 
     runs-on: ${{ matrix.os }}
