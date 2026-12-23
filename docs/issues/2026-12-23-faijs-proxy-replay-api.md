@@ -194,3 +194,34 @@ python: sh = Part.read(path); [ (k.Area, sum(e.Length for e in k.Edges)) for k i
   序号是编译期常量）；
 - 不要求 faijs 执行 Python 或读 `.brp`；
 - 不改变 `split` 的既有默认行为（`keepDegenerate` 缺省保持现状，避免影响现有用例）。
+
+---
+
+## 8. 进展（2026-12-23，faijs 工作树已实现 R1）
+
+`cad.child(shape, index)` 已在 faijs 仓库**工作树**落地（未提交/未发布）：
+
+| 文件 | 内容 |
+|---|---|
+| `packages/core/src/api/brep-operations/childFns.ts` | `childBrep`：0 起；按形状类型取**直接子件**（`solid→shell`、`shell→face`、`face→wire`、`wire→edge`、`edge→vertex`、`compsolid→solid`，`compound` 按维度优先级）；越界/负/非整数/vertex 无子件 ⇒ 明确错误码 |
+| `packages/core/src/api/surface/arg-spec.ts` | 新条目 `name: 'child'`，`kind: 'brep-op'`、`scriptFace: true`、`naming: identity` |
+| `packages/core/src/api/generated/*` | `gen:surface` 重新生成（`topology.ts` / `script-face.ts` / manifest） |
+| `packages/core/src/lang/symbol-table.generated.ts` | `gen-symbol-table` 重新生成（227 entries） |
+| `scripts/gen-ops-api-inventory.ts` | `DERIVED_GROUP` 增加 `child: '结构'`；手册重新生成并 `--check` 通过 |
+| `packages/core/test/api/child.test.ts` | 4 用例：声明序取件（体积/尺寸锁定）、`solid→shell` 直接子件、越界失败、负/非整数失败 |
+
+faijs 侧验证：`test/api/child.test.ts`（4 passed）、`test/boolean`（42 passed / 2 expected-fail）、
+`test/api/{brep-topology,compound-geom,split-by-plane,split-by-plane-naming,surface,surface-mechanism}`
+（41 passed）、`npm run typecheck`、`npm run lint`、`check-ops-api-inventory` 全绿。
+
+本仓（faijs-freecad）用 faijs 工作树构建包（`npm pack` → 临时安装）在真实语料上验证：
+
+```text
+01.FCStd：cad.split(Sweep, [Extrude]) → cad.child(pieces, 0/1)
+  child 0 = 1 face / 4 edges / size [62.72, 102.15, 26.01]
+  child 1 = 1 face / 4 edges / size [45.82, 28.54, 11.47]
+FreeCAD childShapes()：area 6165.27 / L 315.94 与 897.51 / L 141.70 —— 一致
+```
+
+**仍待办**：R2（`split` 的 `fuzzy`；`ship` 的退化子件）、R3（fragments 等价式）、R4（connect 语义）。
+R1 需要发布（示例版本 `0.52.2`）后，本仓才能把 `proxy-replay` 的几何接线打开。
