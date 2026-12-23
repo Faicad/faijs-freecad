@@ -2071,6 +2071,29 @@ describe('M6.1 Fillet / Chamfer (edge anchors via cad.edgeRef)', () => {
     expect(translateObject(bare, dep)).toMatchObject({ kind: 'baked', reason: 'linear-pattern-missing-source' });
   });
 
+  // 2026-12-23（曲面头盔建模实例 实证）：Part::Compound 的 Links 里出现
+  // PartDesign::Body 时，Body 的 Shape（= Tip 结果）是真实几何成员，不能按
+  // STRUCTURAL_TYPES 过滤掉（否则 6 个 Body 只剩 1 个 loose 成员，候选 1 solid
+  // vs 真值 6 solid）。只保留「有 Shape 语义」的容器的排除规则。
+  it('Part::Compound keeps PartDesign::Body members (曲面头盔 Compound.Links = Body..Body005)', () => {
+    const compound = obj('Part::Compound', 'Compound', [
+      prop('Links', { name: 'LinkList', attrs: { count: '2' } }, [
+        { name: 'Link', attrs: { value: 'Body' } },
+        { name: 'Link', attrs: { value: 'Offset' } },
+      ]),
+    ]);
+    const objects = [
+      obj('PartDesign::Body', 'Body', []),
+      obj('Part::Offset', 'Offset', []),
+    ];
+    const r = translateObject(compound, (d) => (d === 'Body' ? 'Body_out' : d === 'Offset' ? 'Offset' : undefined), objects);
+    expect(r.kind).toBe('translated');
+    if (r.kind === 'translated') {
+      expect(r.calls[0]!.op).toBe('cad.compound');
+      expect((r.calls[0]!.params as { members: string[] }).members).toEqual(['Body_out', 'Offset']);
+    }
+  });
+
   // P1.6 GOTCHA (arduino-mega corpus, 2026-09-28): a Part::Compound with an
   // EMPTY Links list (`<LinkList count="0">`) serializes no members — FreeCAD
   // dissolved them. With a frozen result Shape it must fall back to a

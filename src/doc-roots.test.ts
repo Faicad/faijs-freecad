@@ -51,7 +51,9 @@ describe('resolveDocumentRoots', () => {
 
   it('hidden `_Body` / `Context` XLink do not enter InList consumption (扇叶 Body+Binder)', () => {
     const g = resolveDocumentRoots(docOf(
-      { type: 'PartDesign::Body', name: 'Body', properties: new Map() },
+      // 2026-12-23：Body 的 Shape = Tip.Shape；没有 Tip 的空 Body 既不是 root
+      // 也不消费成员（与 truth pick_roots 同口径）。这里给 Body 一个 Tip。
+      withLink('PartDesign::Body', 'Body', 'Tip', 'Binder'),
       { type: 'PartDesign::SubShapeBinder', name: 'Binder', properties: new Map([
         ['_Body', prop('_Body', [link('Link', 'Link', { value: 'Body' })])],
         ['Context', prop('Context', [link('XLink', 'XLink', { name: 'Body', sub: 'Binder.' })])],
@@ -76,7 +78,7 @@ describe('resolveDocumentRoots', () => {
   it('datum/container types are non-consuming and never roots; unknown/self refs are ignored', () => {
     const g = resolveDocumentRoots(docOf(
       withLink('App::Origin', 'Origin', 'Base', 'Body'),
-      { type: 'PartDesign::Body', name: 'Body', properties: new Map([['Self', prop('Self', [link('Link', 'Link', { value: 'Body' })])], ['Ghost', prop('Ghost', [link('Link', 'Link', { value: 'Missing' })])]]) },
+      { type: 'PartDesign::Body', name: 'Body', properties: new Map([['Tip', prop('Tip', [link('Link', 'Link', { value: 'Self' })])], ['Self', prop('Self', [link('Link', 'Link', { value: 'Body' })])], ['Ghost', prop('Ghost', [link('Link', 'Link', { value: 'Missing' })])]]) },
     ));
     expect(NON_CONSUMING_TYPES.has('App::Origin')).toBe(true);
     expect(g.outgoing.get('Body')?.size).toBe(0);
@@ -175,4 +177,22 @@ describe('resolveDocumentRoots', () => {
     expect(g.roots.size).toBe(0);
     expect(g.outgoing.size).toBe(0);
   });
-});
+
+  it('Tip-less Body neither consumes its members nor becomes a root (智能红外探测仪原型 Body003/Body006)', () => {
+    const g = resolveDocumentRoots(docOf(
+      { type: 'PartDesign::Body', name: 'Body003', properties: new Map([
+        ['Group', linkList('Group', ['Binder'])],
+      ]) },
+      { type: 'PartDesign::SubShapeBinder', name: 'Binder', properties: new Map([
+        ['Support', prop('Support', [link('Link', 'Link', { value: 'Body002' })])],
+      ]) },
+      withLink('PartDesign::Body', 'Body002', 'Tip', 'Pad'),
+      withLink('PartDesign::Pad', 'Pad', 'Profile', 'Sketch'),
+    ));
+    // 空 Body（无 Tip）⇒ 不消费 Binder、自身也不是 root；Binder 与 Body002 都是 root。
+    expect(g.consumed.has('Binder')).toBe(false);
+    expect(g.roots.has('Binder')).toBe(true);
+    expect(g.roots.has('Body003')).toBe(false);
+    // Binder 自身有 Shape ⇒ 它的 Support 指向的 Body002 被消费（truth 同口径）。
+    expect(g.consumed.has('Body002')).toBe(true);
+  });});

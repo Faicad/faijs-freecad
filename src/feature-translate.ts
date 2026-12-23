@@ -3040,7 +3040,13 @@ export function translateObject(
       const objectsByName = new Map((docObjects ?? []).map((o) => [o.name, o]));
       const geometryMembers = members.filter((m) => {
         const member = objectsByName.get(m);
-        return member ? !isNonModelingType(member.type) : true;
+        if (!member) return true;
+        // PartDesign::Body 是 container，但它的 Shape = Tip 结果，是**真实几何**：
+        // FreeCAD 的 Part::Compound 会把它当成员（曲面头盔 Compound.Links =
+        // Body..Body005 + Offset，漏掉 Body 只剩 1 个 solid / 真理 6 个）。
+        // 只滤掉确实没有 Shape 语义的类型。
+        if (member.type === 'PartDesign::Body') return true;
+        return !isNonModelingType(member.type);
       });
       const vars = geometryMembers.map((m) => inputVar(m));
       // P1.6 (2026-09-28, arduino-mega corpus): a Part::Compound with an EMPTY

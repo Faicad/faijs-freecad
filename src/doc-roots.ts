@@ -108,6 +108,12 @@ export function resolveDocumentRoots(
     const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file'];
     if (shapeFile !== undefined && nullShapeFiles?.has(shapeFile)) {
       if (obj.type !== 'PartDesign::Body') return false;
+    }
+    if (obj.type === 'PartDesign::Body') {
+      // FreeCAD 1.1：Body 的运行时 Shape = Tip.Shape；**没有 Tip 的空 Body**
+      // Shape 为 null，因此它的 InList 引用不构成消费（智能红外探测仪原型
+      // 的 Body003/Body006 只装 Binder：[Binder]=Body002 仍被 truth 当 root，
+      // Body003 自身不是）。有 Tip 的 Body 消费其 Group 全部特征（链尖口径）。
       const tip = obj.properties.get('Tip')?.children[0]?.attributes['value'];
       if (!tip) return false;
     }

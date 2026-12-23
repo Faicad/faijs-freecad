@@ -2062,6 +2062,13 @@ export function generateModel(
           params: { rotation: [...bPl.q], position: [...bPl.p] },
         });
         termInput = pv;
+        // D4a-2（2026-12-23，三角剑吊坠 实证）：Body 级 placement 是在路由扫描
+        // 之后合成的，它的输入（链头）没进 consumedByOpAt —— main 侧的消费者
+        // 于是误判「该 var 在 home 还 live」而发 `import { Revolution002 }`，
+        // 模块实际只导出生效形状（A-9）⇒ BINDING_NOT_EXPORTED 运行期失败。
+        // 把这一步静态登记为「home 已被 op 消费」，让 main 侧走 re-emit 分支。
+        if (!consumedByOpAt.has(head)) consumedByOpAt.set(head, new Set());
+        consumedByOpAt.get(head)!.add(b);
       }
       const withTerminal = [
         ...bodyCalls,
