@@ -18,14 +18,19 @@
  *
  * 用法：
  *   node scripts/roundtrip-gate.mjs [--corpus <FCStd 根>] [--only <清单>]
+ *                                  [--all] [--shard i/n]
  *                                  [--limit N] [--report out/roundtrip-gate.json]
  *
  * `--only` 清单：每行一个相对 corpus 的路径（或裸文件名），`#` 开头为注释。
  * 缺省为仓库内通过清单 `scripts/roundtrip-pass.txt`。
+ * `--all`：忽略清单，跑 corpus **顶层**全部 `.FCStd`（CI 全库门禁；桶目录里的
+ * 归档副本不是独立样本，故只取顶层）。
+ * `--shard i/n`：只跑下标满足 `idx % n === i` 的样本（0 基），用于 CI 矩阵分片；
+ * 每片把结果写进自己的 --report，由 scripts/roundtrip-gate-summary.mjs 汇总。
  * `--limit N`：只跑清单前 N 项（本地省算力用；CI 不传，跑全量）。
  */
 import '@faicad/faijs';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { convertFaijsToFcstd } from '../dist/to-fcstd/convert.js';
@@ -45,7 +50,9 @@ function arg(name, fallback) {
 }
 
 const corpus = resolve(arg('--corpus', process.env.FAIJS_FCSTD_CORPUS || join(repoRoot, 'fixtures', 'library')));
-const onlyArg = arg('--only', join(repoRoot, 'scripts', 'roundtrip-pass.txt'));
+const allFlag = process.argv.includes('--all');
+const shardArg = arg('--shard', '');
+const onlyArg = arg('--only', allFlag ? '' : join(repoRoot, 'scripts', 'roundtrip-pass.txt'));
 const limit = Number(arg('--limit', '0')) || Infinity;
 const reportPath = arg('--report', join(repoRoot, 'out', 'roundtrip-gate.json'));
 
@@ -57,7 +64,7 @@ if (!existsSync(corpus)) {
   console.error(`corpus not found: ${corpus}`);
   process.exit(2);
 }
-if (!existsSync(onlyArg)) {
+if (!allFlag && !existsSync(onlyArg)) {
   console.error(`pass list not found: ${onlyArg}`);
   process.exit(2);
 }
@@ -71,12 +78,35 @@ function readList(file) {
     .map((l) => l.replaceAll('\\', '/'));
 }
 
-const targets = readList(onlyArg)
-  .map((rel) => {
-    const abs = resolve(corpus, rel);
-    return { rel: rel.replace(/^\.\//, ''), abs };
-  })
-  .slice(0, limit);
+/** `--all`：corpus 顶层的全部 `.FCStd`（桶目录里的归档副本不重复计入）。 */
+function listCorpus(corpusDir) {
+  return readdirSync(corpusDir)
+    .filter((name) => /\.FCStd$/i.test(name))
+    .sort()
+    .map((name) => ({ rel: name, abs: resolve(corpusDir, name) }));
+}
+
+// 分片：idx % n === i（0 基）；非法写法直接报错退出，避免静默跑成全量。
+let shard = null;
+if (shardArg) {
+  const m = /^(\d+)\/(\d+)$/.exec(shardArg);
+  if (!m) {
+    console.error(`bad --shard "${shardArg}" (want "i/n", 0-based)`);
+    process.exit(2);
+  }
+  shard = { index: Number(m[1]), total: Number(m[2]) };
+  if (shard.index >= shard.total) {
+    console.error(`bad --shard "${shardArg}": index must be < total`);
+    process.exit(2);
+  }
+}
+
+const allTargets = allFlag
+  ? listCorpus(corpus)
+  : readList(onlyArg).map((rel) => ({ rel: rel.replace(/^\.\//, ''), abs: resolve(corpus, rel) }));
+
+const targets = allTargets.slice(0, limit).filter((t, idx) => (shard ? idx % shard.total === shard.index : true));
+const shardLabel = shard ? ` shard ${shard.index + 1}/${shard.total}` : '';
 
 const kernel = (await initOcctWasm());
 
@@ -144,6 +174,8 @@ function regeneratedSolidMembers(entries) {
   }
   return out;
 }
+
+console.log(`parity gate: corpus=${corpus} list=${allFlag ? '(--all)' : onlyArg} samples=${targets.length}${shardLabel}`);
 
 const results = [];
 let pass = 0;
@@ -262,12 +294,14 @@ for (const target of targets) {
   else fail++;
   const tag = rec.status === 'pass' ? 'PASS' : `FAIL(${rec.stage})`;
   const firstProblem = rec.problems.length ? ` :: ${rec.problems[0]}` : '';
-  console.log(`[${index}/${targets.length}] ${tag} ${target.rel}${firstProblem}`);
+  console.log(`[${index}/${targets.length}]${shardLabel} ${tag} ${target.rel}${firstProblem}`);
 }
 
 const summary = {
   corpus,
-  list: onlyArg,
+  list: allFlag ? '(--all)' : onlyArg,
+  all: allFlag,
+  shard: shard ? `${shard.index + 1}/${shard.total}` : null,
   total: targets.length,
   pass,
   fail,
@@ -281,6 +315,7 @@ const rp = resolve(reportPath);
 if (!existsSync(dirname(rp))) mkdirSync(dirname(rp), { recursive: true });
 writeFileSync(rp, JSON.stringify(summary, null, 2));
 console.log(JSON.stringify({
+  shard: summary.shard,
   total: summary.total,
   pass: summary.pass,
   fail: summary.fail,
