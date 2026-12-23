@@ -1,0 +1,17 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.fai.js",
+      "label": "090"
+    }
+  ],
+  "source": {
+    "file": "090.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  },
+  "modelKind": "solid"
+}

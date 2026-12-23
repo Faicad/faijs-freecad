@@ -1,0 +1,41 @@
+DBRep_DrawableShape
+
+CASCADE Topology V1, (c) Matra-Datavision
+Locations 2
+1
+              1               0               0               0 
+              0               1               0               0 
+              0               0               1               0 
+2  1 -1 0
+Curve2ds 0
+Curves 1
+1 -18.046248567599999 24.850000000000001 -6.8151546765999997 0.021213831854604851 0 0.99977496134782484 
+Polygon3D 0
+PolygonOnTriangulations 0
+Surfaces 0
+Triangulations 0
+
+TShapes 3
+Ve
+1e-07
+-18.0462485676 24.85 -6.8151546766
+0 0
+
+0101101
+*
+Ve
+1e-07
+-17.9496234537 24.85 -2.26136306664
+0 0
+
+0101101
+*
+Ed
+ 1e-07 1 1 0
+1  1 0 0 4.55481661975301
+0
+
+0101000
++3 2 -2 2 *
+
++1 1 

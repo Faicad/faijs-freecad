@@ -500,6 +500,7 @@ export function isSubtractiveFeatureType(type: string): boolean {
     case 'PartDesign::Thread':
     case 'PartDesign::SubtractiveLoft':
     case 'PartDesign::SubtractivePipe':
+    case 'PartDesign::SubtractiveHelix':
     case 'Part::Cut':
       return true;
     default:
@@ -2497,9 +2498,17 @@ export function translateObject(
       };
     } else if (rebuild !== undefined && rebuild.tier === 'gap' && rebuild.reason.startsWith('emit-chain-unsupported')) {
       // P2-R4 T-A: a failed convert-time emit rehearsal is an explicit
-      // verdict of its own — surface the reason instead of letting the
-      // generic frozen-shape fall-through swallow it (the census must see
-      // WHY the proven chain did not ship).
+      // verdict of its own. If the object carries its frozen Shape .brp
+      // (static convert-time evidence), emit the faithful L3′ shape-asset
+      // rather than dropping the feature; otherwise surface the reason.
+      const rehearsalFrozen = shapeBrpFile(obj);
+      if (rehearsalFrozen && shapeCarriers?.has(obj.name)) {
+        return {
+          kind: 'translated',
+          calls: [shapeAssetCall(obj, rehearsalFrozen)],
+          reason: `shape-asset: ${rebuild.reason}`,
+        };
+      }
       return { kind: 'baked', reason: rebuild.reason };
     }
   }
@@ -3015,6 +3024,10 @@ export function translateObject(
       const tool = propLink(obj, 'Tool');
       const b = base ? inputVar(base) : undefined;
       const t = tool ? inputVar(tool) : undefined;
+      const cutFrozen = shapeBrpFile(obj);
+      if ((!b || !t) && cutFrozen && shapeCarriers?.has(obj.name)) {
+        return { kind: 'translated', calls: [shapeAssetCall(obj, cutFrozen)], reason: 'shape-asset: cut-missing-dependency' };
+      }
       if (!b || !t) return { kind: 'baked', reason: 'cut-missing-dependency' };
       // 非实体输入（Part::Refine 壳/面，无 solid）做 cad.subtract 会被内核
       // 体积不变量拒绝（RE-TOP：Cut 结果 84060 > base 79555，两者都 solids=0）。
@@ -3024,9 +3037,17 @@ export function translateObject(
       const cutNonSolid =
         (!!cutBaseObj && solidlessShapeAssets?.has(cutBaseObj.name) === true) ||
         (!!cutToolObj && solidlessShapeAssets?.has(cutToolObj.name) === true);
-      const cutFrozen = shapeBrpFile(obj);
       if (cutNonSolid && cutFrozen) {
         return { kind: 'translated', calls: [shapeAssetCall(obj, cutFrozen)], reason: 'shape-asset: cut-nonsolid' };
+      }
+      // Part::Sweep operands are emitted as frozen curve assets when their
+      // spine cannot be replayed parametrically; the saved Cut.Shape is the
+      // authoritative static result of that frozen tool (recompute from the
+      // current Base/Tool can disagree with the saved cached shape).
+      const cutHasFrozenSweep =
+        cutBaseObj?.type === 'Part::Sweep' || cutToolObj?.type === 'Part::Sweep';
+      if (cutHasFrozenSweep && cutFrozen && shapeCarriers?.has(obj.name)) {
+        return { kind: 'translated', calls: [shapeAssetCall(obj, cutFrozen)], reason: 'shape-asset: cut-over-frozen-sweep' };
       }
       return {
         kind: 'translated',
@@ -3132,6 +3153,10 @@ export function translateObject(
         };
       }
       if (shapes.length < 2 || inputs.some((i) => i === undefined)) {
+        const fuseMissingFrozen = shapeBrpFile(obj);
+        if (fuseMissingFrozen && shapeCarriers?.has(obj.name)) {
+          return { kind: 'translated', calls: [shapeAssetCall(obj, fuseMissingFrozen)], reason: 'shape-asset: multifuse-missing-dependency' };
+        }
         return { kind: 'baked', reason: 'multifuse-missing-dependency' };
       }
       return {
@@ -3155,7 +3180,13 @@ export function translateObject(
         }
         return { kind: 'baked', reason: `pad-non-sketch-profile:${profile}` };
       }
-      if (!profileVar) return { kind: 'baked', reason: 'pad-missing-profile' };
+      if (!profileVar) {
+        const padMissingFrozen = shapeBrpFile(obj);
+        if (padMissingFrozen && shapeCarriers?.has(obj.name)) {
+          return { kind: 'translated', calls: [shapeAssetCall(obj, padMissingFrozen)], reason: 'shape-asset: pad-missing-profile' };
+        }
+        return { kind: 'baked', reason: 'pad-missing-profile' };
+      }
       // 轮廓草图参数化失败后改为冻结曲线 Shape 导入（wire，无面）时，cad.extrude
       // 运行期必报 E_EXTRUDE_NEEDS_FACE（投影曲面示例 / 折刀 / 猫爪）。冻结的
       // Pad.Shape 是同一特征的完整结果，直接按 shape-asset 承接链头。
@@ -5022,8 +5053,20 @@ export function translateObject(
       const hAngle = propNum(obj, 'Angle') ?? 0;
       if (!(hRadius !== undefined && hRadius > 0)) return { kind: 'baked', reason: 'helix-missing-radius' };
       if (!(hPitch !== undefined && hPitch !== 0)) return { kind: 'baked', reason: 'helix-missing-pitch' };
-      // cad.helix is cylindrical; a cone-taper helix is unsupported → honest bake.
-      if (hAngle !== 0) return { kind: 'baked', reason: 'helix-cone-unsupported' };
+      // cad.helix is cylindrical; a cone-taper helix is unsupported. When the
+      // object carries its frozen Shape .brp (static convert-time evidence),
+      // import that faithful curve asset instead of dropping the feature.
+      if (hAngle !== 0) {
+        const helixFrozen = shapeBrpFile(obj);
+        if (helixFrozen && shapeCarriers?.has(obj.name)) {
+          return {
+            kind: 'translated',
+            calls: [shapeAssetCall(obj, helixFrozen)],
+            reason: 'shape-asset: helix-cone-unsupported',
+          };
+        }
+        return { kind: 'baked', reason: 'helix-cone-unsupported' };
+      }
       const turns = hHeight !== undefined ? hHeight / hPitch : hTurns;
       if (!(turns !== undefined && turns > 0)) return { kind: 'baked', reason: 'helix-missing-turns' };
       return {

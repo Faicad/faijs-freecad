@@ -277,15 +277,59 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       if (verdict.level === 'L0' && contours.length === 0) {
         contours = selfClosedSplineContours(r.value.geoms as never) as Contour[];
       }
+      // Solver tolerance (~5e-7 here) is wider than contour.js JOIN_TOL (1e-7):
+      // an external-geometry-pinned arc join can drift just past the join gate
+      // and silently drop one wire from the solved contour set (014 Sketch001:
+      // stored geometry has 2 closed loops, solved geometry only chains 1).
+      // The stored sketch geometry is FreeCAD's already-solved shape; when the
+      // solver loses loops relative to it, the runtime re-solve would emit the
+      // same broken profile, so statically fall back to the stored loops (L1).
+      let storedContours: Contour[] = [];
+      if (verdict.level === 'L0') {
+        try {
+          storedContours = extractContours(sk.geoms);
+        } catch {
+          storedContours = [];
+        }
+      }
+      if (verdict.level === 'L0' && storedContours.length > contours.length) {
+        sketchContours.set(obj.name, storedContours);
+        sketchVerdict.set(obj.name, {
+          ...verdict,
+          level: 'L1',
+          reason: `sketch-solve-lost-loop: solved ${contours.length} vs stored ${storedContours.length}`,
+          loopCount: storedContours.length,
+        });
+        continue;
+      }
       sketchVerdict.set(obj.name, { ...verdict, loopCount: contours.length });
       if (verdict.level === 'L0') sketchContours.set(obj.name, contours);
       // D2 (b): non-failed outcomes keep the parametric translation — the
       // convert-time solve above stays only as the fidelity precheck; the
       // emitted `cad.createSketch` re-solves at run time. GOTCHA: FcstdSolveOutcome
       // has no `status` field (that is the canonical SolveOutcome) — failed is
-      // `!converged && reason === 'failed'`; conflicting/redundant stay
-      // parametric per D2.
-      const solveFailed = !r.value.converged && r.value.reason === 'failed';
+      // `!converged && reason === 'failed'`; conflicting must NOT stay
+      // parametric: the run-time op rejects the same inconsistent system with
+      // E_SKETCHC_CONFLICTING. It falls back statically to the stored solved
+      // profile (A5 `cad.profile`), exactly like the projection-unsafe branch.
+      const solveFailed = !r.value.converged && (r.value.reason === 'failed' || r.value.reason === 'conflicting');
+      if (solveFailed && r.value.reason === 'conflicting') {
+        let baked: Contour[] = [];
+        try {
+          baked = extractContours(sk.geoms);
+        } catch {
+          baked = [];
+        }
+        if (baked.length > 0) {
+          sketchContours.set(obj.name, baked);
+          sketchVerdict.set(obj.name, {
+            ...verdict,
+            level: 'L1',
+            reason: 'sketch-conflicting-stored-profile',
+            loopCount: baked.length,
+          });
+        }
+      }
       if (!solveFailed) {
         const geoms = fromFreeCadGeoms(sk.geoms);
         const proj = fromFreeCadConstraints(sk.constraints, geoms);
