@@ -26,7 +26,7 @@ import type { LeafParam } from './params.js';
 import type { Contour, SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 import { hasConstraintClosedLoop, openChainIsContinuous, orientSplinesAndConstraints } from './sketch-loop-topology.js';
 import { openWireContour } from './sketch-open-wire.js';
-import { type Placement, isIdentityPlacement, invertApplyPlacement, placementOf, planeBasis } from './placement.js';
+import { type Placement, isIdentityPlacement, invertApplyPlacement, placementOf, placementOfProp, planeBasis, composePlacement, invertPlacement } from './placement.js';
 import { isNonModelingType } from './structural-types.js';
 import type { DraftDrawing } from './draft-draw.js';
 import type { PartFeatureRebuild } from './rebuild/brep-analytic.js';
@@ -2231,6 +2231,258 @@ export function generateModel(
         cloneMembers: true, params: { members: memberVars },
       });
     }
+    // 容器 / App::Link 递归建模（055 Digital_caliper，2026-12-23）。
+    //
+    // 上面的 G-group 循环只处理「可见成员全部能静态映射到 Body 终端或 main 本地
+    // 变量」的 DocumentObjectGroup。真实装配文档还有三类结构没建模，父容器的成员
+    // 解析因此断裂、整支几何静默消失（055 实测：真值 37 solids / 47747.394 mm³，
+    // 候选只剩 7 个 Body 终端，少 30 solids / ~33146 mm³）：
+    //   ① 纯容器 App::Part / PartGroup / LinkGroup —— truth 不作为根、也不消费
+    //      成员（PURE_CONTAINER_TYPES），但它常是某个 root 组的成员，必须显式
+    //      重建；App::Part 的运行时 Shape = 成员 compound 后整体施加自身
+    //      Placement（实测 Part001 = Ry(180°)+base(45.3,-7.6,7.3)，
+    //      Part002 = base(-69,0,0)）；
+    //   ② 嵌套组（Group001 → Group002 / Group003 / Part001）；
+    //   ③ App::Link —— LinkedObject × LinkPlacement × ElementList 逐元件放置
+    //      （Link 的两个元件 = Body009 平移两份；Link001 无元件 =
+    //      Screw ∘ LinkPlacement；元件自己的 LinkedObject 可以与 Link 的不同）。
+    //
+    // 语义全部按 scripts/fcstd-truth-worker.py 校准：DocumentObjectGroup 消费其
+    // 成员（docConsumes + memberConsumes=true）；纯容器不消费
+    // （memberConsumes=false，见 CadCall 注释——否则 Part001 会把 Body010..013
+    // 从 activeBodyTerms 里误删，真值 10 roots 变 6）；App::Link 消费其目标与
+    // 元件（InList）。判不了的结构（循环引用、外部文件 XLink、未知类型成员）
+    // ⇒ 抛显式错误（KNOWN-GAP），绝不静默丢组。
+    {
+      const CONTAINER_LIKE = new Set([
+        'App::DocumentObjectGroup', 'App::Part', 'App::PartGroup', 'App::LinkGroup',
+        'PartDesign::Body', 'App::Link',
+      ]);
+      const objResolved = new Map<string, string>();
+      const objVisiting = new Set<string>();
+      /** 运行期本就无 Shape 的容器（空组 / 全隐藏 / 无可读 Shape 成员）：truth
+       * 既不把它当根也不消费成员 —— 父容器同样跳过它，不算缺口。 */
+      const skippedObjs = new Set<string>();
+      const whyLog: string[] = [];
+      const placeArgs = (pl: Placement) => ({ rotation: [...pl.q], position: [...pl.p] });
+      /** 恒等 placement（元件共轭变换的缺省 P_target）。 */
+      const IDENTITY_PLACEMENT: Placement = { p: [0, 0, 0], q: [0, 0, 0, 1] };
+      /** 容器成员的 Shape 载体判定：有 Shape 属性，或本身就是容器/Link/Body
+       * （后者在 XML 里没有 Shape 属性，但运行期 Shape = 子形状复合体）。 */
+      const carriesRuntimeShape = (m: string): boolean => {
+        const mo = byName.get(m);
+        if (mo === undefined) return false;
+        return mo.properties.has('Shape') || CONTAINER_LIKE.has(mo.type);
+      };
+      const markTranslated = (obj: FcstdObject, calls: CadCall[]): void => {
+        const r = results.find((rr) => rr.name === obj.name);
+        if (r !== undefined) {
+          r.disposition = 'translated';
+          r.variable = calls[calls.length - 1]!.out;
+          r.calls = calls;
+          r.reason = 'container-modeled';
+        }
+      };
+      function resolveContainerVar(obj: FcstdObject): string | undefined {
+        const memberNames = groupMemberNames(obj);
+        if (memberNames.length === 0) { skippedObjs.add(obj.name); return undefined; }
+        const visibleNames = memberNames.filter((m) => {
+          const mo = byName.get(m);
+          return mo !== undefined && isObjectVisible(mo);
+        });
+        if (visibleNames.length === 0) { skippedObjs.add(obj.name); return undefined; }
+        const shaped = visibleNames.filter(carriesRuntimeShape);
+        const carriers = shaped.length > 0 ? shaped : visibleNames;
+        const solidMembers = carriers.filter((m) => byName.get(m)?.type !== 'Sketcher::SketchObject');
+        const effective =
+          solidMembers.length > 0 && solidMembers.length < carriers.length ? solidMembers : carriers;
+        const memberVars: string[] = [];
+        for (const m of effective) {
+          const v = resolveObjVar(m);
+          if (v === undefined) {
+            if (skippedObjs.has(m)) continue;
+            whyLog.push(`${obj.name}: 成员 ${m} 不可解析`);
+            return undefined;
+          }
+          memberVars.push(v);
+        }
+        if (memberVars.length === 0) { skippedObjs.add(obj.name); return undefined; }
+        const isDocGroup = obj.type === 'App::DocumentObjectGroup';
+        const out = emitVar(obj.name);
+        const calls: CadCall[] = [{
+          out, op: 'cad.compound', source: obj.name, inputs: [],
+          docConsumes: isDocGroup ? [...memberNames] : [],
+          cloneMembers: true,
+          memberConsumes: isDocGroup,
+          params: { members: memberVars },
+        }];
+        let v = out;
+        if (obj.type === 'App::Part') {
+          const pl = placementOf(obj);
+          if (!isIdentityPlacement(pl)) {
+            const pv = emitVar(`${obj.name}__part`);
+            calls.push({
+              out: pv, op: 'cad.place', source: obj.name, inputs: [out],
+              params: placeArgs(pl),
+            });
+            v = pv;
+          }
+        }
+        finalMain.push(...calls);
+        markTranslated(obj, calls);
+        return v;
+      }
+      function resolveLinkVar(obj: FcstdObject): string | undefined {
+        const linkPl = placementOfProp(
+          obj.properties.get('LinkPlacement') ?? obj.properties.get('Placement'),
+        );
+        const scaleEl = obj.properties.get('Scale')?.children[0];
+        const scale = scaleEl?.attributes.value !== undefined ? Number(scaleEl.attributes.value) : 1;
+        if (Number.isFinite(scale) && Math.abs(scale - 1) > 1e-9) {
+          whyLog.push(`${obj.name}: Link Scale=${scale} 未建模`);
+          return undefined;
+        }
+        if (obj.properties.get('LinkTransform')?.children[0]?.attributes.value === 'false') {
+          whyLog.push(`${obj.name}: LinkTransform=false 语义未校准`);
+          return undefined;
+        }
+        const linkedNames: string[] = [];
+        const lo = obj.properties.get('LinkedObject');
+        if (lo) collectLinkValues(lo, linkedNames);
+        if (linkedNames.length === 0) {
+          whyLog.push(`${obj.name}: 无 LinkedObject`);
+          return undefined;
+        }
+        const targetName = linkedNames[0]!;
+        const elNames: string[] = [];
+        const el = obj.properties.get('ElementList');
+        if (el) collectLinkValues(el, elNames);
+        const calls: CadCall[] = [];
+        const placeOnce = (target: string, pl: Placement, tag: string): string => {
+          if (isIdentityPlacement(pl)) return target;
+          const pv = emitVar(`${obj.name}__${tag}`);
+          calls.push({
+            out: pv, op: 'cad.place', source: obj.name, inputs: [target],
+            params: placeArgs(pl),
+          });
+          return pv;
+        };
+        if (elNames.length === 0) {
+          const tv = resolveObjVar(targetName);
+          if (tv === undefined) {
+            whyLog.push(`${obj.name}: 目标 ${targetName} 不可解析`);
+            return undefined;
+          }
+          const v = placeOnce(tv, linkPl, 'link');
+          finalMain.push(...calls);
+          if (calls.length > 0) markTranslated(obj, calls);
+          // LinkPlacement 恒等且无元件：Link.Shape 与目标逐位相同，不发射语句。
+          return v;
+        }
+        const elemVars: string[] = [];
+        for (let i = 0; i < elNames.length; i++) {
+          const en = elNames[i]!;
+          const eo = byName.get(en);
+          if (eo === undefined) {
+            whyLog.push(`${obj.name}: 元件 ${en} 不存在`);
+            return undefined;
+          }
+          const elLinked: string[] = [];
+          const elo = eo.properties.get('LinkedObject');
+          if (elo) collectLinkValues(elo, elLinked);
+          const elTargetName = elLinked[0] ?? targetName;
+          const tv = resolveObjVar(elTargetName);
+          if (tv === undefined) {
+            whyLog.push(`${obj.name}: 元件目标 ${elTargetName} 不可解析`);
+            return undefined;
+          }
+          // FreeCAD 语义（055 Digital_caliper 实测校准）：元件 Placement 定义在
+          // **被链对象的局部坐标系**里，元件世界位姿 = P_target ∘ P_el。而 tv
+          // 已是「含 P_target 的全局几何」（资产/体终端按全局口径发射），因此
+          // 需要施加共轭变换 T = P_target ∘ P_el ∘ P_target⁻¹：
+          //   T ∘ G = (P_target ∘ P_el ∘ P_target⁻¹) ∘ (P_target ∘ L)
+          //         = P_target ∘ P_el ∘ L = 元件真实全局形状。
+          // 旧实现直接对全局资产施加 P_el，漏掉 P_target 的旋转部分——当被链
+          // 对象自身带旋转时整圈元件错位（055：Screw002 Rx(±90°) 的三个 Link
+          // 元件 x/z 互换、Body009 系出 y 向 bbox 偏差）。
+          const elTargetObj = byName.get(elTargetName);
+          const pTarget = elTargetObj ? placementOf(elTargetObj) : IDENTITY_PLACEMENT;
+          const pEl = placementOf(eo);
+          const relEl = composePlacement(
+            composePlacement(pTarget, pEl),
+            invertPlacement(pTarget),
+          );
+          let v = placeOnce(tv, relEl, `el${i}`);
+          v = placeOnce(v, linkPl, `lk${i}`);
+          elemVars.push(v);
+        }
+        const out = emitVar(obj.name);
+        calls.push({
+          out, op: 'cad.compound', source: obj.name, inputs: [],
+          docConsumes: [...new Set([targetName, ...elNames])],
+          cloneMembers: true, params: { members: elemVars },
+        });
+        finalMain.push(...calls);
+        markTranslated(obj, calls);
+        return out;
+      }
+      function resolveObjVar(name: string): string | undefined {
+        const hit = objResolved.get(name);
+        if (hit !== undefined) return hit;
+        if (objVisiting.has(name)) {
+          whyLog.push(`${name}: 容器循环引用`);
+          return undefined;
+        }
+        const obj = byName.get(name);
+        if (obj === undefined) {
+          whyLog.push(`${name}: 对象不存在`);
+          return undefined;
+        }
+        const already = finalMain.find((c) => c.source === name);
+        if (already !== undefined) {
+          objResolved.set(name, already.out);
+          return already.out;
+        }
+        if (bodiesWithGeo.has(name)) {
+          const t = singleBody ? 'assembly' : `${name}_out`;
+          objResolved.set(name, t);
+          return t;
+        }
+        const r0 = results.find((rr) => rr.name === name);
+        if (r0 !== undefined && r0.disposition === 'translated' && r0.variable !== undefined) {
+          const v = variables.get(r0.variable) ?? r0.variable;
+          objResolved.set(name, v);
+          return v;
+        }
+        if (!CONTAINER_LIKE.has(obj.type)) {
+          whyLog.push(`${name} (${obj.type}): 非容器且无已发射变量`);
+          return undefined;
+        }
+        if (obj.type === 'PartDesign::Body') {
+          whyLog.push(`${name}: Body 无几何链（bodiesWithGeo 未收录）`);
+          return undefined;
+        }
+        objVisiting.add(name);
+        const v = obj.type === 'App::Link' ? resolveLinkVar(obj) : resolveContainerVar(obj);
+        objVisiting.delete(name);
+        if (v !== undefined) objResolved.set(name, v);
+        return v;
+      }
+      // 驱动：只从文档层 root 集合出发（沿成员关系递归拉入嵌套容器/Link）。
+      // 已被上方 G-group 循环发射过的组在 resolveObjVar 里命中 finalMain，复用。
+      for (const rootName of docGraph.roots) {
+        const obj = byName.get(rootName);
+        if (obj === undefined || !CONTAINER_LIKE.has(obj.type)) continue;
+        if (objResolved.has(rootName)) continue;
+        if (finalMain.some((c) => c.source === rootName)) continue;
+        const v = resolveObjVar(rootName);
+        if (v === undefined && !skippedObjs.has(rootName)) {
+          throw new Error(
+            `container-unresolved: ${rootName} (${obj.type}) — ${whyLog.join('; ') || '原因未知'}`,
+          );
+        }
+      }
+    }
     const extraImports = new Map<string, Set<string>>(); // body → var names
     for (const c of finalMain) {
       for (const ref of inputsOf(c)) {
@@ -2256,7 +2508,19 @@ export function generateModel(
     // the surviving roots together with the (unconsumed) Body terminals.
     const mainConsumed = new Set<string>();
     for (const c of finalMain) {
-      for (const ref of inputsOf(c)) mainConsumed.add(ref);
+      const members = Array.isArray((c.params as { members?: unknown } | undefined)?.members)
+        ? new Set(
+            ((c.params as { members: unknown[] }).members).filter(
+              (x): x is string => typeof x === 'string',
+            ),
+          )
+        : undefined;
+      for (const ref of inputsOf(c)) {
+        // 纯容器（memberConsumes=false）的成员不是消费边：truth 的
+        // PURE_CONTAINER_TYPES 不消费子对象，容器成员的 root 资格必须保留。
+        if (c.memberConsumes === false && members?.has(ref) === true) continue;
+        mainConsumed.add(ref);
+      }
       for (const d of c.docConsumes ?? []) mainConsumed.add(d);
     }
     const isMainRoot = (c: CadCall): boolean => {

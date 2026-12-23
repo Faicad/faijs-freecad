@@ -136,7 +136,10 @@ SURFACE_CHANNELS = {"surface", "sketch2d", "annotation"}
 
 
 def main():
-    truth_path = os.environ.get("FAIJS_TRUTH_STEP", "")
+    # 真值优先用 BREP（OCCT 原生格式，roundtrip 逐位一致）；FAIJS_TRUTH_STEP
+    # 是默认口径。见 fcstd-truth-worker.py 的 FAIJS_TRUTH_BRP_OUT 注释：FreeCAD
+    # 的 exportStep 对含 B-spline/挤出面的实体不是恒等变换，会把正确转换器判负。
+    truth_path = os.environ.get("FAIJS_TRUTH_BRP", "").strip() or os.environ.get("FAIJS_TRUTH_STEP", "")
     cand_path = os.environ.get("FAIJS_CAND_STEP", "")
     channel_req = os.environ.get("FAIJS_CHANNEL", "auto").strip() or "auto"
     if not truth_path or not cand_path:

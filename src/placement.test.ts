@@ -14,6 +14,8 @@ import {
   invertApplyPlacement,
   planeBasis,
   placementOfProp,
+  composePlacement,
+  invertPlacement,
 } from './placement.js';
 import type { FcstdProperty } from './document.js';
 
@@ -122,5 +124,42 @@ describe('M8.1 placement quaternion math', () => {
     expect(pl.q[3]).toBeCloseTo(Math.SQRT1_2, 12);
     const id = placementOfProp(undefined);
     expect(id).toEqual({ p: [0, 0, 0], q: [0, 0, 0, 1] });
+  });
+});
+
+describe('composePlacement / invertPlacement', () => {
+  it('compose then invert round-trips a point exactly', () => {
+    const outer = { p: [10, -5, 3] as [number, number, number], q: axisQuat('y', 90) };
+    const inner = { p: [1, 2, 3] as [number, number, number], q: axisQuat('x', 45) };
+    const w: [number, number, number] = [4, -7, 2];
+    const g = applyPlacement(composePlacement(outer, inner), w);
+    const back = applyPlacement(invertPlacement(composePlacement(outer, inner)), g);
+    back.forEach((v, i) => expect(v).toBeCloseTo(w[i]!, 12));
+  });
+
+  it('invertPlacement is the true inverse (pl⁻¹ ∘ pl = identity)', () => {
+    const pl = { p: [2, -3, 8] as [number, number, number], q: axisQuat('z', 30) };
+    const id = composePlacement(invertPlacement(pl), pl);
+    id.p.forEach((v) => expect(Math.abs(v)).toBeLessThan(EPS));
+    expect(Math.abs(id.q[3]) - 1).toBeLessThan(EPS);
+  });
+
+  // 回归锚：055 Digital_caliper 的 Link 元件共轭变换。被链对象 Screw002 带
+  // Placement base=(7.9,1.5,-10.6) + Rx(-90°)，元件 LinkPlacement=(-2.6,0,21.3)。
+  // FreeCAD 实测元件世界位姿 = P_target ∘ P_el；施加在「已全局化」资产上的等价
+  // 变换 T = P_target ∘ P_el ∘ P_target⁻¹ 必须是纯平移 (-2.6, 21.3, 0)——旧实现
+  // 漏掉 P_target 旋转，直接放 (-2.6, 0, 21.3)，导致元件整圈错位。
+  it('055 regression: conjugation by target placement cancels its rotation', () => {
+    const axisXNeg: [number, number, number, number] = [
+      Math.sin(-Math.PI / 4), 0, 0, Math.cos(-Math.PI / 4),
+    ];
+    const pTarget: import('./placement.js').Placement = { p: [7.9, 1.5, -10.6], q: axisXNeg };
+    const pEl: import('./placement.js').Placement = { p: [-2.6, 0, 21.3], q: [0, 0, 0, 1] };
+    const t = composePlacement(composePlacement(pTarget, pEl), invertPlacement(pTarget));
+    t.p.forEach((v, i) => expect(v).toBeCloseTo([-2.6, 21.3, 0][i]!, 12));
+    expect(Math.abs(t.q[0])).toBeLessThan(EPS);
+    expect(Math.abs(t.q[1])).toBeLessThan(EPS);
+    expect(Math.abs(t.q[2])).toBeLessThan(EPS);
+    expect(Math.abs(t.q[3]) - 1).toBeLessThan(EPS);
   });
 });

@@ -67,10 +67,12 @@
     {
       "name": "Group",
       "type": "App::DocumentObjectGroup",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "container-modeled",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Body",
@@ -498,7 +500,7 @@
       "name": "Fillet003",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: frozen edge 41 matched 0 replay edges (need exactly 1) fallback",
+      "reason": "shape-asset: fillet-edge-lineage-unresolvable: replay domain drift: frozen 51 edges vs replay 36 (no perfect fingerprint correspondence) fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape34.brp"
@@ -507,7 +509,7 @@
       "provenance": {
         "asset": "assets/PartShape34.brp",
         "sha256": "88c7791ed6b568006e642c70f015ce3134d4bb251f0552dac524737226cc5d17",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: frozen edge 41 matched 0 replay edges (need exactly 1) fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: replay domain drift: frozen 51 edges vs replay 36 (no perfect fingerprint correspondence) fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -1163,10 +1165,12 @@
     {
       "name": "Group001",
       "type": "App::DocumentObjectGroup",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "container-modeled",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Body005",
@@ -1963,7 +1967,7 @@
       "name": "Fillet011",
       "type": "PartDesign::Fillet",
       "disposition": "translated",
-      "reason": "shape-asset: fillet-edge-lineage-unresolvable: frozen edge 14 matched 0 replay edges (need exactly 1) fallback",
+      "reason": "shape-asset: fillet-edge-lineage-unresolvable: replay domain drift: frozen 24 edges vs replay 28 (no perfect fingerprint correspondence) fallback",
       "artifacts": [
         "model/main.fai.js",
         "assets/PartShape146.brp"
@@ -1972,7 +1976,7 @@
       "provenance": {
         "asset": "assets/PartShape146.brp",
         "sha256": "3a617e4905110606c4c6f659541c44f11ca17d16912a0e3796c191cdb7ec89f8",
-        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: frozen edge 14 matched 0 replay edges (need exactly 1) fallback)",
+        "l1Attempt": "PartDesign::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-edge-lineage-unresolvable: replay domain drift: frozen 24 edges vs replay 28 (no perfect fingerprint correspondence) fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
         "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
@@ -1998,10 +2002,12 @@
     {
       "name": "Link",
       "type": "App::Link",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "container-modeled",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Link_i0",
@@ -2040,10 +2046,12 @@
     {
       "name": "Group002",
       "type": "App::DocumentObjectGroup",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "container-modeled",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Sketch034",
@@ -2197,10 +2205,12 @@
     {
       "name": "Part001",
       "type": "App::Part",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "container-modeled",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Origin012",
@@ -2717,10 +2727,12 @@
     {
       "name": "Group003",
       "type": "App::DocumentObjectGroup",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "container-modeled",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Sketch043",
@@ -3165,10 +3177,12 @@
     {
       "name": "Group004",
       "type": "App::DocumentObjectGroup",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "container-modeled",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Screw002",
@@ -3191,18 +3205,22 @@
     {
       "name": "Link001",
       "type": "App::Link",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "container-modeled",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Link002",
       "type": "App::Link",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "container-modeled",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Link002_i0",
@@ -3267,10 +3285,12 @@
     {
       "name": "Link003",
       "type": "App::Link",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "container-modeled",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Link003_i0",
@@ -3769,10 +3789,12 @@
     {
       "name": "Part002",
       "type": "App::Part",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "container-modeled",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Origin021",

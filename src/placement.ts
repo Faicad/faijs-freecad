@@ -95,6 +95,62 @@ export function invertApplyPlacement(pl: Placement, w: [number, number, number])
 }
 
 /**
+ * Hamilton product of two quaternions (x, y, z, w): `qa ⊗ qb` rotates by qb
+ * first, then qa — i.e. `quatToMatrix(qa ⊗ qb) = quatToMatrix(qa)·quatToMatrix(qb)`.
+ *
+ * @param qa - left quaternion.
+ * @param qb - right quaternion.
+ * @returns the composed quaternion.
+ */
+export function quatMul(
+  qa: [number, number, number, number],
+  qb: [number, number, number, number],
+): [number, number, number, number] {
+  const [ax, ay, az, aw] = qa;
+  const [bx, by, bz, bw] = qb;
+  return [
+    aw * bx + ax * bw + ay * bz - az * by,
+    aw * by - ax * bz + ay * bw + az * bx,
+    aw * bz + ax * by - ay * bx + az * bw,
+    aw * bw - ax * bx - ay * by - az * bz,
+  ];
+}
+
+/**
+ * Compose two placements: `outer ∘ inner` applies `inner` first, then `outer`.
+ *
+ * @param outer - placement applied second (world side).
+ * @param inner - placement applied first (local side).
+ * @returns the equivalent single placement.
+ */
+export function composePlacement(outer: Placement, inner: Placement): Placement {
+  const m = quatToMatrix(outer.q);
+  const p = inner.p;
+  return {
+    p: [
+      m[0]! * p[0] + m[1]! * p[1] + m[2]! * p[2] + outer.p[0],
+      m[3]! * p[0] + m[4]! * p[1] + m[5]! * p[2] + outer.p[1],
+      m[6]! * p[0] + m[7]! * p[1] + m[8]! * p[2] + outer.p[2],
+    ],
+    q: quatMul(outer.q, inner.q),
+  };
+}
+
+/**
+ * Inverse placement: `pl⁻¹` maps world points back into the placement-local frame.
+ *
+ * @param pl - placement to invert.
+ * @returns the inverse placement.
+ */
+export function invertPlacement(pl: Placement): Placement {
+  const qc: [number, number, number, number] = [-pl.q[0], -pl.q[1], -pl.q[2], pl.q[3]];
+  const m = quatToMatrix(qc);
+  return { p: [-(m[0]! * pl.p[0] + m[1]! * pl.p[1] + m[2]! * pl.p[2]),
+               -(m[3]! * pl.p[0] + m[4]! * pl.p[1] + m[5]! * pl.p[2]),
+               -(m[6]! * pl.p[0] + m[7]! * pl.p[1] + m[8]! * pl.p[2])], q: qc };
+}
+
+/**
  * M8.3 — quaternion → XYZ euler angles in DEGREES, matching the convention of
  * `rotateBrep` (brep/brep-ops.ts): THREE.Euler(order 'XYZ'), i.e. the rotation
  * matrix is RX·RY·RZ (column vectors; Z applied first). Pinned against THREE

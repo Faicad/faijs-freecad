@@ -76,6 +76,20 @@ export interface CadCall {
    */
   cloneMembers?: boolean;
   /**
+   * 容器成员是否构成「消费」（055 Digital_caliper，2026-12-23）。
+   *
+   * `cad.compound({ members })` 的成员天然出现在 `inputsOf()` 里，而 main 的
+   * root 过滤把 `inputsOf` 全部当消费。对 `App::DocumentObjectGroup` 这是对的
+   * （truth InList：组引用成员 ⇒ 成员被消费）；但对**纯容器**
+   * （`App::Part`/`App::PartGroup`/`App::LinkGroup`）恰恰相反——truth
+   * `pick_roots` 的 `PURE_CONTAINER_TYPES` 明确不消费子对象，容器成员的 Body
+   * 终端仍是独立 root。055 实测：Part001 含 Body010..013，若按消费处理，
+   * 这四个 Body 会被从 `activeBodyTerms` 里误删（真值 10 roots 变 6），
+   * 体积少 2070.4 mm³。置 `false` 后 mainConsumed 跳过该 call 的 members，
+   * 只保留 `inputs`/`docConsumes`。缺省（undefined/true）维持既有语义。
+   */
+  memberConsumes?: boolean;
+  /**
    * G1-open fallback（sketch-open-wire）: the emitted shape is a PATH carrier
    * only（开口导线，`as:'wire'`）。真值口径里草图/导线不是 root（truth 排除
    * wireframe 形状），所以未被任何 op 消费时**不得**进 root 聚合；被

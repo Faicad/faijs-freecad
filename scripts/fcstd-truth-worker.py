@@ -344,6 +344,26 @@ def main():
         step_ok = False
         step_err = f"{type(e).__name__}: {e}"
 
+    # 可选：同一根形状另存 BREP（OCCT 原生格式，roundtrip 逐位一致）。
+    # 背景（2026-12-23，055 Body005 实测）：FreeCAD 的 `Shape.exportStep` 对
+    # 含 B-spline/挤出面的实体**不是恒等变换**——同一 solid 体积 6457.696589 →
+    # 回读 6460.944943（+3.248 mm³，相对 5.0e-4），而 faces/edges/verts 计数
+    # 全部不变（212/562/361）；同形 exportBrep→回读则逐位不变。也就是说
+    # 「真值 STEP」本身会引入转换期不存在的几何偏差，用它当基准会把正确的
+    # 转换器判成 NEAR/MISMATCH。需要严格裁决时用 FAIJS_TRUTH_BRP_OUT 落一份
+    # BREP 真值，判定走 parity-judge-fc.py 的 FAIJS_TRUTH_BRP。
+    out_brp = os.environ.get("FAIJS_TRUTH_BRP_OUT", "").strip()
+    brp_ok = None
+    brp_err = ""
+    if out_brp:
+        try:
+            comp.exportBrep(out_brp)
+            brp_ok = exists_nonempty(out_brp)
+            brp_err = "" if brp_ok else "exportBrep returned but file missing/empty"
+        except Exception as e:  # noqa: BLE001
+            brp_ok = False
+            brp_err = f"{type(e).__name__}: {e}"
+
     rec = {
         "ok": True,
         "kind": kind,
@@ -362,6 +382,7 @@ def main():
         "vertices": vertices,
         "roots": [{"name": e["name"], "type": e["type"], "inv": e["inv"]} for e in entries],
         "step": {"path": out_step, "ok": step_ok, "error": step_err},
+        "brp": ({"path": out_brp, "ok": brp_ok, "error": brp_err} if out_brp else None),
     }
     log("__TRUTH__" + json.dumps(rec, ensure_ascii=False))
     return 0
