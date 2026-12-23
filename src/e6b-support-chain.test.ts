@@ -374,7 +374,8 @@ describe('E6b truth-root revival (container-less terminal set mirroring)', () =>
       undefined,
       sketchInputsOf(['Sketch001', 'Sketch002', 'Sketch003']),
     );
-    expect(r.code).toContain('let Group = cad.compound({ members: [Pocket] });');
+    // 容器成员各自 clone：真值按出现次数累加，共享 TShape 不能被 compound 去重。
+    expect(r.code).toContain('let Group = cad.compound({ members: [cad.clone(Pocket)] });');
     expect(r.code).not.toContain('members: [Pad, Pocket, Pocket001]');
   });
 

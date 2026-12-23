@@ -61,6 +61,21 @@ export interface CadCall {
    */
   noPositionalArgs?: boolean;
   /**
+   * 文档容器语义（App::DocumentObjectGroup / App::Part 的运行时 Shape）：真值
+   * （freecad-parity）把每个可见成员形状**按出现次数**累加进容器的 compound。
+   * 而 `cad.compound` 走 occt-wasm 的 `TopExp::MapShapes` 语义——按 TShape
+   * 去重：当两个成员共享同一 TShape（faijs 的 boolean/clone 会复用输入
+   * TShape，例如 029 的 Array/Fusion 链），容器会静默丢掉重复材料
+   * （029 实测 613→310 solids、少 1950.22 mm³）。
+   *
+   * 置位后 `renderArgs` 把 `params.members` 的每个成员渲染成
+   * `cad.clone(<var>)`：`kernel.copy` 产出独立 TShape，compound 的名册与体积
+   * 恢复「出现次数」口径，与真值一致（faijs 平台侧的深拷贝修复落地前，这是
+   * 转换器侧的定向补偿）。只应给**文档容器**发射用；普通几何 compound 不要开
+   * （无谓深拷贝大 BREP）。
+   */
+  cloneMembers?: boolean;
+  /**
    * G1-open fallback（sketch-open-wire）: the emitted shape is a PATH carrier
    * only（开口导线，`as:'wire'`）。真值口径里草图/导线不是 root（truth 排除
    * wireframe 形状），所以未被任何 op 消费时**不得**进 root 聚合；被

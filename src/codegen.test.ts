@@ -1567,7 +1567,11 @@ describe('M5 codegen', () => {
     const verdicts = new Map([['Sketch', { level: 'L0' as const, loopCount: 1 }]]);
     const contours = new Map([['Sketch', square()]]);
     const r = generateModel(doc, verdicts, contours, 't');
-    expect(r.code).toContain('let Parts = cad.compound({ members: [Body_out, Body001_out] });');
+    // 容器成员按「出现次数」累加（真值口径）：共享 TShape 必须各自 clone，
+    // 否则 cad.compound 按 TShape 去重会静默丢材料（见 CadCall.cloneMembers）。
+    expect(r.code).toContain(
+      'let Parts = cad.compound({ members: [cad.clone(Body_out), cad.clone(Body001_out)] });',
+    );
     expect(r.code).toContain("import { Body_out } from './Body.fai.js'");
     expect(r.code).toContain("import { Body001_out } from './Body001.fai.js'");
   });

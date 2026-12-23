@@ -1566,7 +1566,8 @@ export function generateModel(
           // `members` renders inside the options object; consumption is carried
           // by docConsumes so lower()'s root filter treats every member as an
           // InList consumer (truth's runtime Group semantics).
-          inputs: [], docConsumes: [...memberNames], params: { members: memberVars },
+          inputs: [], docConsumes: [...memberNames],
+          cloneMembers: true, params: { members: memberVars },
         };
         calls.push(call);
         results.push({
@@ -2226,7 +2227,8 @@ export function generateModel(
       if (!allResolved) continue;
       finalMain.push({
         out: emitVar(g.name), op: 'cad.compound', source: g.name,
-        inputs: [], docConsumes: [...memberNames], params: { members: memberVars },
+        inputs: [], docConsumes: [...memberNames],
+        cloneMembers: true, params: { members: memberVars },
       });
     }
     const extraImports = new Map<string, Set<string>>(); // body → var names
@@ -3028,7 +3030,13 @@ function renderArgs(call: CadCall): string {
     // receive strings with no BREP handle
     // ("compound members are not all on the BREP chain").
     if (k === 'members' && Array.isArray(v)) {
-      named.push(`members: [${v.join(', ')}]`);
+      // cloneMembers: 容器成员按「出现次数」累加（文档组语义），共享 TShape
+      // 的成员必须各自 clone 出独立 TShape，否则 compound 按 TShape 去重会
+      // 静默丢材料。见 CadCall.cloneMembers。
+      const parts = call.cloneMembers
+        ? v.map((m) => (typeof m === 'string' ? `cad.clone(${m})` : `${m}`))
+        : v;
+      named.push(`members: [${parts.join(', ')}]`);
       continue;
     }
     named.push(`${k}: ${renderValue(v)}`);
