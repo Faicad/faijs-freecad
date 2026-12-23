@@ -261,3 +261,67 @@ node node_modules/tsx/dist/cli.mjs out/qq/probe-pyval.ts "fixtures/qq/01.FCStd"
 
 探针脚本位于 `out/qq/`（`out/` 已 gitignore，属一次性诊断工具；如需长期保留，
 P0 落地时把 `probe-proxies.ts` 收进 `scripts/` 并加进规格文档）。
+
+## 7.1 faijs 内核 API 提案（P0 阻塞点，实证已备）
+
+> 状态：**提案待上游**。`src/proxy-replay/` 的静态判定与属性契约已落地（11 个单测），
+> 但几何接线必须等这条 op，否则就是"猜着发"（违反 AGENTS.md 铁律）。
+
+### P0-1 `cad.child(shape, index)`（必需）
+
+```text
+签名：child(shape: Shape, index: number): Shape
+语义：取 compound 的**顶层子件**；index 从 0 起；顺序 = TopoDS_Iterator 序，
+      即 FreeCAD `Shape.childShapes()` 的顺序。
+错误：index 越界 / shape 非 compound ⇒ 明确错误码（不给兜底）。
+```
+
+**证据（2026-12-23，`fixtures/qq/01.FCStd`）**：
+
+| 侧 | 顺序与不变量 |
+|---|---|
+| FreeCAD `Slice.Shape.childShapes()` | `[0] area 6165.27 / L 315.94`，`[1] area 897.51 / L 141.70` |
+| 本仓 `cad.split(Sweep, [Extrude])` 导出后 `Part.read` | `[0] area 6165.27 / L 315.94`，`[1] area 897.51 / L 141.70` |
+
+两侧顺序一致；`CompoundFilter.items` 实测同为 **0 起**（`Slice_child0.items="0"`
+对应 `[0]`，`Slice_child1.items="1"` 对应 `[1]`）。因此"split + child(index)"可以
+静态复现整套 `FeatureSlice` → `CompoundFilter` 链。
+
+### P0-2 `split` 的容差参数（需要）
+
+`FeatureSlice` / `FeatureBooleanFragments` / `FeatureConnect` 都带 `Tolerance`
+（fuzzy）。当前 `cad.split(shape, tools)` 无容差入参，`Tolerance ≠ 0` 的文档只能
+显式 unsupported。提案：
+
+```text
+split(shape: Shape, tools: Shape[], options?: { fuzzy?: number }): Shape
+```
+
+### P0-3 BooleanFragments 语义确认（需要一句话结论）
+
+FreeCAD `FeatureBooleanFragments` = 对 `Objects` 全体做 BOP 碎片化并保留**所有**单元。
+请确认下列等价式是否成立（成立则转换器直接发它，不新增 op）：
+
+```text
+fragments(objects) ≡ split(fuseAll(objects), objects)
+```
+
+若不成立，提案新增 `cad.booleanFragments(objects: Shape[]): Shape`。
+
+### P0-4 FeatureConnect 语义确认（需要一句话结论）
+
+`FeatureConnect`（`BOPTools.JoinFeatures`）在 `Mode=Standard` 下与 Split 的差异是
+"连接相邻单元"。请给出等价构造（例如 `split` 后再按共享面 merge，或专门的
+`cad.connect`），否则该类保持 unsupported。
+
+### 落地状态
+
+| 项 | 状态 |
+|---|---|
+| 派发层 + Proxy 状态解码（base64 JSON） | ✅ `src/proxy-replay/index.ts` |
+| 属性契约校验（缺字段/未知 Mode/非零 Tolerance → 明确 reason） | ✅ 同上 |
+| `_CompoundFilter` Base 收集 + `items` 0 起解析 | ✅ 同上（`compoundFilterBases` / `parseFilterItems`） |
+| FeatureSlice/Fragments/Connect 几何接线 | ⛔ 阻塞在 P0-1（+P0-2/3/4 确认） |
+| CompoundFilter 按序号选件 | ⛔ 同上 |
+
+- **P0 骨架（2026-12-23）**：新增 `src/proxy-replay/index.ts`（Proxy base64 JSON 解码 → `{module,class,data}`、按类属性契约校验、`Mode` 白名单、`Tolerance` 非零拦截、`_CompoundFilter.Base` 收集、`items` 0 起解析）与 11 个单测。几何接线按计划 §7.1 等待 faijs 的 `cad.child(shape,index)`（已附 `01` 的 split 顺序 = `Shape.childShapes()` 顺序实证）；接线前**不改变任何现有发射**，避免"猜着发"。
