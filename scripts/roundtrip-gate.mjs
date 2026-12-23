@@ -149,7 +149,10 @@ const results = [];
 let pass = 0;
 let fail = 0;
 
+// 逐样本进度：无论成败都继续跑完，最后一次性汇总失败（不中途退出）。
+let index = 0;
 for (const target of targets) {
+  index++;
   const rec = { rel: target.rel, status: 'pass', problems: [] };
   const problem = (stage, message) => {
     rec.status = 'fail';
@@ -257,6 +260,9 @@ for (const target of targets) {
   results.push(rec);
   if (rec.status === 'pass') pass++;
   else fail++;
+  const tag = rec.status === 'pass' ? 'PASS' : `FAIL(${rec.stage})`;
+  const firstProblem = rec.problems.length ? ` :: ${rec.problems[0]}` : '';
+  console.log(`[${index}/${targets.length}] ${tag} ${target.rel}${firstProblem}`);
 }
 
 const summary = {

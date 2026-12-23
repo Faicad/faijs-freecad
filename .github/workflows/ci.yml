@@ -74,7 +74,7 @@ jobs:
 
       # 诊断：打印 box_unify 再生成 FCStd 的总体/逐成员 SHA-256，用于定位
       # golden 哈希的跨平台差异（本地 Windows 基线见 R1 用例注释）。
-      - name: Diagnostic: box_unify FCStd member hashes
+      - name: "Diagnostic: box_unify FCStd member hashes"
         run: |
           node --input-type=module <<'EOF'
           import '@faicad/faijs';
