@@ -296,8 +296,14 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
     throw new Error(`faijs → FCStd self-verification failed: ${problems.join('; ')}`);
   }
 
-  // 固定 ZIP 条目 mtime（正午 UTC 避免极端时区跨日），保证跨进程/跨时间字节级确定性（golden hash 门禁）。
-  const zipMtime = new Date(Date.UTC(2026, 0, 1, 12, 0, 0));
+  // 固定 ZIP 条目 mtime，保证跨进程/跨时间/跨时区字节级确定性（golden hash 门禁）。
+  // 注意：fflate 写 DOS 时间用的是 **本地时区** getter（见 fflate/lib/node.cjs 的
+  // dt.getMonth()/getHours()）。直接传 `Date.UTC(...)` 会让同一文档在 UTC+8 与 UTC
+  // 的机器上写出不同字节（成员内容完全一致、仅容器头不同）。这里传一个「本地挂钟
+  // 恒为 WALL」的瞬间：instant = WALL + getTimezoneOffset()*60s，于是任何时区下
+  // DOS 字段都相同。WALL 取 2026-01-01 20:00，既有 golden 哈希保持不变。
+  const ZIP_MTIME_WALL_MS = Date.UTC(2026, 0, 1, 20, 0, 0);
+  const zipMtime = new Date(ZIP_MTIME_WALL_MS + new Date(ZIP_MTIME_WALL_MS).getTimezoneOffset() * 60000);
   const bytes = zipSync(entries, { level: 6, mtime: zipMtime });
   const expected: ConvertToFcstdResult['expected'] = {};
   // 含草图的 Compound：FreeCAD 的 Sketch.Shape bbox 含构造几何，与 faijs 侧口径不同；只校验体积。
