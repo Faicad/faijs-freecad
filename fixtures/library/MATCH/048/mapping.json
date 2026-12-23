@@ -85,10 +85,12 @@
     {
       "name": "Grupo003",
       "type": "App::DocumentObjectGroup",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Sketch021",
@@ -245,10 +247,12 @@
     {
       "name": "Grupo031",
       "type": "App::DocumentObjectGroup",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Clone009",
@@ -345,10 +349,12 @@
     {
       "name": "Group011",
       "type": "App::DocumentObjectGroup",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Group019",

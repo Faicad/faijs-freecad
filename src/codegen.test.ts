@@ -2847,4 +2847,46 @@ describe('P0-4: revival does not double-apply a baked sketch plane frame', () =>
     const r = generate(false);
     expect(r.code).toContain('let Revolve__fp = cad.place(Revolve, { rotation: [0.7071067811865476,0,0,0.7071067811865476], position: [0,0,0] });');
   });
+
+  // 048/049（2026-12-23，fixtures/library HVAC 两件）：嵌套容器组。FreeCAD 的
+  // DocumentObjectGroup 运行时 Shape = 可见成员的 compound，父组成员里可以再
+  // 是子组；而容器型对象在 XML 里没有 Shape 属性。旧实现两处缺陷叠加：
+  //   ① 载体判据只认 has('Shape')，子组被剔除后整组退回 visibleNames，被同组
+  //      的 Spreadsheet/标注（对组 Shape 零贡献）阻塞 ⇒ 父组永不发射；
+  //   ② 组结果条目用 results.push 追加，主循环遗留的同名 preserved-only 条目
+  //      让 results.find 恒命中旧值 ⇒ 子组永久 unresolved。
+  // 整条父链因此静默消失，lower() 的 docConsumed 根过滤再把叶子组摘掉，候选
+  // 只剩末条语句（048 候选 2 solids vs 真值 16）。
+  it('nested container group: emits inner and outer compounds (carrier + in-place result)', () => {
+    const groupOf = (name: string, members: string[]): FcstdObject => {
+      const g = simpleObj('App::DocumentObjectGroup', name);
+      g.properties.set('Group', {
+        name: 'Group', type: '', tagName: 'Property',
+        children: members.map((m) => ({
+          name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: m },
+        })),
+        valueXml: '', valueText: '', attributes: {},
+      } as never);
+      return g;
+    };
+    const doc: FcstdDocument = {
+      objects: [
+        groupOf('GrupoA', ['Box', 'Cyl']),
+        groupOf('GrupoB', ['GrupoA', 'Sheet']),
+        simpleObj('Part::Box', 'Box'),
+        simpleObj('Part::Cylinder', 'Cyl'),
+        simpleObj('Spreadsheet::Sheet', 'Sheet'),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const r = generateModel(doc, new Map(), NO_CONTOURS, 't');
+    expect(r.code, `inner group missing in:\n${r.code}`).toContain(
+      'let GrupoA = cad.compound({ members: [cad.clone(Box), cad.clone(Cyl)] });',
+    );
+    // Sheet 对组 Shape 零贡献，不能阻塞父组发射（同 050 的标注成员处理）。
+    expect(r.code, `outer group missing in:\n${r.code}`).toContain(
+      'let GrupoB = cad.compound({ members: [cad.clone(GrupoA)] });',
+    );
+  });
 });

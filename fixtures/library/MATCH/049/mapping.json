@@ -49,10 +49,12 @@
     {
       "name": "Grupo006",
       "type": "App::DocumentObjectGroup",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Grupo012",
@@ -225,10 +227,12 @@
     {
       "name": "Grupo039",
       "type": "App::DocumentObjectGroup",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Grupo040",
@@ -325,10 +329,12 @@
     {
       "name": "Group014",
       "type": "App::DocumentObjectGroup",
-      "disposition": "preserved-only",
-      "reason": "structural",
-      "artifacts": [],
-      "parametricLevel": "datum"
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.fai.js"
+      ],
+      "parametricLevel": "native"
     },
     {
       "name": "Spreadsheet006",

@@ -1534,7 +1534,19 @@ export function generateModel(
       // 无 Shape 属性的标注成员（壹式吊坠/启明星 Group001 的 Dimension）对
       // 组 Shape 零贡献，不能让它阻塞整组发射；仅在全部成员都无 Shape 时
       // 保留原列表（保持纯标注组的既有行为）。
-      const shapedNames = visibleNames.filter((m) => byName.get(m)?.properties.has('Shape'));
+      // 048/049（2026-12-23）：容器型成员（DocumentObjectGroup / App::Part /
+      // Link / Body）在 XML 里同样没有 Shape 属性，但运行期 Shape = 子成员
+      // compound，是真实的几何载体；若只按 `has('Shape')` 过滤，混合了
+      // Spreadsheet/标注 的父组会整条链解析失败（Grupo003 → Group011/Grupo031
+      // 全部 unresolved），lower() 的 docConsumed 根过滤再把叶子组全部摘掉，
+      // 候选只剩末条语句（048 2 solids vs 真值 16）。
+      const carrierTypes = new Set([
+        'App::DocumentObjectGroup', 'App::Part', 'App::PartGroup', 'App::LinkGroup',
+        'PartDesign::Body', 'App::Link',
+      ]);
+      const shapedNames = visibleNames.filter(
+        (m) => byName.get(m)?.properties.has('Shape') || carrierTypes.has(byName.get(m)!.type),
+      );
       const carriers = shapedNames.length > 0 ? shapedNames : visibleNames;
       const solidMembers = carriers.filter(
         (m) => byName.get(m)?.type !== 'Sketcher::SketchObject',
@@ -1570,10 +1582,16 @@ export function generateModel(
           cloneMembers: true, params: { members: memberVars },
         };
         calls.push(call);
-        results.push({
+        // 组的结果条目**就地更新**：主循环已为每个对象建了 preserved-only 条目，
+        // 追加第二条会让 `results.find(name)` 永远命中旧的 preserved-only（嵌套组
+        // 因此永久 unresolved，父容器整条链静默消失——048/049 候选只剩末条语句）。
+        const groupResult: GenObjectResult = {
           name: gname, type: obj.type, variable: gname,
           calls: [call], disposition: 'translated', reason: 'group-container',
-        });
+        };
+        const existing = results.findIndex((rr) => rr.name === gname);
+        if (existing >= 0) results[existing] = groupResult;
+        else results.push(groupResult);
       }
     }
   }
