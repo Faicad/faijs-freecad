@@ -325,3 +325,22 @@ fragments(objects) ≡ split(fuseAll(objects), objects)
 | CompoundFilter 按序号选件 | ⛔ 同上 |
 
 - **P0 骨架（2026-12-23）**：新增 `src/proxy-replay/index.ts`（Proxy base64 JSON 解码 → `{module,class,data}`、按类属性契约校验、`Mode` 白名单、`Tolerance` 非零拦截、`_CompoundFilter.Base` 收集、`items` 0 起解析）与 11 个单测。几何接线按计划 §7.1 等待 faijs 的 `cad.child(shape,index)`（已附 `01` 的 split 顺序 = `Shape.childShapes()` 顺序实证）；接线前**不改变任何现有发射**，避免"猜着发"。
+
+### P0-1 追加证据（2026-12-23，`ship.FCStd`）—— `split` 必须保留退化碎片
+
+| 侧 | children |
+|---|---|
+| FreeCAD `Slice.Shape.childShapes()` | `[0] A 620.00 / L 97.54`，`[1] A 9393.24 / L 393.69`，`[2] **A 0.00 / L 416.03**`（零面积退化件） |
+| 本仓 `cad.split(BooleanFragments001, [Extrude])` | `[0] A 620.07 / L 97.54`，`[1] A 9393.55 / L 393.69` —— **缺第 3 件** |
+
+结论：`cad.split` 的碎片**序与几何**在前两件上与 FreeCAD 一致，但把零面积退化件
+丢掉了；而 `CompoundFilter.items` 的序号是按 FreeCAD 的 children 全量计数的
+（`ship` 的 `Slice_child2.items="2"` 正指向该退化件）。
+
+因此 `cad.child` 提案必须附带一条 **`split` 完整性要求**：
+
+```text
+split 返回的 compound 必须保留所有 BOPAlgo_Splitter 单元（含零面积/退化件），
+顺序与 FreeCAD `Shape.childShapes()` 一致；若内核默认丢弃退化件，
+需要 split(..., { keepDegenerate: true }) 或等价的 child 计数口径。
+```
