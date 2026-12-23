@@ -1,4 +1,4 @@
-/**
+﻿/**
  * rebased-convert-one.ts — FULL per-product worker: convert ONE FCStd
  * product, run the emitted fai.js to STEP, copy terminals to the sweep OUT
  * dir, and print the sweep row JSON to stdout.

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * B0 — THE FCStd → .fai.zip conversion pipeline (batch CLI and tests share it;
  * `src/fcstd/cli.ts` is its only CLI). Returns a structured summary; the caller
  * decides exit codes and output formatting (C4: batch driver must never absorb

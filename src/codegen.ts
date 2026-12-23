@@ -263,6 +263,13 @@ export function generateModel(
   staleBodyShapes?: ReadonlyMap<string, string>,
   /** 0 字节 `Shape` `.brp` 文件名（FreeCAD 运行期 Shape=null ⇒ 不消费、不作 root）。 */
   nullShapeFiles?: ReadonlySet<string>,
+  /** 2026-12-23（瓶子造型切割 Body003 实证）：Body name → 它**自身缓存** Shape
+   *  的 `.brp` 资产名。真值口径恒为 `Body.Shape`；当某个 Body 的发射链退化成
+   *  「单个冻结 `Tip.Shape` import」时（L3′ shape-asset 兜底），该链的结果只能
+   *  是 Tip 缓存，而落盘缓存与 `Body.Shape` 可能不同（瓶子造型切割：同拓扑、
+   *  体积 375153 vs 302697）。此时改用 Body 自身缓存**不损失任何参数化内容**
+   *  （本来就已经是冻结件），却与 truth 同口径。参数化链（多条 call）不受影响。 */
+  bodyShapeAssets?: ReadonlyMap<string, string>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -2028,6 +2035,10 @@ export function generateModel(
       // H5功放 Body002/Body003：Body.Shape 缓存落后于 Tip（静态 BREP 计数判据），
       // 真值 `Body.Shape` 与链尖系统性偏离 ⇒ 终端直接用 Body 自身缓存资产。
       const staleBodyCalls: CadCall[] = [];
+      // 2026-12-23：不把「冻结 Tip 链」替换成 Body 自身缓存 —— 两个 `.brp` 都可能
+      // 是陈旧快照，实测 瓶子概念2 / fiml lader 用 Body 缓存反而偏离 truth
+      // （0.94 / 0.01）。只有 T4 的严格 stale 判据（Surfaces/Curves 同时更少）
+      // 才允许改用 Body 缓存。
       const staleAsset = staleBodyShapes?.get(b);
       if (staleAsset) {
         const staleVar = emitVar(`${b}__cached_shape`);
@@ -2040,6 +2051,12 @@ export function generateModel(
         // Body-scoped calls must also appear there so the frozen .brp is copied.
         calls.push(staleCall);
         assigned.set(staleVar, b);
+        // 被替换掉的旧链头在 home 里不再被任何 op 消费（模块 DCE 会把它剪掉），
+        // 但 main 侧的消费者仍可能引用它 —— 登记为「home 已消费」让 main 走
+        // A-9 re-emit，而不是发一条指向非 live 形状的 import（三角剑吊坠 /
+        // 折刀ID外观设计 的 BINDING_NOT_EXPORTED）。
+        if (!consumedByOpAt.has(head)) consumedByOpAt.set(head, new Set());
+        consumedByOpAt.get(head)!.add(b);
         head = staleVar;
       }
       const termName = singleBody ? 'assembly' : `${b}_out`;

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * bench 单件 worker：一件 .FCStd →（转换）→ `.fai.zip` + 解出的模型代码/资产 →
  * （执行）→ STEP 终端，全程一个独立子进程（新鲜 OCCT wasm 堆 + 硬超时杀点）。
  *
@@ -111,11 +111,38 @@ try {
       .map((e) => `${e.stage}: ${e.message}`);
     const productOut = join(scratch, 'product');
     mkdirSync(productOut, { recursive: true });
+    // 2026-12-23（曲面拆分实例）：solid 文档的 product 里也可能有**纯面片成员**
+    // （ShapeBinder 参考面）—— truth 的 STEP 含这些面，而 `include2D` 只在
+    // `modelKind !== 'solid'` 时开启，会静默丢掉它们。静态判定：读已发射的 main
+    // 文本，若最终 compound 的某个成员是 `import_brep` 且该 `.brp` 没有 `So`
+    // 记录（无 solid），就按 2D 导出。
+    let has2DRoot = false;
+    {
+      const entryText = await loader.readSource(model.entry).catch(() => '');
+      const importOf = new Map<string, string>();
+      for (const m of entryText.matchAll(/let (\w+) = cad\.import_brep\(\{ asset: "([^"]+)" \}\)/g)) {
+        importOf.set(m[1]!, m[2]!);
+      }
+      const compoundLine = entryText.split('\n').reverse()
+        .find((l) => /cad\.compound\(\{ members: \[/.test(l) && /^let (assembly|product) =/.test(l.trim()));
+      const members = compoundLine
+        ? (compoundLine.match(/members: \[(.*)\]/)?.[1] ?? '').split(',').map((s) => s.trim())
+        : [];
+      for (const v of members) {
+        const asset = importOf.get(v);
+        if (!asset) continue;
+        const bytes = rawMembers.get(`assets/${asset}.brp`);
+        if (!bytes) continue;
+        const text = new TextDecoder('latin1').decode(bytes);
+        const at = text.indexOf('TShapes');
+        if (at >= 0 && !/^So\s*$/m.test(text.slice(at))) { has2DRoot = true; break; }
+      }
+    }
     try {
       const r = await cliRun(entry, join(productOut, 'out.step'), {
         assetsDir: runAssets,
         projectRoot: prodDir,
-        ...(modelKind !== undefined && modelKind !== 'solid' ? { include2D: true } : {}),
+        ...(has2DRoot || (modelKind !== undefined && modelKind !== 'solid') ? { include2D: true } : {}),
       });
       if (!r.ok) {
         row.runError = String(r.error ?? '(no error text)');

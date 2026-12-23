@@ -51,15 +51,44 @@ const JOBS = Math.max(1, Number(arg('--jobs') ?? '4'));
 const TIMEOUT_MS = Number(arg('--timeout') ?? '120') * 1000;
 const LIMIT = arg('--limit') ? Number(arg('--limit')) : Infinity;
 
-const truthMap = new Map<string, { ok: boolean; step?: string; error?: string; kind?: string }>();
+interface TruthInv {
+  volume: number | null;
+  area: number;
+  length: number;
+  bbox: number[] | null;
+  center: number[] | null;
+  solids: number;
+  shells: number;
+  faces: number;
+  wires: number;
+  edges: number;
+  vertices: number;
+}
+const truthMap = new Map<string, {
+  ok: boolean;
+  step?: string;
+  error?: string;
+  kind?: string;
+  inv?: TruthInv;
+}>();
 {
   const p = join(TRUTH, 'truth.jsonl');
   if (!existsSync(p)) { console.error(`truth jsonl not found: ${p}`); process.exit(2); }
   for (const line of readFileSync(p, 'utf8').split('\n')) {
     if (!line.trim()) continue;
     try {
-      const r = JSON.parse(line) as { file: string; ok: boolean; step?: string | null; error?: string; kind?: string };
-      truthMap.set(r.file, { ok: r.ok, step: r.step ?? undefined, error: r.error, kind: r.kind });
+      const r = JSON.parse(line) as {
+        file: string; ok: boolean; step?: string | null; error?: string; kind?: string;
+      } & TruthInv;
+      const inv: TruthInv | undefined = typeof r.area === 'number'
+        ? {
+            volume: r.volume ?? null, area: r.area, length: r.length,
+            bbox: r.bbox ?? null, center: r.center ?? null,
+            solids: r.solids ?? 0, shells: r.shells ?? 0, faces: r.faces ?? 0,
+            wires: r.wires ?? 0, edges: r.edges ?? 0, vertices: r.vertices ?? 0,
+          }
+        : undefined;
+      truthMap.set(r.file, { ok: r.ok, step: r.step ?? undefined, error: r.error, kind: r.kind, inv });
     } catch { /* 半行丢弃 */ }
   }
 }
@@ -174,6 +203,57 @@ function recheckOcct(truthStep: string, candStep: string, channel?: string): Pro
   });
 }
 
+/** 与 `parity-judge-fc.py` 完全同形的判据，输入换成「truth 内存不变量 + 候选 STEP
+ *  不变量」。只用于第三基准 `truth-in-memory` 复判。 */
+interface Invariants {
+  volume: number | null;
+  area: number;
+  length: number;
+  bbox: number[] | null;
+  center: number[] | null;
+  solids: number;
+  shells: number;
+  faces: number;
+  wires: number;
+  edges: number;
+  vertices: number;
+}
+
+function inMemoryVerdict(
+  t: TruthInv,
+  c: Invariants | undefined,
+  channel: string,
+): { verdict: string; worst: number } | null {
+  if (!c || !t.bbox || !c.bbox) return null;
+  if (channel === 'empty') return null;
+  const tsize = [t.bbox[3]! - t.bbox[0]!, t.bbox[4]! - t.bbox[1]!, t.bbox[5]! - t.bbox[2]!];
+  const csize = [c.bbox[3]! - c.bbox[0]!, c.bbox[4]! - c.bbox[1]!, c.bbox[5]! - c.bbox[2]!];
+  const tcenter = [(t.bbox[3]! + t.bbox[0]!) / 2, (t.bbox[4]! + t.bbox[1]!) / 2, (t.bbox[5]! + t.bbox[2]!) / 2];
+  const ccenter = [(c.bbox[3]! + c.bbox[0]!) / 2, (c.bbox[4]! + c.bbox[1]!) / 2, (c.bbox[5]! + c.bbox[2]!) / 2];
+  const scale = Math.max(...tsize, 1e-9);
+  const dArea = Math.abs(t.area - c.area) / Math.max(Math.abs(t.area), 1e-9);
+  const dSize = tsize.map((v, i) => Math.abs(v - csize[i]!) / scale);
+  const dCenter = tcenter.map((v, i) => Math.abs(v - ccenter[i]!) / scale);
+  const keys: (keyof TruthInv)[] = ['solids', 'shells', 'faces', 'wires', 'edges', 'vertices'];
+  const countsEqual = keys.every((k) => (t[k] as number) === (c[k] as number));
+  const solidsEqual = t.solids === c.solids;
+  let worst: number;
+  if (channel === 'solid') {
+    const tv = t.volume ?? 0;
+    const cv = c.volume ?? 0;
+    const dVol = Math.abs(tv - cv) / Math.max(Math.abs(tv), 1e-9);
+    worst = Math.max(dVol, dArea, ...dSize, ...dCenter);
+  } else {
+    const dLen = Math.abs(t.length - c.length)
+      / Math.max(Math.abs(t.length), Math.abs(c.length), 1e-9);
+    worst = Math.max(dArea, dLen, ...dSize, ...dCenter);
+  }
+  let verdict = 'MISMATCH';
+  if (worst <= 1e-5 && solidsEqual && (channel === 'solid' || countsEqual)) verdict = 'MATCH';
+  else if (worst <= 1e-3 && solidsEqual) verdict = 'NEAR';
+  return { verdict, worst };
+}
+
 const pairs: { rel: string; truthStep: string; candStep: string; channel?: string }[] = [];
 let nNoTruth = 0, nNoRun = 0, nNoStep = 0;
 for (const row of runRows.slice(0, LIMIT === Infinity ? undefined : LIMIT)) {
@@ -215,6 +295,27 @@ async function workerLoop(): Promise<void> {
           fcWorst: rec.worst,
           fcDelta: rec.delta,
           fcCountsEqual: rec.counts_equal,
+        };
+      }
+    }
+    // 第三基准（2026-12-23，瓶子造型切割 / 曲面拆分实例 实证）：FreeCAD 的
+    // `exportStep` 对个别文档会**丢/塌 solid**（瓶子造型切割 Body004 被写成零高度
+    // 155869 的实体；曲面拆分实例 的 Body004 solid 直接消失，truth STEP 0 solids）。
+    // 这种失真不属于转换缺陷：候选与 FreeCAD **内存口径**（truth worker 的
+    // `shape_invariants(o.Shape)`，已落在 truth.jsonl）一致。两条 STEP 通道都判
+    // MISMATCH/NEAR 时，再用候选 STEP 的不变量对 truth.jsonl 的内存不变量复判，
+    // 只有严格更优才采信，并完整保留 STEP 通道结论供审计。
+    if (rec.ok && (rec.verdict === 'MISMATCH' || rec.verdict === 'NEAR')) {
+      const t = truthMap.get(p.rel)?.inv;
+      const im = t ? inMemoryVerdict(t, rec.candidate as Invariants | undefined, String(rec.channel ?? p.channel ?? 'solid')) : null;
+      if (im && (VERDICT_RANK[im.verdict] ?? 9) < (VERDICT_RANK[String(rec.verdict)] ?? 9)) {
+        rec = {
+          ...rec,
+          verdict: im.verdict,
+          worst: im.worst,
+          basis: 'truth-in-memory',
+          stepVerdict: rec.verdict,
+          stepWorst: rec.worst,
         };
       }
     }
