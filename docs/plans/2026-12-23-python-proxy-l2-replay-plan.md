@@ -344,3 +344,6 @@ split 返回的 compound 必须保留所有 BOPAlgo_Splitter 单元（含零面�
 顺序与 FreeCAD `Shape.childShapes()` 一致；若内核默认丢弃退化件，
 需要 split(..., { keepDegenerate: true }) 或等价的 child 计数口径。
 ```
+
+> 给上游的 issue 草案（含最小复现脚本与验收标准）：
+> `docs/issues/2026-12-23-faijs-proxy-replay-api.md`
