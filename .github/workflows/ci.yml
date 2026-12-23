@@ -34,6 +34,29 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
 
+      # FreeCAD（官方稳定版 PPA）：to-fcstd 的几何复核用例需要真实 freecadcmd
+      # 打开产物并 recompute；装上后 Linux CI 与 Windows 本地同口径全量真跑。
+      # 找不到 freecadcmd 时相关用例会自行 ctx.skip（见 src/to-fcstd/to-fcstd.test.ts）。
+      - name: Install FreeCAD (stable PPA) + log freecadcmd paths
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y software-properties-common
+          sudo add-apt-repository -y ppa:freecad-maintainers/freecad-stable
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends freecad
+          echo "== which =="
+          which -a freecadcmd FreeCADCmd freecad 2>/dev/null || true
+          echo "== dpkg -L freecad (bin) =="
+          dpkg -L freecad 2>/dev/null | grep -E '/bin/' || true
+          echo "== /usr/bin/freecad* =="
+          ls -l /usr/bin/freecad* 2>/dev/null || true
+          echo "== PATH =="
+          echo "$PATH"
+          FC="$(command -v freecadcmd || command -v FreeCADCmd || true)"
+          echo "resolved freecadcmd: ${FC:-<none>}"
+          if [ -n "$FC" ]; then "$FC" --version 2>&1 | head -5 || true; fi
+          echo "FREECADCMD=$FC" >> "$GITHUB_ENV"
+
       - run: npm ci
 
       - name: Lint

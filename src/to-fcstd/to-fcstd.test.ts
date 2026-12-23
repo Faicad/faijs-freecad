@@ -13,6 +13,25 @@ import { FC_ENUMS } from './templates/enums.generated.js';
 import { rehearse } from './rehearse.js';
 import { serializeProperty, fprops } from './xml.js';
 
+// --- FreeCAD 可用性（Linux CI 无 freecadcmd）---
+// 本文件的几何复核断言需要真实 freecadcmd 重算；缺失时用 vitest 的 ctx.skip()
+// 把该用例标记为 skipped，而不是失败。Windows 开发机仍全量复核，行为不变。
+type VitestTestContext = { skip: (note?: string) => never };
+let __currentCtx: VitestTestContext | undefined;
+function itf(name: string, fn: (...args: any[]) => any, timeout?: number): any {
+  const wrapped = async (ctx: VitestTestContext) => {
+    __currentCtx = ctx;
+    await fn(ctx);
+  };
+  return timeout === undefined ? it(name, wrapped) : it(name, wrapped, timeout);
+}
+/** 断言本地 freecadcmd 可用；不可用时跳过当前用例（见上方说明）。 */
+function requireRan(v: { ran: boolean }, note?: string): void {
+  if (v.ran) return;
+  if (!__currentCtx) throw new Error('requireRan: no vitest test context');
+  __currentCtx.skip(note ?? 'no freecadcmd available (non-Windows CI)');
+}
+
 /** 用 freecadcmd 跑 faijs-op-ref.py 作业对拍单个 computed op；无 FreeCAD 返回 null。 */
 async function runOpRefParity(op: string, code: string, inputVars: string[], outVar: string, args?: unknown) {
   const { existsSync } = await import('node:fs');
@@ -113,7 +132,7 @@ const e = cad.extrude(f, { length: 5 })
 `;
 
 describe('faijs → FCStd', () => {
-  it('图元 + 布尔：box - cylinder → Part::Box/Cylinder/Cut，自读回与 FreeCAD 重算一致', async () => {
+  itf('图元 + 布尔：box - cylinder → Part::Box/Cylinder/Cut，自读回与 FreeCAD 重算一致', async () => {
     const res = await convertFaijsToFcstd(BOX_CUT, { label: 'boxcut' });
     expect(res.ledger.gaps).toEqual([]);
     expect(res.ledger.entries.map((e) => e.disposition)).toEqual(['datum', 'native', 'native', 'native']);
@@ -143,12 +162,12 @@ describe('faijs → FCStd', () => {
     ]);
 
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran, 'expected local freecadcmd (D2)').toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.ok).toBe(true);
   }, 180000);
 
-  it('草图 + 拉伸：createSketch(geoms+constraints) → SketchObject + Part::Extrusion，FreeCAD 重算体积 1000', async () => {
+  itf('草图 + 拉伸：createSketch(geoms+constraints) → SketchObject + Part::Extrusion，FreeCAD 重算体积 1000', async () => {
     const res = await convertFaijsToFcstd(SKETCH_EXTRUDE, { label: 'sketchpad' });
     expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
       ['createSketch', 'native'],
@@ -169,13 +188,13 @@ describe('faijs → FCStd', () => {
     expect(extProps.get('LengthFwd')?.valueXml).toContain('5');
 
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     const ext = v.report?.['e'];
     expect(ext?.volume).toBeCloseTo(1000, 1);
   }, 180000);
 
-  it('VarSet 表达式提升：派生标量参数（w/d/h/k）写入 App::VarSet，属性表达式经 FreeCAD 重算得到正确体积', async () => {
+  itf('VarSet 表达式提升：派生标量参数（w/d/h/k）写入 App::VarSet，属性表达式经 FreeCAD 重算得到正确体积', async () => {
     const code = `const w = 20
 const k = 0.5
 const d = w * k + 5
@@ -207,12 +226,12 @@ const cut = cad.subtract(b, hole)
     expect(cylXml).toContain('expression="(Params.h * 2)"');
 
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['cut']?.volume).toBeCloseTo(40 * 15 * 15 - Math.PI * 25 * 15, 0);
   }, 180000);
 
-  it('extrude LengthFwd 表达式绑定：参数 len 经 VarSet 驱动 Part::Extrusion', async () => {
+  itf('extrude LengthFwd 表达式绑定：参数 len 经 VarSet 驱动 Part::Extrusion', async () => {
     const code = `const len = 5
 const s = cad.createSketch({
   geoms: [
@@ -233,12 +252,12 @@ const e = cad.extrude(s, len)
     expect(ext.properties.get('ExpressionEngine')?.valueXml).toContain('path="LengthFwd"');
     expect(ext.properties.get('ExpressionEngine')?.valueXml).toContain('expression="Params.len"');
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['e']?.volume).toBeCloseTo(1000, 1);
   }, 180000);
 
-  it('草图圆弧角度按 faijs 0.51.2 弧度语义处理，faijs 内部 ArcAngle(100) 被过滤并记账', async () => {
+  itf('草图圆弧角度按 faijs 0.51.2 弧度语义处理，faijs 内部 ArcAngle(100) 被过滤并记账', async () => {
     const code = `const s = cad.createSketch({
   geoms: [
     { tag: 'a0', kind: 'arc', cx: 0, cy: 0, r: 5, a0: 0, a1: DEGREE(90) },
@@ -259,11 +278,11 @@ const e = cad.extrude(s, len)
     // 弧角度已换算成弧度（90° → π/2）写入
     expect(res.documentXml).toMatch(/StartAngle="0\.0000000000000000" EndAngle="1\.5707963267948966"/);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('S-A 登记 computed：unifySameDomain（无原生对象类型）→ Part::Feature 载体 + Shape 缓存 + op 语义 notes，FreeCAD 可重算', async () => {
+  itf('S-A 登记 computed：unifySameDomain（无原生对象类型）→ Part::Feature 载体 + Shape 缓存 + op 语义 notes，FreeCAD 可重算', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const u = cad.unifySameDomain(b)
 `;
@@ -288,12 +307,12 @@ const u = cad.unifySameDomain(b)
     expect(formatCoverage(cov)).toContain('computed=1');
     expect(formatCoverage(cov)).toContain('coverage=50.0%');
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['u']?.volume).toBeCloseTo(1000, 3);
   }, 180000);
 
-  it('filletVariable（单边线性 r1→r2）→ 原生 Part::Fillet.Edges，FreeCAD 重算体积一致', async () => {
+  itf('filletVariable（单边线性 r1→r2）→ 原生 Part::Fillet.Edges，FreeCAD 重算体积一致', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const f = cad.filletVariable(b, cad.edgeRef(b, 1), 1, 3)
 `;
@@ -305,12 +324,12 @@ const f = cad.filletVariable(b, cad.edgeRef(b, 1), 1, 3)
     const fnode = res.model.nodes.find((n) => n.type === 'Part::Fillet')!;
     expect(fnode.fidelity).toBe('native');
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(Object.values(v.report ?? {})[0]?.volume ?? 0).toBeGreaterThan(900);
   }, 180000);
 
-  it('clone → 原生 App::Link（composed 结构引用），FreeCAD 重算几何一致', async () => {
+  itf('clone → 原生 App::Link（composed 结构引用），FreeCAD 重算几何一致', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const t = cad.translate(b, [5, 0, 0])
 const c = cad.clone(t)
@@ -324,12 +343,12 @@ const c = cad.clone(t)
     expect(cnode.props.get('LinkedObject')).toMatchObject({ tag: 'xlink', value: 't' });
     expect([...cnode.props.values()].some((p) => p.tag === 'partShape' || p.tag === 'link')).toBe(false);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.[cnode.name]?.volume ?? 0).toBeCloseTo(1000, 3);
   }, 180000);
 
-  it('offset2d（单闭合轮廓草图）→ 原生 Part::Offset2D（Pipe），FreeCAD 重算包围盒一致', async () => {
+  itf('offset2d（单闭合轮廓草图）→ 原生 Part::Offset2D（Pipe），FreeCAD 重算包围盒一致', async () => {
     const cases: [number, number[]][] = [
       [2, [-2, -2, 0, 12, 12, 0]],
       [-2, [2, 2, 0, 8, 8, 0]],
@@ -347,14 +366,14 @@ const o = cad.offset2d(w, ${delta})
       expect(onode.fidelity).toBe('native');
       expect(onode.props.get('Mode')).toMatchObject({ tag: 'int', value: 1 });
       const v = await verifyWithFreeCad(res.bytes, res.expected);
-      expect(v.ran).toBe(true);
+      requireRan(v);
       expect(v.problems).toEqual([]);
       const got = v.report?.[onode.name]?.bbox ?? [];
       for (let i = 0; i < 6; i++) expect(got[i]).toBeCloseTo(bbox[i]!, 3);
     }
   }, 180000);
 
-  it('thicken（平面 profile 面，正/负厚度）→ 原生 Part::Extrusion，FreeCAD 重算体积与包围盒一致', async () => {
+  itf('thicken（平面 profile 面，正/负厚度）→ 原生 Part::Extrusion，FreeCAD 重算体积与包围盒一致', async () => {
     const face = `const face = cad.profile({ contours: [{ segments: [
   { kind: 'line', x1: -10, y1: -10, x2: 10, y2: -10 },
   { kind: 'line', x1: 10, y1: -10, x2: 10, y2: 10 },
@@ -371,13 +390,13 @@ const o = cad.offset2d(w, ${delta})
       expect(snode.type).toBe('Part::Extrusion');
       expect(snode.fidelity).toBe('native');
       const v = await verifyWithFreeCad(res.bytes, res.expected);
-      expect(v.ran).toBe(true);
+      requireRan(v);
       expect(v.problems).toEqual([]);
       expect(v.report?.[snode.name]?.volume ?? 0).toBeCloseTo(800, 3);
     }
   }, 180000);
 
-  it('S-A 无通用冻结兜底：旧 allowFrozen 选项被忽略，显式 gap 仍拒绝', async () => {
+  itf('S-A 无通用冻结兜底：旧 allowFrozen 选项被忽略，显式 gap 仍拒绝', async () => {
     const code = `const b = cad.box(10, 10, 10)
 b.setFaceColor([0], '#00ff00')
 `;
@@ -386,7 +405,7 @@ b.setFaceColor([0], '#00ff00')
     ).rejects.toBeInstanceOf(FcGapError);
   }, 180000);
 
-  it('copy → computed Part::Feature 独立快照（不链接源对象），FreeCAD 重算体积一致', async () => {
+  itf('copy → computed Part::Feature 独立快照（不链接源对象），FreeCAD 重算体积一致', async () => {
     const res = await convertFaijsToFcstd(`const b = cad.box(10, 20, 30)
 const c = cad.copy(b)
 `, { label: 'copy' });
@@ -399,22 +418,22 @@ const c = cad.copy(b)
     expect(copied.notes).toContain('snapshot-no-link');
     expect([...copied.props.values()].some((p) => p.tag === 'link' || p.tag === 'linkList')).toBe(false);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('torus / wedge / helix 原生映射，FreeCAD 重算一致', async () => {
+  itf('torus / wedge / helix 原生映射，FreeCAD 重算一致', async () => {
     const torus = await convertFaijsToFcstd(`const t = cad.torus(10, 2)\n`, { label: 'torus' });
     expect(torus.model.nodes[0]?.type).toBe('Part::Torus');
     const tv = await verifyWithFreeCad(torus.bytes, torus.expected);
-    expect(tv.ran).toBe(true);
+    requireRan(tv);
     expect(tv.problems).toEqual([]);
 
     const wedge = await convertFaijsToFcstd(
       `const w = cad.wedge({ width: 30, height: 20, angleRad: DEGREE(60), length: 10 })\n`, { label: 'wedge' });
     expect(wedge.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Extrusion', 'Part::Compound']);
     const wv = await verifyWithFreeCad(wedge.bytes, wedge.expected);
-    expect(wv.ran).toBe(true);
+    requireRan(wv);
     expect(wv.problems).toEqual([]);
     expect(wv.report?.['w']?.volume).toBeCloseTo(3690.6, 0);
 
@@ -422,18 +441,18 @@ const c = cad.copy(b)
       `const h = cad.helix({ radius: 5, pitch: 2, turns: 3 })\n`, { label: 'helix' });
     expect(helix.model.nodes[0]?.type).toBe('Part::Helix');
     const hv = await verifyWithFreeCad(helix.bytes, helix.expected);
-    expect(hv.ran).toBe(true);
+    requireRan(hv);
     expect(hv.problems).toEqual([]);
   }, 240000);
 
-it('alignTo / applyMatrix（刚体）→ Part::Compound Placement，FreeCAD 重算一致', async () => {
+itf('alignTo / applyMatrix（刚体）→ Part::Compound Placement，FreeCAD 重算一致', async () => {
     const align = `const b = cad.box(10, 20, 30)
 const a = cad.alignTo(b, { x: ['center', 50], y: ['max', 0], z: ['min', 10] })
 `;
     const r1 = await convertFaijsToFcstd(align, { label: 'align' });
     expect(r1.ledger.gaps).toEqual([]);
     const v1 = await verifyWithFreeCad(r1.bytes, r1.expected);
-    expect(v1.ran).toBe(true);
+    requireRan(v1);
     expect(v1.problems).toEqual([]);
     expect(v1.report?.['a']?.volume).toBeCloseTo(6000, 1);
 
@@ -443,12 +462,12 @@ const m = cad.applyMatrix(b, [[0, -1, 0, 5], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 
     const r2 = await convertFaijsToFcstd(matrix, { label: 'matrix' });
     expect(r2.ledger.gaps).toEqual([]);
     const v2 = await verifyWithFreeCad(r2.bytes, r2.expected);
-    expect(v2.ran).toBe(true);
+    requireRan(v2);
     expect(v2.problems).toEqual([]);
     expect(v2.report?.['m']?.volume).toBeCloseTo(6000, 1);
   }, 240000);
 
-it('shell（">Z" 选择器）→ Part::Thickness，FreeCAD 重算体积一致', async () => {
+itf('shell（">Z" 选择器）→ Part::Thickness，FreeCAD 重算体积一致', async () => {
     const code = `const b = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
 const s = cad.shell(b, { openFaces: '>Z', thickness: 2 })
 `;
@@ -459,12 +478,12 @@ const s = cad.shell(b, { openFaces: '>Z', thickness: 2 })
       ['s', 'Part::Thickness'],
     ]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['s']?.volume).toBeCloseTo(1952, 1);
   }, 180000);
 
-it('通用 boolean(subtract) 与 mirrorJoin / linearPattern / circularPattern 原生映射', async () => {
+itf('通用 boolean(subtract) 与 mirrorJoin / linearPattern / circularPattern 原生映射', async () => {
     const bool = `const b = cad.box(20, 20, 10)
 const t = cad.cylinder(3, 20, { pnt: [10, 10, -5] })
 const r = cad.boolean([b], [t], 'subtract')
@@ -473,7 +492,7 @@ const r = cad.boolean([b], [t], 'subtract')
     expect(rb.ledger.gaps).toEqual([]);
     expect(rb.model.nodes.at(-1)?.type).toBe('Part::Cut');
     const vb = await verifyWithFreeCad(rb.bytes, rb.expected);
-    expect(vb.ran).toBe(true);
+    requireRan(vb);
     expect(vb.problems).toEqual([]);
     expect(vb.report?.['r']?.volume).toBeCloseTo(4000 - Math.PI * 9 * 10, 1);
 
@@ -483,7 +502,7 @@ const m = cad.mirrorJoin(b, { normal: [1, 0, 0], at: [0, 0, 0] })
     const rm = await convertFaijsToFcstd(mj, { label: 'mirrorjoin' });
     expect(rm.ledger.gaps).toEqual([]);
     const vm = await verifyWithFreeCad(rm.bytes, rm.expected);
-    expect(vm.ran).toBe(true);
+    requireRan(vm);
     expect(vm.problems).toEqual([]);
     expect(vm.report?.['m']?.volume).toBeCloseTo(2000, 1);
 
@@ -493,7 +512,7 @@ const p = cad.linearPattern(b, [1, 0, 0], 3, 15)
     const rl = await convertFaijsToFcstd(lp, { label: 'linearpattern' });
     expect(rl.ledger.gaps).toEqual([]);
     const vl = await verifyWithFreeCad(rl.bytes, rl.expected);
-    expect(vl.ran).toBe(true);
+    requireRan(vl);
     expect(vl.problems).toEqual([]);
     expect(vl.report?.['p']?.volume).toBeCloseTo(3000, 1);
 
@@ -503,19 +522,19 @@ const c = cad.circularPattern(b, [0, 0, 1], 4, DEGREE(90))
     const rc = await convertFaijsToFcstd(cp, { label: 'circularpattern' });
     expect(rc.ledger.gaps).toEqual([]);
     const vc = await verifyWithFreeCad(rc.bytes, rc.expected);
-    expect(vc.ran).toBe(true);
+    requireRan(vc);
     expect(vc.problems).toEqual([]);
     expect(vc.report?.['c']?.volume).toBeCloseTo(400, 1);
   }, 300000);
 
-it('统一 pattern 入口：grid / linear 原生映射，as:shapes 显式 gap', async () => {
+itf('统一 pattern 入口：grid / linear 原生映射，as:shapes 显式 gap', async () => {
     const grid = `const b = cad.box(5, 2, 2)
 const g = cad.pattern(b, { mode: 'grid', x: { count: 2, spacing: 10 }, y: { count: 2, spacing: 5 } })
 `;
     const rg = await convertFaijsToFcstd(grid, { label: 'grid' });
     expect(rg.ledger.gaps).toEqual([]);
     const vg = await verifyWithFreeCad(rg.bytes, rg.expected);
-    expect(vg.ran).toBe(true);
+    requireRan(vg);
     expect(vg.problems).toEqual([]);
     expect(vg.report?.['g']?.volume).toBeCloseTo(80, 1);
 
@@ -525,7 +544,7 @@ const l = cad.pattern(b, { mode: 'linear', dir: [1, 0, 0], count: 3, spacing: 10
     const rl = await convertFaijsToFcstd(lin, { label: 'plinear' });
     expect(rl.ledger.gaps).toEqual([]);
     const vl = await verifyWithFreeCad(rl.bytes, rl.expected);
-    expect(vl.ran).toBe(true);
+    requireRan(vl);
     expect(vl.problems).toEqual([]);
     expect(vl.report?.['l']?.volume).toBeCloseTo(24, 1);
 
@@ -535,7 +554,7 @@ const arr = cad.pattern(b, { mode: 'linear', count: 2, spacing: 5 }, { as: 'shap
     await expect(convertFaijsToFcstd(shapes)).rejects.toBeInstanceOf(FcGapError);
   }, 240000);
 
-it('translate（对象 options 与裸 vec3 两种形态）→ Part::Compound Placement，FreeCAD 重算包围盒一致', async () => {
+itf('translate（对象 options 与裸 vec3 两种形态）→ Part::Compound Placement，FreeCAD 重算包围盒一致', async () => {
     const code = `const b = cad.box(10, 20, 30)
 const t = cad.translate(b, { offset: [5, 10, 15] })
 `;
@@ -546,12 +565,12 @@ const t = cad.translate(b, { offset: [5, 10, 15] })
       ['t', 'Part::Compound'],
     ]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['t']?.volume).toBeCloseTo(6000, 1);
   }, 180000);
 
-  it('rotate_euler（XYZ 弧度 + pivot）→ Part::Compound Placement，FreeCAD 重算体积与包围盒一致', async () => {
+  itf('rotate_euler（XYZ 弧度 + pivot）→ Part::Compound Placement，FreeCAD 重算体积与包围盒一致', async () => {
     const code = `const b = cad.box(10, 20, 30)
 const r = cad.rotate_euler(b, { angles: [0, 0, DEGREE(90)], pivot: [5, 0, 0] })
 `;
@@ -562,12 +581,12 @@ const r = cad.rotate_euler(b, { angles: [0, 0, DEGREE(90)], pivot: [5, 0, 0] })
       ['r', 'Part::Compound'],
     ]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['r']?.volume).toBeCloseTo(6000, 1);
   }, 180000);
 
-it('drill（通孔 + 深度/轴）→ Part::Cylinder + Part::Cut，FreeCAD 重算体积一致', async () => {
+itf('drill（通孔 + 深度/轴）→ Part::Cylinder + Part::Cut，FreeCAD 重算体积一致', async () => {
     const through = `const b = cad.box(20, 20, 10)
 const d = cad.drill(b, { at: [10, 10], radius: 3 })
 `;
@@ -579,7 +598,7 @@ const d = cad.drill(b, { at: [10, 10], radius: 3 })
       ['d', 'Part::Cut'],
     ]);
     const v1 = await verifyWithFreeCad(r1.bytes, r1.expected);
-    expect(v1.ran).toBe(true);
+    requireRan(v1);
     expect(v1.problems).toEqual([]);
     expect(v1.report?.['d']?.volume).toBeCloseTo(4000 - Math.PI * 9 * 10, 1);
 
@@ -589,7 +608,7 @@ const d = cad.drill(b, { at: [10, 10, 0], radius: 3, depth: 5 })
     const r2 = await convertFaijsToFcstd(depth, { label: 'drilldepth' });
     expect(r2.ledger.gaps).toEqual([]);
     const v2 = await verifyWithFreeCad(r2.bytes, r2.expected);
-    expect(v2.ran).toBe(true);
+    requireRan(v2);
     expect(v2.problems).toEqual([]);
     expect(v2.report?.['d']?.volume).toBeCloseTo(4000 - Math.PI * 9 * 5, 1);
 
@@ -600,7 +619,7 @@ const d = cad.drill(b, { at: [0, 10, 5], radius: 3, axis: [1, 0, 0], depth: 10 }
     const r3 = await convertFaijsToFcstd(angled, { label: 'drillx' });
     expect(r3.ledger.gaps).toEqual([]);
     const v3 = await verifyWithFreeCad(r3.bytes, r3.expected);
-    expect(v3.ran).toBe(true);
+    requireRan(v3);
     expect(v3.problems).toEqual([]);
     expect(v3.report?.['d']?.volume).toBeCloseTo(4000 - Math.PI * 9 * 10, 1);
 
@@ -610,12 +629,12 @@ const d = cad.drill(b, { at: [10, 10, 10], radius: 3, axis: [0, 0, -1] })
     const r4 = await convertFaijsToFcstd(down, { label: 'drilldown' });
     expect(r4.ledger.gaps).toEqual([]);
     const v4 = await verifyWithFreeCad(r4.bytes, r4.expected);
-    expect(v4.ran).toBe(true);
+    requireRan(v4);
     expect(v4.problems).toEqual([]);
     expect(v4.report?.['d']?.volume).toBeCloseTo(4000 - Math.PI * 9 * 10, 1);
   }, 300000);
 
-it('mirror（normal/at）→ Part::Mirroring，FreeCAD 重算体积与包围盒一致', async () => {
+itf('mirror（normal/at）→ Part::Mirroring，FreeCAD 重算体积与包围盒一致', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const m = cad.mirror(b, { normal: [1, 0, 0], at: [15, 0, 0] })
 `;
@@ -626,12 +645,12 @@ const m = cad.mirror(b, { normal: [1, 0, 0], at: [15, 0, 0] })
       ['m', 'Part::Mirroring'],
     ]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['m']?.volume).toBeCloseTo(1000, 1);
   }, 180000);
 
-it('fillet（选择器字符串 |Z）→ Part::Fillet + EdgeLinks + Edges 二进制成员，FreeCAD 重算体积正确', async () => {
+itf('fillet（选择器字符串 |Z）→ Part::Fillet + EdgeLinks + Edges 二进制成员，FreeCAD 重算体积正确', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const f = cad.fillet(b, { edges: '|Z', radius: 2 })
 `;
@@ -650,12 +669,12 @@ const f = cad.fillet(b, { edges: '|Z', radius: 2 })
     expect(res.entries['Edges']).toBeInstanceOf(Uint8Array);
     expect(res.entries['Edges']!.length).toBe(4 + 4 * 24);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['f']?.volume).toBeCloseTo((100 - 4 * (4 - Math.PI)) * 10, 1);
   }, 180000);
 
-  it('fillet（cad.edgeRef(b, 1)）→ 单边圆角 Part::Fillet，FreeCAD 重算体积正确', async () => {
+  itf('fillet（cad.edgeRef(b, 1)）→ 单边圆角 Part::Fillet，FreeCAD 重算体积正确', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const f = cad.fillet(b, { edges: [cad.edgeRef(b, 1)], radius: 2 })
 `;
@@ -668,12 +687,12 @@ const f = cad.fillet(b, { edges: [cad.edgeRef(b, 1)], radius: 2 })
     expect(props.get('EdgeLinks')?.valueXml).toContain('count="1"');
     expect(props.get('EdgeLinks')?.valueXml).toContain('Edge1');
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['f']?.volume).toBeCloseTo(1000 - (4 - Math.PI) * 10, 1);
   }, 180000);
 
-  it('chamfer equal / twoDistances / distanceAngle（选择器与 edgeRef）→ Part::Chamfer，FreeCAD 重算体积正确', async () => {
+  itf('chamfer equal / twoDistances / distanceAngle（选择器与 edgeRef）→ Part::Chamfer，FreeCAD 重算体积正确', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const c = cad.chamfer(b, { edges: '|Z', type: 'equal', width: 2 })
 `;
@@ -684,7 +703,7 @@ const c = cad.chamfer(b, { edges: '|Z', type: 'equal', width: 2 })
       ['c', 'Part::Chamfer'],
     ]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['c']?.volume).toBeCloseTo(920, 1);
 
@@ -694,7 +713,7 @@ const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'twoDistances', wid
     const r2 = await convertFaijsToFcstd(two, { label: 'chamfer2' });
     expect(r2.ledger.gaps).toEqual([]);
     const v2 = await verifyWithFreeCad(r2.bytes, r2.expected);
-    expect(v2.ran).toBe(true);
+    requireRan(v2);
     expect(v2.problems).toEqual([]);
     expect(v2.report?.['c']?.volume).toBeCloseTo(985, 1);
 
@@ -704,12 +723,12 @@ const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'distanceAngle', wi
     const r3 = await convertFaijsToFcstd(da, { label: 'chamfer3' });
     expect(r3.ledger.gaps).toEqual([]);
     const v3 = await verifyWithFreeCad(r3.bytes, r3.expected);
-    expect(v3.ran).toBe(true);
+    requireRan(v3);
     expect(v3.problems).toEqual([]);
     expect(v3.report?.['c']?.volume).toBeCloseTo(965.359, 1);
   }, 180000);
 
-  it('extrude 高级参数（upTo last/plane/offset/both/combine cut/through）→ 原生节点，FreeCAD 重算正确', async () => {
+  itf('extrude 高级参数（upTo last/plane/offset/both/combine cut/through）→ 原生节点，FreeCAD 重算正确', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const s = cad.profile({ contours: [{ closed: true, segments: [
   { kind: 'line', x1: 0, y1: 0, x2: 4, y2: 0 },
@@ -728,7 +747,7 @@ const eBack = cad.extrude(s, { length: 4, backwardUpTo: { plane: { point: [0, 0,
     const res = await convertFaijsToFcstd(code, { label: 'extrude-advanced' });
     expect(res.ledger.gaps).toEqual([]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['eUp']?.volume).toBeCloseTo(160, 1);
     expect(v.report?.['eOff']?.volume).toBeCloseTo(192, 1);
@@ -739,7 +758,7 @@ const eBack = cad.extrude(s, { length: 4, backwardUpTo: { plane: { point: [0, 0,
     expect(v.report?.['eBack']?.volume).toBeCloseTo(160, 1);
   }, 180000);
 
-  it('extrude upTo next 与超长哨兵挤出静态夹紧 → 原生节点，FreeCAD 重算正确', async () => {
+  itf('extrude upTo next 与超长哨兵挤出静态夹紧 → 原生节点，FreeCAD 重算正确', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const s = cad.profile({ contours: [{ closed: true, segments: [
   { kind: 'line', x1: 0, y1: 0, x2: 4, y2: 0 },
@@ -757,13 +776,13 @@ const eCut = cad.extrude(s, { length: 1000000, normal: [0, 0, 1], combine: 'cut'
     const lenProp = clamped[0]!.props.get('LengthFwd') as { value?: number } | undefined;
     expect(lenProp?.value).toBeLessThan(1e5);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['eNext']?.volume).toBeCloseTo(160, 1);
     expect(v.report?.['eCut']?.volume).toBeCloseTo(840, 1);
   }, 180000);
 
-  it('punchHole 通孔 / 盲孔（box >Z 面）→ 原生 Sketch/Extrusion/Cut，FreeCAD 重算正确', async () => {
+  itf('punchHole 通孔 / 盲孔（box >Z 面）→ 原生 Sketch/Extrusion/Cut，FreeCAD 重算正确', async () => {
     const sq = JSON.stringify([{ segments: [
       { kind: 'line', x1: 8, y1: 8, x2: 12, y2: 8 },
       { kind: 'line', x1: 12, y1: 8, x2: 12, y2: 12 },
@@ -777,13 +796,13 @@ const blind = cad.punchHole({ contours: ${sq}, on: b, face: '>Z', height: 4 })
     const res = await convertFaijsToFcstd(code, { label: 'punch' });
     expect(res.ledger.gaps).toEqual([]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['through']?.volume).toBeCloseTo(3840, 1);
     expect(v.report?.['blind']?.volume).toBeCloseTo(3936, 1);
   }, 180000);
 
-  it('pocket（wire profile + box 顶面）→ 原生 Sketch/Extrusion/Cut，FreeCAD 重算正确', async () => {
+  itf('pocket（wire profile + box 顶面）→ 原生 Sketch/Extrusion/Cut，FreeCAD 重算正确', async () => {
     const code = `const b = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })
 const w = cad.wire([[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]], { closed: true })
 const q = cad.pocket(b, { profile: w, depth: 3 })
@@ -791,12 +810,12 @@ const q = cad.pocket(b, { profile: w, depth: 3 })
     const res = await convertFaijsToFcstd(code, { label: 'pocket' });
     expect(res.ledger.gaps).toEqual([]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['q']?.volume).toBeCloseTo(3952, 1);
   }, 180000);
 
-  it('scale / scale3d（center 与已平移基体）→ Part::Scale，FreeCAD 重算体积与包围盒正确', async () => {
+  itf('scale / scale3d（center 与已平移基体）→ Part::Scale，FreeCAD 重算体积与包围盒正确', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const s1 = cad.scale(b, 2)
 const s3 = cad.scale3d(b, [2, 3, 4])
@@ -807,7 +826,7 @@ const sc = cad.scale3d(b, [2, 1, 1], { center: [10, 0, 0] })
     const res = await convertFaijsToFcstd(code, { label: 'scale' });
     expect(res.ledger.gaps).toEqual([]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['s1']?.volume).toBeCloseTo(8000, 1);
     expect(v.report?.['s3']?.volume).toBeCloseTo(24000, 1);
@@ -815,7 +834,7 @@ const sc = cad.scale3d(b, [2, 1, 1], { center: [10, 0, 0] })
     expect(v.report?.['sc']?.volume).toBeCloseTo(2000, 1);
   }, 180000);
 
-  it('sketchOnPlane(contours) → SketchObject + Part::Extrusion，FreeCAD 重算体积 1000', async () => {
+  itf('sketchOnPlane(contours) → SketchObject + Part::Extrusion，FreeCAD 重算体积 1000', async () => {
     const code = `const prof = cad.sketchOnPlane({
   contours: [{ closed: true, segments: [
     { kind: 'line', x1: 0, y1: 0, x2: 20, y2: 0 },
@@ -834,12 +853,12 @@ const solid = cad.extrude(prof, [0, 0, 5])
       ['solid', 'Part::Extrusion'],
     ]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['solid']?.volume).toBeCloseTo(1000, 1);
   }, 180000);
 
-  it('sketchOnPlane(contours) 圆孔 arc 尊重 direction=cw/ccw，FreeCAD 重算面积正确', async () => {
+  itf('sketchOnPlane(contours) 圆孔 arc 尊重 direction=cw/ccw，FreeCAD 重算面积正确', async () => {
     const code = `const prof = cad.sketchOnPlane({
   contours: [
     { closed: true, segments: [
@@ -860,12 +879,12 @@ const solid = cad.extrude(prof, [0, 0, 5])
     const res = await convertFaijsToFcstd(code, { label: 'skplane-arc' });
     expect(res.ledger.gaps).toEqual([]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['solid']?.volume).toBeCloseTo(2000 - 125 * Math.PI, 0);
   }, 180000);
 
-  it('createSketch({as:"wire"}) 开放折线 → 原生 SketchObject，FreeCAD 重算保留边', async () => {
+  itf('createSketch({as:"wire"}) 开放折线 → 原生 SketchObject，FreeCAD 重算保留边', async () => {
     const code = `const s = cad.createSketch({
   as: 'wire',
   geoms: [
@@ -879,11 +898,11 @@ const solid = cad.extrude(prof, [0, 0, 5])
     expect(res.ledger.gaps).toEqual([]);
     expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([['createSketch', 'native']]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('profile(contours) + revolve(axisPoint, angle=DEGREE(360)) → Part::Revolution，FreeCAD 重算体积 1500π', async () => {
+  itf('profile(contours) + revolve(axisPoint, angle=DEGREE(360)) → Part::Revolution，FreeCAD 重算体积 1500π', async () => {
     const code = `const prof = cad.profile({
   contours: [{ closed: true, segments: [
     { kind: 'line', x1: 10, y1: 0, x2: 20, y2: 0 },
@@ -898,12 +917,12 @@ const ring = cad.revolve(prof, { axis: [0, 1, 0], axisPoint: [0, 0, 0], angle: D
     expect(res.ledger.gaps).toEqual([]);
     expect(res.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Revolution']);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['ring']?.volume).toBeCloseTo(1500 * Math.PI, 0);
   }, 180000);
 
-  it('revolve(angle=参数弧度) → Part::Revolution.Angle 绑定表达式按度折算，FreeCAD 重算体积 375π', async () => {
+  itf('revolve(angle=参数弧度) → Part::Revolution.Angle 绑定表达式按度折算，FreeCAD 重算体积 375π', async () => {
     // faijs 0.51.2 脚本面 angle 为弧度；PropertyAngle 以求值「度」为准，
     // 提升表达式时必须整体乘 180/π，否则角度缩小 180/π 倍。
     const code = `const a = Math.PI / 2
@@ -923,12 +942,12 @@ const ring = cad.revolve(prof, { axis: [0, 1, 0], axisPoint: [0, 0, 0], angle: a
     expect(res.documentXml).toContain('path="Angle"');
     expect(res.documentXml).toContain('expression="(Params.a) * 180 / pi"');
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['ring']?.volume).toBeCloseTo(375 * Math.PI, 0);
   }, 180000);
 
-  it('place(rotation/position) → Part::Compound(Placement)，带 pnt 图元缓存保留 Location', async () => {
+  itf('place(rotation/position) → Part::Compound(Placement)，带 pnt 图元缓存保留 Location', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const p = cad.place(b, { rotation: [0, 0, 0, 1], position: [5, 0, 0] })
 const hole = cad.cylinder(2, 20, { pnt: [10, 5, -5] })
@@ -938,12 +957,12 @@ const r = cad.subtract(p, hole)
     expect(res.ledger.gaps).toEqual([]);
     expect(res.model.nodes.map((n) => n.type)).toEqual(['Part::Box', 'Part::Compound', 'Part::Cylinder', 'Part::Cut']);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['r']?.volume).toBeCloseTo(1000 - Math.PI * 4 * 10, 1);
   }, 180000);
 
-  it('createSketch({shapes}) 语义图元（rect + hole circle）→ SketchObject + Extrusion，FreeCAD 重算带孔体积', async () => {
+  itf('createSketch({shapes}) 语义图元（rect + hole circle）→ SketchObject + Extrusion，FreeCAD 重算带孔体积', async () => {
     const code = `const s = cad.createSketch({
   shapes: [
     { kind: 'rect', w: 20, d: 10 },
@@ -956,12 +975,12 @@ const e = cad.extrude(s, 5)
     expect(res.ledger.gaps).toEqual([]);
     expect(res.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Extrusion']);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['e']?.volume).toBeCloseTo(20 * 10 * 5 - Math.PI * 4 * 5, 0);
   }, 180000);
 
-  it('beginSketch(...).rect().circle().build() + extrude → builder 链展开为草图 + 拉伸', async () => {
+  itf('beginSketch(...).rect().circle().build() + extrude → builder 链展开为草图 + 拉伸', async () => {
     const code = `const s = cad.beginSketch('XY').rect(20, 10).circle(2, { at: [5, 2], hole: true }).build()
 const e = cad.extrude(s, 5)
 `;
@@ -979,12 +998,12 @@ const e = cad.extrude(s, 5)
       ['e', 'Part::Extrusion'],
     ]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['e']?.volume).toBeCloseTo(20 * 10 * 5 - Math.PI * 4 * 5, 0);
   }, 180000);
 
-  it('beginSketch 终端 .extrude()：隐式草图 + Part::Extrusion，无约束丢失且 FreeCAD 重算体积正确', async () => {
+  itf('beginSketch 终端 .extrude()：隐式草图 + Part::Extrusion，无约束丢失且 FreeCAD 重算体积正确', async () => {
     const code = `const f = cad.beginSketch('YZ', { offset: 3 }).rect(20, 10).extrude(5)
 `;
     const res = await convertFaijsToFcstd(code, { label: 'terminal' });
@@ -994,12 +1013,12 @@ const e = cad.extrude(s, 5)
       ['f', 'Part::Extrusion'],
     ]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['f']?.volume).toBeCloseTo(20 * 10 * 5, 0);
   }, 180000);
 
-  it('F4 liftBody：顶层实体提升为 PartDesign::Body(BaseFeature)，FreeCAD 重算体积一致', async () => {
+  itf('F4 liftBody：顶层实体提升为 PartDesign::Body(BaseFeature)，FreeCAD 重算体积一致', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const c = cad.cylinder(3, 20, { pnt: [5, 5, -5] })
 const r = cad.subtract(b, c)
@@ -1012,13 +1031,13 @@ const r = cad.subtract(b, c)
     expect(types).toContain('App::Origin');
     expect(res.ledger.visible.some((n) => n.endsWith('_Body'))).toBe(true);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     const bodyName = res.model.nodes.find((n) => n.type === 'PartDesign::Body')!.name;
     expect(v.report?.[bodyName]?.volume).toBeCloseTo(1000 - Math.PI * 9 * 10, 0);
   }, 180000);
 
-  it('loft（profile + translate 两截面）→ Part::Loft，FreeCAD 重算体积 1000', async () => {
+  itf('loft（profile + translate 两截面）→ Part::Loft，FreeCAD 重算体积 1000', async () => {
     const code = `const s0 = cad.profile({ contours: [{ closed: true, segments: [
   { kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 },
   { kind: 'line', x1: 10, y1: 0, x2: 10, y2: 10 },
@@ -1032,12 +1051,12 @@ const l = cad.loft([s0, s1], { ruled: true })
     expect(res.ledger.gaps).toEqual([]);
     expect(res.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Compound', 'Part::Loft']);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['l']?.volume).toBeCloseTo(1000, 0);
   }, 180000);
 
-  it('sweep（profile 截面 + helix 脊柱）→ Part::Sweep，FreeCAD 重算通过', async () => {
+  itf('sweep（profile 截面 + helix 脊柱）→ Part::Sweep，FreeCAD 重算通过', async () => {
     const code = `const sec = cad.profile({ contours: [{ closed: true, segments: [
   { kind: 'line', x1: -1, y1: -1, x2: 1, y2: -1 },
   { kind: 'line', x1: 1, y1: -1, x2: 1, y2: 1 },
@@ -1051,11 +1070,11 @@ const sw = cad.sweep(sec, sp)
     expect(res.ledger.gaps).toEqual([]);
     expect(res.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject', 'Part::Helix', 'Part::Compound', 'Part::Sweep']);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('import_brep + assets → imported Part::Feature，FreeCAD 重算体积一致', async () => {
+  itf('import_brep + assets → imported Part::Feature，FreeCAD 重算体积一致', async () => {
     const facts = await rehearse('const b = cad.box(10, 20, 30)');
     const brep = facts.shapes.get('b')?.brep;
     expect(brep).toBeTruthy();
@@ -1066,12 +1085,12 @@ const sw = cad.sweep(sec, sp)
     expect(res.model.nodes[0]!.fidelity).toBe('imported');
     expect(res.ledger.entries[0]!.disposition).toBe('imported');
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['S']?.volume).toBeCloseTo(6000, 0);
   }, 180000);
 
-  it('import_brep 缺 assets → 显式 gap（import_brep-asset-missing）', async () => {
+  itf('import_brep 缺 assets → 显式 gap（import_brep-asset-missing）', async () => {
     const code = 'let S = cad.import_brep({ asset: "Missing" })';
     let err: unknown;
     try { await convertFaijsToFcstd(code); } catch (e) { err = e; }
@@ -1079,7 +1098,7 @@ const sw = cad.sweep(sec, sp)
     expect((err as FcGapError).gaps[0]?.reason).toBe('import_brep-asset-missing');
   }, 180000);
 
-  it('import_step + assets → imported Part::Feature，FreeCAD 重算体积一致', async () => {
+  itf('import_step + assets → imported Part::Feature，FreeCAD 重算体积一致', async () => {
     const { readFileSync } = await import('node:fs');
     const path = await import('node:path');
     const url = await import('node:url');
@@ -1094,12 +1113,12 @@ const sw = cad.sweep(sec, sp)
     expect(node.fidelity).toBe('imported');
     expect(node.notes).toContain('imported:import_step');
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['s']?.volume).toBeCloseTo(6000, 0);
   }, 180000);
 
-  it('import_step 缺 assets → 显式 gap（import_step-asset-missing）', async () => {
+  itf('import_step 缺 assets → 显式 gap（import_step-asset-missing）', async () => {
     const code = "const s = cad.import_step({ path: 'missing.step' })\n";
     let err: unknown;
     try { await convertFaijsToFcstd(code); } catch (e) { err = e; }
@@ -1108,7 +1127,7 @@ const sw = cad.sweep(sec, sp)
     expect((err as FcGapError).gaps[0]?.reason).toBe('import_step-asset-missing');
   }, 180000);
 
-  it('cad_mesh.load + cad.fromMesh（已注入网格运行时）→ computed Part::Feature 快照', async () => {
+  itf('cad_mesh.load + cad.fromMesh（已注入网格运行时）→ computed Part::Feature 快照', async () => {
     const f = (pts: number[][]) => `facet normal 0 0 0\nouter loop\n${pts.map((p) => `vertex ${p[0]} ${p[1]} ${p[2]}`).join('\n')}\nendloop\nendfacet`;
     const tri = [
       [[0,0,0],[0,5,0],[10,5,0]], [[0,0,0],[10,5,0],[10,0,0]],
@@ -1132,7 +1151,7 @@ const sw = cad.sweep(sec, sp)
     expect(node.notes).toContain('op-level-computed:fromMesh');
   }, 180000);
 
-  it('sketchOnPlane as:wire + 一次样条（裁剪）→ SketchObject，FreeCAD 重算通过', async () => {
+  itf('sketchOnPlane as:wire + 一次样条（裁剪）→ SketchObject，FreeCAD 重算通过', async () => {
     const code = `const w = cad.sketchOnPlane({
   contours: [{ closed: false, segments: [
     { kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 },
@@ -1145,11 +1164,11 @@ const sw = cad.sweep(sec, sp)
     expect(res.ledger.gaps).toEqual([]);
     expect(res.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject']);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('外观 setColor/setOpacity/setAppearance → GuiDocument.xml（ShapeColor/Transparency），FreeCAD 重算仍通过', async () => {
+  itf('外观 setColor/setOpacity/setAppearance → GuiDocument.xml（ShapeColor/Transparency），FreeCAD 重算仍通过', async () => {
     const code = `const b = cad.box(20, 20, 10)
 const c = b.setColor('#ff0000')
 c.setOpacity(0.5)
@@ -1167,11 +1186,11 @@ c.setOpacity(0.5)
     expect(gui).toContain('<Integer value="50"/>');
     expect(gui).toContain('<Bool value="true"/>');
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('setAppearance({color:[r,g,b,a], opacity}) → GuiDocument.xml', async () => {
+  itf('setAppearance({color:[r,g,b,a], opacity}) → GuiDocument.xml', async () => {
     const code = `const b = cad.box(10, 10, 10)
 b.setAppearance({ color: [0, 128, 255, 153], opacity: 0.8 })
 `;
@@ -1183,7 +1202,7 @@ b.setAppearance({ color: [0, 128, 255, 153], opacity: 0.8 })
     expect(gui).toContain('<Integer value="20"/>');
   }, 180000);
 
-  it('setFaceColor 显式 gap（面级外观暂不支持）', async () => {
+  itf('setFaceColor 显式 gap（面级外观暂不支持）', async () => {
     const code = `const b = cad.box(10, 10, 10)
 b.setFaceColor([0], '#00ff00')
 `;
@@ -1193,7 +1212,7 @@ b.setFaceColor([0], '#00ff00')
     expect((err as FcGapError).gaps[0]?.reason).toBe('appearance-face-color-unsupported');
   }, 180000);
 
-  it('group / assembly（无约束）→ Part::Compound，do_assemble 记 non-modeling', async () => {
+  itf('group / assembly（无约束）→ Part::Compound，do_assemble 记 non-modeling', async () => {
     const code = `const a = cad.box(10, 10, 10)
 const b = cad.box(10, 10, 10, { pnt: [20, 0, 0] })
 const g = cad.group({ name: 'G', members: [a, b] })
@@ -1209,11 +1228,11 @@ asm.do_assemble()
       ['box', 'native'], ['box', 'native'], ['group', 'composed'], ['assembly', 'composed'], ['do_assemble', 'non-modeling'],
     ]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('assembly 带 mate 约束 + do_assemble() → 求解位姿烘焙进成员 Placement，FreeCAD 重算一致', async () => {
+  itf('assembly 带 mate 约束 + do_assemble() → 求解位姿烘焙进成员 Placement，FreeCAD 重算一致', async () => {
     const code = `const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
 const part1 = cad.box(20, 20, 20, { pnt: [30, -10, -10] })
 const asm0 = cad.assembly({ name: 'B', members: [part0, part1], constraints: [
@@ -1239,11 +1258,11 @@ asm0.do_assemble()
       expect(pl.value.pz).toBeCloseTo(10, 6);
     }
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
   }, 180000);
 
-it('wedge 角度双输入（angleRad / angleDeg）与位置参数形态一致，旧 angle 字段显式拒绝', async () => {
+itf('wedge 角度双输入（angleRad / angleDeg）与位置参数形态一致，旧 angle 字段显式拒绝', async () => {
     const variants = [
       `const w = cad.wedge({ width: 30, height: 20, angleRad: DEGREE(60), length: 10 })\n`,
       `const w = cad.wedge({ width: 30, height: 20, angleDeg: 60, length: 10 })\n`,
@@ -1259,7 +1278,7 @@ it('wedge 角度双输入（angleRad / angleDeg）与位置参数形态一致，
     )).rejects.toThrow(/E_ANGLE_LEGACY_FIELD/);
   }, 60000);
 
-  it('对齐 faijs 0.52 弧度契约：旧关节字段 min/max/value 被显式拒绝', async () => {
+  itf('对齐 faijs 0.52 弧度契约：旧关节字段 min/max/value 被显式拒绝', async () => {
     const code = `let part0 = cad.box(10, 10, 10)
 let part1 = cad.box(10, 10, 10, { pnt: [10, 0, 0] })
 let asm = cad.assembly({
@@ -1275,7 +1294,7 @@ asm.solve()
       .rejects.toThrow(/field "min" was removed/);
   }, 30000);
 
-it('assembly revolute joint + drive + solve() → 旋转位姿烘焙进 Placement，FreeCAD 重算一致', async () => {
+itf('assembly revolute joint + drive + solve() → 旋转位姿烘焙进 Placement，FreeCAD 重算一致', async () => {
     const code = `let part0 = cad.box(60, 40, 10, { pnt: [-30, -20, -5] })
 let part1 = cad.box(30, 30, 20, { pnt: [-15, -15, -10] })
 let asm1 = cad.assembly({
@@ -1305,11 +1324,11 @@ asm1.solve()
       expect(Math.abs(pl.value.q3)).toBeCloseTo(Math.SQRT1_2, 6);
     }
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
   }, 180000);
 
-it('assembly 带 constraints 但未 solve → 显式 gap（不静默丢弃约束）', async () => {
+itf('assembly 带 constraints 但未 solve → 显式 gap（不静默丢弃约束）', async () => {
     const code = `const a = cad.box(10, 10, 10)
 const b = cad.box(10, 10, 10)
 const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part: 'a' }] })
@@ -1320,7 +1339,7 @@ const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part:
     expect((err as FcGapError).gaps[0]?.reason).toBe('assembly-constraints-unsolved');
   }, 180000);
 
-  it('screw / svgExtrude → 登记 op 级 computed Part::Feature（notes 标明 op 算法），FreeCAD 可加载', async () => {
+  itf('screw / svgExtrude → 登记 op 级 computed Part::Feature（notes 标明 op 算法），FreeCAD 可加载', async () => {
     for (const [label, code, volCheck] of [
       ['screw', `const s = cad.screw({ spec: 'M6', length: 20, thread: 'none', head: 'hex' })`, 500],
       ['svgExtrude', `const g = cad.svgExtrude({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="0" y="0" width="20" height="10"/></svg>', depth: 3, targetLongSide: 20 })`, 500],
@@ -1332,14 +1351,14 @@ const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part:
       expect(res.model.nodes[0]!.fidelity, label).toBe('computed');
       expect(res.model.nodes[0]!.notes, label).toContain(`op-level-computed:${label}`);
       const v = await verifyWithFreeCad(res.bytes, res.expected);
-      expect(v.ran, label).toBe(true);
+      requireRan(v);
       expect(v.problems, label).toEqual([]);
       const vol = Object.values(v.report ?? {})[0]?.volume ?? 0;
       expect(vol, label).toBeGreaterThan(volCheck);
     }
   }, 360000);
 
-  it('模板 schema 门禁：未登记类型/属性直接拒绝（编程错误，非 gap）', () => {
+  itf('模板 schema 门禁：未登记类型/属性直接拒绝（编程错误，非 gap）', () => {
     const model = {
       nodes: [{
         name: 'x', type: 'Part::Nope', statementId: 's1', fidelity: 'native' as const,
@@ -1365,7 +1384,7 @@ const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part:
     expect(Object.keys(OBJECT_SCHEMA)).toContain('Part::Fillet');
   });
 
-  it('Phase 1 夹具/schema：LinkSubList 序列化、Part::DatumPlane/DatumLine 登记', () => {
+  itf('Phase 1 夹具/schema：LinkSubList 序列化、Part::DatumPlane/DatumLine 登记', () => {
     expect(Object.keys(OBJECT_SCHEMA)).toEqual(expect.arrayContaining(['Part::DatumPlane', 'Part::DatumLine']));
     const prop = fprops.linkSubList([{ base: 'b', subs: ['Face1', 'Face2'] }]);
     const xmlText = serializeProperty('AttachmentSupport', prop);
@@ -1389,7 +1408,7 @@ const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part:
     expect(validateModelSchema(model).some((p) => p.startsWith('d.'))).toBe(false);
   });
 
-  it('运行时独立性：convert.ts 依赖闭包不引用 child_process / freecadcmd / fs，也不含内嵌 Python 生成', async () => {
+  itf('运行时独立性：convert.ts 依赖闭包不引用 child_process / freecadcmd / fs，也不含内嵌 Python 生成', async () => {
     const { readFileSync } = await import('node:fs');
     const url = await import('node:url');
     const path = await import('node:path');
@@ -1405,7 +1424,7 @@ const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part:
     expect(convertText).not.toContain('node:fs');
   });
 
-  it('schema 枚举白名单：来自 FreeCAD 夹具的枚举索引越界即拒绝', () => {
+  itf('schema 枚举白名单：来自 FreeCAD 夹具的枚举索引越界即拒绝', () => {
     const mk = (dirMode: number) => ({
       nodes: [{
         name: 'e', type: 'Part::Extrusion', statementId: 's1', fidelity: 'native' as const,
@@ -1422,7 +1441,7 @@ const asm = cad.assembly({ members: [a, b], constraints: [{ type: 'fixed', part:
     expect(bad.some((p) => p.includes('enum index 3 out of range [0, 2]'))).toBe(true);
   });
 
-  it('FREECADCMD 屏蔽 + 确定性：同输入两次转换字节完全一致且无 FreeCAD 调用', async () => {
+  itf('FREECADCMD 屏蔽 + 确定性：同输入两次转换字节完全一致且无 FreeCAD 调用', async () => {
     const oldCmd = process.env.FREECADCMD;
     const oldPath = process.env.PATH;
     process.env.FREECADCMD = 'Z:\\definitely-missing\\freecadcmd.exe';
@@ -1441,7 +1460,7 @@ const u = cad.unifySameDomain(b)
     }
   });
 
-  it('R1 运行时零 FreeCAD 依赖：屏蔽 freecadcmd 跑代表用例并校验 golden SHA-256', async () => {
+  itf('R1 运行时零 FreeCAD 依赖：屏蔽 freecadcmd 跑代表用例并校验 golden SHA-256', async () => {
     const { createHash } = await import('node:crypto');
     const oldCmd = process.env.FREECADCMD;
     const oldPath = process.env.PATH;
@@ -1479,7 +1498,7 @@ const s = cad.split(b, [t])
     }
   }, 180000);
 
-  it('Phase 4 CLI：单文件 --params/--report、--assets、批量 --out-dir 与 gap 拒绝', async () => {
+  itf('Phase 4 CLI：单文件 --params/--report、--assets、批量 --out-dir 与 gap 拒绝', async () => {
     const { mkdtemp, mkdir, writeFile, readFile, rm } = await import('node:fs/promises');
     const { existsSync, readFileSync } = await import('node:fs');
     const os = await import('node:os');
@@ -1531,7 +1550,7 @@ const s = cad.split(b, [t])
         const repv = JSON.parse(await readFile(verifyReport, 'utf8')) as {
           verify: { ran: boolean; ok: boolean }; freecadConsistencyRate: number | null;
         };
-        expect(repv.verify.ran).toBe(true);
+        requireRan(repv.verify);
         expect(repv.verify.ok).toBe(true);
         expect(repv.freecadConsistencyRate).toBe(1);
       }
@@ -1581,7 +1600,7 @@ const s = cad.split(b, [t])
     }
   }, 180000);
 
-  it('schema 与 FreeCAD 1.1.4 夹具一致：OBJECT_SCHEMA 每个属性名/形态都能在 property-schema.json 找到', async () => {
+  itf('schema 与 FreeCAD 1.1.4 夹具一致：OBJECT_SCHEMA 每个属性名/形态都能在 property-schema.json 找到', async () => {
     const { readFileSync } = await import('node:fs');
     const path = await import('node:path');
     const url = await import('node:url');
@@ -1627,7 +1646,7 @@ const s = cad.split(b, [t])
     expect(problems).toEqual([]);
   });
 
-  it('Phase 2 参考宏几何对拍：copy / reverseShape / unifySameDomain / wireFromEdges / faceFromWire 的 faijs 结果与 FreeCAD 参考实现不变量一致', async () => {
+  itf('Phase 2 参考宏几何对拍：copy / reverseShape / unifySameDomain / wireFromEdges / faceFromWire 的 faijs 结果与 FreeCAD 参考实现不变量一致', async () => {
     const { existsSync } = await import('node:fs');
     const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
     const os = await import('node:os');
@@ -1712,27 +1731,27 @@ const face = cad.faceFromWire(w0)
     }
   }, 180000);
 
-  it('Phase 2 参考宏对拍：solidFromFaces（6 面一次成型为实体）', async () => {
+  itf('Phase 2 参考宏对拍：solidFromFaces（6 面一次成型为实体）', async () => {
     const res = await runOpRefParity('solidFromFaces', `${CUBE_FACES_CODE}const s = cad.solidFromFaces(faces)\n`, ['w0', 'w1', 'w2', 'w3', 'w4', 'w5'], 's');
     if (!res) return;
     expect(res.got.volume).toBeCloseTo(1000, 3);
     expect(res.ref.volume).toBeCloseTo(1000, 3);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：sew（6 面缝合为壳）', async () => {
+  itf('Phase 2 参考宏对拍：sew（6 面缝合为壳）', async () => {
     const res = await runOpRefParity('sew', `${CUBE_FACES_CODE}const shell = cad.sew(faces)\n`, ['w0', 'w1', 'w2', 'w3', 'w4', 'w5'], 'shell');
     if (!res) return;
     expect(res.got.area).toBeCloseTo(600, 2);
     // 注：FreeCAD 对闭合壳也报 Volume=1000（有向体积），与参考壳一致即可（helper 已比对）
   }, 180000);
 
-  it('Phase 2 参考宏对拍：sewAndSolidify（6 面缝合固化）', async () => {
+  itf('Phase 2 参考宏对拍：sewAndSolidify（6 面缝合固化）', async () => {
     const res = await runOpRefParity('sewAndSolidify', `${CUBE_FACES_CODE}const s = cad.sewAndSolidify(faces)\n`, ['w0', 'w1', 'w2', 'w3', 'w4', 'w5'], 's');
     if (!res) return;
     expect(res.got.volume).toBeCloseTo(1000, 3);
   }, 180000);
 
-  it('removeHolesFromFace 对拍存在内核差异 → 以 computed 快照登记（不再 gap）', async () => {
+  itf('removeHolesFromFace 对拍存在内核差异 → 以 computed 快照登记（不再 gap）', async () => {
     // 对拍事实（dev FreeCAD 1.1.4）：faijs 内核输出去孔后面积仍为 300（孔未移除），
     // 参考实现（Face.removeInternalWires）为 400；gap 归零口径下保留 op 级 computed 快照登记。
     const code = `const f = cad.profile({ contours: [
@@ -1759,20 +1778,20 @@ const p = cad.removeHolesFromFace(f)
     expect(node.notes).toContain('op-level-computed:removeHolesFromFace');
   }, 180000);
 
-  it('Phase 2 参考宏对拍：edge（两点连线）', async () => {
+  itf('Phase 2 参考宏对拍：edge（两点连线）', async () => {
     const res = await runOpRefParity('edge', 'const e = cad.edge([0, 0, 0], [10, 0, 0])\n', [], 'e', { v1: [0, 0, 0], v2: [10, 0, 0] });
     if (!res) return;
     expect(res.got.length).toBeCloseTo(10, 3);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：circleArc（圆心+法向+半径+起止角）', async () => {
+  itf('Phase 2 参考宏对拍：circleArc（圆心+法向+半径+起止角）', async () => {
     const args = { center: [0, 0, 0], normal: [0, 0, 1], radius: 5, start: 0, end: Math.PI / 2 };
     const res = await runOpRefParity('circleArc', 'const a = cad.circleArc([0, 0, 0], [0, 0, 1], 5, 0, DEGREE(90))\n', [], 'a', args);
     if (!res) return;
     expect(res.got.length).toBeCloseTo(5 * Math.PI / 2, 3);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：ellipseEdge（整椭圆边）', async () => {
+  itf('Phase 2 参考宏对拍：ellipseEdge（整椭圆边）', async () => {
     const args = { center: [0, 0, 0], normal: [0, 0, 1], major: 10, minor: 5 };
     const res = await runOpRefParity('ellipseEdge', 'const e = cad.ellipseEdge([0, 0, 0], [0, 0, 1], 10, 5)\n', [], 'e', args);
     if (!res) return;
@@ -1782,7 +1801,7 @@ const p = cad.removeHolesFromFace(f)
     expect(res.got.length).toBeLessThan(49);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：ellipseArc（椭圆弧）', async () => {
+  itf('Phase 2 参考宏对拍：ellipseArc（椭圆弧）', async () => {
     const args = { center: [0, 0, 0], normal: [0, 0, 1], major: 10, minor: 5, start: 0, end: Math.PI / 2 };
     const res = await runOpRefParity('ellipseArc', 'const a = cad.ellipseArc([0, 0, 0], [0, 0, 1], 10, 5, 0, DEGREE(90))\n', [], 'a', args);
     if (!res) return;
@@ -1790,7 +1809,7 @@ const p = cad.removeHolesFromFace(f)
     for (let k = 0; k < 6; k++) expect(Math.abs(res.got.bbox[k]! - bbox[k]!)).toBeLessThan(0.01);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：tangentArc（起点+切向+终点圆弧）', async () => {
+  itf('Phase 2 参考宏对拍：tangentArc（起点+切向+终点圆弧）', async () => {
     const args = { start: [0, 0, 0], tangent: [0, 1, 0], end: [10, 10, 0] };
     const res = await runOpRefParity('tangentArc', 'const a = cad.tangentArc([0, 0, 0], [0, 1, 0], [10, 10, 0])\n', [], 'a', args);
     if (!res) return;
@@ -1801,7 +1820,7 @@ const p = cad.removeHolesFromFace(f)
     expect(res.got.bbox[4]).toBeGreaterThanOrEqual(10 - 0.01);
   }, 180000);
 
-  it('approximatePoints 对拍存在参数化差异 → 以 computed 快照登记（不再 gap）', async () => {
+  itf('approximatePoints 对拍存在参数化差异 → 以 computed 快照登记（不再 gap）', async () => {
     // 对拍事实：4 点 S 形点集，faijs 结果 bbox y=[-5,5.13]，FreeCAD approximate 默认 ymax=7.81（过冲）；
     // gap 归零口径下保留 op 级 computed 快照登记。
     const code = 'const c = cad.approximatePoints([[0, 0, 0], [5, 5, 0], [10, 0, 0], [15, -5, 0]])\n';
@@ -1813,7 +1832,7 @@ const p = cad.removeHolesFromFace(f)
     expect(node.notes).toContain('op-level-computed:approximatePoints');
   }, 180000);
 
-  it('interpolateWithTangents 对拍存在参数化差异 → 以 computed 快照登记（不再 gap）', async () => {
+  itf('interpolateWithTangents 对拍存在参数化差异 → 以 computed 快照登记（不再 gap）', async () => {
     // 对拍事实：三点 + 单位端切向，faijs 曲线 ymax=4.99995，FreeCAD BSplineCurve.interpolate ymax=5.2617；
     // gap 归零口径下保留 op 级 computed 快照登记。
     const code = 'const c = cad.interpolateWithTangents([[0, 0, 0], [5, 5, 0], [10, 0, 0]], [0.7071067811865476, 0.7071067811865476, 0], [0.7071067811865476, -0.7071067811865476, 0])\n';
@@ -1825,7 +1844,7 @@ const p = cad.removeHolesFromFace(f)
     expect(node.notes).toContain('op-level-computed:interpolateWithTangents');
   }, 180000);
 
-  it('Phase 2 参考宏对拍：sectionByPlane（无限平面求交线）', async () => {
+  itf('Phase 2 参考宏对拍：sectionByPlane（无限平面求交线）', async () => {
     const code = 'const b = cad.box(10, 10, 10)\nconst sec = cad.sectionByPlane(b, { point: [0, 0, 5], normal: [0, 0, 1] })\n';
     const res = await runOpRefParity('sectionByPlane', code, ['b'], 'sec', { point: [0, 0, 5], normal: [0, 0, 1] });
     if (!res) return;
@@ -1834,7 +1853,7 @@ const p = cad.removeHolesFromFace(f)
     expect(res.got.bbox[5]).toBeCloseTo(5, 2);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：split（工具形体切分实体）', async () => {
+  itf('Phase 2 参考宏对拍：split（工具形体切分实体）', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const t = cad.box(10, 10, 10, { pnt: [5, 0, 0] })
 const s = cad.split(b, [t])
@@ -1844,7 +1863,7 @@ const s = cad.split(b, [t])
     expect(res.got.volume).toBeCloseTo(1000, 2);
   }, 180000);
 
-  it('Phase 2 computed 载体：split 写 Shape 缓存与完整 notes，FreeCAD 可读', async () => {
+  itf('Phase 2 computed 载体：split 写 Shape 缓存与完整 notes，FreeCAD 可读', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const t = cad.box(10, 10, 10, { pnt: [5, 0, 0] })
 const s = cad.split(b, [t])
@@ -1863,12 +1882,12 @@ const s = cad.split(b, [t])
     expect(node.props.get('Shape')?.tag).toBe('partShape');
     expect(Object.keys(res.entries)).toContain(`${node.name}.Shape.brp`);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['s']?.volume).toBeCloseTo(1000, 2);
   }, 180000);
 
-  it('Phase 2 多输出 op（splitByPlane / fai_split）→ 各输出一个 computed Part::Feature', async () => {
+  itf('Phase 2 多输出 op（splitByPlane / fai_split）→ 各输出一个 computed Part::Feature', async () => {
     const scripts: [string, string, string[]][] = [
       ['splitByPlane', `const b = cad.box(10, 10, 10)
 const { positive, negative } = cad.splitByPlane(b, { point: [0, 0, 5], normal: [0, 0, 1] })
@@ -1892,7 +1911,7 @@ const { front, back } = cad.fai_split(b, { normal: [0, 0, 1], offset: 0, cutMode
     }
   }, 180000);
 
-  it('Phase 2 参考宏对拍：surface（控制点阵 B 样条面）', async () => {
+  itf('Phase 2 参考宏对拍：surface（控制点阵 B 样条面）', async () => {
     const code = `const s = cad.surface({ points: [[-5, -5, 0], [5, -5, 0], [-5, 5, 0], [5, 5, 0]], rows: 2, cols: 2 })
 `;
     const res = await runOpRefParity('surface', code, [], 's', {
@@ -1904,7 +1923,7 @@ const { front, back } = cad.fai_split(b, { normal: [0, 0, 1], offset: 0, cutMode
     expect(res.got.area).toBeCloseTo(100, 2);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：defeature（移除特征面并填补）', async () => {
+  itf('Phase 2 参考宏对拍：defeature（移除特征面并填补）', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const d = cad.defeature(b, [cad.faceRef(b, 1)])
 `;
@@ -1913,7 +1932,7 @@ const d = cad.defeature(b, [cad.faceRef(b, 1)])
     expect(res.got.volume).toBeCloseTo(1000, 2);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：draft（单面拔模 3°）', async () => {
+  itf('Phase 2 参考宏对拍：draft（单面拔模 3°）', async () => {
     const code = `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
 const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
 `;
@@ -1927,7 +1946,7 @@ const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neu
     expect(res.got.volume).toBeCloseTo(3947.5922, 2);
   }, 180000);
 
-  it('Phase 1 原生组合：draft 单面拔模 → PartDesign::Body + FeatureBase + Plane + Draft，FreeCAD 重算一致', async () => {
+  itf('Phase 1 原生组合：draft 单面拔模 → PartDesign::Body + FeatureBase + Plane + Draft，FreeCAD 重算一致', async () => {
     const code = `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
 const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
 `;
@@ -1949,12 +1968,12 @@ const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neu
       ['p1_body', 'PartDesign::Body'],
     ]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['p1']?.volume).toBeCloseTo(3947.5922, 2);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：draftPrism（方形基底拔模挤出 5°）', async () => {
+  itf('Phase 2 参考宏对拍：draftPrism（方形基底拔模挤出 5°）', async () => {
     const code = `const part0 = cad.profile({ contours: [{"segments": [
   {"kind": "line", "x1": 0, "y1": 0, "x2": 10, "y2": 0},
   {"kind": "line", "x1": 10, "y1": 0, "x2": 10, "y2": 10},
@@ -1971,7 +1990,7 @@ const part1 = cad.draftPrism(part0, [0, 0, 10], DEGREE(5))
     expect(res.got.volume).toBeGreaterThan(0);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：loftAdvanced（两方截面直线放样）', async () => {
+  itf('Phase 2 参考宏对拍：loftAdvanced（两方截面直线放样）', async () => {
     const code = `const bottom = cad.profile({ contours: [{ segments: [
   { kind: 'line', x1: -5, y1: -5, x2: 5, y2: -5 },
   { kind: 'line', x1: 5, y1: -5, x2: 5, y2: 5 },
@@ -1992,7 +2011,7 @@ const body = cad.loftAdvanced([bottom, topSec], { ruled: true })
     expect(res.got.volume).toBeGreaterThan(0);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：sweepRaw（方截面沿直线脊柱扫掠）', async () => {
+  itf('Phase 2 参考宏对拍：sweepRaw（方截面沿直线脊柱扫掠）', async () => {
     const code = `const part0 = cad.profile({ contours: [{ segments: [
   { kind: 'line', x1: -4, y1: -4, x2: 4, y2: -4 },
   { kind: 'line', x1: 4, y1: -4, x2: 4, y2: 4 },
@@ -2007,7 +2026,7 @@ const part2 = cad.sweepRaw(part0, part1)
     expect(res.got.volume).toBeCloseTo(3200, 2);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：fai_drill（直径 2.5 通孔）', async () => {
+  itf('Phase 2 参考宏对拍：fai_drill（直径 2.5 通孔）', async () => {
     const code = `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
 const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 0, position: [0, 0, 10], direction: 'z' })
 `;
@@ -2021,7 +2040,7 @@ const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 0, position: [0, 0, 1
     expect(res.got.volume).toBeCloseTo(32000 - Math.PI * 1.25 * 1.25 * 20, 2);
   }, 180000);
 
-  it('Phase 1 原生组合：fai_drill 简单通孔 → Part::Cylinder + Part::Cut，FreeCAD 重算一致', async () => {
+  itf('Phase 1 原生组合：fai_drill 简单通孔 → Part::Cylinder + Part::Cut，FreeCAD 重算一致', async () => {
     const code = `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
 const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 0, position: [0, 0, 10], direction: 'z' })
 `;
@@ -2040,12 +2059,12 @@ const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 0, position: [0, 0, 1
       ['part1', 'Part::Cut'],
     ]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['part1']?.volume).toBeCloseTo(32000 - Math.PI * 1.25 * 1.25 * 20, 2);
   }, 180000);
 
-  it('Phase 1 原生组合：fai_drill 简单盲孔 → Part::Cylinder + Part::Cut，FreeCAD 重算一致', async () => {
+  itf('Phase 1 原生组合：fai_drill 简单盲孔 → Part::Cylinder + Part::Cut，FreeCAD 重算一致', async () => {
     const code = `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
 const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 5, position: [0, 0, 10], direction: 'z' })
 `;
@@ -2056,12 +2075,12 @@ const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 5, position: [0, 0, 1
       ['fai_drill', 'composed'],
     ]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['part1']?.volume).toBeCloseTo(32000 - Math.PI * 1.25 * 1.25 * 5, 2);
   }, 180000);
 
-  it('Phase 1 原生组合：fai_drill_tapper 攻丝通孔只切底孔 → Part::Cylinder + Part::Cut，FreeCAD 重算一致', async () => {
+  itf('Phase 1 原生组合：fai_drill_tapper 攻丝通孔只切底孔 → Part::Cylinder + Part::Cut，FreeCAD 重算一致', async () => {
     const code = `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
 const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: 'M3-6H 完全贯穿', position: [0, 0, 10], direction: 'z' })
 `;
@@ -2072,12 +2091,12 @@ const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: '
       ['fai_drill_tapper', 'composed'],
     ]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['tapped']?.volume).toBeCloseTo(32000 - Math.PI * 1.25 * 1.25 * 20, 2);
   }, 180000);
 
-  it('Phase 1 原生组合：fai_drill_tapper 攻丝盲孔（Ø2.5 深5）→ Part::Cylinder + Part::Cut，FreeCAD 重算一致', async () => {
+  itf('Phase 1 原生组合：fai_drill_tapper 攻丝盲孔（Ø2.5 深5）→ Part::Cylinder + Part::Cut，FreeCAD 重算一致', async () => {
     const code = `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
 const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 深5', tap: 'M3-6H ↧5', position: [0, 0, 10], direction: 'z' })
 `;
@@ -2088,12 +2107,12 @@ const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 深5', tap: 'M3-6H �
       ['fai_drill_tapper', 'composed'],
     ]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['tapped']?.volume).toBeCloseTo(32000 - Math.PI * 1.25 * 1.25 * 5, 2);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：fai_drill_tapper（Ø2.5 通孔 + M3-6H 攻丝）', async () => {
+  itf('Phase 2 参考宏对拍：fai_drill_tapper（Ø2.5 通孔 + M3-6H 攻丝）', async () => {
     const code = `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
 const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: 'M3-6H 完全贯穿', position: [0, 0, 10], direction: 'z' })
 `;
@@ -2107,7 +2126,7 @@ const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: '
     expect(res.got.volume).toBeCloseTo(32000 - Math.PI * 1.25 * 1.25 * 20, 2);
   }, 180000);
 
-  it('text 对拍存在字形口径差异 → 以 computed 快照登记（不再 gap）', async () => {
+  itf('text 对拍存在字形口径差异 → 以 computed 快照登记（不再 gap）', async () => {
     // 对拍事实：默认字体 OpenSans X size=10 depth=2，faijs 体积 23.9885 vs
     // FreeCAD Draft.make_shapestring（Size 按 capHeight 0.713867 折算）+ 挤出 23.9637；
     // gap 归零口径下保留 op 级 computed 快照登记。
@@ -2121,7 +2140,7 @@ const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: '
     expect(node.notes).toContain('op-level-computed:text');
   }, 180000);
 
-  it('Phase 2 参考宏对拍：svgExtrude（20×10 矩形 SVG 挤出 3）', async () => {
+  itf('Phase 2 参考宏对拍：svgExtrude（20×10 矩形 SVG 挤出 3）', async () => {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="0" y="0" width="20" height="10"/></svg>';
     const code = `const g = cad.svgExtrude({ svg: ${JSON.stringify(svg)}, depth: 3, targetLongSide: 20 })
 `;
@@ -2130,7 +2149,7 @@ const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: '
     expect(res.got.volume).toBeCloseTo(600, 2);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：dxfExtrude（10×10 闭合 LWPOLYLINE 归一 20 挤出 5）', async () => {
+  itf('Phase 2 参考宏对拍：dxfExtrude（10×10 闭合 LWPOLYLINE 归一 20 挤出 5）', async () => {
     const dxf = [
       '0', 'SECTION', '2', 'ENTITIES',
       '0', 'LWPOLYLINE', '8', 'P', '90', '4', '70', '1',
@@ -2147,7 +2166,7 @@ const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: '
     expect(res.got.volume).toBeCloseTo(2000, 2);
   }, 180000);
 
-  it('Phase 1 原生映射：screw 无螺纹光杆 → 居中 Part::Cylinder，FreeCAD 重算一致', async () => {
+  itf('Phase 1 原生映射：screw 无螺纹光杆 → 居中 Part::Cylinder，FreeCAD 重算一致', async () => {
     const code = `const s = cad.screw({ spec: 'M6', length: 20, thread: 'none', head: 'none' })
 `;
     const res = await convertFaijsToFcstd(code, { label: 'screwRod' });
@@ -2158,12 +2177,12 @@ const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: '
     if (!parsed.ok) return;
     expect(parsed.value.objects.map((o) => [o.name, o.type])).toEqual([['s', 'Part::Cylinder']]);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
     expect(v.report?.['s']?.volume).toBeCloseTo(Math.PI * 9 * 20, 2);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：screw（M6 无螺纹光杆圆柱）', async () => {
+  itf('Phase 2 参考宏对拍：screw（M6 无螺纹光杆圆柱）', async () => {
     const code = `const s = cad.screw({ spec: 'M6', length: 20, thread: 'none' })
 `;
     const res = await runOpRefParity('screw', code, [], 's', { spec: 'M6', length: 20, diameter: 6 });
@@ -2171,7 +2190,7 @@ const tapped = cad.fai_drill_tapper(part0, { drill: 'Ø2.5 完全贯穿', tap: '
     expect(res.got.volume).toBeCloseTo(Math.PI * 9 * 20, 2);
   }, 180000);
 
-  it('Phase 2 参考宏对拍：thicken（非草图平面 face 走 computed 兜底，厚 2）', async () => {
+  itf('Phase 2 参考宏对拍：thicken（非草图平面 face 走 computed 兜底，厚 2）', async () => {
     const code = `const w = cad.wire([[0, 0, 0], [20, 0, 0], [20, 20, 0], [0, 20, 0]], { closed: true })
 const f = cad.faceFromWire(w)
 const s = cad.thicken(f, 2)
@@ -2181,7 +2200,7 @@ const s = cad.thicken(f, 2)
     expect(res.got.volume).toBeCloseTo(800, 2);
   }, 180000);
 
-  it('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
+  itf('Phase 0 夹具：property-schema.json 存在且 dev 参考宏自检通过', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');
     const url = await import('node:url');
@@ -2204,7 +2223,7 @@ const s = cad.thicken(f, 2)
   }, 90000);
 });
 describe('let 重赋值链（ShapeRef 节点名/变量名分离 + 逐语句快照）', () => {
-  it('let b 重赋值 translate → fillet：Base 指向上一节点，逐语句 BREP/期望独立，FreeCAD 重算一致', async () => {
+  itf('let b 重赋值 translate → fillet：Base 指向上一节点，逐语句 BREP/期望独立，FreeCAD 重算一致', async () => {
     const code = `let b = cad.box(10, 10, 10)
 b = cad.translate(b, { offset: [5, 0, 0] })
 b = cad.fillet(b, { edges: '|Z', radius: 1 })
@@ -2230,13 +2249,13 @@ const v = cad.volume(b)
     expect(res.expected['b_2']?.volume).toBeCloseTo(1000, 1);
     expect(res.expected['b_3']?.volume).toBeCloseTo(1000 - 4 * (1 - Math.PI / 4) * 10, 1);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
   }, 180000);
 });
 
 describe('对象形基本体 / 本地模块打包 / place 缓存', () => {
-  it('box/cylinder 对象形 + pnt 锚点 → Placement 生效，FreeCAD 重算一致', async () => {
+  itf('box/cylinder 对象形 + pnt 锚点 → Placement 生效，FreeCAD 重算一致', async () => {
     const code = `const b = cad.box({ width: 10, depth: 20, height: 30, pnt: [5, 6, 7] })
 const c = cad.cylinder({ radius: 4, height: 12, pnt: [15, 16, 7] })
 `;
@@ -2250,11 +2269,11 @@ const c = cad.cylinder({ radius: 4, height: 12, pnt: [15, 16, 7] })
     const cyl = res.model.nodes.find((n) => n.name === 'c')!;
     expect(cyl.props.get('Placement')).toMatchObject({ tag: 'placement', value: { px: 15, py: 16, pz: 7 } });
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('本地 .fai.js 模块 import 静态展开 → Body 变量可转换并 FreeCAD 重算一致', async () => {
+  itf('本地 .fai.js 模块 import 静态展开 → Body 变量可转换并 FreeCAD 重算一致', async () => {
     const main = `import { assembly } from './Body.fai.js'
 `;
     const modules = {
@@ -2265,16 +2284,16 @@ const c = cad.cylinder({ radius: 4, height: 12, pnt: [15, 16, 7] })
     expect(res.ledger.gaps).toEqual([]);
     expect(res.model.nodes.map((n) => n.type)).toEqual(['Part::Box']);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
-    expect(v.ran).toBe(true);
+    requireRan(v);
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  it('本地模块缺失 → 显式 E_IMPORT 报错', async () => {
+  itf('本地模块缺失 → 显式 E_IMPORT 报错', async () => {
     await expect(convertFaijsToFcstd(`import { x } from './Missing.fai.js'\n`, { modules: {} }))
       .rejects.toThrow(/E_IMPORT/);
   }, 30000);
 
-  it('place 原生父形状保留 Shape 缓存；import_brep 冻结体不写缓存', async () => {
+  itf('place 原生父形状保留 Shape 缓存；import_brep 冻结体不写缓存', async () => {
     const native = `const b = cad.box(10, 10, 10)
 const m = cad.mirror(b, { normal: [0, 1, 0], at: [0, 5, 0] })
 const p = cad.place(m, { rotation: [0, 0, 0, 1], position: [0, 10, 0] })

@@ -6,13 +6,23 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 export { verifyFcstdDocument, verifyFcstdEntries } from './selfcheck.js';
 
 /** 找本机 freecadcmd（env FREECADCMD 优先，其次常见安装位置）。 */
 export function findFreeCadCmd(): string | undefined {
   if (process.env.FREECADCMD && existsSync(process.env.FREECADCMD)) return process.env.FREECADCMD;
+  // Linux/macOS：freecadcmd 通常只出现在 PATH 里（发行版/PPA 包），先扫一遍。
+  if (process.platform !== 'win32') {
+    for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+      if (!dir) continue;
+      for (const name of ['freecadcmd', 'FreeCADCmd']) {
+        const p = join(dir, name);
+        if (existsSync(p)) return p;
+      }
+    }
+  }
   const candidates: string[] = [];
   const local = process.env.LOCALAPPDATA;
   if (local) {
