@@ -943,6 +943,9 @@ export function planFcstd(ctx: PlanContext): FcModel {
   const nodes: FcNode[] = [];
   const usedNames = new Set<string>();
   const varToNode = new Map<string, string>();
+  /** 顶层纯别名 `let a = b;`：a 解析到 b 当前对应的节点（b 需已规划）。 */
+  const aliasTarget = new Map<string, string>();
+  for (const a of frontend.aliases ?? []) aliasTarget.set(a.name, a.target);
   const builderStates = new Map<string, SketchBuilderState>();
   /** 转换期标量环境：脚本参数 + rehearsal 运行上下文里的纯数据变量（数组/对象/标量）。 */
   const scalarEnv: Record<string, unknown> = {};
@@ -1005,6 +1008,11 @@ export function planFcstd(ctx: PlanContext): FcModel {
         if (raw.kind === 'var-ref' || raw.kind === 'param-ref') {
           if (varToNode.has(name)) {
             return { ok: true, value: { $shape: varToNode.get(name)!, $var: name } };
+          }
+          // 纯别名（`let assembly = LinearPattern;`）：目标变量已规划则等价于它。
+          const aliasOf = aliasTarget.get(name);
+          if (aliasOf && varToNode.has(aliasOf)) {
+            return { ok: true, value: { $shape: varToNode.get(aliasOf)!, $var: name } };
           }
           if (edgeRefVars.has(name)) return { ok: true, value: edgeRefVars.get(name) };
           if (faceRefVars.has(name)) return { ok: true, value: faceRefVars.get(name) };
@@ -2503,6 +2511,10 @@ export function planFcstd(ctx: PlanContext): FcModel {
         case 'intersect': {
           let args = positional;
           if (args.length === 1 && Array.isArray(args[0])) args = args[0] as unknown[];
+          // 末尾（或中间）的选项包不是操作数：frontend 会把 `{ fuzzyValue }` 这类
+          // options 同时放进 positional 与 named，这里必须剔掉，否则形状实参
+          // 校验会把它当成操作数报 expected-shape-ref。
+          args = args.filter((a) => !isPlainObject(a));
           const v = singleOut(line);
           const type = callee === 'union' || callee === 'fuse' ? 'Part::Fuse'
             : callee === 'subtract' || callee === 'cut' ? 'Part::Cut' : 'Part::Common';

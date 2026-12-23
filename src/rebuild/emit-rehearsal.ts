@@ -160,22 +160,27 @@ interface ExecOutcome {
 async function runChainSource(src: string): Promise<ExecOutcome> {
   const ports = { events: { emit: () => {} } } as HostPorts;
   const rt = createRuntime(ports);
-  const res = await rt.execute(src);
-  if (res.failedAt) {
-    return { failed: `chain execution failed at ${res.failedAt.callee}: ${res.failedAt.message}` };
+  try {
+    const res = await rt.execute(src);
+    if (res.failedAt) {
+      return { failed: `chain execution failed at ${res.failedAt.callee}: ${res.failedAt.message}` };
+    }
+    const part0 = asPartName('part0');
+    const entry = res.brepSolids?.get(part0);
+    if (!entry) {
+      return { failed: `no brepSolids entry 'part0' (keys: ${[...(res.brepSolids?.keys() ?? [])].join(', ')})` };
+    }
+    const kernel = entry.kernel as never as KernelSlice;
+    const solid = entry.solid as never as number;
+    const shape = res.outputs.get(part0);
+    if (shape === undefined) {
+      return { failed: `no output named 'part0' (keys: ${[...res.outputs.keys()].join(', ')})` };
+    }
+    // vol/com 读取必须在 dispose 之前：句柄随 runtime 释放。
+    return { solid, kernel, shape, vol: kernel.getVolume(solid), com: kernel.getCenterOfMass(solid) };
+  } finally {
+    rt.dispose();
   }
-  const part0 = asPartName('part0');
-  const entry = res.brepSolids?.get(part0);
-  if (!entry) {
-    return { failed: `no brepSolids entry 'part0' (keys: ${[...(res.brepSolids?.keys() ?? [])].join(', ')})` };
-  }
-  const kernel = entry.kernel as never as KernelSlice;
-  const solid = entry.solid as never as number;
-  const shape = res.outputs.get(part0);
-  if (shape === undefined) {
-    return { failed: `no output named 'part0' (keys: ${[...res.outputs.keys()].join(', ')})` };
-  }
-  return { solid, kernel, shape, vol: kernel.getVolume(solid), com: kernel.getCenterOfMass(solid) };
 }
 
 // ---- geometric edge classification (G2's exact-set machinery) -----------------------

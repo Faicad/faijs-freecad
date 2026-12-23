@@ -12,6 +12,11 @@
  * 判据（容差）：solids 数必须相等；体积相对误差 ≤ 1e-6 且绝对误差 ≤ 1e-6 mm³；
  * 包围盒每轴绝对误差 ≤ 1e-5 mm（BREP 重写噪声量级，远小于任何真实几何差异）。
  *
+ * 实现：父进程只做清单/分片/汇总，**每个样本交给独立子进程**
+ * （scripts/roundtrip-gate-worker.mjs）执行。原因：faijs/occt-wasm 内核是进程级单例，
+ * 个别样本失败会让 wasm 堆 OOM 并污染同进程后续样本（实测 063 失败后 RSS 280MB→4.2GB，
+ * 后续全部误报 std::bad_alloc）；逐样本进程隔离后结果与执行顺序无关。
+ *
  * 该门禁**不依赖 FreeCAD**：读回走 faijs 自带的 occt-wasm，Linux CI 与 Windows
  * 本地同一条路径、同一判据（开发期另可用 scripts/to-fcstd-roundtrip.mjs 走真实
  * freecadcmd 复核）。
@@ -29,20 +34,13 @@
  * 每片把结果写进自己的 --report，由 scripts/roundtrip-gate-summary.mjs 汇总。
  * `--limit N`：只跑清单前 N 项（本地省算力用；CI 不传，跑全量）。
  */
-import '@faicad/faijs';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { convertFaijsToFcstd } from '../dist/to-fcstd/convert.js';
-// 先加载 to-fcstd 入口后再进 convert.js：@faicad/faijs 0.51.2 的 ESM 命名空间
-// 存在循环初始化，顺序错误会在 api-namespace.js 抛 sketchOnPlane TDZ。
-import { convertFcstdFile } from '../dist/convert.js';
-import { unpackFcstd, memberText, parseDocumentXml } from '../dist/index.js';
-import { FcGapError } from '../dist/to-fcstd/ir.js';
-import { readZipEntries } from '@faicad/faijs/io/zip';
-import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
+import { spawnSync } from 'node:child_process';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const workerPath = join(repoRoot, 'scripts', 'roundtrip-gate-worker.mjs');
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(name);
@@ -66,6 +64,10 @@ if (!existsSync(corpus)) {
 }
 if (!allFlag && !existsSync(onlyArg)) {
   console.error(`pass list not found: ${onlyArg}`);
+  process.exit(2);
+}
+if (!existsSync(workerPath)) {
+  console.error(`worker not found: ${workerPath}`);
   process.exit(2);
 }
 
@@ -108,192 +110,53 @@ const allTargets = allFlag
 const targets = allTargets.slice(0, limit).filter((t, idx) => (shard ? idx % shard.total === shard.index : true));
 const shardLabel = shard ? ` shard ${shard.index + 1}/${shard.total}` : '';
 
-const kernel = (await initOcctWasm());
-
-/** 读 BREP 文本的精确度量：solids 数、体积、包围盒。 */
-function brepMetrics(bytes) {
-  const text = new TextDecoder('utf-8').decode(bytes);
-  const handle = kernel.fromBREP(text);
-  if (handle === undefined || handle === null) throw new Error('fromBREP returned no handle');
-  try {
-    const solids = kernel.getSubShapes(handle, 'solid').length;
-    const volume = Math.abs(Number(kernel.getVolume(handle)));
-    const b = kernel.getBoundingBox(handle);
-    const bbox = [b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax];
-    return { solids, volume, bbox };
-  } finally {
-    try {
-      if (typeof kernel.release === 'function') kernel.release(handle);
-    } catch {
-      /* 句柄释放失败不影响度量 */
-    }
-  }
-}
-
-/** 原 FCStd：对象名 → Shape/SubShape 成员字节（仅取有实体者）。 */
-async function originalSolidMembers(fcstdPath) {
-  const data = readFileSync(fcstdPath);
-  const unpacked = unpackFcstd(new Uint8Array(data));
-  if (!unpacked.ok) throw new Error(`unpack failed: ${unpacked.error.message}`);
-  const xml = memberText(unpacked.value, 'Document.xml');
-  if (!xml) throw new Error('no Document.xml');
-  const parsed = await parseDocumentXml(xml);
-  if (!parsed.ok) throw new Error(`Document.xml parse failed: ${parsed.error.message}`);
-  const members = unpacked.value.members;
-  const out = new Map();
-  for (const obj of parsed.value.objects) {
-    const file = obj.properties.get('Shape')?.children[0]?.attributes['file']
-      ?? obj.properties.get('SubShape')?.children[0]?.attributes['file'];
-    if (!file) continue;
-    const bytes = members.get(file);
-    if (!bytes || bytes.length === 0) continue;
-    let m;
-    try {
-      m = brepMetrics(bytes);
-    } catch {
-      continue;
-    }
-    if (m.solids > 0) out.set(obj.name, m);
-  }
-  return out;
-}
-
-/** 再生成 FCStd：`<name>.Shape.brp` → 度量。 */
-function regeneratedSolidMembers(entries) {
-  const out = new Map();
-  for (const [k, v] of Object.entries(entries)) {
-    const m = /^(.+)\.Shape\.brp$/.exec(k);
-    if (!m) continue;
-    let metrics;
-    try {
-      metrics = brepMetrics(v);
-    } catch {
-      continue;
-    }
-    if (metrics.solids > 0) out.set(m[1], metrics);
-  }
-  return out;
-}
-
 console.log(`parity gate: corpus=${corpus} list=${allFlag ? '(--all)' : onlyArg} samples=${targets.length}${shardLabel}`);
 
 const results = [];
 let pass = 0;
 let fail = 0;
 
+/** 子进程 stdout 里解析最后一条结果 JSON；拿不到就如实报 worker 失败（含 stderr 尾部）。 */
+function runWorker(target) {
+  const proc = spawnSync(process.execPath, [workerPath, '--sample', target.abs], {
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+    timeout: 1800000,
+  });
+  const stdout = proc.stdout ?? '';
+  for (const line of stdout.split('\n').reverse()) {
+    const m = /^__GATE_RESULT__ (\{.*\})$/.exec(line.trim());
+    if (m) {
+      try {
+        return JSON.parse(m[1]);
+      } catch {
+        /* 落到下面的 worker 失败分支 */
+      }
+    }
+  }
+  const stderrTail = (proc.stderr ?? '').trim().split('\n').slice(-3).join(' | ');
+  const sig = proc.signal ? ` signal=${proc.signal}` : '';
+  const code = proc.status === null ? 'no-status' : `exit=${proc.status}`;
+  return {
+    rel: target.rel,
+    status: 'fail',
+    stage: 'worker',
+    problems: [`worker ${code}${sig}: ${stderrTail || 'no result line'}`],
+  };
+}
+
 // 逐样本进度：无论成败都继续跑完，最后一次性汇总失败（不中途退出）。
 let index = 0;
 for (const target of targets) {
   index++;
-  const rec = { rel: target.rel, status: 'pass', problems: [] };
-  const problem = (stage, message) => {
-    rec.status = 'fail';
-    rec.stage = stage;
-    rec.problems.push(message);
-  };
-  try {
-    if (!existsSync(target.abs)) {
-      problem('missing', `sample not found: ${target.abs}`);
-      results.push(rec);
-      fail++;
-      continue;
-    }
-    // 1) FCStd → faijs
-    const conv = await convertFcstdFile(target.abs);
-    if (!conv.ok || !conv.zip) {
-      problem('fcstd-to-faijs', `convert failed: ${conv.gaps?.[0]?.reason ?? conv.error ?? 'unknown'}`);
-      results.push(rec);
-      fail++;
-      continue;
-    }
-    const members = readZipEntries(conv.zip);
-    const codeBytes = members instanceof Map ? members.get('model/main.fai.js') : members['model/main.fai.js'];
-    if (!codeBytes) {
-      problem('faijs-to-fcstd', 'no model/main.fai.js in product zip');
-      results.push(rec);
-      fail++;
-      continue;
-    }
-    const code = new TextDecoder().decode(codeBytes);
-    const assets = {};
-    const modules = {};
-    const entriesOf = members instanceof Map ? [...members.entries()] : Object.entries(members);
-    for (const [k, v] of entriesOf) {
-      if (typeof k === 'string' && /^assets\/.+\.(?:brp|brep)$/i.test(k)) {
-        const u8 = v instanceof Uint8Array ? v : new Uint8Array(v);
-        assets[basename(k).replace(/\.(?:brp|brep)$/i, '')] = u8;
-      } else if (typeof k === 'string' && /^model\/.+\.fai\.js$/i.test(k) && k !== 'model/main.fai.js') {
-        const rel = k.slice('model/'.length);
-        const text = new TextDecoder().decode(v instanceof Uint8Array ? v : new Uint8Array(v));
-        modules[rel] = text;
-        modules[`./${rel}`] = text;
-      }
-    }
-
-    // 2) faijs → FCStd
-    let res;
-    try {
-      res = await convertFaijsToFcstd(code, { label: basename(target.abs, '.FCStd'), assets, modules });
-    } catch (e) {
-      if (e instanceof FcGapError) {
-        problem('faijs-to-fcstd-gap', e.gaps.map((g) => `${g.callee}:${g.reason}`).join('; '));
-      } else {
-        problem('faijs-to-fcstd', e instanceof Error ? e.message : String(e));
-      }
-      results.push(rec);
-      fail++;
-      continue;
-    }
-
-    // 3) 几何一致性：原档 vs 再生成档，逐实体载体对象比对
-    let origMembers;
-    try {
-      origMembers = await originalSolidMembers(target.abs);
-    } catch (e) {
-      problem('read-original', e instanceof Error ? e.message : String(e));
-      results.push(rec);
-      fail++;
-      continue;
-    }
-    const regenMembers = regeneratedSolidMembers(res.entries);
-
-    for (const [name, om] of origMembers) {
-      const rm = regenMembers.get(name);
-      if (!rm) {
-        problem('geometry', `object ${name}: missing solid shape in regenerated FCStd`);
-        continue;
-      }
-      if (rm.solids !== om.solids) {
-        problem('geometry', `object ${name}: solids ${rm.solids} vs original ${om.solids}`);
-        continue;
-      }
-      const dv = Math.abs(rm.volume - om.volume);
-      const vmax = Math.max(Math.abs(rm.volume), Math.abs(om.volume));
-      if (dv > Math.max(VOL_ABS_TOL, VOL_REL_TOL * vmax)) {
-        problem('geometry', `object ${name}: volume ${rm.volume} vs original ${om.volume} (diff ${dv.toExponential(3)})`);
-        continue;
-      }
-      for (let i = 0; i < 6; i++) {
-        if (Math.abs(rm.bbox[i] - om.bbox[i]) > BBOX_ABS_TOL) {
-          problem('geometry', `object ${name}: bbox[${i}] ${rm.bbox[i]} vs original ${om.bbox[i]}`);
-          break;
-        }
-      }
-    }
-    rec.detail = {
-      originalSolids: origMembers.size,
-      regeneratedSolids: regenMembers.size,
-      compared: [...origMembers.keys()].filter((n) => regenMembers.has(n)).length,
-    };
-  } catch (e) {
-    problem('exception', e instanceof Error ? e.message : String(e));
-  }
-  if (rec.status === 'fail' && !rec.stage) rec.stage = 'unknown';
+  const rec = runWorker(target);
+  // 统一用清单/corpus 侧的相对路径（worker 只报裸文件名，桶内样本需要完整 rel）。
+  rec.rel = target.rel;
   results.push(rec);
   if (rec.status === 'pass') pass++;
   else fail++;
   const tag = rec.status === 'pass' ? 'PASS' : `FAIL(${rec.stage})`;
-  const firstProblem = rec.problems.length ? ` :: ${rec.problems[0]}` : '';
+  const firstProblem = rec.problems?.length ? ` :: ${rec.problems[0]}` : '';
   console.log(`[${index}/${targets.length}]${shardLabel} ${tag} ${target.rel}${firstProblem}`);
 }
 

@@ -40,6 +40,12 @@ export interface FrontendResult {
   argSources: FrontendArgSource[];
   /** 顶层 keep 的变量名。 */
   keep: string[];
+  /**
+   * 顶层纯别名声明 `let a = b;`（b 为裸标识符）。FCStd→faijs 生成的模块终端会写
+   * `let assembly = LinearPattern;` 再被入口 import，分析器的语句表不含这种无调用
+   * 语句，转换期需要单独拿到才能把别名解析回目标形状变量。
+   */
+  aliases: { name: string; target: string }[];
 }
 
 type HostRefLike = { kind?: string; name?: string };
@@ -1630,7 +1636,24 @@ export function analyzeFaijs(code: string, opts: FrontendOptions = {}): Frontend
     });
   }
 
-  return { expandedCode, specializedCode, lines, paramValues, paramRhs: Object.fromEntries(rhs), argSources, keep };
+  return { expandedCode, specializedCode, lines, paramValues, paramRhs: Object.fromEntries(rhs), argSources, keep, aliases: extractAliases(specializedCode) };
+}
+
+/** 顶层 `let a = b;`（b 为裸标识符）别名表；其余形态（表达式/成员访问）不猜。 */
+function extractAliases(code: string): { name: string; target: string }[] {
+  const ast = acornParse(code, {
+    ecmaVersion: 'latest', sourceType: 'module', locations: true,
+  }) as unknown as AstNode;
+  const out: { name: string; target: string }[] = [];
+  for (const stmt of (ast.body ?? []) as AstNode[]) {
+    if (stmt.type !== 'VariableDeclaration') continue;
+    for (const decl of (stmt.declarations ?? []) as AstNode[]) {
+      if (decl.id?.type === 'Identifier' && decl.init?.type === 'Identifier') {
+        out.push({ name: String(decl.id.name), target: String(decl.init.name) });
+      }
+    }
+  }
+  return out;
 }
 
 export { isHostRef, evalScalarExpr };

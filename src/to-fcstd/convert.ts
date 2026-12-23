@@ -147,7 +147,12 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
   if (facts.failedAt) {
     const f = facts.failedAt;
     if (f.callee === 'import_brep') {
-      throw new FcGapError([{ statementId: `line:${f.lineNo ?? f.index}`, callee: 'import_brep', reason: 'import_brep-asset-missing' }]);
+      // 只有「资产解析失败」才是 asset-missing；其它失败（内核坏句柄、wasm OOM）如实上报，
+      // 否则同进程前序失败造成的 std::bad_alloc 会被误标成缺资产，掩盖真因。
+      const reason = /asset not found|asset file resolution|assets backend|assets not available/i.test(f.message ?? '')
+        ? 'import_brep-asset-missing'
+        : `import_brep-failed:${f.message}`;
+      throw new FcGapError([{ statementId: `line:${f.lineNo ?? f.index}`, callee: 'import_brep', reason }]);
     }
     if (f.callee === 'fromMesh') {
       // faijs 核心 fromMesh 只接受 @faicad/faijs-mesh 产出的 MeshShape；当前运行时未装/未注入

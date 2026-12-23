@@ -355,6 +355,7 @@ export async function rehearse(
 
   // 第 1 趟：原样执行，得知哪些输出变量是 Shape（outputs）。
   const rt1 = createRuntime(ports(assets), libs ? { ...libs } : undefined);
+  try {
   const readLive = readerOf(rt1);
   const solveJobs = new Map((assemblySolveJobs ?? []).map((j) => [j.stmtId, j]));
   const selectorJobsByStmt = new Map<string, EdgeSelectorJob[]>();
@@ -477,6 +478,11 @@ export async function rehearse(
   }
 
   return out;
+  } finally {
+    // runtime 持有 OCCT 句柄与缓存；不 dispose 会在同进程连续转换（对拍门禁逐样本）
+    // 中累积 wasm 堆，最终 fromBREP 抛 std::bad_alloc，伪装成 asset-missing。
+    rt1.dispose();
+  }
 }
 
 /**
@@ -506,15 +512,19 @@ export async function exportLocalizedBreps(
     lines.push(`const __fc_lbrep_${i} = cad.exportBrep(__fc_loc_${i})`);
   });
   const rt = createRuntime(ports(assets), libs ? { ...libs } : undefined);
-  const res = await rt.execute(`${code}\n${lines.join('\n')}\n`, params ? { params } : undefined);
-  if (res.failedAt) {
-    throw new Error(`faijs localization pass failed at ${res.failedAt.callee}: ${res.failedAt.message}`);
+  try {
+    const res = await rt.execute(`${code}\n${lines.join('\n')}\n`, params ? { params } : undefined);
+    if (res.failedAt) {
+      throw new Error(`faijs localization pass failed at ${res.failedAt.callee}: ${res.failedAt.message}`);
+    }
+    const active = res.activeValues as Map<string, unknown> | undefined;
+    specs.forEach((s, i) => {
+      const brep = active?.get(`__fc_lbrep_${i}` as never);
+      if (typeof brep === 'string' && brep.length > 0) out.set(s.varName, brep);
+    });
+  } finally {
+    rt.dispose();
   }
-  const active = res.activeValues as Map<string, unknown> | undefined;
-  specs.forEach((s, i) => {
-    const brep = active?.get(`__fc_lbrep_${i}` as never);
-    if (typeof brep === 'string' && brep.length > 0) out.set(s.varName, brep);
-  });
   return out;
 }
 
@@ -542,15 +552,19 @@ export async function exportBuilderSketchBreps(
     lines.push(`const __fc_bbrep_${i} = cad.exportBrep(__fc_bloc_${i})`);
   });
   const rt = createRuntime(ports(assets), libs ? { ...libs } : undefined);
-  const res = await rt.execute(`${code}\n${lines.join('\n')}\n`, params ? { params } : undefined);
-  if (res.failedAt) {
-    throw new Error(`faijs implicit-sketch pass failed at ${res.failedAt.callee}: ${res.failedAt.message}`);
+  try {
+    const res = await rt.execute(`${code}\n${lines.join('\n')}\n`, params ? { params } : undefined);
+    if (res.failedAt) {
+      throw new Error(`faijs implicit-sketch pass failed at ${res.failedAt.callee}: ${res.failedAt.message}`);
+    }
+    const active = res.activeValues as Map<string, unknown> | undefined;
+    return specs.map((_, i) => {
+      const brep = active?.get(`__fc_bbrep_${i}` as never);
+      return typeof brep === 'string' && brep.length > 0 ? brep : undefined;
+    });
+  } finally {
+    rt.dispose();
   }
-  const active = res.activeValues as Map<string, unknown> | undefined;
-  return specs.map((_, i) => {
-    const brep = active?.get(`__fc_bbrep_${i}` as never);
-    return typeof brep === 'string' && brep.length > 0 ? brep : undefined;
-  });
 }
 
 /** 四元数 (x,y,z,w) → 旋转矩阵行主序 3x3。 */
