@@ -225,3 +225,6 @@ FreeCAD childShapes()：area 6165.27 / L 315.94 与 897.51 / L 141.70 —— 一
 
 **仍待办**：R2（`split` 的 `fuzzy`；`ship` 的退化子件）、R3（fragments 等价式）、R4（connect 语义）。
 R1 需要发布（示例版本 `0.52.2`）后，本仓才能把 `proxy-replay` 的几何接线打开。
+> 注（2026-12-23）：R2 的 `fuzzy`/退化子件属于**内核层**（`occt-wasm` 的
+> `BOPAlgo_Splitter` 封装，faijs 的 `split` 只是转发），因此 R2 需提给 occt-wasm；
+> faijs 侧在有内核参数后会加 `split(..., { fuzzy })` 透传。
