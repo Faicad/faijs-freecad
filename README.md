@@ -23,6 +23,9 @@ node node_modules/tsx/dist/cli.mjs scripts/p1-parity-judge.ts \
 缺失时这些 e2e **静默 skip 而不是 fail**（`existsSync` 判定）——跑语料用例前请显式设置
 该变量，否则覆盖率会悄悄归零。
 
+`fixtures/taperedballnose.fcstd` 是 `cli-smoke` / `container-open` 两个 e2e 的自带样本
+（自包含，随仓走），这两个 suite 在任何机器上都会真实执行，不依赖语料变量。
+
 ## 测量门
 
 `scripts/rebased-sweep.ts --only <rels.txt>` 仍可用于库语料的分层抽样测量；`--only`

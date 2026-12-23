@@ -16,17 +16,12 @@ import { ALLOWED_DISPOSITIONS } from './convert.js';
  * unit tests below never exercise the full read→solve→translate→audit→zip
  * chain end to end.
  *
- * GOTCHA: no `.FCStd` corpus lives in this repository. The sample comes from
- * the sibling fcstd-port repository (same pattern as the mini_lathe e2e
- * fixtures, see memory/AGENTS history); when the sibling checkout is absent
- * the whole suite skips instead of failing — the corpus e2e coverage then
- * remains owned by fcstd-port's own test suite.
+ * The sample is the in-repo fixture `fixtures/taperedballnose.fcstd`; since it
+ * ships with the repository the suite runs everywhere (no corpus dependency).
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
-// corpusRoot(): FAIJS_FCSTD_CORPUS first, else the sibling ../../FreeCAD-library.
-const FIXTURE_DIR = join(here, '..', '..', 'fcstd-port', 'test', 'FreeCAD', 'fixtures');
-const SAMPLE = join(FIXTURE_DIR, 'taperedballnose.fcstd');
+const SAMPLE = join(here, '..', 'fixtures', 'taperedballnose.fcstd');
 
 const sampleAvailable = existsSync(SAMPLE);
 

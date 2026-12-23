@@ -23,15 +23,14 @@ setSketchSolverInitFn(createNodePlanegcsSolver);
  * Replaces the manual materialize-to-temp-directory approach: a converted
  * product is opened with `openContainer`, every model's entry is read through
  * the returned ProjectLoader, and each model executes via the BREP chain and
- * produces geometry. This is the same entry a host (editor / fcstd-port) will
+ * produces geometry. This is the same entry a host (editor) will
  * use, so it pins the writer↔reader contract end to end.
  *
- * GOTCHA (same corpus-skip pattern as cli-smoke.test.ts): the sample comes
- * from the sibling fcstd-port repository; when it is absent the suite skips.
+ * The sample is the in-repo fixture `fixtures/taperedballnose.fcstd`; since it
+ * ships with the repository the suite runs everywhere (no corpus dependency).
  */
 const here = dirname(fileURLToPath(import.meta.url));
-const FIXTURE_DIR = join(here, '..', '..', 'fcstd-port', 'test', 'FreeCAD', 'fixtures');
-const SAMPLE = join(FIXTURE_DIR, 'taperedballnose.fcstd');
+const SAMPLE = join(here, '..', 'fixtures', 'taperedballnose.fcstd');
 const sampleAvailable = existsSync(SAMPLE);
 
 describe.skipIf(!sampleAvailable)('unified .fai.zip openContainer acceptance (format v3)', () => {
