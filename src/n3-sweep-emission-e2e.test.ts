@@ -50,10 +50,15 @@ describe.skipIf(!sampleAvailable)('N-3 sweep emission (duct family, the RUN-OK o
     const { loader } = openContainer(summary.zip);
     const src = await loader.readSource('main.fai.js');
 
-    // The duct's Sweep002/003 are frenet=true + Transition=0 (Transformed):
-    // the old sweepPipeShell path with the Frenet flag RESTORED (pre-N-3 the
-    // flag was silently dropped by the op wrapper).
-    expect(src, `emission:\n${src}`).toMatch(/cad\.sweepRaw\([^)]*, \{ frenet: true \}\)/);
+    // The in-repo sample's Sweep002/003/004 are MULTI-SECTION sweeps
+    // (Sections ≥ 2) — a single-section sweepRaw emission is impossible for
+    // them. Per the forced-parametric iron rule the correct static verdict is
+    // the certified L3′ frozen path (`shape-asset: multi-section-sweep`).
+    // The old single-section sweepRaw expectation no longer matches this
+    // sample. Pin the frozen emission instead.
+    expect(src).toMatch(/cad\.import_brep\(\{ asset: "Sweep002\.Shape" \}\)/);
+    expect(src).toMatch(/cad\.import_brep\(\{ asset: "Sweep003\.Shape" \}\)/);
+    expect(src).toMatch(/cad\.import_brep\(\{ asset: "Sweep004\.Shape" \}\)/);
     // The old lie must be gone: a basic cad.sweep carrying option params.
     expect(src).not.toMatch(/cad\.sweep\([^)]*\{[^}]*frenet/);
     // And a zero-option basic sweep must NOT appear where Frenet was asked

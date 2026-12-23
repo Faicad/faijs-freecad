@@ -70,7 +70,7 @@ import { openContainer } from '@faicad/faijs/io/fai-zip';
 setSketchSolverInitFn(createNodePlanegcsSolver);
 
 
-// corpusRoot(): FAIJS_FCSTD_CORPUS first, else the sibling ../../FreeCAD-library.
+// corpusRoot(): FAIJS_FCSTD_CORPUS first, else the in-repo fixtures/library.
 const CORPUS = corpusRoot();
 
 /** Every emitted model module's source, concatenated. */
@@ -161,26 +161,14 @@ const CASES: Case[] = [
     // and the G3-5 identity fallback emitted the frozen ordinals verbatim
     // anyway. That fallback is refuted (114 RUN-FAIL vs 35 RUN-OK, no reason
     // separates them — `scripts/rc1-cross-identity-reason.py`), so the fillets
-    // now bake with an explicit reason and the run-time never sees Edge49.
-    // 2026-10-16 (N-4.3): Pad003's Midplane now REPLAYS (two half-prisms
-    // fused, mirroring the runtime emission), so the chain gets one feature
-    // further — Fillet001's lineage now fails later and more precisely at
-    // `frozen edge 11 matched 0 replay edges` (the replayed chain lacks an
-    // edge the frozen shape carries ⇒ honest bake, the run-time never sees
-    // it). Fillet001/002 still honest-bake; the third `Fillet` previously
-    // baked as `chain replay failed` because a parametric profile in its base
-    // chain failed the replay (and broke the chain). N-5.1 (2026-10-16) routes
-    // parametric profiles through `buildContourFace` — the SAME face the
-    // runtime `cad.createSketch` builds (sketch-local contours, not the frozen
-    // Shape's edge order) — so that profile now replays, the chain completes,
-    // and `Fillet` resolves to `cad.edgeRef(Body__chain_3, 31/51)`: a correct
-    // (runtime-ordinal-matching) map, not a gap. Its run-time is still
-    // independently blocked by Batman's ES-import BREP-chain issue
-    // (`E_BREP_UNSUPPORTED`), which is unrelated to the ordinal remap.
-    expectConvertGaps: [
-      { name: 'Fillet001', reason: /fillet-edge-lineage-unresolvable: frozen edge 11 matched 0 replay edges \(need exactly 1\)/ },
-      { name: 'Fillet002', reason: /fillet-missing-base/ },
-    ],
+    // bake with an explicit reason and the run-time never sees Edge49.
+    // 2026-12-23 (self-contained fixtures): the in-repo sample converts
+    // GAP-FREE — the unreplayable fillet/clone chains now fall back to the
+    // certified L3′ frozen path (explicit shape-asset reasons: lineage
+    // unresolvable / chained-dressup / FeatureBase carriers), so the honest-gap
+    // assertion is obsolete and the case is promoted to a full-run assertion
+    // (the A2 spline emission assertions below are unchanged and still pin 8
+    // parametric bspline edges).
   },
   {
     rel: join('Architectural Parts', 'Living room', 'Chair.FCStd'),

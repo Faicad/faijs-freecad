@@ -37,7 +37,7 @@ setSketchSolverInitFn(createNodePlanegcsSolver);
 // the Draft `cad.draw` emission (the contours travel as `ProfileLoop` data), so the
 // draw library is no longer part of this host.
 
-// corpusRoot(): FAIJS_FCSTD_CORPUS first, else the sibling ../../FreeCAD-library.
+// corpusRoot(): FAIJS_FCSTD_CORPUS first, else the in-repo fixtures/library.
 const CORPUS = corpusRoot();
 const REL = join(
   'Mechanical Parts', 'Chains', 'Sprocket', 'ISO 606', 'Simplex 1¾x1¼',

@@ -15,8 +15,8 @@
  * neither root nor child emits `cad.place`, and the generated model still runs
  * end to end (second test).
  *
- * GOTCHA (same corpus-skip pattern as container-open-e2e.test.ts): the sample
- * lives in the sibling `FreeCAD-library` checkout; when absent the suite skips.
+ * The sample ships in-repo under `fixtures/library/` (self-contained, user
+ * ruling 2026-12-23); when absent the suite skips.
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync, mkdirSync, writeFileSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
@@ -24,14 +24,11 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { convertFcstdFile } from './convert.js';
+import { corpusPath } from './corpus-root.js';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { cliRun } from '@faicad/faijs/node';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const SAMPLE = join(
-  here, '..', '..',
-  'FreeCAD-library', 'Mechanical Parts', 'Enclosures', 'HBS', 'HBS_assembly.FCStd',
-);
+const SAMPLE = corpusPath(join('Mechanical Parts', 'Enclosures', 'HBS', 'HBS_assembly.FCStd'));
 const sampleAvailable = existsSync(SAMPLE);
 
 describe.skipIf(!sampleAvailable)('C2 root shape-asset Placement (HBS_assembly)', () => {

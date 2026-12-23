@@ -36,7 +36,7 @@ import { SCRIPT_UNIT_CONSTANTS } from '@faicad/faijs/units';
 import { convertFcstdFile } from './convert.js';
 import { corpusRoot } from './corpus-root.js';
 
-// corpusRoot(): FAIJS_FCSTD_CORPUS first, else the sibling ../../FreeCAD-library.
+// corpusRoot(): FAIJS_FCSTD_CORPUS first, else the in-repo fixtures/library.
 const CORPUS = corpusRoot();
 const dec = new TextDecoder();
 

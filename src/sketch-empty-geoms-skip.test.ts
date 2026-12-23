@@ -57,10 +57,10 @@ writeFileSync(EMPTY_SKETCH_FCSTD, writeZipEntries({
   ),
 }));
 
-// Real-document anchor. The FreeCAD-library corpus is an external checkout —
-// sibling of this repo by default, or wherever FAIJS_CORPUS points (it used to be
-// a hardcoded D:/Faicad path, unreachable for anyone but that machine). CI has no
-// corpus, so this case skips there; the synthetic anchor above always runs.
+// Real-document anchor. The sample ships in-repo under fixtures/library
+// (self-contained, user ruling 2026-12-23); FAIJS_FCSTD_CORPUS may still point
+// corpusRoot() at an external checkout. A missing sample skips this case; the
+// synthetic anchor above always runs.
 const CORPUS = corpusRoot();
 const SAMPLE = join(CORPUS, 'Electrical Parts', 'Endstop', 'endstop-v1-2-makerbot.fcstd');
 

@@ -17,11 +17,11 @@ node node_modules/tsx/dist/cli.mjs scripts/p1-parity-judge.ts \
 基线报告见 [docs/analysis/2026-12-21-bench-parity.md](docs/analysis/2026-12-21-bench-parity.md)
 （v17：converted 130 / ran 130，MATCH 118 / NEAR 3 / MISMATCH 9）。
 
-`fixtures/library/` 是库语料取样（供 `src/*.e2e.test.ts` 等按相对路径取样的用例使用），
-其路径随机器而异，统一走 `src/corpus-root.ts`：优先 `FAIJS_FCSTD_CORPUS`（兼容旧别名
-`FAIJS_CORPUS`），未设置时回退到「仓库同级 `../../FreeCAD-library`」的相对推导。
-缺失时这些 e2e **静默 skip 而不是 fail**（`existsSync` 判定）——跑语料用例前请显式设置
-该变量，否则覆盖率会悄悄归零。
+`fixtures/library/` 是库语料取样（供 `src/*.e2e.test.ts` 等按相对路径取样的用例使用）。
+**本项目所有 fcstd 文件自包含入仓**（用户裁决 2026-12-23）：e2e 引用的样本已复制进
+`fixtures/library/`（保持库内相对路径），`src/corpus-root.ts` 默认解析到该目录；
+环境变量 `FAIJS_FCSTD_CORPUS`（兼容旧别名 `FAIJS_CORPUS`）可覆盖为外部语料。
+缺失时这些 e2e 静默 skip 而不是 fail（`existsSync` 判定）。
 
 `fixtures/taperedballnose.fcstd` 是 `cli-smoke` / `container-open` 两个 e2e 的自带样本
 （自包含，随仓走），这两个 suite 在任何机器上都会真实执行，不依赖语料变量。

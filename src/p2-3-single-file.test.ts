@@ -25,7 +25,7 @@ import { cliRun } from '@faicad/faijs/node';
  * suite skips instead of failing.
  */
 
-// corpusRoot(): FAIJS_FCSTD_CORPUS first, else the sibling ../../FreeCAD-library.
+// corpusRoot(): FAIJS_FCSTD_CORPUS first, else the in-repo fixtures/library.
 const CORPUS = corpusRoot();
 const TARGET_TYPES = new Set(['Part::Sweep', 'Part::Loft', 'Part::Helix']);
 
@@ -101,7 +101,11 @@ describe.skipIf(!existsSync(CORPUS))('P2-3 single-file acceptance (real FreeCAD 
             if (!mainPath || p.endsWith('main.fai.js')) mainPath = p;
           } else if (name.endsWith('.brp') || name.startsWith('assets/')) {
             mkdirSync(assetsDir, { recursive: true });
-            writeFileSync(join(scratch, name.replace(/^assets\//, 'assets/')), Buffer.from(bytes));
+            // Nested non-asset members (e.g. the byte-exact freecad/ shadow)
+            // need their own directory before the write, same as model/ above.
+            const p = join(scratch, name.replace(/^assets\//, 'assets/'));
+            mkdirSync(join(p, '..'), { recursive: true });
+            writeFileSync(p, Buffer.from(bytes));
           }
         }
         expect(mainPath, 'container had no model/*.fai.js').not.toBeNull();
