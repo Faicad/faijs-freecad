@@ -35,27 +35,28 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
 
-      # FreeCAD（官方稳定版 PPA）：to-fcstd 的几何复核用例需要真实 freecadcmd
-      # 打开产物并 recompute；装上后 Linux CI 与 Windows 本地同口径全量真跑。
+      # FreeCAD（conda-forge 最新稳定版）：to-fcstd 的几何复核用例需要真实
+      # freecadcmd 打开产物并 recompute；装上后 Linux CI 与 Windows 本地同口径全量真跑。
+      # apt/PPA 在 ubuntu-24.04 上只能拿到 0.21.2（宏对拍会失败），故走 conda-forge。
       # 找不到 freecadcmd 时相关用例会自行 ctx.skip（见 src/to-fcstd/to-fcstd.test.ts）。
-      - name: Install FreeCAD (stable PPA) + log freecadcmd paths
+      - name: Install FreeCAD (conda-forge stable) + log freecadcmd paths
         run: |
-          sudo apt-get update
-          sudo apt-get install -y software-properties-common
-          sudo add-apt-repository -y ppa:freecad-maintainers/freecad-stable
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends freecad
+          set -e
+          mkdir -p "$HOME/.micromamba"
+          curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest \
+            | tar -xj -C "$HOME/.micromamba" bin/micromamba
+          export MAMBA_ROOT_PREFIX="$HOME/.micromamba/root"
+          "$HOME/.micromamba/bin/micromamba" create -y -n freecad -c conda-forge freecad
           echo "== which =="
           which -a freecadcmd FreeCADCmd freecad 2>/dev/null || true
-          echo "== dpkg -L freecad (bin) =="
-          dpkg -L freecad 2>/dev/null | grep -E '/bin/' || true
-          echo "== /usr/bin/freecad* =="
-          ls -l /usr/bin/freecad* 2>/dev/null || true
+          echo "== env bin =="
+          ls -l "$MAMBA_ROOT_PREFIX/envs/freecad/bin/" | grep -i freecad || true
+          echo "== resolved freecadcmd =="
+          FC="$MAMBA_ROOT_PREFIX/envs/freecad/bin/freecadcmd"
+          ls -l "$FC"
+          "$FC" --version 2>&1 | head -5 || true
           echo "== PATH =="
           echo "$PATH"
-          FC="$(command -v freecadcmd || command -v FreeCADCmd || true)"
-          echo "resolved freecadcmd: ${FC:-<none>}"
-          if [ -n "$FC" ]; then "$FC" --version 2>&1 | head -5 || true; fi
           echo "FREECADCMD=$FC" >> "$GITHUB_ENV"
 
       - run: npm ci
@@ -70,6 +71,26 @@ jobs:
       # this runs, and the pack step depends on it.
       - name: Build
         run: npm run build
+
+      # 诊断：打印 box_unify 再生成 FCStd 的总体/逐成员 SHA-256，用于定位
+      # golden 哈希的跨平台差异（本地 Windows 基线见 R1 用例注释）。
+      - name: Diagnostic: box_unify FCStd member hashes
+        run: |
+          node --input-type=module <<'EOF'
+          import '@faicad/faijs';
+          import { createHash } from 'node:crypto';
+          import { readZipEntries } from '@faicad/faijs/io/zip';
+          const { convertFaijsToFcstd } = await import('./dist/to-fcstd/convert.js');
+          process.env.FREECADCMD = '/nonexistent/freecadcmd';
+          process.env.PATH = '';
+          const res = await convertFaijsToFcstd('const b = cad.box(10, 10, 10)\nconst u = cad.unifySameDomain(b)\n', { label: 'box_unify' });
+          console.log('DIAG total', createHash('sha256').update(res.bytes).digest('hex'));
+          const m = readZipEntries(res.bytes);
+          for (const [k, v] of (m instanceof Map ? [...m.entries()] : Object.entries(m))) {
+            const u8 = v instanceof Uint8Array ? v : new Uint8Array(v);
+            console.log('DIAG', k, u8.length, createHash('sha256').update(u8).digest('hex'));
+          }
+          EOF
 
       # Run the suite under the same hard external watchdog as ci.ps1, with
       # stderr zero tolerance (a failing native call leaks "stderr |" lines).
