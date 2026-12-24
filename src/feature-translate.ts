@@ -36,6 +36,19 @@ const DEG_TO_RAD = Math.PI / 180;
 const POCKET_PRISM_FUZZY = 1e-6;
 
 /**
+ * Pocket ThroughAll 哨兵刀体的 BOP Fuzzy（mm），与定长 Pocket 的 1e-6 分开。
+ *
+ * ThroughAll 用 ±1e6 深拉伸，轮廓侧壁常与基体表面**近共面**：草图外部几何按
+ * float32 记数（Gear Box Sketch122 求解 y=-140.844559 vs 真值 -140.844566，
+ * 漂移 ~7e-6）。fuzzy=1e-6 时 OCCT 留下约 1e-5 厚的零体积残膜（Pocket077
+ * 低层 0.76 mm³、bbox ymin 外扩 34mm）；fuzzy=1e-5 更把残膜撕成**第二个
+ * solid**（solids=2，直接 MISMATCH）。实测 ≥3e-5 恢复单固体且 bbox/体积对齐
+ * （3,783,327.021 vs 真值 3,783,327.181，rel 4.2e-8）。取 1e-4 留余量，只作用于
+ * ThroughAll 刀体，定长 Pocket 维持 1e-6。
+ */
+const POCKET_THROUGH_ALL_FUZZY = 1e-4;
+
+/**
  * Groove 刀体的 BOP Fuzzy 取值（与 POCKET_PRISM_FUZZY 分开）：两个样本把可行区间夹在
  * (1e-9, 1e-6] 之外——083 的刀体是「两支分离锥体」，fuzzy=1e-9/无 fuzzy 时内核
  * isValid 校验不过（invalid-shape）；064 的刀体是单实体，fuzzy=1e-6 时 BOP 会造出
@@ -1321,6 +1334,40 @@ function sketchExtrudeAxis(
   const sk = profile ? docObjects?.find((o) => o.name === profile) : undefined;
   const base = pl ?? (sk ? placementOf(sk) : undefined);
   return { carriesFrame, n: base ? planeBasis(base).n : [0, 0, 1] };
+}
+
+/**
+ * G-BOX（2026-12-25，fixtures/qq `Gear Box` Body065）：两条**只在草图面相触**
+ * 的拉伸棱柱经 `cad.union` 合成的刀具体有缺陷——Pocket077 切后残留近零厚度
+ * 共面残膜（低层 0.76 mm³、bbox ymin 比真值低 34mm），且 union 缝使面数膨胀
+ * （Pad066 10 vs FC 6）。faijs 单次双向 `cad.extrude(profile,{length,
+ * backwardLength})` 生成跨 [-backward,+forward] 的**单体**（extrudeRangeKernel，
+ * 输入面成为内部平面），无相触缝：Pad066 面数 10→6、体积逐位一致；Pocket076
+ * 面数 20→16；Pocket077 面数 26→23。
+ *
+ * 仅两端点**静态异号**时可用（同侧走 sameSideSpan 的「厚度+平移」，带表达式
+ * 保持符号发射）。返回 undefined 时调用方回落旧双棱柱口径。
+ */
+export function bidirectionalPairExtrude(
+  out: string,
+  obj: FcstdObject,
+  profileVar: string,
+  pair: { a: SymScalar; b: SymScalar },
+  axis?: { carriesFrame: boolean; n: [number, number, number] },
+): CadCall | undefined {
+  const a = pair.a.expr === undefined ? pair.a.value : undefined;
+  const b = pair.b.expr === undefined ? pair.b.value : undefined;
+  if (a === undefined || b === undefined) return undefined;
+  if (!(a > 0 && b < 0) && !(a < 0 && b > 0)) return undefined;
+  const params: Record<string, unknown> = {
+    length: Math.max(a, b),
+    backwardLength: -Math.min(a, b),
+  };
+  // frame carrier 的轮廓面已在世界系：params 形态不会被 codegen M8.3 改写，
+  // 必须自带世界法向（否则内核缺省 +Z 拉出轮廓平面）。局部系保持缺省 +Z，
+  // 与旧 literals [[0,0,len]] 同一约定（随后由特征 Placement 整体定向）。
+  if (axis?.carriesFrame) params.normal = axis.n;
+  return { out, op: 'cad.extrude', source: obj.name, inputs: [profileVar], params };
 }
 
 /** C3-D7 同侧偏移的世界/局部位置向量。 */
@@ -3361,9 +3408,9 @@ export function translateObject(
         // 旧发射 [0,80]∪[0,75]=[0,80] 多料 3014mm³。
         const d: 1 | -1 = reversed ? -1 : 1;
         const pair = sideReachPairSym(lenSym, len2Sym, 'two', d);
+        const axis = sketchExtrudeAxis(profile, docObjects, placements, frameCarrierSketchNames);
         const span = sameSideSpan(pair);
         if (span) {
-          const axis = sketchExtrudeAxis(profile, docObjects, placements, frameCarrierSketchNames);
           return {
             kind: 'translated',
             reason: 'pad-TwoLengths-same-side-offset',
@@ -3373,6 +3420,9 @@ export function translateObject(
             ],
           };
         }
+        // G-BOX：两端异号 → 单条双向棱柱（无相触缝；见 bidirectionalPairExtrude）。
+        const bidi = bidirectionalPairExtrude(out, obj, profileVar, pair, axis);
+        if (bidi) return { kind: 'translated', reason: 'pad-TwoLengths-bidirectional', calls: [bidi] };
         const pos = `${out}__pos`;
         const neg = `${out}__neg`;
         const prisms: CadCall[] = [];
@@ -3586,9 +3636,9 @@ export function translateObject(
         const pair = sideReachPairSym(lenSym, propScalar(obj, 'Length2'), sideMode, d);
         // C3-D7：L2<0 ⇒ 两端点同侧，真实跨度 [lo,hi] 不含草图面。单次拉伸
         // 只能表达含 0 的区间 ⇒ 发「厚度 T + cad.place 平移 lo」（见 sameSideSpan）。
+        const axis = sketchExtrudeAxis(profile, docObjects, placements, frameCarrierSketchNames);
         const span = sameSideSpan(pair);
         if (span) {
-          const axis = sketchExtrudeAxis(profile, docObjects, placements, frameCarrierSketchNames);
           return {
             kind: 'translated',
             reason: `pad-${sideMode}-same-side-offset`,
@@ -3598,6 +3648,9 @@ export function translateObject(
             ],
           };
         }
+        // G-BOX：两端异号 → 单条双向棱柱（无相触缝；见 bidirectionalPairExtrude）。
+        const bidi = bidirectionalPairExtrude(out, obj, profileVar, pair, axis);
+        if (bidi) return { kind: 'translated', reason: `pad-${sideMode}-bidirectional`, calls: [bidi] };
         const prisms: CadCall[] = [];
         if (!scalarIsZero(pair.a)) {
           prisms.push({ out: `${out}__pos`, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(pair.a)]], params: {} });
@@ -3707,7 +3760,7 @@ export function translateObject(
         return { kind: 'baked', reason: 'pocket-missing-dependency' };
       }
       // P1.4：baseVar 已收窄为非 undefined；显式引用随行携带（仅 Body-less 生效）。
-      const pocketCut = (cut: string): CadCall => ({
+      const pocketCut = (cut: string, fuzzy: number = POCKET_PRISM_FUZZY): CadCall => ({
         out, op: 'cad.subtract', source: obj.name,
         inputs: [baseVar, cut],
         // faijs core 布尔静默退化缓解（同 POCKET_PRISM_FUZZY）：刀体边界与基体外
@@ -3715,9 +3768,10 @@ export function translateObject(
         // 壁重合），普通 BOP 会留下零厚 sliver 面——020 实测多出 4 个 7.92 mm²
         // 面（面数 15→24，面积 +63.36），体积却正确；显式 fuzzyValue 走 BOP Fuzzy
         // 后几何与真值逐位一致（worst 6.7e-9）。全 Pocket 统一加，避免按文档硬编码。
+        // ThroughAll 哨兵刀体传更大值（POCKET_THROUGH_ALL_FUZZY）。
         // clearance:0（见 PD_CUT_CLEARANCE）另关贴面自动外扩：薄刀体与基体表面贴齐时
         // guard 会误判成「刀在体外」而多补 0.01mm 薄壳（055 Body003）。
-        params: pdCutParams({ fuzzyValue: POCKET_PRISM_FUZZY }),
+        params: pdCutParams({ fuzzyValue: fuzzy }),
         ...((explicitBaseVar ?? supportBaseVar) !== undefined
           ? { chainBaseRef: explicitBaseVar ?? supportBaseVar }
           : {}),
@@ -3906,9 +3960,9 @@ export function translateObject(
           : sideReachPairSym(lenSym, propScalar(obj, 'Length2'), effMode, reversed ? 1 : -1);
         // C3-D7：与 Pad 同构——L2<0 时跨度整体位于草图面一侧（实测 Pocket norev
         // L=55/L2=-10 → z∈[-55,-10]）。发射「厚度 T + 平移 lo」的刀具体，再减。
+        const axis = sketchExtrudeAxis(profile, docObjects, placements, frameCarrierSketchNames);
         const span = sameSideSpan(pair);
         if (span) {
-          const axis = sketchExtrudeAxis(profile, docObjects, placements, frameCarrierSketchNames);
           const cutVar = `${out}_cut`;
           return {
             kind: 'translated',
@@ -3916,8 +3970,17 @@ export function translateObject(
             calls: [
               { out: `${out}__ext`, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, span.thickness.value]], params: {} },
               { out: cutVar, op: 'cad.place', source: obj.name, inputs: [`${out}__ext`], params: { position: sameSideOffset(span, axis) } },
-              pocketCut(cutVar),
+              pocketCut(cutVar, ftype === 'ThroughAll' ? POCKET_THROUGH_ALL_FUZZY : POCKET_PRISM_FUZZY),
             ],
+          };
+        }
+        // G-BOX：两端异号 → 单条双向棱柱刀具体（无相触缝；见 bidirectionalPairExtrude）。
+        const bidiCut = bidirectionalPairExtrude(`${out}_cut`, obj, profileVar, pair, axis);
+        if (bidiCut) {
+          return {
+            kind: 'translated',
+            reason: `pocket-${ftype}-${effMode}-bidirectional`,
+            calls: [bidiCut, pocketCut(`${out}_cut`, ftype === 'ThroughAll' ? POCKET_THROUGH_ALL_FUZZY : POCKET_PRISM_FUZZY)],
           };
         }
         const prisms: CadCall[] = [];
@@ -3951,7 +4014,9 @@ export function translateObject(
       const calls: CadCall[] = [{
         out: cutVar, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, signed]], params: {},
       }];
-      calls.push(pocketCut(cutVar));
+      // ThroughAll 哨兵刀体与基体表面近共面（外部几何 float32 漂移）⇒ 需更大
+      // fuzzy 合并残膜，见 POCKET_THROUGH_ALL_FUZZY。
+      calls.push(pocketCut(cutVar, ftype === 'ThroughAll' ? POCKET_THROUGH_ALL_FUZZY : POCKET_PRISM_FUZZY));
       return { kind: 'translated', calls };
     }
     case 'Part::Extrusion': {

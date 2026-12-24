@@ -50,18 +50,17 @@ describe('M9.1 featureTypeOf', () => {
   });
 });
 
-describe('M9.2 TwoLengths Pad → two extrudes + union', () => {
-  it('Length forward + Length2 backward, fused via cad.union', () => {
+describe('M9.2 TwoLengths Pad → 单条双向棱柱', () => {
+  it('Length forward + Length2 backward, emitted as one bidirectional extrude', () => {
     const pad = obj('PartDesign::Pad', 'Pad', {
       Type: 'TwoLengths', Length: 10, Length2: 4, Profile: 'Sketch',
     });
     const v = translateObject(pad, PROFILE_VAR);
     expect(v.kind).toBe('translated');
     if (v.kind !== 'translated') return;
-    expect(v.calls.map((c) => c.op)).toEqual(['cad.extrude', 'cad.extrude', 'cad.union']);
-    // signed literals: +Length and −Length2
-    expect(v.calls[0]!.literals).toEqual([[0, 0, 10]]);
-    expect(v.calls[1]!.literals).toEqual([[0, 0, -4]]);
+    // G-BOX：两端异号 ⇒ { length: +L, backwardLength: L2 }，无相触缝。
+    expect(v.calls.map((c) => c.op)).toEqual(['cad.extrude']);
+    expect(v.calls[0]!.params).toEqual({ length: 10, backwardLength: 4 });
   });
 
   it('Pocket TwoLengths is accepted as a valid Type (translated via Length path)', () => {

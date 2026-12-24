@@ -2513,11 +2513,21 @@ export function generateModel(
           const ownPl = linkTransformFalse
             ? placementOfProp(obj.properties.get('Placement'))
             : linkPl;
-          const v = placeOnce(base, ownPl, 'link');
+          let v = placeOnce(base, ownPl, 'link');
+          // Link 净变换恒等（LT=false + 目标无 Placement + Link.Placement
+          // 恒等）：Link.Shape 与目标局部形状逐位相同。但 Link 仍是独立
+          // 文档对象，容器 compound 按 TShape 去重会把「与 Parts 成员共享
+          // 同一 TShape」的链接材料静默吞掉（Gear Box `______45_5_2_1`：
+          // 真值 120 solids，候选 119）。零语句还会让 G-group 循环因
+          // `finalMain` 无 source 记录而整组放弃发射。故 materialize 一份
+          // 独立 clone，既补回出现次数，也让 group 成员静态可解析。
+          if (calls.length === 0) {
+            const cv = emitVar(`${obj.name}__clone`);
+            calls.push({ out: cv, op: 'cad.clone', source: obj.name, inputs: [v], params: {} });
+            v = cv;
+          }
           finalMain.push(...calls);
           if (calls.length > 0) markTranslated(obj, calls);
-          // Link.Placement 恒等且无元件：Link.Shape 与目标（局部）形状逐位
-          // 相同，不发射语句。
           return v;
         }
         const elemVars: string[] = [];

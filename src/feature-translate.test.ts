@@ -885,12 +885,12 @@ describe('M4.6 Pad/Pocket', () => {
     const v = translateObject(pocket, (dep) => (dep === 'Sketch001' ? 'Sketch001' : dep === 'Pad' ? 'Pad' : undefined));
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(v.calls).toHaveLength(4);
-      expect(v.calls[0]!.literals).toEqual([[0, 0, 4]]);
-      expect(v.calls[1]!.literals).toEqual([[0, 0, -4]]);
-      expect(v.calls[2]!.op).toBe('cad.union');
-      expect(v.calls[3]!.op).toBe('cad.subtract');
-      expect(v.calls[3]!.inputs).toEqual(['::body-chain-base::', 'Pocket_cut']);
+      // G-BOX：对称双向改单条 {length:4, backwardLength:4}（无相触缝）。
+      expect(v.calls).toHaveLength(2);
+      expect(v.calls[0]!.op).toBe('cad.extrude');
+      expect(v.calls[0]!.params).toEqual({ length: 4, backwardLength: 4 });
+      expect(v.calls[1]!.op).toBe('cad.subtract');
+      expect(v.calls[1]!.inputs).toEqual(['::body-chain-base::', 'Pocket_cut']);
     }
   });
 
@@ -910,10 +910,10 @@ describe('M4.6 Pad/Pocket', () => {
     const v = translateObject(pad, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined));
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(v.calls).toHaveLength(3);
-      expect(v.calls[0]!.literals).toEqual([[0, 0, 1.5]]);
-      expect(v.calls[1]!.literals).toEqual([[0, 0, -8]]);
-      expect(v.calls[2]!.op).toBe('cad.union');
+      // G-BOX：单条双向棱柱 {length:1.5, backwardLength:8}。
+      expect(v.calls).toHaveLength(1);
+      expect(v.calls[0]!.op).toBe('cad.extrude');
+      expect(v.calls[0]!.params).toEqual({ length: 1.5, backwardLength: 8 });
     }
   });
 
@@ -929,9 +929,10 @@ describe('M4.6 Pad/Pocket', () => {
     const v = translateObject(pad, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined));
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(v.calls).toHaveLength(3);
-      expect(v.calls[0]!.literals).toEqual([[0, 0, -10]]);
-      expect(v.calls[1]!.literals).toEqual([[0, 0, 3]]);
+      // rev ⇒ 端点 (-10,+3)，跨度和方向不变：length=3、backwardLength=10。
+      expect(v.calls).toHaveLength(1);
+      expect(v.calls[0]!.op).toBe('cad.extrude');
+      expect(v.calls[0]!.params).toEqual({ length: 3, backwardLength: 10 });
     }
   });
 
@@ -948,11 +949,11 @@ describe('M4.6 Pad/Pocket', () => {
     const v = translateObject(pocket, (dep) => (dep === 'Sketch001' ? 'Sketch001' : dep === 'Pad' ? 'Pad' : undefined));
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(v.calls).toHaveLength(4);
-      expect(v.calls[0]!.literals).toEqual([[0, 0, -5]]);
-      expect(v.calls[1]!.literals).toEqual([[0, 0, 3]]);
-      expect(v.calls[2]!.op).toBe('cad.union');
-      expect(v.calls[3]!.op).toBe('cad.subtract');
+      // Pocket d=-1：端点 (-5,+3) ⇒ 单条双向刀具体 {length:3, backwardLength:5}。
+      expect(v.calls).toHaveLength(2);
+      expect(v.calls[0]!.op).toBe('cad.extrude');
+      expect(v.calls[0]!.params).toEqual({ length: 3, backwardLength: 5 });
+      expect(v.calls[1]!.op).toBe('cad.subtract');
     }
   });
 
@@ -973,10 +974,29 @@ describe('M4.6 Pad/Pocket', () => {
     const v = translateObject(pocket, (dep) => (dep === 'Sketch121' ? 'Sketch121' : dep === 'Pad066' ? 'Pad066' : undefined));
     expect(v.kind).toBe('translated');
     if (v.kind !== 'translated') return;
-    // Pocket d=-1：端点 (-80, +110) —— 两个方向都切。
-    expect(v.calls.map((c) => c.op)).toEqual(['cad.extrude', 'cad.extrude', 'cad.union', 'cad.subtract']);
-    expect(v.calls[0]!.literals).toEqual([[0, 0, -80]]);
-    expect(v.calls[1]!.literals).toEqual([[0, 0, 110]]);
+    // Pocket d=-1：端点 (-80, +110) ⇒ 单条双向刀具体 {length:110, backwardLength:80}。
+    expect(v.calls.map((c) => c.op)).toEqual(['cad.extrude', 'cad.subtract']);
+    expect(v.calls[0]!.params).toEqual({ length: 110, backwardLength: 80 });
+  });
+
+  // Gear Box Body065 Pocket077：ThroughAll+Midplane。旧双棱柱 union 在
+  // y=-140.8446 处留 ~1e-5 厚残膜（低层 0.76 mm³、bbox ymin 外扩 34mm）；
+  // 单条双向哨兵棱柱 + 提升 fuzzy（1e-4）后 bbox/体积与真值一致。
+  it('emits single bidirectional sentinel tool + raised fuzzy for Pocket ThroughAll (Gear Box Pocket077)', () => {
+    const pocket = obj('PartDesign::Pocket', 'Pocket077', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch122' } }),
+      prop('BaseFeature', { name: 'Link', attrs: { value: 'Pocket076' } }),
+      prop('Type', { name: 'Integer', attrs: { value: '1' } }),
+      prop('Length', { name: 'Float', attrs: { value: '5' } }),
+      prop('Midplane', { name: 'Bool', attrs: { value: 'true' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'false' } }),
+    ]);
+    const v = translateObject(pocket, (dep) => (dep === 'Sketch122' ? 'Sketch122' : dep === 'Pocket076' ? 'Pocket076' : undefined));
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.calls.map((c) => c.op)).toEqual(['cad.extrude', 'cad.subtract']);
+    expect(v.calls[0]!.params).toEqual({ length: 1e6, backwardLength: 1e6 });
+    expect((v.calls[1]!.params as { fuzzyValue: number }).fuzzyValue).toBe(1e-4);
   });
 
   it('emits a single offset prism for Pad Type=TwoLengths when Length2 < 0 (Gear Box Pad085)', () => {
@@ -1102,9 +1122,10 @@ describe('M4.6 Pad/Pocket', () => {
     const v = translateObject(pad, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined));
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(v.calls).toHaveLength(3);
-      expect(v.calls[0]!.literals).toEqual([[0, 0, 5]]);
-      expect(v.calls[1]!.literals).toEqual([[0, 0, -5]]);
+      // G-BOX：±L/2 改单条双向棱柱 {length:5, backwardLength:5}。
+      expect(v.calls).toHaveLength(1);
+      expect(v.calls[0]!.op).toBe('cad.extrude');
+      expect(v.calls[0]!.params).toEqual({ length: 5, backwardLength: 5 });
     }
   });
 
