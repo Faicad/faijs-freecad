@@ -3,17 +3,21 @@
  *
  * 本模块只做**静态判定**：把 FCStd 里 `Part::FeaturePython` 的
  * `Proxy`（`App::PropertyPythonObject`）解成 `{module, class, data}`，按类做属性契约
- * 校验，再核对 faijs 脚本面是否具备等价算子，返回「可重放（ready）/ 静态判不了（unsupported）」。
+ * 校验，再核对该类参数化重放所需的 faijs 算子是否已具备，返回「可重放（ready）/
+ * 重放不可用（unsupported，附原因）」。
  *
  * 它**不发射任何几何**：真正的 `cad.*` 语句由 `src/feature-translate.ts` 的接线点
- * 在 `ready` 时发射。当前 P0 全部被 faijs 内核能力缺口阻塞（见 {@link PROXY_REQUIRED_CAPS}），
- * 因此本模块的判定只用于账本给出**精确** blocker，接线保持关闭（不猜着发）。
+ * 在 `ready` 时发射。当前 P0 各类所需的内核算子尚未齐备（见 {@link PROXY_REPLAY_CAPS}），
+ * 因此返回值只是**路线信息**，不是转换终点：重放不可用的对象照常走既有
+ * L1→L2→L3 路线落地（当前为 L3′ 导入），产品照常转换发货；缺的是**上游待补
+ * 能力清单**（信息项），不是 block。接线保持关闭（不猜着发）。
  *
  * 纪律（AGENTS.md）：
  *   - 不执行 Python、不跑内核、不做运行期兜底；
  *   - 状态不是 JSON / 缺字段 / 枚举不在白名单 ⇒ 明确 `unsupported` + reason，
  *     **不得**静默忽略字段后继续；
- *   - `unsupported` 由调用方保持既有 L3′ 认证路径（当前行为），不得改成运行期修补。
+ *   - `unsupported` 只表示「参数化重放不可用」：由调用方保持既有 L2/L3 路径
+ *     （当前行为），不得把它写成拒发结论，也不得改成运行期修补。
  */
 import type { FcstdObject } from '../document.js';
 
@@ -110,18 +114,19 @@ export interface ReplaySpec {
   required: readonly string[];
   /** `Mode` 白名单（未列的取值 ⇒ `unsupported`）。 */
   modes?: readonly string[];
-  /** 重放所需的 faijs 脚本面能力键（见 {@link PROXY_REQUIRED_CAPS}）。 */
+  /** 参数化重放所需的 faijs 脚本面能力键（上游待补清单，见 {@link PROXY_REPLAY_CAPS}）。 */
   caps: readonly string[];
 }
 
 /**
- * 每类重放所需的 faijs 内核能力；值为该能力**当前是否已具备**。
+ * 参数化重放所需的 faijs 内核能力（**上游待补清单**）；值为该能力当前是否已具备。
  *
- * 事实来源：`@faicad/faijs` 0.53.2（2026-12-24 实测）+ FreeCAD 26.3 的
- * `Mod/Part/BOPTools/SplitAPI.py` / `JoinAPI.py` 语义。上游补齐一项就在这里放开一项，
- * 不让转换器「猜着发」。
+ * 这是信息项，不是门禁：`false` 只说明「参数化重放还发不出来」，对象照 L1→L2→L3
+ * 落地。事实来源：`@faicad/faijs` 0.53.2（2026-12-24 实测）+ FreeCAD 26.3 的
+ * `Mod/Part/BOPTools/SplitAPI.py` / `JoinAPI.py` 语义。上游补齐一项就在此置 `true`，
+ * converter 不得据此「猜着发」。
  */
-export const PROXY_REQUIRED_CAPS: Record<string, boolean> = {
+export const PROXY_REPLAY_CAPS: Record<string, boolean> = {
   // SplitAPI.slice(Standard)：generalFuse + piecesFromSource；faijs `split` 走
   // BOPAlgo_Splitter，且默认丢弃零面积退化件（ship 实证：第 3 个 child 丢失）。
   'cad.split(degenerate-preserving)': false,
@@ -134,7 +139,7 @@ export const PROXY_REQUIRED_CAPS: Record<string, boolean> = {
   'cad.connect': false,
 };
 
-/** 能力键的人类可读说明（写进 blocker reason，便于逐项追踪上游）。 */
+/** 能力键的人类可读说明（写进 reason，便于逐项追踪上游待补项）。 */
 const CAP_LABELS: Readonly<Record<string, string>> = {
   'cad.split(degenerate-preserving)': 'split keeps degenerate fragments and enumerates direct children in TopoDS order',
   'cad.childShapes(direct-children)': 'compound top-level child enumeration in TopoDS_Iterator order',
@@ -173,9 +178,9 @@ export const REPLAY_SPECS: readonly ReplaySpec[] = [
   },
 ];
 
-/** 该类当前还缺哪些 faijs 能力（空数组 = 只待接线）。 */
-export function missingCaps(spec: ReplaySpec): string[] {
-  return spec.caps.filter((c) => PROXY_REQUIRED_CAPS[c] === false);
+/** 该类参数化重放还缺哪些上游能力（空数组 = 只待接线）。 */
+export function pendingCaps(spec: ReplaySpec): string[] {
+  return spec.caps.filter((c) => PROXY_REPLAY_CAPS[c] === false);
 }
 
 export function specFor(state: ProxyState): ReplaySpec | undefined {
@@ -189,14 +194,17 @@ export type ReplayPlan =
 /**
  * 静态判定某个 proxy 是否可以重放。
  *
- * 判定顺序（任一不过即 `unsupported`，reason 指向**第一个** blocker）：
+ * 判定顺序（任一不过即 `unsupported`，reason 指向**第一个**不满足项）：
  *   ① Proxy 状态可解 → ② 类在支持表 → ③ 属性契约齐全 → ④ `Mode` 在白名单
- *   → ⑤ `Tolerance` 为零 → ⑥ 内核能力齐备（{@link PROXY_REQUIRED_CAPS}）
+ *   → ⑤ `Tolerance` 为零 → ⑥ 参数化重放所需内核能力齐备（{@link PROXY_REPLAY_CAPS}）
  *   → ⑦ 若被 `_CompoundFilter.Base` 引用，还需要按序号取子件。
+ *
+ * `unsupported` **不是转换终点**：它只说明该对象无法参数化重放，调用方按既有
+ * L1→L2→L3 路线落地（当前为 L3′ 导入），产品照常转换发货。
  *
  * @param obj 文档对象
  * @param referencedByFilter 该对象是否被任意 `_CompoundFilter.Base` 引用。
- *   一旦被引用，就需要按序号取子件 ⇒ 不重放，保持既有 L3′ 路径。
+ *   一旦被引用，就需要按序号取子件 ⇒ 不重放，走既有 L2/L3 路径。
  */
 export function planProxyReplay(obj: FcstdObject, referencedByFilter: boolean): ReplayPlan {
   const read = readProxyState(obj);
@@ -216,21 +224,21 @@ export function planProxyReplay(obj: FcstdObject, referencedByFilter: boolean): 
       return { kind: 'unsupported', reason: `proxy-replay-unsupported-mode:${read.state.class}:${mode}` };
     }
   }
-  // Tolerance 非零 ⇒ 需要 fuzzy 语义，`cad.split` 当前不接收容差 ⇒ 显式 blocked。
+  // Tolerance 非零 ⇒ 需要 fuzzy 语义，`cad.split` 当前不接收容差 ⇒ 重放不可用。
   const tol = propNum(obj, 'Tolerance');
   if (tol !== undefined && Math.abs(tol) > 1e-12) {
-    return { kind: 'unsupported', reason: `proxy-replay-unsupported-tolerance:${read.state.class}:${tol}` };
+    return { kind: 'unsupported', reason: `proxy-replay-unavailable:${read.state.class}:tolerance=${tol} fuzzy split not expressible` };
   }
-  // 内核能力门禁：能力不齐 ⇒ 明确记下缺哪一项（不让接线「猜着发」）。
-  const missing = missingCaps(spec);
-  if (missing.length > 0) {
+  // 上游待补能力清单：重放发不出来 ≠ 拒发；记下缺哪几项，对象照常走 L2/L3。
+  const pending = pendingCaps(spec);
+  if (pending.length > 0) {
     return {
       kind: 'unsupported',
-      reason: `proxy-replay-blocked-on-faijs:${read.state.class}:${missing.join(',')} (${missing.map((c) => CAP_LABELS[c] ?? c).join('; ')})`,
+      reason: `proxy-replay-unavailable:${read.state.class}:pending-upstream-caps=${pending.join(',')} (${pending.map((c) => CAP_LABELS[c] ?? c).join('; ')})`,
     };
   }
   if (referencedByFilter) {
-    return { kind: 'unsupported', reason: `proxy-replay-needs-child-extraction:${read.state.class}` };
+    return { kind: 'unsupported', reason: `proxy-replay-unavailable:${read.state.class}:compound-child-index-selection` };
   }
   return {
     kind: 'ready',

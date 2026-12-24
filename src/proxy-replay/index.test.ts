@@ -1,5 +1,5 @@
 /**
- * proxy-replay 骨架单测（P0，无几何）：状态解码 + 属性契约 + 静态阻塞判定。
+ * proxy-replay 骨架单测（P0，无几何）：状态解码 + 属性契约 + 静态路线判定。
  * 依据 `docs/plans/2026-12-23-python-proxy-l2-replay-plan.md`。
  */
 import { describe, it, expect } from 'vitest';
@@ -9,25 +9,25 @@ import {
   planProxyReplay,
   compoundFilterBases,
   parseFilterItems,
-  missingCaps,
-  PROXY_REQUIRED_CAPS,
+  pendingCaps,
+  PROXY_REPLAY_CAPS,
   REPLAY_SPECS,
 } from './index.js';
 
 /**
- * 能力表在运行时是普通对象：测试临时放开以覆盖「能力齐备后的下游门禁」，
+ * 能力表在运行时是普通对象：测试临时放开以覆盖「能力齐备后的下游行为」，
  * 每个用例结束必须 {@link revokeGrantedCaps}，避免污染其它用例。
  */
 let CAPS_SAVED: Record<string, boolean> | undefined;
 function grantAllCaps(): void {
   if (CAPS_SAVED === undefined) {
-    CAPS_SAVED = { ...PROXY_REQUIRED_CAPS };
-    for (const k of Object.keys(PROXY_REQUIRED_CAPS)) PROXY_REQUIRED_CAPS[k] = true;
+    CAPS_SAVED = { ...PROXY_REPLAY_CAPS };
+    for (const k of Object.keys(PROXY_REPLAY_CAPS)) PROXY_REPLAY_CAPS[k] = true;
   }
 }
 function revokeGrantedCaps(): void {
   if (CAPS_SAVED !== undefined) {
-    for (const [k, v] of Object.entries(CAPS_SAVED)) PROXY_REQUIRED_CAPS[k] = v;
+    for (const [k, v] of Object.entries(CAPS_SAVED)) PROXY_REPLAY_CAPS[k] = v;
     CAPS_SAVED = undefined;
   }
 }
@@ -112,26 +112,49 @@ describe('readProxyState', () => {
 });
 
 describe('planProxyReplay', () => {
-  it('names every missing faijs capability for FeatureSlice (0.53.2 实测)', () => {
+  it('names every pending upstream capability for FeatureSlice (0.53.2 实测)', () => {
     const spec = slice();
     const plan = planProxyReplay(spec, false);
-    // Mode='Standard' 过白名单、Tolerance=0 过闸 ⇒ 第一个 blocker 是内核能力。
+    // Mode='Standard' 过白名单、Tolerance=0 过闸 ⇒ 第一个不满足项是上游能力。
     expect(plan).toMatchObject({ kind: 'unsupported' });
     if (plan.kind === 'unsupported') {
-      expect(plan.reason).toContain('proxy-replay-blocked-on-faijs:FeatureSlice:');
+      expect(plan.reason).toContain('proxy-replay-unavailable:FeatureSlice:pending-upstream-caps=');
       expect(plan.reason).toContain('cad.split(degenerate-preserving)');
       expect(plan.reason).toContain('cad.childShapes(direct-children)');
     }
   });
 
-  it('missingCaps() 与 PROXY_REQUIRED_CAPS 一致（默认全缺，逐类列出）', () => {
+  it('pendingCaps() 与 PROXY_REPLAY_CAPS 一致（默认全缺，逐类列出）', () => {
     const byClass = new Map(REPLAY_SPECS.map((s) => [s.class, s]));
-    expect(missingCaps(byClass.get('FeatureSlice')!)).toEqual([
+    expect(pendingCaps(byClass.get('FeatureSlice')!)).toEqual([
       'cad.split(degenerate-preserving)',
       'cad.childShapes(direct-children)',
     ]);
-    expect(missingCaps(byClass.get('FeatureBooleanFragments')!)).toEqual(['cad.booleanFragments']);
-    expect(missingCaps(byClass.get('FeatureConnect')!)).toEqual(['cad.connect']);
+    expect(pendingCaps(byClass.get('FeatureBooleanFragments')!)).toEqual(['cad.booleanFragments']);
+    expect(pendingCaps(byClass.get('FeatureConnect')!)).toEqual(['cad.connect']);
+  });
+
+  it('no reason ever reads as a blocking verdict (AGENTS.md: 无 block 终态)', () => {
+    const samples = [
+      slice(),
+      obj('S5', 'Part::FeaturePython', [
+        linkProp('Base', 'Sweep'), linkListProp('Tools', ['Extrude']),
+        enumProp('Mode', 'Split'), numProp('Tolerance', 0),
+        proxy('BOPTools.SplitFeatures', 'FeatureSlice'),
+      ]),
+      obj('C', 'Part::FeaturePython', [
+        linkListProp('Objects', ['A', 'B']), numProp('Tolerance', 0),
+        prop('Refine', [node('Refine', { value: '1' }, 'Bool')], 'App::PropertyBool'),
+        proxy('BOPTools.JoinFeatures', 'FeatureConnect'),
+      ]),
+      obj('U', 'Part::FeaturePython', [proxy('Some.Mod', 'Thing')]),
+    ];
+    for (const o of samples) {
+      const plan = planProxyReplay(o, false);
+      if (plan.kind !== 'unsupported') continue;
+      expect(plan.reason).not.toMatch(/block/i);
+      expect(plan.reason).not.toMatch(/gap/i);
+    }
   });
 
   it('with the caps granted, FeatureSlice is ready and resolves its links', () => {
@@ -148,7 +171,7 @@ describe('planProxyReplay', () => {
     }
   });
 
-  it("实测语料的 Mode='Split' 过白名单（blocker 仍是内核能力）", () => {
+  it("实测语料的 Mode='Split' 过白名单（仍缺上游能力）", () => {
     const splitMode = obj('S5', 'Part::FeaturePython', [
       linkProp('Base', 'Sweep'), linkListProp('Tools', ['Extrude']),
       enumProp('Mode', 'Split'), numProp('Tolerance', 0),
@@ -158,31 +181,31 @@ describe('planProxyReplay', () => {
     expect(plan.kind).toBe('unsupported');
     if (plan.kind === 'unsupported') {
       expect(plan.reason).not.toContain('unsupported-mode');
-      expect(plan.reason).toContain('proxy-replay-blocked-on-faijs:FeatureSlice:');
+      expect(plan.reason).toContain('proxy-replay-unavailable:FeatureSlice:pending-upstream-caps=');
     }
   });
 
-  it('a Slice referenced by a CompoundFilter is blocked on child extraction (计划 §7.1)', () => {
+  it('a Slice referenced by a CompoundFilter falls back (no child-index op yet, 计划 §7.1)', () => {
     grantAllCaps();
     try {
       expect(planProxyReplay(slice(), true)).toEqual({
         kind: 'unsupported',
-        reason: 'proxy-replay-needs-child-extraction:FeatureSlice',
+        reason: 'proxy-replay-unavailable:FeatureSlice:compound-child-index-selection',
       });
     } finally {
       revokeGrantedCaps();
     }
   });
 
-  it('non-zero Tolerance and unknown Mode are explicit blocks', () => {
+  it('non-zero Tolerance and unknown Mode make replay unavailable', () => {
     const tol = obj('S2', 'Part::FeaturePython', [
       linkProp('Base', 'Sweep'), linkListProp('Tools', ['Extrude']),
       enumProp('Mode', 'Standard'), numProp('Tolerance', 0.5),
       proxy('BOPTools.SplitFeatures', 'FeatureSlice'),
     ]);
-    expect(planProxyReplay(tol, false)).toEqual({
+    expect(planProxyReplay(tol, false)).toMatchObject({
       kind: 'unsupported',
-      reason: 'proxy-replay-unsupported-tolerance:FeatureSlice:0.5',
+      reason: 'proxy-replay-unavailable:FeatureSlice:tolerance=0.5 fuzzy split not expressible',
     });
     const mode = obj('S3', 'Part::FeaturePython', [
       linkProp('Base', 'Sweep'), linkListProp('Tools', ['Extrude']),
@@ -216,7 +239,7 @@ describe('planProxyReplay', () => {
       kind: 'unsupported',
       reason: 'proxy-replay-missing-prop:FeatureBooleanFragments:Objects',
     });
-    // 契约齐全后仍被内核能力阻塞（cad.booleanFragments 不存在）。
+    // 契约齐全但仍缺上游算子（cad.booleanFragments 不存在）⇒ 重放不可用，走 L2/L3。
     expect(planProxyReplay(frag(['A', 'B']), false)).toMatchObject({ kind: 'unsupported' });
     grantAllCaps();
     try {
@@ -231,9 +254,9 @@ describe('planProxyReplay', () => {
       linkListProp('Objects', ['A', 'B']), enumProp('Mode', 'Standard'), numProp('Tolerance', 0.25),
       proxy('BOPTools.SplitFeatures', 'FeatureBooleanFragments'),
     ]);
-    expect(planProxyReplay(fuzzy, false)).toEqual({
+    expect(planProxyReplay(fuzzy, false)).toMatchObject({
       kind: 'unsupported',
-      reason: 'proxy-replay-unsupported-tolerance:FeatureBooleanFragments:0.25',
+      reason: 'proxy-replay-unavailable:FeatureBooleanFragments:tolerance=0.25 fuzzy split not expressible',
     });
   });
 
@@ -252,7 +275,9 @@ describe('planProxyReplay', () => {
     ]);
     const plan = planProxyReplay(full, false);
     expect(plan.kind).toBe('unsupported');
-    if (plan.kind === 'unsupported') expect(plan.reason).toContain('proxy-replay-blocked-on-faijs:FeatureConnect:cad.connect');
+    if (plan.kind === 'unsupported') {
+      expect(plan.reason).toContain('proxy-replay-unavailable:FeatureConnect:pending-upstream-caps=cad.connect');
+    }
   });
 
   it('unsupported classes are named, never silently ignored', () => {
