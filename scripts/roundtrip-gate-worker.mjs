@@ -31,7 +31,7 @@ import { unpackFcstd, memberText, parseDocumentXml } from '../dist/index.js';
 import { FcGapError } from '../dist/to-fcstd/ir.js';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
-import { effectiveMetricsByObject } from './_gate-metrics.mjs';
+import { effectiveMetricsByObject } from './roundtrip-gate-metrics.mjs';
 
 const VOL_REL_TOL = 1e-6;
 const VOL_ABS_TOL = 1e-6;

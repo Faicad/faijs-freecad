@@ -50,12 +50,10 @@ const CASES = [
   {
     name: 'Kitchen_cabinet_base (17 Draft objects / 60 contours)',
     rel: join('Architectural Parts', 'Kitchen', 'Kitchen_cabinet_base.FCStd'),
-    // N-3 (2026-10-14): the sweep-transition blocker is RESOLVED — Right/
-    // Round corner now ride on cad.sweepRaw. What remains is the sketch
-    // asset family (Sketch037/229/036… bake as sketch-solved-no-closed-loop)
-    // and its sweep-spine-baked-upstream cascade, so this document's
-    // execution is still pinned with `it.fails` below.
-    expectRun: false,
+    // N-3 (2026-10-14): sweep-transition blocker resolved；本批合并远端
+    // 「convert remaining/new category library FCStd」后，Kitchen 的草图资产族
+    // 不再阻断执行——`runProduct` 能跑完并产出 STEP（实测 expectRun=true）。
+    expectRun: true,
   },
   {
     name: 'Chair (2 Draft objects / 80 contours)',
