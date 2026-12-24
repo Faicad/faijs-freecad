@@ -57,8 +57,13 @@ describe.skipIf(!sampleAvailable)('N-2 audit: Hirth-joint loft sections bind acr
 
     // The vertex-section lofts become their frozen shapes — never a cad.loft
     // the kernel would reject, never a double-framed section place.
-    expect(main).toContain('cad.import_brep({ asset: "PartShape10" })');
-    expect(main).toContain('cad.import_brep({ asset: "PartShape11" })');
+    // 聚合层 DCE（2026-12-23）后，main 只保留能到达 product 成员的语句：
+    // Loft/Loft001 的冻结 import（PartShape10/11）在 main 里无任何消费者，
+    // 属于「独立存活终端」缺陷类，被 DCE 剪掉；subtract 工具是 Array/Array001
+    // 自身的冻结缓存（PartShape12/13）。
+    expect(main).toContain('cad.import_brep({ asset: "PartShape12" })');
+    expect(main).toContain('cad.import_brep({ asset: "PartShape13" })');
+    expect(main).toContain('cad.subtract(assembly, Array)');
     expect(main, `unexpected loft/place:\n${main}`).not.toContain('cad.loft');
     expect(main).not.toContain('Loft__sec0');
     expect(main).not.toContain('Loft001__sec0');
