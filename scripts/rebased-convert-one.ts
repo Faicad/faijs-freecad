@@ -25,6 +25,14 @@ import { dirname, join } from 'node:path';
 
 setSketchSolverInitFn(createNodePlanegcsSolver);
 
+/**
+ * FCStd 容器宽松读取上限。转换产物的成员数随源文档规模走（阵列/镜像展开的
+ * 逐件 baked `.brp` 各占一员），@faicad/faijs 的通用缺省 9999 会在大文档上
+ * 直接拒绝打开（实测鞋模 product.fai.zip > 9999 → `[fai-zip] ... maxEntries`）。
+ * 读取侧是「源文档量级」而非任意用户文件，按转换语境给足预算；写入侧不变。
+ */
+const FCSTD_ZIP_CAPS = { maxEntries: 1_000_000, maxTotalBytes: 2 * 1024 * 1024 * 1024 };
+
 // argv: <abs-or-rel path> <stem> <outDir>
 const arg = process.argv[2]!;
 const stem = process.argv[3]!;
@@ -40,7 +48,7 @@ try {
     row.gaps = (summary as { gaps?: unknown }).gaps;
   } else {
     const zipBytes = summary.zip instanceof Uint8Array ? summary.zip : new Uint8Array(summary.zip as unknown as ArrayBuffer);
-    const { loader, assets, activeModel, manifest: ctrManifest } = openContainer(zipBytes);
+    const { loader, assets, activeModel, manifest: ctrManifest } = openContainer(zipBytes, { caps: FCSTD_ZIP_CAPS });
     const scratch = mkdtempSync(join(tmpdir(), 'rebased-'));
     for (const key of loader.listModules()) {
       const p = join(scratch, 'model', key);
