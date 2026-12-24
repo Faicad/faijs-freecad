@@ -1461,6 +1461,8 @@ const u = cad.unifySameDomain(b)
   });
 
   itf('R1 运行时零 FreeCAD 依赖：屏蔽 freecadcmd 跑代表用例并校验 golden SHA-256', async () => {
+    // 金标口径：BREP 缓存经 rehearsal 的 clean-copy 导出（copy() 不带 triangulation），
+    // 不含 PolygonOnTriangulations；换导出实现时这些哈希会整体变化，需同步重基。
     const { createHash } = await import('node:crypto');
     const oldCmd = process.env.FREECADCMD;
     const oldPath = process.env.PATH;
@@ -1469,21 +1471,21 @@ const u = cad.unifySameDomain(b)
     const cases: [string, string, string][] = [
       ['box_unify', `const b = cad.box(10, 10, 10)
 const u = cad.unifySameDomain(b)
-`, 'fe6efed866f92acbb5481bd04c2027ca2b7a85cfc7a14cab763312e8e365c4ad'],
+`, '5ef6acd1a274ae5413eddbb96bbad0dbf637a27da95e749c334928ab45df2917'],
       ['draft', `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
 const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
-`, 'd71c199900d8cb0e08e45be0dbc1cf7ea5b1bb944048520f9c0da2f047eab9cf'],
+`, '340fa74cbe884ada0094de543da52f3dc0512acd467e00cda767daf1b07db75a'],
       ['drill', `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
 const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 0, position: [0, 0, 10], direction: 'z' })
-`, '810c457e80f9a2bdb641523703f298e1f650bb23dac8db9e7d79dceb06aa034f'],
+`, '721eb0356ce3482c7fd3ba6ee6509aa863562a51f4185c3b7c8956add246060b'],
       ['split', `const b = cad.box(10, 10, 10)
 const t = cad.box(10, 10, 10, { pnt: [5, 0, 0] })
 const s = cad.split(b, [t])
-`, 'ee6f56b31978f6f8e3d416e808992ea26ee13575751a77f7de629052f207a482'],
+`, '6768d32b1538a4d101c9c673e96be5c46ab29daf996620dbc3642652f260f73d'],
       ['screw_rod', `const s = cad.screw({ spec: 'M6', length: 20, thread: 'none', head: 'none' })
-`, '55391fe6f6bb731e3cebc8b4b8192d4a3946a146f4d9fb35fce6af5c979c01d1'],
+`, '37e9eb5467bd62c2cb79c8ca37c73c9b6fa9185b3a6527b7ea6a06220c597823'],
       ['svg', `const g = cad.svgExtrude({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="0" y="0" width="20" height="10"/></svg>', depth: 3, targetLongSide: 20 })
-`, '1564f7f1b340c1fcd0237518e5d160573b889390e0f9063d48d1038149fcfb3e'],
+`, '53989fbfd81fc9ea0146829a3b89e6d56a5829d87d908c5a45833263d2811a29'],
     ];
     try {
       for (const [name, code, golden] of cases) {
