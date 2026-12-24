@@ -263,13 +263,6 @@ export function generateModel(
   staleBodyShapes?: ReadonlyMap<string, string>,
   /** 0 字节 `Shape` `.brp` 文件名（FreeCAD 运行期 Shape=null ⇒ 不消费、不作 root）。 */
   nullShapeFiles?: ReadonlySet<string>,
-  /** 2026-12-23（瓶子造型切割 Body003 实证）：Body name → 它**自身缓存** Shape
-   *  的 `.brp` 资产名。真值口径恒为 `Body.Shape`；当某个 Body 的发射链退化成
-   *  「单个冻结 `Tip.Shape` import」时（L3′ shape-asset 兜底），该链的结果只能
-   *  是 Tip 缓存，而落盘缓存与 `Body.Shape` 可能不同（瓶子造型切割：同拓扑、
-   *  体积 375153 vs 302697）。此时改用 Body 自身缓存**不损失任何参数化内容**
-   *  （本来就已经是冻结件），却与 truth 同口径。参数化链（多条 call）不受影响。 */
-  bodyShapeAssets?: ReadonlyMap<string, string>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /

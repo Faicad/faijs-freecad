@@ -10,8 +10,7 @@ import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
 import type { LibNamespace } from '@faicad/faijs/runtime-state';
 import { createNodeMeshPorts } from '@faicad/faijs-mesh/node';
 import { asPartName } from '@faicad/faijs/identity';
-import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
-import { exportBrep } from '@faicad/faijs/api/export-brep';
+import { initOcctWasm, getOcctKernel } from '@faicad/faijs/occt-kernel/occtKernel';
 import type { Shape } from '@faicad/faijs/shape/types';
 import { brepOf, getSlot } from '@faicad/faijs/shape';
 import { getBrepApi } from '@faicad/faijs/brep/handle-bridge';
@@ -176,6 +175,40 @@ let meshPorts: ReturnType<typeof createNodeMeshPorts> | null = null;
 /** 宿主注入口的自定义库表（faijs 第三方库注册通道；`mylib` 等由转换调用方提供）。 */
 export type HostLibs = Record<string, LibNamespace>;
 
+/**
+ * 干净 BREP 导出：先经 occt-wasm `copy()` 复制出**不带 triangulation** 的几何再 `toBREP`。
+ *
+ * 为什么不能直接用 `cad.exportBrep`/`exportBrep`：faijs eager 三角化会把三角网挂到
+ * TShape 上，而 OCCT `toBREP` 连同 triangulation 一起序列化——大网格资产（076：
+ * positions≈13.6M）会让文本超过 V8 单字符串上限 0x1fffffe8，抛
+ * `RangeError: Cannot create a string longer than 0x1fffffe8 characters`。
+ * `copy()`（BRepBuilderAPI_Copy 默认不复制 triangulation）产出 hasTriangulation=false
+ * 的副本（076 实测 toBREP 长度 3,680,408，与源文件一致），用完立即 release。
+ */
+function exportCleanBrep(shape: Shape): string {
+  const handle = brepOf(shape) as never;
+  if (handle === undefined || handle === null) {
+    throw new Error('E_EXPORT_BREP_NO_BREP: shape has no BREP handle');
+  }
+  const kernel = getOcctKernel();
+  const clean = kernel.copy(handle);
+  try {
+    const text = kernel.toBREP(clean);
+    if (typeof text !== 'string' || text.length === 0) {
+      throw new Error('E_EXPORT_BREP_EMPTY: occt toBREP produced no text');
+    }
+    return text;
+  } finally {
+    try { kernel.release(clean); } catch { /* 句柄已释放/失效，忽略 */ }
+  }
+}
+
+/** 读运行期持久 ctx 变量（DirectExecutor.getCtxVar 的安全包装；无执行器时 undefined）。 */
+function liveVar(rt: unknown, name: string): unknown {
+  const de = (rt as { directExecutor?: { getCtxVar?: (n: string) => unknown } }).directExecutor;
+  return typeof de?.getCtxVar === 'function' ? de.getCtxVar(name) : undefined;
+}
+
 /** 三角网格体积（绝对值）与包围盒。 */
 function shapeMetrics(s: Shape): { volume: number; bbox: [number, number, number, number, number, number] } {
   // BREP 链上的形状优先走 OCCT 精确度量（体积与包围盒同 FreeCAD 同源）；
@@ -266,7 +299,7 @@ function shapeFactsOf(shape: Shape, label: string): ShapeFacts {
   // 纯结构 compound（group/assembly）没有自己的 BREP 句柄，跳过 exportBrep；
   // 中间快照也可能是 mesh-only 视图（builder 中间态），同样不强行 exportBrep。
   if (shape.positions && shape.indices && handle !== undefined && handle !== null) {
-    const brep = exportBrep(shape);
+    const brep = exportCleanBrep(shape);
     if (typeof brep !== 'string' || brep.length === 0) {
       throw new Error(`exportBrep returned no BREP text for shape '${label}'`);
     }
@@ -503,17 +536,18 @@ export async function exportLocalizedBreps(
     lines.push(
       `const __fc_loc_${i} = cad.place(${s.varName}, { rotation: [${inv.rotation.join(', ')}], position: [${inv.position.join(', ')}] })`,
     );
-    lines.push(`const __fc_lbrep_${i} = cad.exportBrep(__fc_loc_${i})`);
   });
   const rt = createRuntime(ports(assets), libs ? { ...libs } : undefined);
   const res = await rt.execute(`${code}\n${lines.join('\n')}\n`, params ? { params } : undefined);
   if (res.failedAt) {
     throw new Error(`faijs localization pass failed at ${res.failedAt.callee}: ${res.failedAt.message}`);
   }
-  const active = res.activeValues as Map<string, unknown> | undefined;
+  // BREP 文本导出放到执行之后、在 TS 侧 clean-copy：DSL 里 eager 三角化过的 Shape
+  // 直接 exportBrep 会把 triangulation 一起序列化（见 exportCleanBrep 注释）。
   specs.forEach((s, i) => {
-    const brep = active?.get(`__fc_lbrep_${i}` as never);
-    if (typeof brep === 'string' && brep.length > 0) out.set(s.varName, brep);
+    const live = liveVar(rt, `__fc_loc_${i}`);
+    if (!isShapeLike(live)) return;
+    out.set(s.varName, exportCleanBrep(live as Shape));
   });
   return out;
 }
@@ -539,17 +573,18 @@ export async function exportBuilderSketchBreps(
     lines.push(
       `const __fc_bloc_${i} = cad.place(__fc_bsk_${i}, { rotation: [${inv.rotation.join(', ')}], position: [${inv.position.join(', ')}] })`,
     );
-    lines.push(`const __fc_bbrep_${i} = cad.exportBrep(__fc_bloc_${i})`);
   });
   const rt = createRuntime(ports(assets), libs ? { ...libs } : undefined);
   const res = await rt.execute(`${code}\n${lines.join('\n')}\n`, params ? { params } : undefined);
   if (res.failedAt) {
     throw new Error(`faijs implicit-sketch pass failed at ${res.failedAt.callee}: ${res.failedAt.message}`);
   }
-  const active = res.activeValues as Map<string, unknown> | undefined;
+  // 同 exportLocalizedBreps：BREP 导出放到执行之后、TS 侧 clean-copy，避开 triangulation 膨胀。
   return specs.map((_, i) => {
-    const brep = active?.get(`__fc_bbrep_${i}` as never);
-    return typeof brep === 'string' && brep.length > 0 ? brep : undefined;
+    const live = liveVar(rt, `__fc_bloc_${i}`);
+    if (!isShapeLike(live)) return undefined;
+    const brep = exportCleanBrep(live as Shape);
+    return brep.length > 0 ? brep : undefined;
   });
 }
 
