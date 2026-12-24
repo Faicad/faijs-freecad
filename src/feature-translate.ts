@@ -36,6 +36,27 @@ const DEG_TO_RAD = Math.PI / 180;
 const POCKET_PRISM_FUZZY = 1e-6;
 
 /**
+ * Groove 刀体的 BOP Fuzzy 取值（与 POCKET_PRISM_FUZZY 分开）：两个样本把可行区间夹在
+ * (1e-9, 1e-6] 之外——083 的刀体是「两支分离锥体」，fuzzy=1e-9/无 fuzzy 时内核
+ * isValid 校验不过（invalid-shape）；064 的刀体是单实体，fuzzy=1e-6 时 BOP 会造出
+ * 零体积 sliver（E_BOOLEAN_INVALID_SHAPE）。实测 1e-4 同时满足两者：
+ * 083 Body 5621.3322 / bbox [-4,-4,0,4,4,150] 逐位复现；064 Body 4109592.1026
+ * （真值 4109592.1018，rel 2e-10）、bbox 一致、solids=1。
+ */
+const GROOVE_FUZZY = 1e-4;
+
+/**
+ * 大数量环形阵列的分块融合上限。faijs `circularPattern` 内部**无条件**
+ * `kernel.fuseAll(raw)`（api/replicate.js），副本互相交叠且数量大时 OCCT wasm
+ * 会抛 `BOOLEAN_FAILED: fuseAll: unreachable`——063（76 份涡轮叶片、整周交叠）
+ * 实测中招；而合成几何 76 份不交叠时不复现，故不能只按计数推断失败。
+ * 对 occ > 本上限的**单原件**环形阵列改走「分块 circularPattern + 逐块 union」：
+ * 每块仍由内核 fuseAll（块内融合语义不变），块间两体 union；布尔融合满足结合律，
+ * 体积/实体数与一次融合一致（063 实测 81636.029734、solids=1、bbox 逐位一致）。
+ */
+const CIRCULAR_PATTERN_CHUNK_LIMIT = 32;
+
+/**
  * PartDesign 减性特征 cut 的 `clearance`（mm）：0 = 显式关闭贴面自动外扩。
  *
  * faijs core 的 coincident-cut guard（COINCIDENT_EPS=0.01）判据是
@@ -1975,6 +1996,87 @@ function emitPatternCalls(
       inputs: [acc, inst], params: o.additive ? {} : pdCutParams(),
     });
     acc = nv;
+  });
+  return calls;
+}
+
+/**
+ * 大数量单原件环形阵列：把 occ 份拆成若干 ≤ CIRCULAR_PATTERN_CHUNK_LIMIT 的
+ * 连续角度块，每块 `circularPattern`（内核 fuseAll），块间两体 union 融合成
+ * 单一结果，再按原件加减性折叠回 Body 链。几何等价于一次 fuseAll（见常量注释）。
+ *
+ * 只处理单原件：多原件混排（加/减混合）时原件间的折叠顺序是有语义的，
+ * 不在本函数里重排；那种情况仍走 emitPatternCalls。
+ */
+function emitCircularPatternChunked(
+  obj: FcstdObject,
+  out: string,
+  literals: readonly unknown[],
+  baseVar: string,
+  original: PatternOriginalPlan,
+): CadCall[] {
+  const [axis, count, step, center] = literals as [
+    readonly [number, number, number],
+    number,
+    number,
+    readonly [number, number, number],
+  ];
+  const calls: CadCall[] = [];
+  if (original.prelude) calls.push(...original.prelude);
+  const rawLen = Math.hypot(axis[0], axis[1], axis[2]);
+  const u: [number, number, number] = rawLen > 1e-12
+    ? [axis[0] / rawLen, axis[1] / rawLen, axis[2] / rawLen]
+    : [0, 0, 1];
+  // cad.place 是 p' = R(q)·p + t（place.js，绕局部原点）。把「绕 center 转 θ」
+  // 表成 q = (u·sin(θ/2), cos(θ/2)) 与 t = center − R(q)·center。
+  const placeFor = (ang: number): { rotation: [number, number, number, number]; position: [number, number, number] } => {
+    const s = Math.sin(ang / 2);
+    const c = Math.cos(ang / 2);
+    const q: [number, number, number, number] = [u[0]! * s, u[1]! * s, u[2]! * s, c];
+    const m = quatToMatrix(q);
+    const rc: [number, number, number] = [
+      m[0]! * center[0]! + m[1]! * center[1]! + m[2]! * center[2]!,
+      m[3]! * center[0]! + m[4]! * center[1]! + m[5]! * center[2]!,
+      m[6]! * center[0]! + m[7]! * center[1]! + m[8]! * center[2]!,
+    ];
+    return { rotation: q, position: [center[0]! - rc[0], center[1]! - rc[1], center[2]! - rc[2]] };
+  };
+  const groups: number[] = [];
+  for (let left = Math.round(count); left > 0;) {
+    const g = Math.min(CIRCULAR_PATTERN_CHUNK_LIMIT, left);
+    groups.push(g);
+    left -= g;
+  }
+  const chunkVars: string[] = [];
+  let start = 0;
+  groups.forEach((g, gi) => {
+    const pl = placeFor(start * step);
+    const rb = `${out}__chunkbase${gi}`;
+    calls.push({
+      out: rb, op: 'cad.place', source: obj.name, inputs: [original.toolVar],
+      params: { rotation: pl.rotation, position: pl.position },
+    });
+    const cv = `${out}__chunk${gi}`;
+    calls.push({
+      out: cv, op: 'cad.circularPattern', source: obj.name, inputs: [rb],
+      params: {}, literals: [axis, g, step, center],
+    });
+    chunkVars.push(cv);
+    start += g;
+  });
+  let inst = chunkVars[0]!;
+  for (let i = 1; i < chunkVars.length; i++) {
+    const nv = `${out}__chunkacc${i}`;
+    calls.push({ out: nv, op: 'cad.union', source: obj.name, inputs: [inst, chunkVars[i]!], params: {} });
+    inst = nv;
+  }
+  // 与 emitPatternCalls 同口径：末条调用即特征变量，verdict 标 chainComplete。
+  calls.push({
+    out,
+    op: original.additive ? 'cad.union' : 'cad.subtract',
+    source: obj.name,
+    inputs: [baseVar, inst],
+    params: original.additive ? {} : pdCutParams(),
   });
   return calls;
 }
@@ -4189,11 +4291,12 @@ export function translateObject(
             params: { axis: reversedAxis(gLocalAxes.axis, obj), axisPoint: gLocalAxes.at, angle: gAngleDeg * DEG_TO_RAD },
           },
           // 083（2026-12-23，fixtures/library）：Groove 的刀体是「两支分离锥体」
-          // （轮廓草图在 z=0 与 z=150 各有一个三角形），普通 subtract 的结果通不过
-          // 内核 isValid 校验（invalid-shape）；显式 fuzzyValue 走 BOP Fuzzy 后
-          // 逐位复现真值（5621.332202，bbox 一致）。与 Pocket 的 POCKET_PRISM_FUZZY 同源。
+          // （轮廓草图在 z=0 与 z=150 各有一个三角形），普通 subtract / fuzzy=1e-9
+          // 的结果通不过内核 isValid 校验（invalid-shape）；显式 fuzzyValue 走 BOP Fuzzy
+          // 后逐位复现真值（5621.332202，bbox 一致）。取值见 GROOVE_FUZZY：1e-4 是
+          // 083 与 064 的共同可行窗（064 在 1e-6 会造出零体积 sliver）。
           // clearance:0（见 PD_CUT_CLEARANCE）：同为 PartDesign 减性 cut，关掉贴面自动外扩。
-          { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, grooveVar], params: pdCutParams({ fuzzyValue: POCKET_PRISM_FUZZY }) },
+          { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, grooveVar], params: pdCutParams({ fuzzyValue: GROOVE_FUZZY }) },
         ],
       };
     }
@@ -4523,6 +4626,20 @@ export function translateObject(
       // 可以是**偏移**的 datum line（bench：7f1816e911 DatumLine001 @
       // y=92.91、b463e06803 @ y=-80），只传方向会把副本绕原点转，
       // 半径全错——必须把 resolveAxisRef 的 `at` 一起投出去。
+      if (occ > CIRCULAR_PATTERN_CHUNK_LIMIT && polPlan.originals.length === 1) {
+        // 大数量整周交叠阵列：一次 fuseAll 会抛 `BOOLEAN_FAILED: fuseAll:
+        // unreachable`（063，76 份叶片）。分块融合几何等价，见常量注释。
+        return {
+          kind: 'translated',
+          chainComplete: true,
+          reason: 'polar-pattern-chunked-fuse',
+          calls: emitCircularPatternChunked(
+            obj, out,
+            [axisInfo.axis, occ, stepDeg * DEG_TO_RAD, axisInfo.at],
+            polBase, polPlan.originals[0]!,
+          ),
+        };
+      }
       return {
         kind: 'translated',
         chainComplete: true,
