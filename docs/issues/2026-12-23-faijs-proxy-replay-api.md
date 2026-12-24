@@ -1,11 +1,13 @@
-# [faijs] 需要 compound 子件选取与 split 完整性（FCStd proxy 重放阻塞）
+# [faijs] 需要 compound 子件选取与 split 完整性（FCStd proxy 重放的待补内核能力）
 
-- 状态：提案（R1 部分交付，语义不完整；R2/R3/R4 未实现 —— 详见 §8）
+- 状态：提案（R1 部分交付，语义不完整；R2/R3/R4 未实现 —— 详见 §8）。
+  **这些缺口是上游待补能力清单（信息项），不是转换 blocker**：重放不可用的对象
+  照常按 L1→L2→L3 落地（当前为认证后的 L3′ 导入），转换产物不受影响。
 - 提出方：`faijs-freecad`（FCStd → faijs 转换器）
 - 提出日期：2026-12-23；复核更新：2026-12-24
 - 关联计划：`docs/plans/2026-12-23-python-proxy-l2-replay-plan.md` §7.1
 - 已核对版本：`@faicad/faijs` **0.53.2**（`@faicad/faijs-all` 0.53.2）；`occt-wasm` 5.27.0
-- 标签：`api`, `boolean`, `topology`, `converter-blocker`
+- 标签：`api`, `boolean`, `topology`, `upstream-pending`
 
 ## 1. 背景（为什么转换器需要它）
 
@@ -297,22 +299,24 @@ python: sh = Part.read(path); [ (k.Area, sum(e.Length for e in k.Edges)) for k i
 ## 6. 转换器侧现状（2026-12-24）
 
 - `src/proxy-replay/index.ts` 做**静态判定**：Proxy 状态解码 → 属性契约 → `Mode` 白名单
-  → `Tolerance` → **faijs 内核能力门禁** → `_CompoundFilter` 引用检查；每类的能力需求
-  集中在一张表 `PROXY_REQUIRED_CAPS` 里，上游补齐一项就置一项 `true`。
-- 当前 15 个单测全绿；几何接线**保持关闭**——所有 P0 类都命中能力门禁，
-  blocker reason 形如 `proxy-replay-blocked-on-faijs:FeatureSlice:cad.split(degenerate-preserving),cad.childShapes(direct-children) (…)`。
-  逐夹具的第一 blocker：
+  → `Tolerance` → **faijs 内核能力清点**（`PROXY_REPLAY_CAPS`）→ `_CompoundFilter` 引用检查；
+  每类的能力需求集中在一张表里，上游补齐一项就置一项 `true`。
+- 当前 16 个单测全绿；几何接线**保持关闭**——所有 P0 类都命中能力清点，返回的
+  reason 形如 `proxy-replay-unavailable:FeatureSlice:pending-upstream-caps=…`。
+  这是**路线信息**（该走哪条路），不是拒发结论：重放不可用 ⇒ 对象照既有
+  L1→L2→L3 路线落地（当前为认证后的 L3′ 导入），**产品照常转换发货**。
+  逐类待补能力（信息项）：
 
-  | 夹具 | 代理链 | 第一 blocker |
+  | 夹具 | 代理链 | 待补能力（reason 片段） |
   |---|---|---|
-  | `01` | `Slice`(Split) → `Slice_child0/1` → `Slice001` → `BooleanFragments` → … | `cad.split(degenerate-preserving)` / `cad.childShapes(direct-children)`（`Slice`）；链尾的 `BooleanFragments` 另缺 `cad.booleanFragments` |
-  | `ship` | `BooleanFragments` → `BooleanFragments001` → `Slice`(Split) → `Slice_child0..2` → `BooleanFragments002` | `cad.booleanFragments`（第 1 环即卡） |
+  | `01` | `Slice`(Split) → `Slice_child0/1` → `Slice001` → `BooleanFragments` → … | `cad.split(degenerate-preserving)` / `cad.childShapes(direct-children)`（`Slice`）；链尾 `BooleanFragments` 另缺 `cad.booleanFragments` |
+  | `ship` | `BooleanFragments` → `BooleanFragments001` → `Slice`(Split) → `Slice_child0..2` → `BooleanFragments002` | `cad.booleanFragments`（第 1 环） |
   | `benz` | `Slice`(Split) + `Connect`(×5) + `BooleanFragments`(×多) | `cad.connect` 与 `cad.booleanFragments` |
   | `TWS` | `Slice`(Split) → `Slice_child0..5` | 同 `01`（`cad.split`/`childShapes` 语义） |
   | `折刀ID外观设计` | `Slice`×3 + `Connect`×2 + `BooleanFragments`×2 | `cad.connect` 与 `cad.booleanFragments` |
 
-  ⇒ **五个 P0 夹具在拿到上述 op 之前都无法开始重放**；转换器按既有 L3′ 认证路径
-  发货，不猜着发。
+  ⇒ 拿到上述 op 前重放不启用，但**没有任何转换被卡住**：五个 P0 夹具仍按
+  L3′ 认证路径产出可运行的 faijs。
 - 解锁后 P0 目标不变：五件从 MISMATCH/NEAR 收敛（当前归档 MATCH 139 / NEAR 10 / MISMATCH 12）。
 
 ## 7. 不做什么
@@ -349,7 +353,7 @@ faijs 侧注释已自述限制：「`compound` 是唯一有歧义的一档（occ
 
 - 依赖升级到 `@faicad/faijs-all@^0.53.2`（`@faicad/faijs-mesh` 已删除，网格端口改从
   聚合包的 bundled 子路径导入）；
-- `src/proxy-replay/index.ts` 加入内核能力门禁（见 §6），账本 blocker 精确到能力键；
+- `src/proxy-replay/index.ts` 加入内核能力清点（见 §6），reason 精确到能力键（信息项）；
 - `src/l3-prime.ts` 的 `API_CHECKED_VERSION` 跟进到 `@faicad/faijs@0.53.2`。
 
 ## 9. 仍需上游提供的 API（汇总）

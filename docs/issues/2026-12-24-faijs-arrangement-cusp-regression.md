@@ -1,10 +1,12 @@
-# [faijs] 0.53.2 arrangement 自切线（cusp）回归：阻塞 `draft-analytic` e2e
+# [faijs] 0.53.2 arrangement 自切线（cusp）回归：`draft-analytic` e2e 待上游修复
 
-- 状态：上游已修（faijs `ab0246c1`），**npm 尚未发版**；本仓 0.53.2 升级提交因此暂缓推送
+- 状态：上游已修（faijs `ab0246c1`），**npm 尚未发版**；这是内核缺陷，不是转换结论
+  （AGENTS.md：无 block 终态——受影响对象的出路照常是 L1→L2→L3）；因 CI 会真跑该用例，
+  0.53.2 升级提交暂缓推 GitHub
 - 提出方：`faijs-freecad`（FCStd → faijs 转换器）
 - 日期：2026-12-24
 - 已核对版本：`@faicad/faijs-all` / `@faicad/faijs` **0.53.2**（2026-12-24T12:42Z 发布）；修复在 faijs gitcode `main` 上，dist-tag `latest` 与 `next` 均仍为 0.53.2
-- 标签：`sketch`, `regression`, `converter-blocker`, `upstream-pending-release`
+- 标签：`sketch`, `regression`, `upstream-pending-release`
 
 ## 1. 现象
 
@@ -34,7 +36,7 @@
 
 faijs 提交 `ab0246c1`：`packages/core/src/sketch/arrangement.ts` 的 `nextOf` 禁止沿来边反转，并抑制零面情形的回退；配套回归测试 `packages/core/test/sketch/arrangement-cusp.test.ts`（以 Green 定理有向面积为 oracle，几何取自该 FCStd 原坐标）。已推送 gitcode `main`。
 
-## 5. 本仓处置与阻塞点
+## 5. 本仓处置
 
 - 依赖为 `^0.53.2`，下一 patch（≥ 0.53.3）发布会被自动解析，届时本用例应自愈；
 - **不做静默跳过**：该 e2e 的职责正是「证明产品能跑」，跳过等于掩盖 0.53.2 下 Sprocket 族不可运行的事实；

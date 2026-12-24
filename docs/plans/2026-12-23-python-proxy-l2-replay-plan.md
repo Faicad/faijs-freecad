@@ -4,10 +4,11 @@
 - 归属：`faijs-freecad`（转换层 `feature-translate` / `codegen` / 账本）
 - 代码基线：commit `bcc210c`（`fix(qq): 2D-root export; truth-in-memory parity basis` 之后）
 - 上游分析：`docs/analysis/2026-12-22-qq-parity.md` §5「剩余 18 件根因定位」
-- 依据铁律：`AGENTS.md`「禁止运行期尝试，一切结论静态提前可知」；落盘几何四级出路（L1 / L2 / L3-API / L3′ 认证）
+- 依据铁律：`AGENTS.md`「禁止运行期尝试，一切结论静态提前可知」；出路与优先级（2026-12-24 修订）：全量转换、参数化优先，L1 结构参数化 → L2 profile/解析重建 → L3 导入兜底，无 block 终态
 - 任务来源：用户 2026-12-23「解释：对 Python-proxy 家族写 L2 重放提案」→「好的，请把这份方案先写出来。」
-- 状态（2026-12-24）：P0 骨架 + 内核能力门禁已落地，**几何接线全部阻塞在 faijs/occt-wasm 的能力缺口**
-  （`docs/issues/2026-12-23-faijs-proxy-replay-api.md`）；§4.4 / §4.5 / §7.1 已按 0.53.2 实测复核
+- 状态（2026-12-24）：P0 骨架 + 内核能力清点已落地。**缺的是上游待补能力清单（信息项）**，
+  不是转换 blocker：重放不可用的对象照常走 L1→L2→L3 落地（当前为认证后的 L3′ 导入），
+  转换产物不受影响。§4.4 / §4.5 / §7.1 已按 0.53.2 实测复核
 
 ## 1. 问题（为什么必须动 proxy 家族）
 
@@ -46,8 +47,9 @@ FCStd 里的「Python 对象」在 `Document.xml` 只存**模块名 + 类名 + �
 2. **不执行 Python、不跑内核**。proxy 的 `execute()` 语义以 FreeCAD 安装目录里的
    只读源码（`Mod/Draft/draftobjects/*.py`、`Mod/BOPTools/*.py`、`Mod/Curves/*.py`）
    为规格来源，由我们用 TS 规则重实现；判定在发射前完成。
-3. **判不了 ⇒ 显式 KNOWN-GAP**，reason 形如
-   `proxy-replay-unsupported:<class>:<field>`；**禁止**回落到"再发一份缓存"或运行期修补。
+3. **判不了 ⇒ 不启用重放**，返回 reason 形如 `proxy-replay-unavailable:<class>:…`；
+   对象照常按 L1→L2→L3 路线落地（当前为 L3′ 导入），**禁止**假装重放成功，也禁止运行期修补。
+   （AGENTS.md 2026-12-24：无 block 终态——重放不可用只是路线信息。）
 4. **不改变 roots/consumed 语义**：`src/doc-roots.ts` 的文档消费图不变，proxy 对象仍是
    普通带 Shape 的文档对象；变的只是它被**如何发射**（import_brep → 解析构造）。
 5. **不回退既有 L1 件**：同类对象若已有 L1 路径（如 `draft-draw.ts` 的
@@ -269,16 +271,16 @@ node node_modules/tsx/dist/cli.mjs scripts/p1-parity-judge.ts --truth out/qq/tru
    否则 gap（与 G3-1/edge-remap 的既有纪律一致）。
 4. **不做**：通用 Python 解释器、pickle 反序列化（只认 JSON 状态）、
    以 parity 结果反推参数（那是运行期调参）。
-5. **不做**：把 `rebuilt` 计入 L1；把 gap 静默降级为 L3′ 冻结加载。
+5. **不做**：把 `rebuilt` 计入 L1；把「重放不可用」记成拒发状态（它是路线信息，不是 gap）。
 
 ## 7. 实施日志
 
 - **2026-12-23**：`src/proxy-replay/index.ts` P0 骨架（Proxy base64 JSON 解码、属性契约、
   `Mode` 白名单、`Tolerance` 拦截、`_CompoundFilter` Base 收集、`items` 解析）+ 11 单测。
 - **2026-12-24**：按 0.53.2 复核并修正——`FeatureSlice.Mode` 实测为 `Split`（非 Standard）、
-  `FeatureConnect` 属性为 `Objects`/`Refine`/`Tolerance`；新增 `PROXY_REQUIRED_CAPS`
-  能力门禁（FeatureSlice = split 完整性 + childShapes 直接子件；Fragments = booleanFragments；
-  Connect = connect），blocker reason 精确到能力键；共 15 单测全绿；依赖升到
+  `FeatureConnect` 属性为 `Objects`/`Refine`/`Tolerance`；新增 `PROXY_REPLAY_CAPS`
+  能力清点（FeatureSlice = split 完整性 + childShapes 直接子件；Fragments = booleanFragments；
+  Connect = connect），reason 精确到能力键（`proxy-replay-unavailable:…`，信息项）；共 16 单测全绿；依赖升到
   `@faicad/faijs-all@^0.53.2`（`@faicad/faijs-mesh` 已删除，网格端口改从聚合包 bundled 子路径导入）。
 
 ## 附录 A：探针与证据复现
@@ -295,11 +297,12 @@ node node_modules/tsx/dist/cli.mjs out/qq/probe-pyval.ts "fixtures/qq/01.FCStd"
 探针脚本位于 `out/qq/`（`out/` 已 gitignore，属一次性诊断工具；如需长期保留，
 P0 落地时把 `probe-proxies.ts` 收进 `scripts/` 并加进规格文档）。
 
-## 7.1 faijs 内核 API 提案（P0 阻塞点，实证已备）
+## 7.1 faijs 内核 API 提案（上游待补能力清单，实证已备）
 
-> 状态：**R1 部分交付、语义不完整；R2/R3/R4 结论已定，仍阻塞**。
-> `src/proxy-replay/` 的静态判定、属性契约与**能力门禁**已落地（15 个单测全绿），
-> 但几何接线必须等下列 API 补齐，否则就是"猜着发"（违反 AGENTS.md 铁律）。
+> 状态：**R1 部分交付、语义不完整；R2/R3/R4 结论已定，仍待上游补齐**。
+> `src/proxy-replay/` 的静态判定、属性契约与**能力清点**已落地（16 个单测全绿）。
+> 几何接线必须等下列 API 补齐，否则就是"猜着发"（违反 AGENTS.md 铁律）；在补齐前
+> 这些对象走既有 L3′ 导入路径，**没有任何转换被卡住**（无 block 终态）。
 > 逐条实证与最小复现见 `docs/issues/2026-12-23-faijs-proxy-replay-api.md`。
 
 ### P0-1 按序号取 compound 顶层子件（**部分交付**）
@@ -338,7 +341,8 @@ childShapes(shape: Shape, cumOri?: boolean, cumLoc?: boolean): Shape[]
 
 `FeatureSlice` / `FeatureBooleanFragments` / `FeatureConnect` 都带 `Tolerance`
 （fuzzy）。当前 `cad.split(shape, tools)` 无容差入参，`Tolerance ≠ 0` 的文档只能
-显式 blocked。提案（同时补退化件保留与封装层级裁定）：
+返回 `proxy-replay-unavailable:…:tolerance=…`（重放不启用，对象仍按 L3′ 导入出货）。
+提案（同时补退化件保留与封装层级裁定）：
 
 ```text
 split(shape: Shape, tools: Shape[], options?: {
@@ -392,17 +396,17 @@ connect(objects: Shape[], options?: { fuzzy?: number; refine?: boolean }): Shape
 | 派发层 + Proxy 状态解码（base64 JSON） | ✅ `src/proxy-replay/index.ts` |
 | 属性契约校验（缺字段/未知 Mode/非零 Tolerance → 明确 reason） | ✅ 同上（FeatureConnect 已修正为 `Objects`/`Refine`/`Tolerance`） |
 | `_CompoundFilter` Base 收集 + `items` 0 起解析 | ✅ 同上（`compoundFilterBases` / `parseFilterItems`） |
-| **faijs 内核能力门禁**（`PROXY_REQUIRED_CAPS` + `missingCaps`） | ✅ 同上；blocker reason 形如 `proxy-replay-blocked-on-faijs:<class>:<cap>,…` |
-| FeatureSlice/Fragments/Connect 几何接线 | ⛔ 阻塞在 P0-1/P0-2/P0-3/P0-4 |
-| CompoundFilter 按序号选件 | ⛔ 同上 |
+| **faijs 内核能力清点**（`PROXY_REPLAY_CAPS` + `pendingCaps`） | ✅ 同上；reason 形如 `proxy-replay-unavailable:<class>:pending-upstream-caps=…`（信息项） |
+| FeatureSlice/Fragments/Connect 几何接线 | ⏳ 待上游补齐 P0-1/P0-2/P0-3/P0-4；期间对象走 L3′ 导入 |
+| CompoundFilter 按序号选件 | ⏳ 同上 |
 
-五个 P0 夹具（`01`/`benz`/`ship`/`TWS`/`折刀ID外观设计`）的第一 blocker：
+五个 P0 夹具（`01`/`benz`/`ship`/`TWS`/`折刀ID外观设计`）的待补能力：
 `01`/`TWS` = `cad.split(degenerate-preserving)` + `cad.childShapes(direct-children)`；
-`ship` = `cad.booleanFragments`（链首即卡）；`benz`/`折刀ID外观设计` = `cad.connect`
+`ship` = `cad.booleanFragments`；`benz`/`折刀ID外观设计` = `cad.connect`
 + `cad.booleanFragments`。详见 issue §6。
 
 - **P0 骨架（2026-12-23）**：新增 `src/proxy-replay/index.ts`（Proxy base64 JSON 解码 → `{module,class,data}`、按类属性契约校验、`Mode` 白名单、`Tolerance` 非零拦截、`_CompoundFilter.Base` 收集、`items` 0 起解析）与 11 个单测。
-- **P0 骨架补强（2026-12-24）**：修正 `FeatureSlice.Mode` 实测值为 `Split`、`FeatureConnect` 属性契约；新增能力门禁表（`PROXY_REQUIRED_CAPS`）与 4 个新用例（共 15 个，全绿）；依赖升到 `@faicad/faijs-all@^0.53.2`。几何接线前**不改变任何现有发射**，避免"猜着发"。
+- **P0 骨架补强（2026-12-24）**：修正 `FeatureSlice.Mode` 实测值为 `Split`、`FeatureConnect` 属性契约；新增能力清点表（`PROXY_REPLAY_CAPS`）与 5 个新用例（共 16 个，全绿，含「无 block 措辞」守卫）；依赖升到 `@faicad/faijs-all@^0.53.2`。几何接线前**不改变任何现有发射**，避免"猜着发"。
 
 ### P0-1 追加证据（2026-12-23，`ship.FCStd`）—— `split` 必须保留退化碎片
 

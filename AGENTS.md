@@ -20,14 +20,15 @@
 
 对 sketch 处理的具体含义：
 
-- **约束必须全量投影。** `fromFreeCadConstraints` 投影存在 unmapped（映射不了的约束：轴引用、外部几何引用等）时，**禁止静默丢弃后继续发射**。正确做法：该 sketch 立即判显式 gap（reason 写明 `constraint-projection-incomplete` 之类原因），终止参数化路径——不发射 `cad.createSketch`、不运行期重解、不产生运行期失败。
-- **落盘几何的出路分四级（2026-11-12 立制，2026-12-18 按方案 §5.2 改为「L3′ 认证制」）。**
-  - **L1 结构参数化：唯一计入 L1 覆盖率。** 直接发射 faijs 结构构造语句（`cad.createSketch` / 白名单特征 op），零 BREP 依赖。
-  - **L2 解析重建：合法但必须显式标记。** 从落盘几何读出解析曲线/曲面参数、重新发射 faijs 解析构造语句（`cad.sketchOnPlane`、`cad.profile`、`assets/*.contour.json` 等）是转换期的静态决策，不是运行期尝试；但账本必须显式标注 `parametricLevel: 'rebuilt'`，**不计入 L1 覆盖率**。
-  - **L3-API：先提案，不许跳过。** 判断「内核可以支持但当前没有算子」时，转方案 §7 的 API 提案，不得直接落冻结加载。
-  - **L3′ 冻结加载：认证才放行。** 发射 `cad.import_brep` 指向 FCStd 预打包 `.brp` 的前提是**转换期完成认证登记**（`src/l3-prime.ts`）：L1/L2 两条静态尝试都有明确 reason code、已核对过 faijs API 面、资产字节写进 `assets/` 且 provenance 的 sha256 与真实字节相符。登记齐全 ⇒ 纯度门禁放行，账本标 `parametricLevel: 'L3-prime'`，单独统计、不计入 L1。**未登记的一律拒绝**，含 L3 依赖的产品不得发货，必须转为显式 KNOWN-GAP。
-  - **认证不是免检。** 登记只声明「两条静态尝试的结果 + 资产身份」，不为几何正确性背书；对错由 parity / e2e 裁决（方案 §8）。几何自检通不过（空文件、非 CASCADE 文本）⇒ 不登记。
-  - **判不了 ⇒ 显式 KNOWN-GAP 不发货。** 「判不了就加载 BREP」不是合法出路；静态判定不了的对象只能显式记 gap，不得静默降级。
+- **约束必须全量投影。** `fromFreeCadConstraints` 投影存在 unmapped（映射不了的约束：轴引用、外部几何引用等）时，**禁止静默丢弃后继续发射**。正确做法：该 sketch 立即终止参数化路径（reason 写明 `constraint-projection-incomplete` 之类原因），不发射 `cad.createSketch`、不运行期重解、不产生运行期失败，转 L2/L3 兜底。
+- **出路与优先级（2026-12-24 修订：全量转换、参数化优先、无 block 终态）。** 本项目的目标是**把每一个 fcstd 都转成可运行的 faijs**，并尽量参数化。每个对象在转换期静态择一落地，优先级由高到低：
+  - **L1 结构参数化（首选，唯一计入 L1 覆盖率）**：直接发射 faijs 结构构造语句（`cad.createSketch` / 白名单特征 op），零 BREP 依赖。
+  - **L2 解析重建（次之，必须显式标记）**：从落盘几何读出解析曲线/曲面参数、重新发射 faijs 解析构造语句（`cad.sketchOnPlane`、`cad.profile`、`assets/*.contour.json` 等）——这是转换期的静态决策，不是运行期尝试；账本必须标 `parametricLevel: 'rebuilt'`，**不计入 L1 覆盖率**。
+  - **L3 导入（兜底）**：发射 `cad.import_brep` 指向 FCStd 预打包 `.brp`，把几何原样带过去；账本标 `parametricLevel: 'L3-prime'`，单独统计、不计入 L1。**这是合法终点，不是失败。**
+- **不允许 block 终态。** 内核暂时缺某个算子、某条链参数化不了，都只是**上游待补能力清单（信息项）**，不是转换结论：对象照常按 L1→L2→L3 落地，产品照常转换发货。转换产物与账本里不得出现 `blocked` / `blocker` 这类拒发状态。
+- **唯一的真 gap**：连导入资产都不存在或不可读（源档自身缺陷：`.brp` 成员缺失、空文件、非 CASCADE 文本）。此时记 gap 并如实上报，绝不静默降级、也不假装参数化。
+- **认证是「导入准入」核验，不是拒发开关**（`src/l3-prime.ts`）：发射 `cad.import_brep` 的前提是转换期登记齐全——L1/L2 两条静态尝试各有明确 reason、已核对 faijs API 面、资产字节写进 `assets/` 且 provenance 的 sha256 与真实字节相符。登记只声明这些事实，**不为几何正确性背书**；对错由 parity / e2e 裁决（方案 §8）。
+- **效果不能回退**：任何以提高参数化率为名的改动，都不得把已经能转换、能发货的样本变成不转换；纯度门禁与账本是质量度量，不是拒发依据。
 - **换来的教训（2026-10-04）**：曾为「带伤发射」（丢弃部分约束仍参数化发射）叠加零环 bake 门禁、拓扑判别器、closureUnobservable 标记等三轮运行期补丁，全部定性为方向错误并拆除。完整复盘见 faijs monorepo 的 `docs`-同级目录 `.agents/notes/implemented/process/2026-10-04-no-runtime-attempts-static-verdicts-only.md`（中文版同名 `.zh.md`）——该目录未随本仓迁移，仍在 `D:\Faicad\faijs\.agents\` 下。
 
 评审任何移植特性时先问一个问题：**「每个结果是否都在发射代码运行之前由静态判定决定？」** 答不出就不是可提交的设计。
