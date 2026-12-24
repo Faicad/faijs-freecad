@@ -1,11 +1,12 @@
 /**
  * P1 — 参数化纯度门禁与账本标注（docs/plans/2026-11-11-forced-parametric-fcstd-plan.md §6 P1）。
  *
- * 背景：转换管线长期存在一条被制度化的 BREP 旁路（方案 §3 入口 E1–E13）——
+ * 背景：转换管线曾经存在一条被制度化的 BREP 旁路（方案 §3 入口 E1–E13）——
  * `build-fai-zip.ts` 无条件把 FCStd 的 `.brp` 复制进 `assets/`，`feature-translate.ts`
  * 对非白名单类型 / SubShape 载体 / Part::Feature 直接发射 `cad.import_brep`，而
- * `auditMapping` 把 `shape-asset` 记成 `translated`，于是含 L3（冻结加载）的产品
- * 照样 `ok=true` 发货。本模块把「不准」变成机器契约：
+ * `auditMapping` 把 `shape-asset` 记成 `translated`，于是含未登记 L3（冻结加载）的
+ * 产品照样 `ok=true` 发货。本模块把「导入必须可核验」变成机器契约（出路与优先级见
+ * AGENTS.md：L1 → L2 → L3，认证后的 L3′ 是合法终点）：
  *
  *   G1 零**未认证** BREP 依赖 —— 发射 calls 不得含未登记的 `cad.import_brep`；
  *      `assets/` 不得含未登记的 `.brp`；mapping 不得有未登记的 `shape-asset`
@@ -15,6 +16,10 @@
  * 已登记（provenance 四元组完整 + 资产在容器内 + sha256 与真实字节相符）的
  * `import_brep` 放行，单独统计为 `L3-prime`；**未登记**仍拒。判定全部在转换期
  * 静态完成，运行期不做任何尝试（AGENTS.md 最高铁律不变）。
+ *
+ * 2026-12-24 纲领重申：L3′ 不是失败、更不是 block —— 它是 L1/L2 都不可行时的
+ * 合法兜底终点。门禁只拒绝**不可核验**的导入（无 provenance / 资产缺失 /
+ * 哈希不符），不为「用了导入」这件事本身判死刑。
  *
  * 违反即 `brep-dependency` 家族 gap（`convert.ts` 在 `auditMapping` 之后追加一次调用，
  * 走既有 gap 路径 ⇒ CLI exit 2、不写 zip）。家族名固定为 `brep-dependency`（冒号前

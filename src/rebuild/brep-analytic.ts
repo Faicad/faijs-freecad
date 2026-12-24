@@ -208,7 +208,11 @@ export interface FaceRebuild {
   contours: DraftContour[];
 }
 
-/** Explicit non-rebuildable verdict (KNOWN-GAP; never a silent bake). */
+/**
+ * Explicit non-rebuildable verdict — L2 analytically impossible. The caller then
+ * falls through to the L3′ import route; it is never a silent bake, and it is not
+ * a ship-blocking state (AGENTS.md: 全量转换、无 block 终态).
+ */
 export interface RebuildGap {
   tier: 'gap';
   reason: string;

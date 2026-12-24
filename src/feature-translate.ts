@@ -2140,8 +2140,9 @@ export function translateObject(
    *  volume-verified at convert time) emits `cad.sketchOnPlane` +
    *  `cad.extrude`/`cad.revolve` (+ `cad.compound` for multi-solid) as L2
    *  `rebuilt` (reason `brep-rebuilt:prism`/`revolute`/`compound`); a gap
-   *  entry or a missing key keeps the explicit shape-asset verdict — the
-   *  purity gate turns it into a KNOWN-GAP. */
+   *  entry or a missing key keeps the explicit shape-asset verdict, and the
+   *  object continues down the certified L3′ import route (AGENTS.md 出路
+   * 优先级：L1 → L2 → L3，导入是合法终点). */
   partFeatureRebuilds?: ReadonlyMap<string, PartFeatureRebuild>,
   /** 按**原始 out 名**查已登记变量的回调（codegen 传 `(k) => variables.get(k)`）。
    *  阵列特征需要取源特征的刀具体变量（`<源名>_cut` / `<源名>_groove`）——那是

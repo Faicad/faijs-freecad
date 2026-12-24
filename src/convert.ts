@@ -13,11 +13,13 @@
  * Any other baked reason = translation gap → result.ok = false, no zip
  * written (final check `auditMapping`).
  *
- * P1 (forced-parametric plan, 2026-11-12): after `auditMapping`, the ledger is
- * annotated (`annotateParametricLevels`) and statically gated
- * (`checkParametricPurity`) — products with any L3 frozen-load dependency
- * (`cad.import_brep`, `assets/*.brp`, `shape-asset`) become
- * `brep-dependency:*` gaps and do not ship, per AGENTS.md 「L3 冻结加载：非法」.
+ * P1 (forced-parametric plan, 2026-11-12; policy revised 2026-12-24): after
+ * `auditMapping`, the ledger is annotated (`annotateParametricLevels`) and
+ * statically gated (`checkParametricPurity`). The gate rejects an **uncertified**
+ * frozen load (`cad.import_brep` / `assets/*.brp` / `shape-asset` without a
+ * provenance quadruple) as a `brep-dependency:*` gap. A certified L3′ import
+ * ships: it is the legitimate last resort on the L1 → L2 → L3 route, not a
+ * failure and never a blocked state (AGENTS.md 全量转换、无 block 终态).
  */
 import { readFileSync } from 'node:fs';
 import { unpackFcstd, memberText, brpEmbeddedLocation, brpHasFaces, FCSTD_UNPACK_LIMITS } from './unpack.js';
@@ -1147,7 +1149,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
     const entry = mapping.objects.find((e) => e.name === call.source);
     if (!entry) continue;
     const sourceBytes = unpacked.value.members.get(`${base}.brp`);
-    if (!brepAssetLooksLoadable(sourceBytes)) continue; // 保持 gap（诚实的 KNOWN-GAP）
+    if (!brepAssetLooksLoadable(sourceBytes)) continue; // 资产不可读 ⇒ 无法导入，只能记显式 gap（唯一真 gap 情形）
     const member = `assets/${base}.brp`;
     members[member] = sourceBytes!;
     if (!entry.artifacts.includes(member)) entry.artifacts.push(member);
