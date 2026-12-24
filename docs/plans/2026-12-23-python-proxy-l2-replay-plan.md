@@ -6,6 +6,8 @@
 - 上游分析：`docs/analysis/2026-12-22-qq-parity.md` §5「剩余 18 件根因定位」
 - 依据铁律：`AGENTS.md`「禁止运行期尝试，一切结论静态提前可知」；落盘几何四级出路（L1 / L2 / L3-API / L3′ 认证）
 - 任务来源：用户 2026-12-23「解释：对 Python-proxy 家族写 L2 重放提案」→「好的，请把这份方案先写出来。」
+- 状态（2026-12-24）：P0 骨架 + 内核能力门禁已落地，**几何接线全部阻塞在 faijs/occt-wasm 的能力缺口**
+  （`docs/issues/2026-12-23-faijs-proxy-replay-api.md`）；§4.4 / §4.5 / §7.1 已按 0.53.2 实测复核
 
 ## 1. 问题（为什么必须动 proxy 家族）
 
@@ -137,7 +139,7 @@ faijs 映射: <op 列表>
 | `Stencil` | PropertyLink | 碰撞/窗过滤的参照物（可空） |
 | `FilterType` | PropertyEnumeration | 7 项；实测到 `bypass` |
 | `Invert` | PropertyBool | 反选 |
-| `items` | PropertyString | **1 起**的索引列表（如 `"1"`、`"3"`） |
+| `items` | PropertyString | **0 起**的逗号分隔索引串（实测 `Slice_child0.items="0"`、`Slice_child1.items="1"`） |
 | `WindowFrom`/`WindowTo` | PropertyFloat | 体积窗口百分比（默认 80/100） |
 | `OverrideMaxVal` | PropertyFloat | 体积阈值覆盖（0 = 不用） |
 
@@ -147,7 +149,7 @@ faijs 映射: <op 列表>
 faijs 映射（有 pieces 时）：
 
 ```js
-// Base = Slice（我们重放出的 pieces = [p0, p1, p2, p3]），items="1" → 取 p1
+// Base = Slice（我们重放出的 pieces = [p0, p1, p2, p3]），items="1" → 取 p1（0 起）
 let Slice_child1 = cad.compound({ members: [p1] });   // 或直接 alias p1（单件）
 ```
 
@@ -160,21 +162,40 @@ let Slice_child1 = cad.compound({ members: [p1] });   // 或直接 alias p1（�
 
 #### (b) `BOPTools.SplitFeatures.FeatureSlice`（P0，73 对象 / 30 文档）
 
-属性契约：`Base`(Link)、`Tools`(LinkList)、`Mode`(Enum，实测 `Standard`)、`Tolerance`(Length)。
-几何语义：用 `Tools` 的每个形状切割 `Base`，碎片按 FreeCAD 序输出为 compound。
-faijs 映射：`cad.common`/`cad.subtract` 组合（若内核无"保留两侧"语义，需 op，见 4.5）；
+属性契约：`Base`(Link)、`Tools`(LinkList)、`Mode`(Enum，实测 **`Split`**，五个 P0 夹具均为 `Split`）、
+`Tolerance`(Length，实测 0)。
+几何语义（FreeCAD `SplitAPI.slice`）：`generalFuse(base, [compound(tool)…])` +
+`GeneralFuseResult.piecesFromSource(shapes[0])`；多碎片时 `makeCompound(result)`。
+faijs 映射：`cad.split(base, tools)` —— 前两个夹具（`01`）实测碎片**序与几何**与
+FreeCAD 一致（§7.1 P0-1 证据），但缺退化件（`ship` 少第 3 件）且多碎片时不包
+compound（层级差一层，见 §4.5 与 issue §3.3）⇒ 需要 `split(..., { keepDegenerate })`
+与 `childShapes` 的混杂 compound 保序语义，否则不得接线。
+
 产出 `pieces`（**顺序是规格的一部分**，必须与 FreeCAD 的 children 序一致，用夹具锁定）。
 
 #### (c) `BOPTools.SplitFeatures.FeatureBooleanFragments`（P0，47 对象 / 14 文档）
 
 属性：`Objects`(LinkList，≥2)、`Mode`(Enum，实测 `Standard`)、`Tolerance`(Length)。
-语义：对 `Objects` 两两/全体做 BOP 碎片化，输出全部碎片。
-映射：`cad.booleanFragments`（若无 → 4.5 op 提案），输出 `pieces`。
+语义（FreeCAD `SplitAPI.booleanFragments(Standard)`）：`objects[0].generalFuse(objects[1:], tolerance)`
+输出**全部分胞**（含只来自工具侧与退化件）。
+映射：`cad.booleanFragments(objects: Shape[], options?: { fuzzy?: number }): Shape`
+（§7.1 P0-3 已判定「`split(fuseAll(objects), objects)` 等价」**不成立**，必须新增 op），
+输出 `pieces`。
 
 #### (d) `BOPTools.JoinFeatures.FeatureConnect`（P0，70 对象 / 17 文档）
 
-属性：`Base`/`Tools`/`Mode`/`Tolerance`（与 Slice 同族）。
-语义：Connect（保留两侧并合并相邻碎片）。映射：同 (b)。
+属性（`JoinFeatures.py` 实测，与 Slice **不同**）：`Objects`(LinkList)、`Refine`(Bool)、
+`Tolerance`(Length)。**没有** `Mode`/`Base`/`Tools`。
+语义（`JoinAPI.connect` 启发式）：
+
+1. `compoundLeaves` 展开所有 compound；
+2. `generalFuse` + `GeneralFuseResult.splitAggregates()`；
+3. 对每个 source 取「只属于该 source 的悬垂分胞」，按 `shapeOfMaxSize` 取**最大一件**留下；
+4. 再把与该件相触的相交分胞逐层并入（dual/triple 交…）。
+
+第 3、4 步依赖尺寸比较与相触判定 ⇒ 即使有 `booleanFragments` 也不能静态复现。
+映射：`cad.connect(objects: Shape[], options?: { fuzzy?: number; refine?: boolean }): Shape`
+（§7.1 P0-4），否则该类保持显式 gap。
 
 #### (e) `draftobjects.bspline.BSpline` / `draftobjects.wire.Wire`（P1，135+64 对象）
 
@@ -198,18 +219,24 @@ B-spline 面。P2 评估：能映射到 `cad.loft`/`cad.sweep`/`cad.surfaceFromC
 
 ### 4.5 API 缺口（必须按 §7 提案，不得冻结加载绕过）
 
-| 需求 | 现状 | 提案 |
+| 需求 | 现状（0.53.2 实测） | 提案 |
 |---|---|---|
-| 按序号取 compound 子件（上游无符号 pieces） | 无公开 op（`runtime.buildCompoundBrepTopology` 是内部） | `cad.explode(shape)` → 碎片数组 / `cad.child(shape, i)` |
-| 保留两侧的切割（Slice/Connect/Fragments） | 只有 `cad.subtract`/`cad.common` | `cad.split`（或 `cad.booleanFragments`，返回 pieces 列表） |
+| 按序号取 compound 顶层子件 | `cad.childShapes(shape): Shape[]` 已发布，但 `compound` 档是「六档 `getSubShapes` 拼接」（`ship` 实测 8 项 vs FreeCAD 3 项）；越界返回 `undefined` | 方案 A `cad.child(shape, index)`（越界明确报错），或方案 B 修正 `childShapes` 对 compound 的语义为 TopoDS_Iterator 保序 |
+| 保留两侧的切割（Slice/Fragments） | `cad.split(shape, tools)` 已存在，碎片序与几何与 FreeCAD 一致 | 需补 `split(..., { keepDegenerate })`（退化件保留）与 `fuzzy`（容差透传）；封装层级需裁定（多碎片包不包 compound） |
+| BooleanFragments 全分胞 | 无；且「`split(fuseAll(objects), objects)`」等价式**已判定不成立**（`ship` 反例：纯边 + 退化 compound 无法由融合体切出） | `cad.booleanFragments(objects: Shape[], options?: { fuzzy?: number }): Shape` |
+| Connect 连接相邻单元 | 无 | `cad.connect(objects: Shape[], options?: { fuzzy?: number; refine?: boolean }): Shape` |
 | Gordon / BlendSurface | 无 | 单列提案（P2 评估后再定） |
+
+后四项里 `keepDegenerate` / `fuzzy` 属 **occt-wasm 内核层**（`BOPAlgo_Splitter`
+封装），其余属 faijs core 层。完整签名与验收见
+`docs/issues/2026-12-23-faijs-proxy-replay-api.md` §9。
 
 **这些 op 一旦缺失，相关类只能 gap**；禁止用「再发一份 `.brp`」冒充完成度。
 
 ### 4.6 认证与账本
 
 - `mapping.json`：`parametricLevel: 'rebuilt'`，`reason: 'proxy-replay:<class>'`；
-  `artifacts` 含 `model/main.fai.js`（或对应 Body 模块）。
+  `artifacts` 含 `model/main.faijs`（或对应 Body 模块）。
 - 若 replay 内部仍引用上游冻结件：该上游对象保持既有 L3′ 登记（provenance 不变）；
   **proxy 自身不再产生 `.brp` 资产**（除非 replay 部分失败 → 该对象判 gap，不得半发）。
 - 覆盖率统计：`rebuilt` 单独一行，不并入 L1；L3′ 数量应随本提案**下降**（这是收益指标）。
@@ -246,7 +273,13 @@ node node_modules/tsx/dist/cli.mjs scripts/p1-parity-judge.ts --truth out/qq/tru
 
 ## 7. 实施日志
 
-（待填）
+- **2026-12-23**：`src/proxy-replay/index.ts` P0 骨架（Proxy base64 JSON 解码、属性契约、
+  `Mode` 白名单、`Tolerance` 拦截、`_CompoundFilter` Base 收集、`items` 解析）+ 11 单测。
+- **2026-12-24**：按 0.53.2 复核并修正——`FeatureSlice.Mode` 实测为 `Split`（非 Standard）、
+  `FeatureConnect` 属性为 `Objects`/`Refine`/`Tolerance`；新增 `PROXY_REQUIRED_CAPS`
+  能力门禁（FeatureSlice = split 完整性 + childShapes 直接子件；Fragments = booleanFragments；
+  Connect = connect），blocker reason 精确到能力键；共 15 单测全绿；依赖升到
+  `@faicad/faijs-all@^0.53.2`（`@faicad/faijs-mesh` 已删除，网格端口改从聚合包 bundled 子路径导入）。
 
 ## 附录 A：探针与证据复现
 
@@ -264,16 +297,30 @@ P0 落地时把 `probe-proxies.ts` 收进 `scripts/` 并加进规格文档）。
 
 ## 7.1 faijs 内核 API 提案（P0 阻塞点，实证已备）
 
-> 状态：**提案待上游**。`src/proxy-replay/` 的静态判定与属性契约已落地（11 个单测），
-> 但几何接线必须等这条 op，否则就是"猜着发"（违反 AGENTS.md 铁律）。
+> 状态：**R1 部分交付、语义不完整；R2/R3/R4 结论已定，仍阻塞**。
+> `src/proxy-replay/` 的静态判定、属性契约与**能力门禁**已落地（15 个单测全绿），
+> 但几何接线必须等下列 API 补齐，否则就是"猜着发"（违反 AGENTS.md 铁律）。
+> 逐条实证与最小复现见 `docs/issues/2026-12-23-faijs-proxy-replay-api.md`。
 
-### P0-1 `cad.child(shape, index)`（必需）
+### P0-1 按序号取 compound 顶层子件（**部分交付**）
+
+原提案签名 `child(shape, index)`；faijs 工作树先落地 `cad.child`（提交 `e1860f68`），
+随后改名改签名为列表形态（提交 `095281fe`），已随 **`@faicad/faijs` 0.53.2** 发布：
 
 ```text
-签名：child(shape: Shape, index: number): Shape
-语义：取 compound 的**顶层子件**；index 从 0 起；顺序 = TopoDS_Iterator 序，
-      即 FreeCAD `Shape.childShapes()` 的顺序。
-错误：index 越界 / shape 非 compound ⇒ 明确错误码（不给兜底）。
+childShapes(shape: Shape, cumOri?: boolean, cumLoc?: boolean): Shape[]
+```
+
+- `solid/shell/face/wire/edge/compsolid` 档语义**正确**（维度映射直接子件）；
+- `compound` 档是**六档 `getSubShapes` 拼接**，不是 TopoDS_Iterator 保序 ——
+  混杂场景（面 + 线框混装）不可用：`ship` 实测 **8 项**（2 face + 6 edge），
+  FreeCAD 为 **3 项**；越界索引返回 `undefined`（运行期才炸）。
+
+⇒ R1 仍需二选一（issue §9-A）：
+
+```text
+方案 A：child(shape: Shape, index: number): Shape   // 单点取件 + 明确越界错误
+方案 B：修正 childShapes 对 compound 的语义为 TopoDS_Iterator 直接子件序（保序、混杂也保序）
 ```
 
 **证据（2026-12-23，`fixtures/qq/01.FCStd`）**：
@@ -284,54 +331,85 @@ P0 落地时把 `probe-proxies.ts` 收进 `scripts/` 并加进规格文档）。
 | 本仓 `cad.split(Sweep, [Extrude])` 导出后 `Part.read` | `[0] area 6165.27 / L 315.94`，`[1] area 897.51 / L 141.70` |
 
 两侧顺序一致；`CompoundFilter.items` 实测同为 **0 起**（`Slice_child0.items="0"`
-对应 `[0]`，`Slice_child1.items="1"` 对应 `[1]`）。因此"split + child(index)"可以
-静态复现整套 `FeatureSlice` → `CompoundFilter` 链。
+对应 `[0]`，`Slice_child1.items="1"` 对应 `[1]`）。因此「split + 按序号取件」
+（方案 A 或修好的方案 B）可静态复现整套 `FeatureSlice` → `CompoundFilter` 链。
 
-### P0-2 `split` 的容差参数（需要）
+### P0-2 `split` 的完整性 / 容差 / 封装层级（需要）
 
 `FeatureSlice` / `FeatureBooleanFragments` / `FeatureConnect` 都带 `Tolerance`
 （fuzzy）。当前 `cad.split(shape, tools)` 无容差入参，`Tolerance ≠ 0` 的文档只能
-显式 unsupported。提案：
+显式 blocked。提案（同时补退化件保留与封装层级裁定）：
 
 ```text
-split(shape: Shape, tools: Shape[], options?: { fuzzy?: number }): Shape
+split(shape: Shape, tools: Shape[], options?: {
+  fuzzy?: number;             // = BRepAlgoAPI 的 fuzzy value
+  keepDegenerate?: boolean;   // 保留零面积/退化单元（内核层开关）
+  wrap?: 'compound';         // 多碎片时是否包 compound（对齐 makeCompound(result)）
+}): Shape
 ```
 
-### P0-3 BooleanFragments 语义确认（需要一句话结论）
+缺省行为必须保持现状（不影响现有用例）；`keepDegenerate`/`fuzzy` 的内核实现在
+occt-wasm，faijs 侧只做透传。
 
-FreeCAD `FeatureBooleanFragments` = 对 `Objects` 全体做 BOP 碎片化并保留**所有**单元。
-请确认下列等价式是否成立（成立则转换器直接发它，不新增 op）：
+### P0-3 BooleanFragments 语义确认 —— **已判定：等价式不成立**
+
+FreeCAD `SplitAPI.booleanFragments(Standard)` 的实际语义：
+
+```python
+pieces, map = list_of_shapes[0].generalFuse(list_of_shapes[1:], tolerance)
+return pieces   # generalFuse 的**全部分胞**
+```
+
+即「对 `Objects` 全体做一次 multi-arg general fuse，输出全部分胞（含只来自工具侧的
+碎片与退化件）」。而 `split(fuseAll(objects), objects)` 得到的是「融合体被 objects
+切开后属于融合体的分胞」，既不含工具侧独有碎片，也不保留 generalFuse 的源标注。
+
+实测反例（`ship`）：`BooleanFragments` 的 children 含一条纯边（`L 45.556`，来自
+`Sketch`/`BlendCurve` 线框）与一个退化 compound；`fuseAll` 会把这些线框并掉，
+切不出同样的分胞集合。⇒ **必须新增 op**：
 
 ```text
-fragments(objects) ≡ split(fuseAll(objects), objects)
+booleanFragments(objects: Shape[], options?: { fuzzy?: number }): Shape
 ```
 
-若不成立，提案新增 `cad.booleanFragments(objects: Shape[]): Shape`。
+### P0-4 FeatureConnect 语义确认 —— 已定契约，需专门 op
 
-### P0-4 FeatureConnect 语义确认（需要一句话结论）
+`FeatureConnect` 的属性契约（`JoinFeatures.py`，与 Slice 不同）：`Objects`(LinkList)、
+`Refine`(Bool)、`Tolerance`(Length)；**无** `Mode`/`Base`/`Tools`。
+几何语义（`JoinAPI.connect`）是启发式：`compoundLeaves` 展开 → `generalFuse` +
+`splitAggregates` → 对每个 source 取最大悬垂分胞（`shapeOfMaxSize`）→ 再逐层并入
+相触的相交分胞。第 3/4 步依赖尺寸比较与相触判定 ⇒ 不能由 `split`/
+`booleanFragments` 静态复现。提案：
 
-`FeatureConnect`（`BOPTools.JoinFeatures`）在 `Mode=Standard` 下与 Split 的差异是
-"连接相邻单元"。请给出等价构造（例如 `split` 后再按共享面 merge，或专门的
-`cad.connect`），否则该类保持 unsupported。
+```text
+connect(objects: Shape[], options?: { fuzzy?: number; refine?: boolean }): Shape
+```
 
-### 落地状态
+### 落地状态（2026-12-24）
 
 | 项 | 状态 |
 |---|---|
 | 派发层 + Proxy 状态解码（base64 JSON） | ✅ `src/proxy-replay/index.ts` |
-| 属性契约校验（缺字段/未知 Mode/非零 Tolerance → 明确 reason） | ✅ 同上 |
+| 属性契约校验（缺字段/未知 Mode/非零 Tolerance → 明确 reason） | ✅ 同上（FeatureConnect 已修正为 `Objects`/`Refine`/`Tolerance`） |
 | `_CompoundFilter` Base 收集 + `items` 0 起解析 | ✅ 同上（`compoundFilterBases` / `parseFilterItems`） |
-| FeatureSlice/Fragments/Connect 几何接线 | ⛔ 阻塞在 P0-1（+P0-2/3/4 确认） |
+| **faijs 内核能力门禁**（`PROXY_REQUIRED_CAPS` + `missingCaps`） | ✅ 同上；blocker reason 形如 `proxy-replay-blocked-on-faijs:<class>:<cap>,…` |
+| FeatureSlice/Fragments/Connect 几何接线 | ⛔ 阻塞在 P0-1/P0-2/P0-3/P0-4 |
 | CompoundFilter 按序号选件 | ⛔ 同上 |
 
-- **P0 骨架（2026-12-23）**：新增 `src/proxy-replay/index.ts`（Proxy base64 JSON 解码 → `{module,class,data}`、按类属性契约校验、`Mode` 白名单、`Tolerance` 非零拦截、`_CompoundFilter.Base` 收集、`items` 0 起解析）与 11 个单测。几何接线按计划 §7.1 等待 faijs 的 `cad.child(shape,index)`（已附 `01` 的 split 顺序 = `Shape.childShapes()` 顺序实证）；接线前**不改变任何现有发射**，避免"猜着发"。
+五个 P0 夹具（`01`/`benz`/`ship`/`TWS`/`折刀ID外观设计`）的第一 blocker：
+`01`/`TWS` = `cad.split(degenerate-preserving)` + `cad.childShapes(direct-children)`；
+`ship` = `cad.booleanFragments`（链首即卡）；`benz`/`折刀ID外观设计` = `cad.connect`
++ `cad.booleanFragments`。详见 issue §6。
+
+- **P0 骨架（2026-12-23）**：新增 `src/proxy-replay/index.ts`（Proxy base64 JSON 解码 → `{module,class,data}`、按类属性契约校验、`Mode` 白名单、`Tolerance` 非零拦截、`_CompoundFilter.Base` 收集、`items` 0 起解析）与 11 个单测。
+- **P0 骨架补强（2026-12-24）**：修正 `FeatureSlice.Mode` 实测值为 `Split`、`FeatureConnect` 属性契约；新增能力门禁表（`PROXY_REQUIRED_CAPS`）与 4 个新用例（共 15 个，全绿）；依赖升到 `@faicad/faijs-all@^0.53.2`。几何接线前**不改变任何现有发射**，避免"猜着发"。
 
 ### P0-1 追加证据（2026-12-23，`ship.FCStd`）—— `split` 必须保留退化碎片
 
 | 侧 | children |
 |---|---|
-| FreeCAD `Slice.Shape.childShapes()` | `[0] A 620.00 / L 97.54`，`[1] A 9393.24 / L 393.69`，`[2] **A 0.00 / L 416.03**`（零面积退化件） |
-| 本仓 `cad.split(BooleanFragments001, [Extrude])` | `[0] A 620.07 / L 97.54`，`[1] A 9393.55 / L 393.69` —— **缺第 3 件** |
+| FreeCAD `Slice.Shape.childShapes()` | `[0] A 620.0037 / L 97.5376`，`[1] A 9393.2398 / L 393.6889`，`[2] **A 0.0 / L 416.0327**`（零面积退化件） |
+| 本仓 `cad.split(BooleanFragments001, [Extrude])` | `[0] A 620.0032 / L 97.5376`，`[1] A 9393.0347 / L 393.6889` —— **缺第 3 件** |
 
 结论：`cad.split` 的碎片**序与几何**在前两件上与 FreeCAD 一致，但把零面积退化件
 丢掉了；而 `CompoundFilter.items` 的序号是按 FreeCAD 的 children 全量计数的
