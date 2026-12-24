@@ -3,6 +3,11 @@
 > 本仓已于 2026-10-05 从 faijs monorepo 拆出为独立 git 仓（`D:\Faicad\faijs-freecad`）。
 > 语料与转换工程是**仓外兄弟目录**（见 README「外部依赖」）；开发计划写在 `docs/plans/`。
 
+## 提交口径：两个远端都要推
+
+- 本仓有两个远端：`gitcode`（gitcode.com/Faicad/faijs-freecad）与 `origin`（github.com/Faicad/faijs-freecad，即 GitHub）。
+- **每次提交都必须同时推送到 `gitcode` 和 `origin` 两个远端**；只推其中一个视为未完成。push 之前先 pull，冲突解决后再推。
+
 ## CI 对拍清单（唯一事实来源：`scripts/roundtrip-pass.txt`）
 
 - **`scripts/roundtrip-pass.txt` = GitHub CI 的全量 MATCH 清单。** `.github/workflows/ci.yml` 的 `parity` job 分 4 片跑这份清单的**全部条目**（每行一个相对 `fixtures/library` 的样本文件名）。它就是「所有 MATCH 文件」的裁决清单——MATCH 集有多大，CI 就跑多大。
