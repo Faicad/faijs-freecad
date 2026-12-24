@@ -1090,6 +1090,16 @@ const sw = cad.sweep(sec, sp)
     expect(v.report?.['S']?.volume).toBeCloseTo(6000, 0);
   }, 180000);
 
+  itf('rehearsal BREP 缓存不带 triangulation（clean-copy，防超大文本）', async () => {
+    const facts = await rehearse('const b = cad.box(10, 20, 30)');
+    const brep = facts.shapes.get('b')?.brep;
+    expect(brep).toBeTruthy();
+    // faijs eager 三角化把三角网挂到 TShape 后，直接 toBREP 会连同
+    // PolygonOnTriangulations 一起序列化（076 大网格因此超 V8 单字符串上限
+    // 0x1fffffe8，抛 RangeError）。rehearsal 的 clean-copy 导出只写几何。
+    expect(brep!).not.toMatch(/PolygonOnTriangulations\s+[1-9]\d*/);
+  }, 120000);
+
   itf('import_brep 缺 assets → 显式 gap（import_brep-asset-missing）', async () => {
     const code = 'let S = cad.import_brep({ asset: "Missing" })';
     let err: unknown;
