@@ -1034,7 +1034,7 @@ describe('M5 codegen', () => {
     expect(r.code).toContain('cad.compound({ members: [A, B] })');
   });
 
-  it('emits Pad + Pocket as real cad.extrude / cad.subtract when sketch contours are wired', () => {
+  it('emits Pad + Pocket as real cad.extrude / cut boolean when sketch contours are wired', () => {
     const doc: FcstdDocument = {
       objects: [
         simpleObj('Sketcher::SketchObject', 'Sketch', {}),
@@ -1065,7 +1065,8 @@ describe('M5 codegen', () => {
     // both sketches become faces; Pad extrudes, Pocket extrudes+cuts
     expect(r.code).toContain('cad.profile');
     expect(r.code).toContain('cad.extrude');
-    expect(r.code).toContain('cad.subtract');
+    // 055（2026-12-23）：Pocket 的 cut 带 clearance:0，渲染成 cad.boolean(...,'cut',...)
+    expect(r.code).toContain('cad.boolean');
     expect(r.code).not.toContain('cad.fai_extrude');
   });
 
@@ -1165,10 +1166,11 @@ describe('M5 codegen', () => {
     // (b) the feature's own subtract consumes the placed cut (tool retargeted);
     //     pocketCut always carries the coincident-contact fuzzy guard (020:
     //     coplanar tool/base walls leave zero-thickness sliver faces otherwise)
-    expect(r.code).toMatch(/cad\.subtract\(Pad, Pocket__place, \{ fuzzyValue: 0\.000001 \}\)/);
+    //     055（2026-12-23）：带 clearance:0 的减性 cut 渲染降级为 cad.boolean(...)
+    expect(r.code).toMatch(/cad\.boolean\(\[Pad\], \[Pocket__place\], "cut", \{ fuzzyValue: 0\.000001, clearance: 0 \}\)/);
     // (c) the placed cut is declared BEFORE the subtract (no forward ref)
     const placeIdx = r.code.indexOf('cad.place(Pocket_cut');
-    const subIdx = r.code.indexOf('cad.subtract(Pad, Pocket__place');
+    const subIdx = r.code.indexOf('cad.boolean([Pad], [Pocket__place]');
     expect(placeIdx).toBeGreaterThanOrEqual(0);
     expect(subIdx).toBeGreaterThan(placeIdx);
     // and the placed var resolves to the sketch placement, not the origin

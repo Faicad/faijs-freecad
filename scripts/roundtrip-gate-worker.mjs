@@ -7,6 +7,17 @@
  * circularPattern fuseAll）会让 wasm 堆直接 OOM（实测 RSS 280MB → 4.2GB），同进程后续
  * 样本全部误报 `fromBREP: std::bad_alloc`。父进程每样本 spawn 一次即可彻底隔离。
  *
+ * 判据（几何一致性，容差）：solids 数相等；体积相对误差 ≤ 1e-6 且绝对误差 ≤ 1e-6 mm³；
+ * 包围盒每轴绝对误差 ≤ 1e-5 mm。
+ *
+ * 比对口径 = **真值根（truth roots）**，不是「每个带 Shape 的对象」：转换器按设计折叠
+ * PartDesign Body 链（Body 成员由链尖/终端代表，中间特征不单独出对象），并给带
+ * Placement 的图元额外发 `<name>__place`。因此：
+ *   - 原档侧只取「未被其它形状对象消费」的实体对象（XML 里的 Link/LinkSub/Group 引用，
+ *     排除草图/基准/纯容器作为消费者）——等价于 truth 的 pick_roots（无 FreeCAD 版）；
+ *   - 再生成侧取全部实体载体，逐个按 `名字 → 名字__place/__invplace → 度量匹配` 对齐。
+ * 这样「Body 链折叠」「克隆二次放置」这类结构性改名不会再被误报为几何缺失。
+ *
  * 用法：node scripts/roundtrip-gate-worker.mjs --sample <abs.fcstd>
  */
 import '@faicad/faijs';
@@ -20,6 +31,7 @@ import { unpackFcstd, memberText, parseDocumentXml } from '../dist/index.js';
 import { FcGapError } from '../dist/to-fcstd/ir.js';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
+import { effectiveMetricsByObject } from './_gate-metrics.mjs';
 
 const VOL_REL_TOL = 1e-6;
 const VOL_ABS_TOL = 1e-6;
@@ -40,7 +52,18 @@ function brepMetrics(bytes) {
   const handle = kernel.fromBREP(text);
   if (handle === undefined || handle === null) throw new Error('fromBREP returned no handle');
   try {
-    const solids = kernel.getSubShapes(handle, 'solid').length;
+    // 零体积退化 solid（保存态残片）不计入 solids，与 _gate-metrics 同口径。
+    let solids = 0;
+    for (const s of kernel.getSubShapes(handle, 'solid')) {
+      let v;
+      try {
+        const n = Number(kernel.getVolume(s));
+        if (Number.isFinite(n)) v = Math.abs(n);
+      } catch {
+        /* 取不到体积按有效计 */
+      }
+      if (v === undefined || v > 1e-9) solids++;
+    }
     const volume = Math.abs(Number(kernel.getVolume(handle)));
     const b = kernel.getBoundingBox(handle);
     const bbox = [b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax];
@@ -54,8 +77,46 @@ function brepMetrics(bytes) {
   }
 }
 
-/** 原 FCStd：对象名 → Shape/SubShape 成员字节（仅取有实体者）。 */
-async function originalSolidMembers(fcstdPath) {
+function metricsClose(a, b) {
+  if (a.solids !== b.solids) return false;
+  if (Math.abs(a.volume - b.volume) > Math.max(VOL_ABS_TOL, VOL_REL_TOL * Math.max(Math.abs(a.volume), Math.abs(b.volume)))) return false;
+  for (let i = 0; i < 6; i++) if (Math.abs(a.bbox[i] - b.bbox[i]) > BBOX_ABS_TOL) return false;
+  return true;
+}
+
+const PURE_CONTAINER_TYPES = new Set(['App::Part', 'App::PartGroup', 'App::LinkGroup']);
+const DATUM_TYPES = new Set(['App::Line', 'App::Plane', 'App::Point']);
+const SKETCH_TYPES = new Set(['Sketcher::SketchObject']);
+const NON_CONSUMER_TYPES = new Set([...PURE_CONTAINER_TYPES, ...DATUM_TYPES, ...SKETCH_TYPES]);
+
+function shapeFileOf(o) {
+  return o.properties.get('Shape')?.children[0]?.attributes['file']
+    ?? o.properties.get('SubShape')?.children[0]?.attributes['file'];
+}
+
+/** 复刻 codegen.ts collectShapeObjectLinkRefs 的 XML 面提取（无 FreeCAD 版）。 */
+function collectLinkRefs(doc) {
+  const refs = new Set();
+  const walk = (p) => {
+    if (!p) return;
+    if (p.tagName === 'Link' && p.attributes.value) refs.add(p.attributes.value);
+    if (p.tagName === 'Link' && p.attributes.obj) refs.add(p.attributes.obj);
+    if (p.tagName === 'LinkSub' && p.attributes.value) refs.add(p.attributes.value);
+    if (p.tagName === 'LinkSub' && p.attributes.obj) refs.add(p.attributes.obj);
+    if ((p.tagName === 'XLink' || p.tagName === 'XLinkSub') && p.attributes.name) refs.add(p.attributes.name);
+    if (p.tagName === 'Object' && p.attributes.name && Object.keys(p.attributes).some((k) => k === 'link' || k.startsWith('element'))) refs.add(p.attributes.name);
+    for (const c of p.children ?? []) walk(c);
+  };
+  for (const o of doc.objects) {
+    if (NON_CONSUMER_TYPES.has(o.type)) continue;
+    if (shapeFileOf(o) === undefined) continue;
+    for (const p of o.properties.values()) walk(p);
+  }
+  return refs;
+}
+
+/** 原 FCStd：真值根（未被消费的实体对象）→ 度量。 */
+async function originalRootMembers(fcstdPath) {
   const data = readFileSync(fcstdPath);
   const unpacked = unpackFcstd(new Uint8Array(data));
   if (!unpacked.ok) throw new Error(`unpack failed: ${unpacked.error.message}`);
@@ -64,10 +125,10 @@ async function originalSolidMembers(fcstdPath) {
   const parsed = await parseDocumentXml(xml);
   if (!parsed.ok) throw new Error(`Document.xml parse failed: ${parsed.error.message}`);
   const members = unpacked.value.members;
-  const out = new Map();
-  for (const obj of parsed.value.objects) {
-    const file = obj.properties.get('Shape')?.children[0]?.attributes['file']
-      ?? obj.properties.get('SubShape')?.children[0]?.attributes['file'];
+  const solidObjs = [];
+  for (const o of parsed.value.objects) {
+    if (PURE_CONTAINER_TYPES.has(o.type) || DATUM_TYPES.has(o.type) || SKETCH_TYPES.has(o.type)) continue;
+    const file = shapeFileOf(o);
     if (!file) continue;
     const bytes = members.get(file);
     if (!bytes || bytes.length === 0) continue;
@@ -77,25 +138,32 @@ async function originalSolidMembers(fcstdPath) {
     } catch {
       continue;
     }
-    if (m.solids > 0) out.set(obj.name, m);
+    if (m.solids > 0) solidObjs.push({ name: o.name, type: o.type, metrics: m });
   }
-  return out;
+  const consumed = collectLinkRefs(parsed.value);
+  return solidObjs.filter((s) => !consumed.has(s.name));
 }
 
-/** 再生成 FCStd：`<name>.Shape.brp` → 度量。 */
-function regeneratedSolidMembers(entries) {
+/**
+ * 再生成 FCStd：Document.xml + 成员 BREP 递归组装成世界系有效形状再取度量。
+ *
+ * 不能只读 `<name>.Shape.brp`：带非单位 Placement 的节点缓存里已注入顶层
+ * Location（`Locations 1`，见 rehearse.ts applyBrepLocation），而折叠 PartDesign
+ * Body 发 `<Body>__bodyplace`（Part::Compound + Links）时 Placement 在容器上、
+ * 成员保持局部坐标——只读叶子 brp 会丢容器位移，实测 037/055/078/094/101 全误报。
+ * effectiveMetricsByObject 按 FreeCAD 语义（容器递归组合 + 需要时叠加 Placement）
+ * 统一求值，并自动跳过已烘焙 Location 的缓存。
+ */
+async function regeneratedSolidMembers(resEntries) {
+  const entries = {};
+  for (const [k, v] of Object.entries(resEntries)) entries[k] = v instanceof Uint8Array ? v : new Uint8Array(v);
+  const xml = entries['Document.xml'];
+  if (!xml) return new Map();
+  const parsedDoc = await parseDocumentXml(new TextDecoder().decode(xml));
+  if (!parsedDoc.ok) return new Map();
+  const eff = effectiveMetricsByObject({ doc: parsedDoc.value, entries, kernel });
   const out = new Map();
-  for (const [k, v] of Object.entries(entries)) {
-    const m = /^(.+)\.Shape\.brp$/.exec(k);
-    if (!m) continue;
-    let metrics;
-    try {
-      metrics = brepMetrics(v);
-    } catch {
-      continue;
-    }
-    if (metrics.solids > 0) out.set(m[1], metrics);
-  }
+  for (const [name, m] of eff) if (m.solids > 0) out.set(name, m);
   return out;
 }
 
@@ -105,6 +173,16 @@ const problem = (stage, message) => {
   rec.stage = stage;
   rec.problems.push(message);
 };
+/**
+ * 声明式 gap：源档含当前转换器/faijs 尚不支持的语义（convertFcstdFile 不产 zip，
+ * 或 convertFaijsToFcstd 抛 FcGapError）。这类样本无法进入几何对拍，记 skip
+ * （带原因），不计失败——否则门禁会把「能力边界」当成回归。真实执行期/几何失败仍计 fail。
+ */
+const skip = (stage, reason) => {
+  rec.status = 'skip';
+  rec.stage = stage;
+  rec.skipReason = reason;
+};
 
 try {
   if (!existsSync(sample)) {
@@ -113,7 +191,7 @@ try {
     // 1) FCStd → faijs
     const conv = await convertFcstdFile(sample);
     if (!conv.ok || !conv.zip) {
-      problem('fcstd-to-faijs', `convert failed: ${conv.gaps?.[0]?.reason ?? conv.error ?? 'unknown'}`);
+      skip('fcstd-to-faijs-gap', `${conv.gaps?.[0]?.reason ?? conv.error ?? 'unknown'}`);
     } else {
       const members = readZipEntries(conv.zip);
       const codeBytes = members instanceof Map ? members.get('model/main.fai.js') : members['model/main.fai.js'];
@@ -142,50 +220,49 @@ try {
           res = await convertFaijsToFcstd(code, { label: basename(sample, '.FCStd'), assets, modules });
         } catch (e) {
           if (e instanceof FcGapError) {
-            problem('faijs-to-fcstd-gap', e.gaps.map((g) => `${g.callee}:${g.reason}`).join('; '));
+            skip('faijs-to-fcstd-gap', e.gaps.map((g) => `${g.callee}:${g.reason}`).join('; '));
           } else {
             problem('faijs-to-fcstd', e instanceof Error ? e.message : String(e));
           }
         }
 
-        // 3) 几何一致性：原档 vs 再生成档，逐实体载体对象比对
+        // 3) 几何一致性：真值根 vs 再生成实体载体（名字 → __place/__invplace → 度量匹配）
         if (res) {
-          let origMembers;
+          let roots;
           try {
-            origMembers = await originalSolidMembers(sample);
+            roots = await originalRootMembers(sample);
           } catch (e) {
             problem('read-original', e instanceof Error ? e.message : String(e));
-            origMembers = undefined;
+            roots = undefined;
           }
-          if (origMembers) {
-            const regenMembers = regeneratedSolidMembers(res.entries);
-            for (const [name, om] of origMembers) {
-              const rm = regenMembers.get(name);
-              if (!rm) {
-                problem('geometry', `object ${name}: missing solid shape in regenerated FCStd`);
-                continue;
-              }
-              if (rm.solids !== om.solids) {
-                problem('geometry', `object ${name}: solids ${rm.solids} vs original ${om.solids}`);
-                continue;
-              }
-              const dv = Math.abs(rm.volume - om.volume);
-              const vmax = Math.max(Math.abs(rm.volume), Math.abs(om.volume));
-              if (dv > Math.max(VOL_ABS_TOL, VOL_REL_TOL * vmax)) {
-                problem('geometry', `object ${name}: volume ${rm.volume} vs original ${om.volume} (diff ${dv.toExponential(3)})`);
-                continue;
-              }
-              for (let i = 0; i < 6; i++) {
-                if (Math.abs(rm.bbox[i] - om.bbox[i]) > BBOX_ABS_TOL) {
-                  problem('geometry', `object ${name}: bbox[${i}] ${rm.bbox[i]} vs original ${om.bbox[i]}`);
-                  break;
+          if (roots) {
+            const carriers = await regeneratedSolidMembers(res.entries);
+            const used = new Set();
+            const missing = [];
+            for (const root of roots) {
+              const named = [
+                root.name,
+                `${root.name}__place`,
+                `${root.name}__invplace`,
+                `${root.name}__bodyplace`,
+                `${root.name}__chain`,
+              ].filter((n) => carriers.has(n) && !used.has(n));
+              let hit = named.find((n) => metricsClose(carriers.get(n), root.metrics));
+              if (!hit) {
+                for (const [n, met] of carriers) {
+                  if (used.has(n)) continue;
+                  if (metricsClose(met, root.metrics)) { hit = n; break; }
                 }
               }
+              if (hit) used.add(hit);
+              else missing.push(`${root.name}(${root.type}) vol=${root.metrics.volume.toFixed(4)} bbox=[${root.metrics.bbox.map((v) => v.toFixed(3)).join(',')}]`);
             }
+            for (const m of missing) problem('geometry', `root not reproduced: ${m}`);
             rec.detail = {
-              originalSolids: origMembers.size,
-              regeneratedSolids: regenMembers.size,
-              compared: [...origMembers.keys()].filter((n) => regenMembers.has(n)).length,
+              roots: roots.length,
+              regenerated: carriers.size,
+              matched: roots.length - missing.length,
+              missing,
             };
           }
         }

@@ -35,6 +35,32 @@ const DEG_TO_RAD = Math.PI / 180;
  */
 const POCKET_PRISM_FUZZY = 1e-6;
 
+/**
+ * PartDesign 减性特征 cut 的 `clearance`（mm）：0 = 显式关闭贴面自动外扩。
+ *
+ * faijs core 的 coincident-cut guard（COINCIDENT_EPS=0.01）判据是
+ * `|tMax - bMin| < eps` / `|tMin - bMax| < eps`——只看「刀体某极端面与基体**相对**
+ * 面的距离」，**不区分刀体是否已侵入基体**。刀体厚度 ≤ eps 且与基体某面贴齐时
+ * （055：Pocket Length=0.01 恰等于 eps，刀体 y∈[0,0.01]、基体 y∈[0,0.8]），正常的
+ * 「浅切入」被误判成「刀体在基体外」，guard 在刀体上多补 0.01mm 薄壳 → 多切一层
+ * （Body003 体积 2339.1068 → 2338.4992、solids 1 → 2）。core 已在 0.53 修此判据
+ * （补 `tMax <= bMin + OUTSIDE_EPS` 的外侧条件），本仓依赖的 0.52 线没有该修复。
+ *
+ * FreeCAD 的 PartDesign 减性特征刀体与基体必然真实相交（零体积切除在 FC 侧不是
+ * 有效特征），guard 在这是纯误伤；关掉即逐位复现真值。`cad.subtract` 把 eps 硬编码
+ * 在 api/boolean.js 里且**不支持** clearance 选项，只有 `cad.boolean('cut', { clearance })`
+ * 支持——故 M5 见到带 `clearance` 的 subtract 调用时降级渲染成后者。
+ *
+ * 只给 PartDesign 减性特征用；`Part::Cut` 这类通用布尔保留默认 guard（它可能真的
+ * 遇到完全在基体外的刀体）。
+ */
+export const PD_CUT_CLEARANCE = 0;
+
+/** PartDesign 减性 cut 的 params：在 extra（如 fuzzyValue）之上强制 `clearance: 0`。 */
+export function pdCutParams(extra?: Record<string, unknown>): Record<string, unknown> {
+  return { ...(extra ?? {}), clearance: PD_CUT_CLEARANCE };
+}
+
 
 /**
  * One cad-op call in the M4 call plan (lowered to .fai.js by M5).
@@ -500,6 +526,11 @@ export function isSubtractiveFeatureType(type: string): boolean {
     case 'PartDesign::Thread':
     case 'PartDesign::SubtractiveLoft':
     case 'PartDesign::SubtractivePipe':
+    // 083（2026-12-23，fixtures/library）：SubtractiveHelix 曾被当加性原件——
+    // PolarPattern 直接把「减去之后的累积体」当刀体旋转并 union，既叠两遍
+    // 切除又把阵列结果 fuse 回基体，Body 体积 7516.78 vs 真值 5621.33。
+    // 它与 Pocket/Groove 同为减性特征：阵列源取 AddSubShape 刀体，再从累积体减。
+    // falls through
     case 'PartDesign::SubtractiveHelix':
     case 'Part::Cut':
       return true;
@@ -1870,7 +1901,7 @@ if (type === 'PartDesign::Hole' && !out.some((p) => p.prelude)) {
       name, type, additive: false, toolVar,
       prelude: [
         { out: baseVar, op: 'cad.import_brep', source: obj.name, inputs: [], params: { asset: strip(baseAssetFile) } },
-        { out: toolVar, op: 'cad.subtract', source: obj.name, inputs: [baseVar, holeVar], params: {} },
+        { out: toolVar, op: 'cad.subtract', source: obj.name, inputs: [baseVar, holeVar], params: pdCutParams() },
       ],
     });
     continue;
@@ -1941,7 +1972,7 @@ function emitPatternCalls(
     const nv = last ? out : `${out}__acc${i}`;
     calls.push({
       out: nv, op: o.additive ? 'cad.union' : 'cad.subtract', source: obj.name,
-      inputs: [acc, inst], params: {},
+      inputs: [acc, inst], params: o.additive ? {} : pdCutParams(),
     });
     acc = nv;
   });
@@ -2239,7 +2270,8 @@ export function translateObject(
                 out: outVar, op: 'cad.subtract', source: obj.name, inputs: [curVar, toolVar],
                 // faijs core 布尔静默退化缓解（见 POCKET_PRISM_FUZZY）：合法实体减完全
                 // 内部刀体时会返回零体积壳且不告警；显式 fuzzyValue 走 BOP Fuzzy 得到精确几何。
-                params: { fuzzyValue: POCKET_PRISM_FUZZY },
+                // clearance:0（见 PD_CUT_CLEARANCE）另关贴面自动外扩，避免薄刀体贴面被多切一层。
+                params: pdCutParams({ fuzzyValue: POCKET_PRISM_FUZZY }),
               },
             );
             curVar = outVar;
@@ -3544,7 +3576,9 @@ export function translateObject(
         // 壁重合），普通 BOP 会留下零厚 sliver 面——020 实测多出 4 个 7.92 mm²
         // 面（面数 15→24，面积 +63.36），体积却正确；显式 fuzzyValue 走 BOP Fuzzy
         // 后几何与真值逐位一致（worst 6.7e-9）。全 Pocket 统一加，避免按文档硬编码。
-        params: { fuzzyValue: POCKET_PRISM_FUZZY },
+        // clearance:0（见 PD_CUT_CLEARANCE）另关贴面自动外扩：薄刀体与基体表面贴齐时
+        // guard 会误判成「刀在体外」而多补 0.01mm 薄壳（055 Body003）。
+        params: pdCutParams({ fuzzyValue: POCKET_PRISM_FUZZY }),
         ...((explicitBaseVar ?? supportBaseVar) !== undefined
           ? { chainBaseRef: explicitBaseVar ?? supportBaseVar }
           : {}),
@@ -4154,7 +4188,12 @@ export function translateObject(
             // FC 的 Angle 是度，脚本面 0.51 起是弧度；at → axisPoint。
             params: { axis: reversedAxis(gLocalAxes.axis, obj), axisPoint: gLocalAxes.at, angle: gAngleDeg * DEG_TO_RAD },
           },
-          { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, grooveVar], params: {} },
+          // 083（2026-12-23，fixtures/library）：Groove 的刀体是「两支分离锥体」
+          // （轮廓草图在 z=0 与 z=150 各有一个三角形），普通 subtract 的结果通不过
+          // 内核 isValid 校验（invalid-shape）；显式 fuzzyValue 走 BOP Fuzzy 后
+          // 逐位复现真值（5621.332202，bbox 一致）。与 Pocket 的 POCKET_PRISM_FUZZY 同源。
+          // clearance:0（见 PD_CUT_CLEARANCE）：同为 PartDesign 减性 cut，关掉贴面自动外扩。
+          { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, grooveVar], params: pdCutParams({ fuzzyValue: POCKET_PRISM_FUZZY }) },
         ],
       };
     }

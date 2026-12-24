@@ -115,6 +115,7 @@ console.log(`parity gate: corpus=${corpus} list=${allFlag ? '(--all)' : onlyArg}
 const results = [];
 let pass = 0;
 let fail = 0;
+let skip = 0;
 
 /** 子进程 stdout 里解析最后一条结果 JSON；拿不到就如实报 worker 失败（含 stderr 尾部）。 */
 function runWorker(target) {
@@ -154,9 +155,12 @@ for (const target of targets) {
   rec.rel = target.rel;
   results.push(rec);
   if (rec.status === 'pass') pass++;
+  else if (rec.status === 'skip') skip++;
   else fail++;
-  const tag = rec.status === 'pass' ? 'PASS' : `FAIL(${rec.stage})`;
-  const firstProblem = rec.problems?.length ? ` :: ${rec.problems[0]}` : '';
+  const tag = rec.status === 'pass' ? 'PASS' : rec.status === 'skip' ? `SKIP(${rec.stage})` : `FAIL(${rec.stage})`;
+  const firstProblem = rec.status === 'skip'
+    ? ` :: ${rec.skipReason ?? ''}`
+    : rec.problems?.length ? ` :: ${rec.problems[0]}` : '';
   console.log(`[${index}/${targets.length}]${shardLabel} ${tag} ${target.rel}${firstProblem}`);
 }
 
@@ -168,10 +172,12 @@ const summary = {
   total: targets.length,
   pass,
   fail,
+  skip,
   volRelTol: VOL_REL_TOL,
   volAbsTol: VOL_ABS_TOL,
   bboxAbsTol: BBOX_ABS_TOL,
   failed: results.filter((r) => r.status === 'fail'),
+  skipped: results.filter((r) => r.status === 'skip').map((r) => ({ rel: r.rel, stage: r.stage, reason: r.skipReason })),
   results,
 };
 const rp = resolve(reportPath);
@@ -182,7 +188,9 @@ console.log(JSON.stringify({
   total: summary.total,
   pass: summary.pass,
   fail: summary.fail,
+  skip: summary.skip,
   failed: summary.failed.map((r) => ({ rel: r.rel, stage: r.stage, problems: r.problems.slice(0, 3) })),
+  skipped: summary.skipped,
   report: rp,
 }, null, 2));
 process.exit(fail === 0 ? 0 : 1);

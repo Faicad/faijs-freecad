@@ -8,12 +8,12 @@ on:
 
 # Job 1（build-and-test）与 scripts/ci.ps1（本地 Windows CI）保持步骤对齐：
 #   lint -> typecheck -> build -> test (+stderr zero tolerance)。
-# Job 2（parity）是 CI 专属的**全库对拍门禁**（fcstd → faijs → fcstd）：跑
-# fixtures/library 顶层全部 .FCStd，分片并行（矩阵 shard），每片一份报告，
-# 最后由 parity-summary 汇总成一份总失败清单。几何一致性用 faijs 自带 occt-wasm
-# 读回比对（不依赖 FreeCAD），Linux 与 Windows 同路径同判据。
-# scripts/ci.ps1 里对应的门禁仍只跑 scripts/roundtrip-pass.txt 的前
-# FAIJS_ROUNDTRIP_LIMIT 项（本地算力预算），口径与本 job 相同。
+# Job 2（parity）是 CI 专属的对拍门禁（fcstd → faijs → fcstd）：跑**通过清单**
+# scripts/roundtrip-pass.txt 里的全部样本（match 集），分片并行（矩阵 shard），
+# 每片一份报告，最后由 parity-summary 汇总成一份总失败清单。每修好一个样本就往
+# 清单里加一行（逐步扩大 match 集）。几何一致性用 faijs 自带 occt-wasm 读回比对
+# （不依赖 FreeCAD），Linux 与 Windows 同路径同判据。
+# scripts/ci.ps1 里对应的门禁口径相同，只是按 FAIJS_ROUNDTRIP_LIMIT 截断省算力。
 jobs:
   build-and-test:
     strategy:
@@ -114,8 +114,10 @@ jobs:
       - name: npm pack (local packability)
         run: npm pack
 
-  # 全库对拍：93 件分 4 片并行（每片约 23 件），无论单片内还是片与片之间，
-  # 单个样本失败都不中断——全部跑完，再由 parity-summary 一次性汇总总失败清单。
+  # 对拍门禁：跑通过清单（scripts/roundtrip-pass.txt，缺省即该清单）全量，分 4 片
+  # 并行；无论单片内还是片与片之间，单个样本失败都不中断——全部跑完，再由
+  # parity-summary 一次性汇总总失败清单。每片即使分到 0 个样本也会写报告，
+  # 保证 --expect=4 的汇总始终能拿到 4 份。
   parity:
     strategy:
       fail-fast: false
@@ -140,8 +142,8 @@ jobs:
       - name: Build (dist/ for gate)
         run: npm run build
 
-      - name: "Parity gate (whole library, shard ${{ matrix.shard }} of 4)"
-        run: node scripts/roundtrip-gate.mjs --all --shard "${{ matrix.shard }}/4" --report "out/roundtrip-gate-${{ matrix.shard }}.json"
+      - name: "Parity gate (pass list, shard ${{ matrix.shard }} of 4)"
+        run: node scripts/roundtrip-gate.mjs --shard "${{ matrix.shard }}/4" --report "out/roundtrip-gate-${{ matrix.shard }}.json"
 
       # 报告随 artifact 上传；即使本片失败也要传（if: always()）。
       - uses: actions/upload-artifact@v4

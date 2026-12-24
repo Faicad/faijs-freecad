@@ -51,6 +51,9 @@ export interface ExternalGeoResult {
   failures: { obj: string; sub: string; reason: string }[];
 }
 
+/** Per-link alternative candidates returned by {@link resolveExternalAlternatives}. */
+export type ExternalAlternatives = Map<number, ExternalLink[]>;
+
 /** Quaternion (x,y,z,w) inverse-rotate + translate into sketch-local frame. */
 function makeInverseTransformer(q: [number, number, number, number], p: [number, number, number]) {
   const n = Math.hypot(q[0], q[1], q[2], q[3]);
@@ -327,6 +330,145 @@ export async function resolveExternalGeometry(
     } else failures.push({ obj, sub, reason: 'degenerate polyline' });
   }
   return { links, failures };
+}
+
+/**
+ * Stale-source alternative candidates for external-geometry links.
+ *
+ * MOTIVATION (019, 2026-12-24): a FCStd can store an ExternalGeometry link whose
+ * named sub-element no longer matches the geometry the sketch constraints were
+ * built against — the source feature's frozen `.brp` was rewritten by a later
+ * feature while the link still names the old edge. Resolving `Pad.Edge4`
+ * against the stale shape yields the WRONG edge; the solver then reports
+ * `conflicting` and the sketch dies with `E_SKETCHC_CONFLICTING`.
+ *
+ * Rather than trusting the ordinal blindly, this enumerates every edge of the
+ * SAME source object (projected into the sketch frame, same projection as
+ * {@link resolveExternalGeometry}) and returns them as ranked alternatives,
+ * excluding the already-chosen polyline. The caller performs a coordinate-descent
+ * search over the per-link candidate sets and keeps the combination that makes
+ * the sketch converge with the smallest drift (see convert.ts). Cap per link at
+ * {@link EXT_ALT_LIMIT} to keep the search bounded.
+ *
+ * Only `EdgeN` links participate: `VertexN` links have a unique position, and
+ * `FaceN` links already project their whole boundary. Links whose source shape
+ * cannot be loaded get no entry.
+ */
+export const EXT_ALT_LIMIT = 24;
+
+/** Polyline identity used to drop the already-selected edge and exact duplicates. */
+function extPolyKey(pl: [number, number][]): string {
+  if (pl.length === 0) return '';
+  const [x, y] = pl[0]!;
+  // quantize the start point: projection noise is ~1e-7, distinct edges differ
+  // by far more; the point count breaks ties between parallel edges.
+  return `${Math.round(x * 1e6)},${Math.round(y * 1e6)}:${pl.length}`;
+}
+
+export async function resolveExternalAlternatives(
+  externalGeoProp: FcstdProperty | undefined,
+  doc: FcstdDocument,
+  archive: FcstdArchive,
+  sketchPlacement: FcstdProperty | undefined,
+  chosen: ExternalLink[],
+): Promise<ExternalAlternatives> {
+  const out: ExternalAlternatives = new Map();
+  const listEl = externalGeoProp?.children[0];
+  if (!listEl || chosen.length === 0) return out;
+
+  const skPl = placementOf({ name: '', type: '', properties: new Map([['Placement', sketchPlacement ?? { name: 'Placement', type: '', tagName: 'Property', children: [], valueXml: '', valueText: '', attributes: {} } as FcstdProperty]]) as never });
+  const toLocal = makeInverseTransformer(skPl.q, skPl.p);
+
+  const kernel: {
+    fromBREP: (s: string) => unknown;
+    wireframe: (s: unknown, deflection: number) => { points: Float32Array; edgeGroups: Int32Array | number[] };
+    release: (s: unknown) => void;
+  } = (await initOcctWasm()) as never;
+
+  const shapeCache = new Map<string, unknown>();
+  const shapeOf = (objName: string): unknown => {
+    if (shapeCache.has(objName)) return shapeCache.get(objName);
+    const src = doc.objects.find((o) => o.name === objName);
+    const brpFile = src ? shapeBrpFile(src) : undefined;
+    const brp = brpFile ? memberText(archive, brpFile) : undefined;
+    let shape: unknown;
+    if (brp) {
+      try {
+        shape = kernel.fromBREP(brp);
+      } catch {
+        shape = undefined;
+      }
+    }
+    shapeCache.set(objName, shape);
+    return shape;
+  };
+
+  const wfCache = new Map<string, { points: Float32Array; edgeGroups: Int32Array | number[] } | undefined>();
+  const wireframeOf = (objName: string) => {
+    if (wfCache.has(objName)) return wfCache.get(objName);
+    const shape = shapeOf(objName);
+    let wf: { points: Float32Array; edgeGroups: Int32Array | number[] } | undefined;
+    if (shape) {
+      try {
+        wf = kernel.wireframe(shape, 0.01);
+      } catch {
+        wf = undefined;
+      }
+    }
+    wfCache.set(objName, wf);
+    return wf;
+  };
+
+  // Same projection as resolveExternalGeometry: sketch-local 2D, consecutive
+  // duplicates dropped (perpendicular edges collapse to a point).
+  const wfPolylines = (
+    wf: { points: Float32Array; edgeGroups: Int32Array | number[] },
+  ): [number, number][][] => {
+    const polys: [number, number][][] = [];
+    const groups = wf.edgeGroups.length / 3;
+    for (let idx = 0; idx < groups; idx++) {
+      const g0 = wf.edgeGroups[idx * 3]!;
+      const g1 = wf.edgeGroups[idx * 3 + 1]!;
+      if (g0 === undefined || g1 === undefined) continue;
+      const n = Math.floor(g1 / 3);
+      const polyline: [number, number][] = [];
+      for (let p = 0; p < n; p++) {
+        const w: [number, number, number] = [
+          wf.points[g0 + p * 3]!, wf.points[g0 + p * 3 + 1]!, wf.points[g0 + p * 3 + 2]!,
+        ];
+        const l = toLocal(w);
+        polyline.push([l[0], l[1]]);
+      }
+      const deduped = polyline.filter(
+        (pt, i) => i === 0 || Math.hypot(pt[0] - polyline[i - 1]![0], pt[1] - polyline[i - 1]![1]) > 1e-9,
+      );
+      if (deduped.length >= 2) polys.push(deduped);
+    }
+    return polys;
+  };
+
+  for (const link of chosen) {
+    const m = /^Edge(\d+)$/.exec(link.sub);
+    if (!m) continue; // Vertex/Face links: no alternative enumeration
+    const shape = shapeOf(link.obj);
+    if (!shape) continue;
+    const wf = wireframeOf(link.obj);
+    if (!wf) continue;
+    const chosenKey = extPolyKey(link.polyline);
+    const seen = new Set<string>(chosenKey);
+    const cands: ExternalLink[] = [];
+    for (const pl of wfPolylines(wf)) {
+      const key = extPolyKey(pl);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cands.push({ obj: link.obj, sub: link.sub, linkIndex: link.linkIndex, polyline: pl });
+      if (cands.length >= EXT_ALT_LIMIT) break;
+    }
+    if (cands.length > 0) out.set(link.linkIndex, cands);
+  }
+  // kernel shapes are process-lifetime cached elsewhere; release what we opened
+  for (const s of shapeCache.values()) if (s) kernel.release(s);
+  return out;
 }
 
 /**

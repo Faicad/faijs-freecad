@@ -21,7 +21,10 @@ describe('S5 007: Hole 阵列刀体由 BaseFeature.Shape - Hole.Shape 还原', (
     expect(body).toContain('let Hole = cad.import_brep({ asset: "Hole.Shape" });');
     expect(body).toContain('let PolarPattern__holebase0 = cad.import_brep({ asset: "Fillet.Shape" });');
     expect(body).toContain('Hole.keep();');
-    expect(body).toContain('let PolarPattern__tool0 = cad.subtract(PolarPattern__holebase0, Hole);');
-    expect(body).toContain('let PolarPattern = cad.subtract(Hole, PolarPattern__inst0);');
+    // 055（2026-12-23）：PartDesign 减性 cut 带 `clearance: 0`，渲染降级为
+    // cad.boolean(...,'cut',{...}) —— cad.subtract 把 COINCIDENT_EPS 硬编码且
+    // 不支持 clearance，薄刀体贴面会被自动外扩 ε 多切一层（Body003 实测）。
+    expect(body).toContain('let PolarPattern__tool0 = cad.boolean([PolarPattern__holebase0], [Hole], "cut", { clearance: 0 });');
+    expect(body).toContain('let PolarPattern = cad.boolean([Hole], [PolarPattern__inst0], "cut", { clearance: 0 });');
   });
 });

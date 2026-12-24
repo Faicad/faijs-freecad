@@ -19,7 +19,7 @@ import type { EdgeOrdinalRemap } from './edge-remap.js';
 import {
   translateObject, isJsExpr, jsExpr, BODY_CHAIN_BASE,
   LINK_INPUT_PROPS, LINK_LIST_INPUT_PROPS, prepareContoursForEmission,
-  collectLinkValues, isSubtractiveFeatureType,
+  collectLinkValues, isSubtractiveFeatureType, pdCutParams,
 } from './feature-translate.js';
 import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { LeafParam } from './params.js';
@@ -1362,7 +1362,9 @@ export function generateModel(
           chainVar.set(body, featureVar);
         } else if (isSubtractive) {
           const nv = emitVar(`${body}__chain`);
-          calls.push({ out: nv, op: 'cad.subtract', source: name, inputs: [prev, featureVar], params: {} });
+          // PD_CUT_CLEARANCE：PartDesign 减性链折叠同样是「真实相交的刀体」，
+          // 关掉贴面自动外扩（见 feature-translate.ts 的说明）。
+          calls.push({ out: nv, op: 'cad.subtract', source: name, inputs: [prev, featureVar], params: pdCutParams() });
           chainVar.set(body, nv);
         } else if (chainBaseAsset.has(body) && verdict.calls.some((c) => c.inputs?.includes(prev))) {
           // F 组（2026-10-03）：the chain base is a non-solid import_brep asset
@@ -2702,7 +2704,7 @@ export function generateModel(
         }
       }
       const id = `s${lines.length - 2 - mainParams.length}`;
-      lines.push(`let ${c.out} = ${c.op}(${renderArgs(c)}); // ${id} ${c.source}`);
+      lines.push(`let ${c.out} = ${renderCadCall(c)}; // ${id} ${c.source}`);
     }
     for (const l of rootPrelude) lines.push(l);
     if (productMembers.length > 1) {
@@ -2816,7 +2818,7 @@ function lowerBody(
       continue;
     }
     const id = `s${lines.length - idBase - plines.length}`;
-    lines.push(`let ${call.out} = ${call.op}(${renderArgs(call)}); // ${id} ${call.source}`);
+    lines.push(`let ${call.out} = ${renderCadCall(call)}; // ${id} ${call.source}`);
   }
   return lines.join('\n') + '\n';
 }
@@ -3124,8 +3126,7 @@ function lower(
       }
     }
     const id = `s${lines.length - 2 - plines.length}`; // statement id sN
-    const args = renderArgs(call);
-    lines.push(`let ${call.out} = ${call.op}(${args}); // ${id} ${call.source}`);
+    lines.push(`let ${call.out} = ${renderCadCall(call)}; // ${id} ${call.source}`);
   }
   // final shape: union of root calls that nobody consumes; faijs scripts
   // end with the output-producing statement (no return, per fixtures).
@@ -3359,6 +3360,30 @@ function containsJsExpr(v: unknown): boolean {
   if (Array.isArray(v)) return v.some(containsJsExpr);
   if (v && typeof v === 'object') return Object.values(v as Record<string, unknown>).some(containsJsExpr);
   return false;
+}
+
+/**
+ * 渲染一条调用为 `.fai.js` 表达式。
+ *
+ * `cad.subtract` 带 `params.clearance` 时降级为
+ * `cad.boolean([base], [tool], "cut", { clearance, ... })`：`cad.subtract` 把
+ * COINCIDENT_EPS 硬编码在 faijs api/boolean.js 里且**不支持** clearance 选项，
+ * 只有 `cad.boolean('cut', { clearance })` 能显式关闭贴面自动外扩。详见
+ * feature-translate.ts 的 PD_CUT_CLEARANCE（055 Body003 薄刀体贴面被多切一层）。
+ */
+function renderCadCall(c: CadCall): string {
+  const params = c.params ?? {};
+  if (c.op === 'cad.subtract' && params.clearance !== undefined) {
+    const [base, tool] = c.inputs;
+    if (base !== undefined && tool !== undefined) {
+      const { clearance, ...rest } = params;
+      const named = Object.entries(rest).filter(([, v]) => v !== undefined)
+        .map(([k, v]) => `${k}: ${renderValue(v)}`);
+      named.push(`clearance: ${renderValue(clearance)}`);
+      return `cad.boolean([${base}], [${tool}], "cut", { ${named.join(', ')} })`;
+    }
+  }
+  return `${c.op}(${renderArgs(c)})`;
 }
 
 function renderArgs(call: CadCall): string {

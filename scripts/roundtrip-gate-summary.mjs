@@ -30,7 +30,9 @@ if (paths.length === 0) {
 let total = 0;
 let pass = 0;
 let fail = 0;
+let skip = 0;
 const failures = [];
+const skipped = [];
 const problems = [];
 const shardsSeen = new Set();
 
@@ -49,10 +51,14 @@ for (const p of paths) {
   total += json.total ?? 0;
   pass += json.pass ?? 0;
   fail += json.fail ?? 0;
+  skip += json.skip ?? 0;
   for (const f of json.failed ?? []) {
     failures.push({ shard: tag, rel: f.rel, stage: f.stage, problems: (f.problems ?? []).slice(0, 3) });
   }
-  console.log(`[shard ${tag}] total=${json.total} pass=${json.pass} fail=${json.fail}`);
+  for (const s of json.skipped ?? []) {
+    skipped.push({ shard: tag, rel: s.rel, stage: s.stage, reason: s.reason });
+  }
+  console.log(`[shard ${tag}] total=${json.total} pass=${json.pass} fail=${json.fail} skip=${json.skip ?? 0}`);
 }
 
 if (expect > 0) {
@@ -61,7 +67,12 @@ if (expect > 0) {
   }
 }
 
-console.log(`TOTAL samples=${total} pass=${pass} fail=${fail}`);
+console.log(`TOTAL samples=${total} pass=${pass} fail=${fail} skip=${skip}`);
+
+if (skipped.length > 0) {
+  console.log('SKIPPED (declarative gaps — unsupported semantics, not regressions):');
+  for (const s of skipped) console.log(`  - [shard ${s.shard}] ${s.rel} (${s.stage}): ${s.reason}`);
+}
 
 if (problems.length > 0) {
   console.log('REPORT PROBLEMS:');

@@ -21,12 +21,15 @@
  */
 import { readFileSync } from 'node:fs';
 import { unpackFcstd, memberText, brpEmbeddedLocation, brpHasFaces, FCSTD_UNPACK_LIMITS } from './unpack.js';
+import type { FcstdArchive } from './unpack.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
-import { parseDocumentXml, type FcstdObject } from './document.js';
+import { parseDocumentXml, type FcstdObject, type FcstdDocument, type FcstdProperty } from './document.js';
 import { parseSketchObject } from './sketch-parse.js';
+import type { ParsedSketchGeom, ParsedSketchWithMeta } from './sketch-parse.js';
 import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { classifySketch } from '@faicad/faijs/sketch';
-import { resolveExternalGeometry, resolveMirrorPlaneFace, shapeBrpFile } from './external-geo.js';
+import { resolveExternalGeometry, resolveExternalAlternatives, resolveMirrorPlaneFace, shapeBrpFile } from './external-geo.js';
+import type { ExternalLink } from './external-geo.js';
 import { computeEdgeOrdinalRemap, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
 import { checkProductViability, countBrepTopology, type ModelKind } from './product-viability.js';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
@@ -77,6 +80,97 @@ function brepAssetKey(file: string): string {
 
 /** V2 tolerance: solver must reproduce stored geometry (single source). */
 export const SKETCH_T1 = 1e-6;
+
+type SketchSolver = Awaited<ReturnType<typeof createNodePlanegcsSolver>>;
+type SketchSolveResult = Awaited<ReturnType<SketchSolver['solve']>>;
+
+/**
+ * Fallback search over external-geometry edge candidates (019, 2026-12-24).
+ *
+ * A sketch can name an external edge whose ordinal no longer matches the frozen
+ * source shape (the source feature was rebuilt by a later feature while the link
+ * kept the old `EdgeN`). Resolving that ordinal gives the wrong curve, so the
+ * direct solve comes back non-converged (`conflicting`) or with a large drift,
+ * and the sketch would die at run time as `E_SKETCHC_CONFLICTING`.
+ *
+ * When the direct solve is not clean, enumerate alternative edges of the SAME
+ * source object (see `resolveExternalAlternatives`) and do a bounded
+ * coordinate-descent search: hold all links at their current best, swap one
+ * link to each candidate, keep any strict drift improvement, and stop at the
+ * first combination that converges within `SKETCH_T1`. The search is capped at
+ * `EXT_SEARCH_TRIALS` evaluations and two passes so worst-case cost stays small;
+ * it only ever replaces the failed mapping with one that actually reproduces
+ * the stored geometry (drift measured against the FCStd sketch itself).
+ *
+ * Returns undefined when no alternative beats the direct solve — the caller then
+ * keeps the original behaviour (and its verdict).
+ */
+const EXT_SEARCH_TRIALS = 256;
+const EXT_SEARCH_PASSES = 2;
+
+async function improveExternalMapping(args: {
+  externalGeoProp: FcstdProperty | undefined;
+  doc: FcstdDocument;
+  archive: FcstdArchive;
+  placement: FcstdProperty | undefined;
+  usable: ExternalLink[];
+  geoms: ParsedSketchGeom[];
+  drivingConstraints: ParsedSketchWithMeta['constraints'];
+  solver: SketchSolver;
+}): Promise<{ external: { geoId: number; polyline: [number, number][] }[]; result: SketchSolveResult } | undefined> {
+  const alternatives = await resolveExternalAlternatives(
+    args.externalGeoProp, args.doc, args.archive, args.placement, args.usable,
+  );
+  if (alternatives.size === 0) return undefined;
+
+  const toSlot = (l: ExternalLink) => ({ geoId: -3 - l.linkIndex, polyline: l.polyline });
+  const driftOf = (r: SketchSolveResult | undefined): number => {
+    if (!r || !isOk(r) || !r.value.converged) return Number.POSITIVE_INFINITY;
+    try {
+      return maxPointDistance(r.value.geoms, args.geoms);
+    } catch {
+      return Number.POSITIVE_INFINITY;
+    }
+  };
+  const evaluate = async (links: ExternalLink[]): Promise<SketchSolveResult | undefined> => {
+    try {
+      return await args.solver.solve(args.geoms, args.drivingConstraints, links.map(toSlot));
+    } catch {
+      return undefined;
+    }
+  };
+
+  let current = args.usable;
+  let bestLinks = current;
+  let bestResult = await evaluate(current);
+  let bestDrift = driftOf(bestResult);
+  let trials = 0;
+  // already clean? nothing to do.
+  let improved = bestResult !== undefined && isOk(bestResult) && bestResult.value.converged && bestDrift <= SKETCH_T1;
+
+  for (let pass = 0; pass < EXT_SEARCH_PASSES && !improved; pass++) {
+    for (const [linkIndex, candidates] of alternatives) {
+      for (const cand of candidates) {
+        if (trials >= EXT_SEARCH_TRIALS) break;
+        trials++;
+        const trial = current.map((l) => (l.linkIndex === linkIndex ? cand : l));
+        const res = await evaluate(trial);
+        const d = driftOf(res);
+        if (d < bestDrift) {
+          bestDrift = d;
+          bestLinks = trial;
+          bestResult = res;
+          current = trial;
+          if (d <= SKETCH_T1) { improved = true; break; }
+        }
+      }
+      if (improved || trials >= EXT_SEARCH_TRIALS) break;
+    }
+  }
+
+  if (!improved) return undefined;
+  return { external: bestLinks.map(toSlot), result: bestResult! };
+}
 
 /** Dispositions allowed in a conforming container (C4). */
 export const ALLOWED_DISPOSITIONS = new Set(['translated', 'python-baked', 'preserved-only', 'skipped-empty']);
@@ -227,6 +321,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       continue;
     }
     let external: { geoId: number; polyline: [number, number][] }[] | undefined;
+    let externalLinks: ExternalLink[] | undefined;
     if (sk.externalGeoIds.length > 0) {
       const ext = await resolveExternalGeometry(
         obj.properties.get('ExternalGeometry'), doc.value, unpacked.value, obj.properties.get('Placement'),
@@ -254,6 +349,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       // deriving it from the filtered index shifted every later ref onto a
       // non-existent geoId — dropped silently by the solver's unresolvable
       // check, with no failure record anywhere.
+      externalLinks = usable;
       external = usable.map((l) => ({ geoId: -3 - l.linkIndex, polyline: l.polyline }));
     }
     try {
@@ -265,7 +361,35 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       // canonical path (planegcs-backend.ts), but this direct path bypasses
       // that filtering.
       const drivingConstraints = sk.constraints.filter((c) => c.isDriving !== false);
-      const r = await solver.solve(sk.geoms, drivingConstraints, external);
+      let r = await solver.solve(sk.geoms, drivingConstraints, external);
+      // 019 (2026-12-24): a stale source shape can make the named EdgeN resolve
+      // to the wrong curve; the direct solve then conflicts or drifts. Re-map
+      // the links by search when that happens (see improveExternalMapping).
+      if (external && externalLinks) {
+        const direct = isOk(r) ? r.value : undefined;
+        let clean = !!direct?.converged;
+        if (clean && direct) {
+          try {
+            clean = maxPointDistance(direct.geoms, sk.geoms) <= SKETCH_T1;
+          } catch { clean = false; }
+        }
+        if (!clean) {
+          const improved = await improveExternalMapping({
+            externalGeoProp: obj.properties.get('ExternalGeometry'),
+            doc: doc.value,
+            archive: unpacked.value,
+            placement: obj.properties.get('Placement'),
+            usable: externalLinks,
+            geoms: sk.geoms,
+            drivingConstraints,
+            solver,
+          });
+          if (improved) {
+            external = improved.external;
+            r = improved.result;
+          }
+        }
+      }
       if (!isOk(r)) {
         sketchVerdict.set(obj.name, { level: 'L2', reason: 'solver-error' });
         continue;
