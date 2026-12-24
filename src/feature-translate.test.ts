@@ -956,6 +956,49 @@ describe('M4.6 Pad/Pocket', () => {
     }
   });
 
+  // Gear Box（fixtures/qq/Gear Box.FCStd，2026-12-25）：旧版枚举 Type=4
+  // （TwoLengths）的文件**没有 SideType**（FC≤1.0），Pocket 走 sideMode='one'
+  // 把 Length2 整条丢掉——Body065 Pocket076 真值切 A×(80+110)=19.228M，
+  // 候选只切 A×80=8.096M（体积差 11.13M，整个齿轮箱候选偏大）。
+  it('Pocket Type=TwoLengths applies Length2 even without SideType (Gear Box Pocket076)', () => {
+    const pocket = obj('PartDesign::Pocket', 'Pocket076', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch121' } }),
+      prop('BaseFeature', { name: 'Link', attrs: { value: 'Pad066' } }),
+      prop('Type', { name: 'Integer', attrs: { value: '4' } }),
+      prop('Length', { name: 'Float', attrs: { value: '80' } }),
+      prop('Length2', { name: 'Float', attrs: { value: '110' } }),
+      prop('Midplane', { name: 'Bool', attrs: { value: 'false' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'false' } }),
+    ]);
+    const v = translateObject(pocket, (dep) => (dep === 'Sketch121' ? 'Sketch121' : dep === 'Pad066' ? 'Pad066' : undefined));
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    // Pocket d=-1：端点 (-80, +110) —— 两个方向都切。
+    expect(v.calls.map((c) => c.op)).toEqual(['cad.extrude', 'cad.extrude', 'cad.union', 'cad.subtract']);
+    expect(v.calls[0]!.literals).toEqual([[0, 0, -80]]);
+    expect(v.calls[1]!.literals).toEqual([[0, 0, 110]]);
+  });
+
+  it('emits a single offset prism for Pad Type=TwoLengths when Length2 < 0 (Gear Box Pad085)', () => {
+    const pad = obj('PartDesign::Pad', 'Pad085', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch160' } }),
+      prop('Type', { name: 'Integer', attrs: { value: '4' } }),
+      prop('Length', { name: 'Float', attrs: { value: '80' } }),
+      prop('Length2', { name: 'Float', attrs: { value: '-75' } }),
+      prop('Midplane', { name: 'Bool', attrs: { value: 'false' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'false' } }),
+    ]);
+    const v = translateObject(pad, (dep) => (dep === 'Sketch160' ? 'sketch0' : undefined));
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    // 端点 (80, +75) 同侧 ⇒ 跨度 [75,80]，厚 5（真值 Pad085 只加 270mm³）。
+    expect(v.calls.map((c) => c.op)).toEqual(['cad.extrude', 'cad.place']);
+    expect(v.calls[0]!.literals).toEqual([[0, 0, 5]]);
+    expect(v.calls[1]!.params).toEqual({ position: [0, 0, 75] });
+    expect(v.calls[1]!.inputs).toEqual(['Pad085__ext']);
+    expect(v.calls[1]!.out).toBe('Pad085');
+  });
+
   // C3-D7 (2026-12-21, fixtures/bench)：`Two sides` 的 Length2 带符号，L2<0 ⇒
   // 真实跨度完全位于草图面一侧。旧发射 `[0,a]∪[0,b]` 恒含草图面（Pocket 过切、
   // Pad 多料；实测 bench：0280cda4fc Extrude3 真值 z∈[-55,-10] vs 旧发射

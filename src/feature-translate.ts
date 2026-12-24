@@ -3354,16 +3354,46 @@ export function translateObject(
       const ftype = featureTypeOf(obj, 'pad');
       if (ftype === 'TwoLengths') {
         const len2Sym = propScalar(obj, 'Length2') ?? { value: 0 };
-        // TwoLengths: Length forward + Length2 backward, fused. Named
-        // intermediate vars so mapping/debug can locate each segment.
+        // TwoLengths: 正向 Length、反向 Length2（Reversed 交换；受控口径见
+        // sideReachPairSym）。与下方 sideMode!=='one' 同构，包括 C3-D7：
+        // Length2 带符号，L2<0 ⇒ 两端点同侧 ⇒ 单条「厚度 T + 平移 lo」。
+        // Gear Box Body073 Pad085（L=80/L2=-75）真值只加 5mm 厚的一条，
+        // 旧发射 [0,80]∪[0,75]=[0,80] 多料 3014mm³。
+        const d: 1 | -1 = reversed ? -1 : 1;
+        const pair = sideReachPairSym(lenSym, len2Sym, 'two', d);
+        const span = sameSideSpan(pair);
+        if (span) {
+          const axis = sketchExtrudeAxis(profile, docObjects, placements, frameCarrierSketchNames);
+          return {
+            kind: 'translated',
+            reason: 'pad-TwoLengths-same-side-offset',
+            calls: [
+              { out: `${out}__ext`, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, span.thickness.value]], params: {} },
+              { out, op: 'cad.place', source: obj.name, inputs: [`${out}__ext`], params: { position: sameSideOffset(span, axis) } },
+            ],
+          };
+        }
         const pos = `${out}__pos`;
         const neg = `${out}__neg`;
-        const calls: CadCall[] = [
-          { out: pos, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(lenSym ?? { value: 0 })]], params: {} },
-          { out: neg, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(symNeg(len2Sym))]], params: {} },
-          { out, op: 'cad.union', source: obj.name, inputs: [pos, neg], params: {} },
-        ];
-        return { kind: 'translated', calls };
+        const prisms: CadCall[] = [];
+        if (!scalarIsZero(pair.a)) {
+          prisms.push({ out: pos, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(pair.a)]], params: {} });
+        }
+        if (!scalarIsZero(pair.b)) {
+          prisms.push({ out: neg, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, emitScalar(pair.b)]], params: {} });
+        }
+        if (prisms.length === 0) {
+          return { kind: 'baked', reason: 'pad-TwoLengths-zero-reach' };
+        }
+        if (prisms.length === 1) {
+          prisms[0]!.out = out;
+          return { kind: 'translated', reason: 'pad-TwoLengths-single-prism', calls: prisms };
+        }
+        return {
+          kind: 'translated',
+          reason: 'pad-TwoLengths-two-prisms',
+          calls: [...prisms, { out, op: 'cad.union', source: obj.name, inputs: [pos, neg], params: {} }],
+        };
       }
       if (ftype === 'UpToFace') {
         // extrude-upto-face plan §4.3-C1: when the target is a datum plane
@@ -3864,12 +3894,16 @@ export function translateObject(
       }
       // FC ≥1.1：Pocket 的非单侧切削棱柱与 Pad 同构、方向相反——Length 指向
       // 材料内部（−n），另一侧才是 Length2。受控实测见 sideModeOf。
-      if (sideMode !== 'one') {
+      // Type=TwoLengths（旧版枚举，如 Gear Box Body065 Pocket076）恒为双棱柱：
+      // 即使文件无 SideType（FC≤1.0）或 SideType=One side，也优先按两侧口径，
+      // 否则 Length2 被整条丢弃（实测真值切 A×(80+110)、候选只切 A×80）。
+      const effMode: SideMode = ftype === 'TwoLengths' ? 'two' : sideMode;
+      if (effMode !== 'one') {
         const THROUGH_ALL_DEPTH = 1e6;
         // ThroughAll 双向贯穿：Length/Length2 均不参与，两个方向都用远深哨兵。
         const pair = ftype === 'ThroughAll'
           ? { a: { value: THROUGH_ALL_DEPTH }, b: { value: -THROUGH_ALL_DEPTH } }
-          : sideReachPairSym(lenSym, propScalar(obj, 'Length2'), sideMode, reversed ? 1 : -1);
+          : sideReachPairSym(lenSym, propScalar(obj, 'Length2'), effMode, reversed ? 1 : -1);
         // C3-D7：与 Pad 同构——L2<0 时跨度整体位于草图面一侧（实测 Pocket norev
         // L=55/L2=-10 → z∈[-55,-10]）。发射「厚度 T + 平移 lo」的刀具体，再减。
         const span = sameSideSpan(pair);
@@ -3878,7 +3912,7 @@ export function translateObject(
           const cutVar = `${out}_cut`;
           return {
             kind: 'translated',
-            reason: `pocket-${ftype}-${sideMode}-same-side-offset`,
+            reason: `pocket-${ftype}-${effMode}-same-side-offset`,
             calls: [
               { out: `${out}__ext`, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, span.thickness.value]], params: {} },
               { out: cutVar, op: 'cad.place', source: obj.name, inputs: [`${out}__ext`], params: { position: sameSideOffset(span, axis) } },
@@ -3901,7 +3935,7 @@ export function translateObject(
           ? [{ ...prisms[0]!, out: cutVar }]
           : [...prisms, { out: cutVar, op: 'cad.union', source: obj.name, inputs: [prisms[0]!.out!, prisms[1]!.out!], params: {} }];
         calls.push(pocketCut(cutVar));
-        return { kind: 'translated', reason: `pocket-${ftype}-${sideMode}`, calls };
+        return { kind: 'translated', reason: `pocket-${ftype}-${effMode}`, calls };
       }
       // Pocket cuts INTO the material: extrude the profile opposite the normal
       // (or along it when Reversed), then subtract from base.
@@ -4133,6 +4167,19 @@ export function translateObject(
       // |angle|>2π / 0，负角合法并自然反旋。
       if (revAngleDeg === 0 || Math.abs(revAngleDeg) > 360) {
         return { kind: 'baked', reason: 'part-revolution-angle-out-of-range' };
+      }
+      // `Solid=false` 的 Part::Revolution 是**壳体**（TWS Revolve：真值 0 solids、
+      // Shape=Shell；FreeCAD 的 Part::Revolution 用 Solid 属性区分实体/壳）。
+      // faijs `cad.revolve` 只产实体，且出口 `assertNonZeroSolidCount` 会把
+      // 「半周轮廓扫出的开放壳」判成 0 solids 直接抛 E_PROFILE_WIRE_TRUNCATED
+      // （实测 TWS revolve(Clone2D, -π)）。这类对象的参数化重放不可表达，
+      // 按 L3′ 取自身冻结 Shape（Revolve.Shape.brp 即真值壳体），静态可决。
+      if (obj.properties.has('Solid') && !propBool(obj, 'Solid')) {
+        const shellFrozen = shapeBrpFile(obj);
+        if (shellFrozen) {
+          return { kind: 'translated', calls: [shapeAssetCall(obj, shellFrozen)], reason: 'shape-asset: part-revolution-solid-false-shell' };
+        }
+        return { kind: 'baked', reason: 'part-revolution-solid-false-no-frozen' };
       }
       const revAngle = revAngleDeg * DEG_TO_RAD;
       if (propStr(obj, 'Symmetric') === 'true') {

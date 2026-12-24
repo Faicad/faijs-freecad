@@ -2460,10 +2460,17 @@ export function generateModel(
           whyLog.push(`${obj.name}: Link Scale=${scale} 未建模`);
           return undefined;
         }
-        if (obj.properties.get('LinkTransform')?.children[0]?.attributes.value === 'false') {
-          whyLog.push(`${obj.name}: LinkTransform=false 语义未校准`);
-          return undefined;
-        }
+        // LinkTransform 的精确语义（FreeCAD App::Link；2026-12-25 受控实验 +
+        // Gear Box 60 个 Link 逐件校准）：
+        //   LT=false：Link.Shape = Link.Placement ∘ **目标局部形状**
+        //     （目标的 Placement 被移除，不再施加；LinkPlacement 被忽略）；
+        //   LT=true ：Link.Shape = Link.Placement ∘ 目标全局形状。
+        // 旧实现漏掉 LT=false 时「目标自身 Placement 的逆变换」，且恒等
+        // LinkPlacement 直接别名目标、零语句，导致 Gear Box 60 个顶层 Link
+        // root 全部静默消失（候选 solids 60 vs 真值 120）。
+        // 有元件列表（ElementList）时元件级变换链未校准，仍如实报 gap。
+        const linkTransformFalse =
+          obj.properties.get('LinkTransform')?.children[0]?.attributes.value === 'false';
         const linkedNames: string[] = [];
         const lo = obj.properties.get('LinkedObject');
         if (lo) collectLinkValues(lo, linkedNames);
@@ -2475,6 +2482,10 @@ export function generateModel(
         const elNames: string[] = [];
         const el = obj.properties.get('ElementList');
         if (el) collectLinkValues(el, elNames);
+        if (linkTransformFalse && elNames.length > 0) {
+          whyLog.push(`${obj.name}: LinkTransform=false 且带元件列表，元件变换语义未校准`);
+          return undefined;
+        }
         const calls: CadCall[] = [];
         const placeOnce = (target: string, pl: Placement, tag: string): string => {
           if (isIdentityPlacement(pl)) return target;
@@ -2491,10 +2502,22 @@ export function generateModel(
             whyLog.push(`${obj.name}: 目标 ${targetName} 不可解析`);
             return undefined;
           }
-          const v = placeOnce(tv, linkPl, 'link');
+          // LT=false 必须先剥掉目标自身的 Placement（真值链接形状 = 目标局部
+          // 形状再施加 Link.Placement）；见上方 LinkTransform 语义注释。
+          let base = tv;
+          if (linkTransformFalse) {
+            const tObj = byName.get(targetName);
+            const inv = tObj ? invertPlacement(placementOf(tObj)) : IDENTITY_PLACEMENT;
+            base = placeOnce(tv, inv, 'unplaced');
+          }
+          const ownPl = linkTransformFalse
+            ? placementOfProp(obj.properties.get('Placement'))
+            : linkPl;
+          const v = placeOnce(base, ownPl, 'link');
           finalMain.push(...calls);
           if (calls.length > 0) markTranslated(obj, calls);
-          // LinkPlacement 恒等且无元件：Link.Shape 与目标逐位相同，不发射语句。
+          // Link.Placement 恒等且无元件：Link.Shape 与目标（局部）形状逐位
+          // 相同，不发射语句。
           return v;
         }
         const elemVars: string[] = [];
