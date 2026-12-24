@@ -17,11 +17,11 @@ const man = fs
   .filter(Boolean)
   .map((l) => JSON.parse(l));
 
-// manifest 按 hash 前缀索引：product 去掉 .fai.zip 后形如 <hash>-<base>
+// manifest 按 hash 前缀索引：product 去掉 .fai 后形如 <hash>-<base>
 const manByHash = new Map();
 for (const m of man) {
   if (!m.product) continue;
-  const stem = m.product.replace(/\.fai\.zip$/, '');
+  const stem = m.product.replace(/\.fai$/, '').replace(/\.fai\.zip$/, '');
   const hash = stem.split('-')[0];
   manByHash.set(hash, m);
 }
@@ -39,7 +39,7 @@ for (const p of base.products) {
     continue;
   }
   p.rel = m.rel;
-  p.stem = m.product.replace(/\.fai\.zip$/, '');
+  p.stem = m.product.replace(/\.fai$/, '').replace(/\.fai\.zip$/, '');
   repaired++;
 }
 

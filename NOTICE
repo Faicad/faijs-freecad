@@ -1,7 +1,7 @@
 faijs — @faicad/faijs-fcstd NOTICE
 ==================================
 
-This package implements the FCStd reader and the `.fai.js` conversion
+This package implements the FCStd reader and the `.faijs` conversion
 pipeline for the faijs CAD engine. The sketch constraint solver is
 provided at runtime by the `@salusoft89/planegcs` package (dependencies,
 not vendored here); it carries its own license.

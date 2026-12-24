@@ -7,7 +7,7 @@
  * WP-10 单实体明细、WP-07 结构化诊断）正好补这一层，scripts/p1-parity-compare.ts
  * 把它接成并行审计通道。
  *
- * 本文件是那条通道的最小回归锚：不依赖外部语料，用合成 .fai.js 模型经 cliRun 生成
+ * 本文件是那条通道的最小回归锚：不依赖外部语料，用合成 .faijs 模型经 cliRun 生成
  * STEP，再断言比较结论与逐实体配对行为。
  *
  * GOTCHA：compareStepBuffers 内部自行 initOcctWasm（Node 从 node_modules 解析 WASM），
@@ -25,9 +25,9 @@ afterAll(() => {
   rmSync(tmpRoot, { recursive: true, force: true });
 });
 
-/** 跑一个 .fai.js 模型并取回它导出的 STEP 字节。 */
+/** 跑一个 .faijs 模型并取回它导出的 STEP 字节。 */
 async function stepOf(name: string, src: string): Promise<Uint8Array> {
-  const model = join(tmpRoot, `${name}.fai.js`);
+  const model = join(tmpRoot, `${name}.faijs`);
   writeFileSync(model, src);
   const out = join(tmpRoot, `${name}.step`);
   const run = await cliRun(model, out, { projectRoot: tmpRoot });

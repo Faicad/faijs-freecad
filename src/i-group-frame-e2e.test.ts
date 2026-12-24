@@ -79,7 +79,7 @@ async function runProduct(rel: string): Promise<{ src: string; steps: string[]; 
   expect(summary.ok, `conversion failed: ${JSON.stringify(summary.gaps)}`).toBe(true);
   if (!summary.zip) throw new Error('no product');
   const { loader, assets } = openContainer(summary.zip);
-  const src = await loader.readSource('main.fai.js');
+  const src = await loader.readSource('main.faijs');
 
   const scratch = mkdtempSync(join(tmpdir(), 'i-frame-e2e-'));
   const assetsDir = join(scratch, 'assets');
@@ -93,7 +93,7 @@ async function runProduct(rel: string): Promise<{ src: string; steps: string[]; 
     writeFileSync(p, await loader.readSource(moduleKey));
   }
   const run = await cliRun(
-    join(scratch, 'model', 'main.fai.js'),
+    join(scratch, 'model', 'main.faijs'),
     join(scratch, 'out.step'),
     { assetsDir, projectRoot: scratch },
   );

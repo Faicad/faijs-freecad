@@ -77,11 +77,11 @@ if (existsSync(OUT) && !FORCE) {
   }
 }
 
-/** 从 fixture 的 Body.fai.js 取 assembly 终端变量（= 反向产物里的最终输出对象名）。 */
+/** 从 fixture 的 Body.faijs 取 assembly 终端变量（= 反向产物里的最终输出对象名）。 */
 function terminalOf(rel) {
   for (const f of [
-    join(BENCH, 'MATCH', rel, 'model', 'Body.fai.js'),
-    join(BENCH, 'MATCH', rel, 'model', 'main.fai.js'),
+    join(BENCH, 'MATCH', rel, 'model', 'Body.faijs'),
+    join(BENCH, 'MATCH', rel, 'model', 'main.faijs'),
   ]) {
     if (!existsSync(f)) continue;
     const code = readFileSync(f, 'utf8');

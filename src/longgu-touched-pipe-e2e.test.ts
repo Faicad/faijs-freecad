@@ -17,8 +17,8 @@ describe('S5 龙骨扫掠2版: Touched SubtractivePipe 不导入残片', () => {
     const res = await convertFcstdFile(join(QQ, '龙骨扫掠2版（非svg）.FCStd'));
     expect(res.ok, `gaps: ${JSON.stringify(res.gaps)} error: ${res.error ?? ''}`).toBe(true);
     const members = new Map(readZipEntries(res.zip!));
-    const body = dec.decode(members.get('model/BodyBottom.fai.js'));
-    const main = dec.decode(members.get('model/main.fai.js'));
+    const body = dec.decode(members.get('model/BodyBottom.faijs'));
+    const main = dec.decode(members.get('model/main.faijs'));
     expect(body).toContain('let Pad = cad.import_brep({ asset: "PartShape9" });');
     expect(body).toContain('let assembly = Pad;');
     expect(body).not.toContain('SubtractivePipe');

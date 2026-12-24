@@ -33,7 +33,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const SAMPLE = join(here, '..', 'fixtures', 'taperedballnose.fcstd');
 const sampleAvailable = existsSync(SAMPLE);
 
-describe.skipIf(!sampleAvailable)('unified .fai.zip openContainer acceptance (format v3)', () => {
+describe.skipIf(!sampleAvailable)('unified .fai openContainer acceptance (format v3)', () => {
   it('converted product opens via openContainer and every model executes to geometry', async () => {
     const summary = await convertFcstdFile(SAMPLE);
     expect(summary.ok, `conversion failed: ${JSON.stringify(summary.gaps)}`).toBe(true);
@@ -122,7 +122,7 @@ describe.skipIf(!sampleAvailable)('unified .fai.zip openContainer acceptance (fo
       writeFileSync(p, await loader.readSource(moduleKey));
     }
 // a model script referencing an asset key that does not exist in the container
-    const broken = join(scratch, 'broken.fai.js');
+    const broken = join(scratch, 'broken.faijs');
     writeFileSync(broken, `let ghost = cad.import_brep({ asset: "no-such-asset" });\n`);
     const outStep = join(scratch, 'out.step');
     const run = await cliRun(broken, outStep, { assetsDir, projectRoot: scratch });

@@ -59,7 +59,7 @@ describe('collectL3PrimeViolations', () => {
     const v = collectL3PrimeViolations({
       ...base,
       calls: [importCall('Section', 'Section.Shape')],
-      memberNames: ['model/main.fai.js', MEMBER],
+      memberNames: ['model/main.faijs', MEMBER],
       mapping: { objects: [mappingEntry({ name: 'Section', reason: 'shape-asset' })] },
     });
     expect(v.some((x) => x.name === 'Section' && x.reason.includes('without L3-prime registration'))).toBe(true);
@@ -78,7 +78,7 @@ describe('collectL3PrimeViolations', () => {
     const v = collectL3PrimeViolations({
       ...base,
       calls: [importCall('Section', 'Section.Shape')],
-      memberNames: ['model/main.fai.js', MEMBER],
+      memberNames: ['model/main.faijs', MEMBER],
       mapping: { objects: [entry] },
       memberBytes: () => BYTES,
     });
@@ -87,7 +87,7 @@ describe('collectL3PrimeViolations', () => {
     expect(entry.provenance!.sha256).toBe(sha256Hex(BYTES));
     // 四元组的 L1/L2 陈述必须可核查，不是空话。
     expect(entry.provenance!.l1Attempt).toContain('Part::Section');
-    expect(entry.provenance!.apiChecked).toContain('@faicad/faijs@0.50.2');
+    expect(entry.provenance!.apiChecked).toContain('@faicad/faijs@0.53.2');
   });
 
   it('rejects a registration whose sha256 does not match the shipped bytes', () => {
@@ -99,7 +99,7 @@ describe('collectL3PrimeViolations', () => {
     const v = collectL3PrimeViolations({
       ...base,
       calls: [importCall('Section', 'Section.Shape')],
-      memberNames: ['model/main.fai.js', MEMBER],
+      memberNames: ['model/main.faijs', MEMBER],
       mapping: { objects: [entry] },
       memberBytes: () => fakeBrp('tampered'),
     });
@@ -116,7 +116,7 @@ describe('collectL3PrimeViolations', () => {
     const v = collectL3PrimeViolations({
       ...base,
       calls: [importCall('Section', 'Section.Shape')],
-      memberNames: ['model/main.fai.js'],
+      memberNames: ['model/main.faijs'],
       mapping: { objects: [entry] },
     });
     expect(v.length).toBe(1);
@@ -126,7 +126,7 @@ describe('collectL3PrimeViolations', () => {
   it('rejects an assets/*.brp member with no registration behind it', () => {
     const v = collectL3PrimeViolations({
       ...base,
-      memberNames: ['model/main.fai.js', MEMBER],
+      memberNames: ['model/main.faijs', MEMBER],
       mapping: { objects: [mappingEntry({ name: 'Section', reason: 'shape-asset' })] },
     });
     expect(v.length).toBe(1);
@@ -142,7 +142,7 @@ describe('collectL3PrimeViolations', () => {
     });
     const v = collectL3PrimeViolations({
       ...base,
-      memberNames: ['model/main.fai.js', MEMBER],
+      memberNames: ['model/main.faijs', MEMBER],
       mapping: { objects: [entry] },
     });
     expect(v.length).toBe(1);
@@ -159,7 +159,7 @@ describe('collectL3PrimeViolations', () => {
     const v = collectL3PrimeViolations({
       ...base,
       calls: [importCall('Section', 'Section.Shape')],
-      memberNames: ['model/main.fai.js'],
+      memberNames: ['model/main.faijs'],
       mapping: { objects: [entry] },
     });
     expect(v.some((x) => x.reason.includes('without L3-prime registration'))).toBe(true);
@@ -184,14 +184,14 @@ describe('checkParametricPurity / annotateParametricLevels (L3′)', () => {
       parametricLevel: 'L3-prime',
       provenance: makeProvenance(MEMBER, BYTES, 'shape-asset', 'Part::Section'),
     });
-    expect(checkParametricPurity(inputWith(entry, [importCall('Section', 'Section.Shape')], ['model/main.fai.js', MEMBER]))).toEqual([]);
+    expect(checkParametricPurity(inputWith(entry, [importCall('Section', 'Section.Shape')], ['model/main.faijs', MEMBER]))).toEqual([]);
     annotateParametricLevels({ objects: [entry] }, [genOf({ name: 'Section', calls: [importCall('Section', 'Section.Shape')] })]);
     expect(entry.parametricLevel).toBe('L3-prime');
   });
 
   it('still rejects an unregistered product (regression guard for the relaxation)', () => {
     const entry = mappingEntry({ name: 'Section', reason: 'shape-asset' });
-    const violations = checkParametricPurity(inputWith(entry, [importCall('Section', 'Section.Shape')], ['model/main.fai.js']));
+    const violations = checkParametricPurity(inputWith(entry, [importCall('Section', 'Section.Shape')], ['model/main.faijs']));
     expect(violations.length).toBeGreaterThan(0);
     expect(violations.some((v) => v.reason.includes('without L3-prime registration'))).toBe(true);
   });

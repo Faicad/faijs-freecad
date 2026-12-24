@@ -18,8 +18,8 @@ describe('S5 电磁线圈: Draft Array 极阵列根聚合回归', () => {
     const res = await convertFcstdFile(join(QQ, '电磁线圈.FCStd'));
     expect(res.ok, `gaps: ${JSON.stringify(res.gaps)} error: ${res.error ?? ''}`).toBe(true);
     const members = new Map(readZipEntries(res.zip!));
-    const main = dec.decode(members.get('model/main.fai.js'));
-    const body001 = dec.decode(members.get('model/Body001.fai.js'));
+    const main = dec.decode(members.get('model/main.faijs'));
+    const body001 = dec.decode(members.get('model/Body001.faijs'));
 
     expect(main).not.toContain('cad.circularPattern');
     expect(body001).toContain('AdditivePipe.keep();');

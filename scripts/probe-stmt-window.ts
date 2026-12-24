@@ -19,7 +19,7 @@ console.log(`ok=${summary.ok} gaps=${JSON.stringify(summary.gaps)}`);
 if (!summary.zip) process.exit(0);
 
 const members = unzipSync(summary.zip);
-const src = strFromU8(members[Object.keys(members).find((n) => n.endsWith('main.fai.js'))!]!);
+const src = strFromU8(members[Object.keys(members).find((n) => n.endsWith('main.faijs'))!]!);
 const lines = src.split('\n');
 if (outFile) {
   writeFileSync(outFile, src, 'utf8');

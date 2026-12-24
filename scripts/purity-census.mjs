@@ -95,7 +95,7 @@ async function runWorkerOne(abs, rel) {
       let contourAssets = 0;
       const opHistogram = new Map();
       for (const [path, bytes] of members) {
-        if (/^model\/.*\.fai\.js$/.test(path)) {
+        if (/^model\/.*\.(?:faijs|fai\.js)$/.test(path)) {
           const text = new TextDecoder().decode(bytes);
           const re = /\bcad\.([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/g;
           let m;

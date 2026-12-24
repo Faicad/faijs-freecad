@@ -17,7 +17,7 @@ describe('S5 山峰吊坠: Pocket Direction 偏离草图法向走冻结 Shape', 
     const res = await convertFcstdFile(join(QQ, '山峰吊坠.FCStd'));
     expect(res.ok, `gaps: ${JSON.stringify(res.gaps)} error: ${res.error ?? ''}`).toBe(true);
     const members = new Map(readZipEntries(res.zip!));
-    const body = dec.decode(members.get('model/Body.fai.js'));
+    const body = dec.decode(members.get('model/Body.faijs'));
     expect(body).toContain('let Pocket = cad.import_brep({ asset: "PartShape15" });');
     expect(body).not.toContain('cad.extrude');
     expect(body).not.toContain('cad.subtract');

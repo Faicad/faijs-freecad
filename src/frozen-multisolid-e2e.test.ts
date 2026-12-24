@@ -82,7 +82,7 @@ describe('冻结多 solid（D/§7 过渡移除后）', () => {
     expect(assetMembers).toEqual([ASSET_MEMBER]);
     expect(names.some((n) => /@s\d+/.test(n))).toBe(false);
 
-    const code = new TextDecoder().decode(members.get('model/main.fai.js')!);
+    const code = new TextDecoder().decode(members.get('model/main.faijs')!);
     const importCalls = [...code.matchAll(/cad\.import_brep\s*\(\s*\{([^}]*)\}/g)].map((m) => m[1]!);
     expect(importCalls).toHaveLength(1);
     expect(importCalls[0]).toMatch(/asset:\s*['"]Shape\.Shape['"]/);
@@ -107,10 +107,10 @@ describe('冻结多 solid（D/§7 过渡移除后）', () => {
     // 执行：解出 model + assets，cliRun 出 STEP，回读裁决 solid 数与体积。
     const scratch = join(tmpRoot, 'run');
     mkdirSync(join(scratch, 'assets'), { recursive: true });
-    writeFileSync(join(scratch, 'main.fai.js'), code);
+    writeFileSync(join(scratch, 'main.faijs'), code);
     writeFileSync(join(scratch, ASSET_MEMBER), Buffer.from(members.get(ASSET_MEMBER)!));
     const outStep = join(scratch, 'out.step');
-    const run = await cliRun(join(scratch, 'main.fai.js'), outStep, { assetsDir: join(scratch, 'assets') });
+    const run = await cliRun(join(scratch, 'main.faijs'), outStep, { assetsDir: join(scratch, 'assets') });
     expect(run.ok, `cliRun failed: ${String((run as { error?: unknown }).error ?? '')}`).toBe(true);
 
     const kernel = await initOcctWasm();

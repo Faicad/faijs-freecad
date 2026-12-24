@@ -2,7 +2,7 @@
  * Re-baseline sweep — the measurement door for the C3c family.
  *
  * Why it exists: every corpus verdict on disk (`faijs-invariants.jsonl`,
- * `parity-*.json`) was produced from `out/batch/*.fai.zip`, i.e. the codegen of
+ * `parity-*.json`) was produced from `out/batch/*.fai`, i.e. the codegen of
  * SOME EARLIER faijs revision. A code change in `packages/faijs-freecad/src` is
  * invisible to those artefacts until the corpus is converted AND executed AND
  * re-measured — and the fcstd-port side cannot do that from this workspace
@@ -130,7 +130,7 @@ const manifest = existsSync(MANIFEST)
 const stemByRel = new Map<string, string>();
 for (const rec of manifest) {
   if (rec.rel && rec.product) {
-    stemByRel.set(norm(rec.rel), rec.product.slice(0, -'.fai.zip'.length));
+    stemByRel.set(norm(rec.rel), rec.product.slice(0, -'.fai'.length));
   }
 }
 function norm(p: string): string {

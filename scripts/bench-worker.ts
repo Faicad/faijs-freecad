@@ -1,5 +1,5 @@
 ﻿/**
- * bench 单件 worker：一件 .FCStd →（转换）→ `.fai.zip` + 解出的模型代码/资产 →
+ * bench 单件 worker：一件 .FCStd →（转换）→ `.fai` + 解出的模型代码/资产 →
  * （执行）→ STEP 终端，全程一个独立子进程（新鲜 OCCT wasm 堆 + 硬超时杀点）。
  *
  * 为什么每产品一个子进程（沿用 rebased-convert-one.ts 的结论）：
@@ -54,7 +54,7 @@ try {
       ? summary.zip
       : new Uint8Array(summary.zip as unknown as ArrayBuffer);
     mkdirSync(prodDir, { recursive: true });
-    writeFileSync(join(prodDir, 'product.fai.zip'), Buffer.from(zipBytes));
+    writeFileSync(join(prodDir, 'product.fai'), Buffer.from(zipBytes));
 
     // plan §2.7: 大文档（鞋模 13,986 entries）的容器超 io/zip 默认 9999 entry
     // 上限；openContainer/readZipEntries 都要用 FCSTD 宽松上限显式传 caps。
@@ -104,7 +104,7 @@ try {
       writeFileSync(join(runAssets, `${name}.brp`), Buffer.from(bytes));
     }
     const model = activeModel ?? ctrManifest.models[0];
-    // ContainerModel.entry 是**容器内**路径（`model/xxx.fai.js`），磁盘布局与
+    // ContainerModel.entry 是**容器内**路径（`model/xxx.faijs`），磁盘布局与
     // 之一致（prodDir 即容器根），所以直接 join，不能再拼一次 model/。
     const entry = join(prodDir, model.entry);
     row.checkErrors = cliCheck(entry, { assetsDir: runAssets }).errors

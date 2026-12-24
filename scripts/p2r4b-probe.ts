@@ -581,7 +581,7 @@ async function runSource(src: string): Promise<ExecOutcome> {
 async function gateG2(fit: Fit): Promise<{ ok: boolean; detail: string }> {
   const src = emitG2(fit);
   const fileTag = fit.tag.replace(/[^A-Za-z0-9._-]+/g, '_');
-  writeFileSync(`out/p2r4b-g2-${fileTag}.fai.js`, src, 'utf8');
+  writeFileSync(`out/p2r4b-g2-${fileTag}.faijs`, src, 'utf8');
   const r = await runSource(src);
   if (r.failed) return { ok: false, detail: r.failed };
   const t = fit.targetVol;

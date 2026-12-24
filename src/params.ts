@@ -3,7 +3,7 @@
  * top-level `const`s.
  *
  * Three sources are lifted, each a "leaf" the user can drive in FreeCAD and
- * therefore must stay editable in the produced `.fai.js`:
+ * therefore must stay editable in the produced `.faijs`:
  *
  * | source | FCStd shape | emitted |
  * |---|---|---|

@@ -44,7 +44,7 @@ if (!summary.zip) {
   process.exit(1);
 }
 const members = unzipSync(summary.zip);
-const srcEntry = Object.keys(members).find((n) => n.endsWith('main.fai.js'))!;
+const srcEntry = Object.keys(members).find((n) => n.endsWith('main.faijs'))!;
 const lines = strFromU8(members[srcEntry]!).split('\n');
 const cut = lines.findIndex((l) => l.includes(`// ${upto} `));
 if (cut < 0) {

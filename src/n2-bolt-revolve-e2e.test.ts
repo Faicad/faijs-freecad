@@ -47,7 +47,7 @@ describe.skipIf(!sampleAvailable)('N-2 bolt family: plane frame applied once (IS
     if (!summary.zip) throw new Error('no product');
 
     const { loader } = openContainer(summary.zip);
-    const src = await loader.readSource('main.fai.js');
+    const src = await loader.readSource('main.faijs');
 
     // The 120° frame rides inside cad.createSketch's plane block…
     expect(src).toContain('"normal":[1,0,0]');
@@ -76,7 +76,7 @@ describe.skipIf(!sampleAvailable)('N-2 bolt family: plane frame applied once (IS
     }
 
     const run = await cliRun(
-      join(scratch, 'model', 'main.fai.js'),
+      join(scratch, 'model', 'main.faijs'),
       join(scratch, 'out.step'),
       { assetsDir, projectRoot: scratch },
     );

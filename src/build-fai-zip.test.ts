@@ -9,7 +9,7 @@ import { buildFaiZip } from './build-fai-zip.js';
 import { isOk } from '@faicad/faijs/api/result';
 
 /** 统一格式下 buildFaiZip 的默认模型清单（main 聚合）。 */
-const DEFAULT_MODELS = [{ id: 'main', entry: 'model/main.fai.js' }];
+const DEFAULT_MODELS = [{ id: 'main', entry: 'model/main.faijs' }];
 
 function makeFakeFcstd(): Uint8Array {
   const doc = `<?xml version='1.0' encoding='utf-8'?>
@@ -74,7 +74,7 @@ describe('fcstd container (M2)', () => {
     if (!isOk(archive)) expect(archive.error.kind).toBe('no-document-xml');
   });
 
-  it('builds .fai.zip with byte-exact freecad/ shadow (V1)', async () => {
+  it('builds .fai with byte-exact freecad/ shadow (V1)', async () => {
     const source = unpackFcstd(makeFakeFcstd());
     expect(isOk(source)).toBe(true);
     if (!isOk(source)) return;
@@ -128,7 +128,7 @@ describe('fcstd container (M2)', () => {
     expect(manifest.format).toBe(3);
     expect(manifest.units).toBe('mm');
     expect(manifest.models).toEqual(DEFAULT_MODELS);
-    expect(manifest.models[0].entry).toBe('model/main.fai.js');
+    expect(manifest.models[0].entry).toBe('model/main.faijs');
     expect(manifest.requiresBrep).toBeUndefined(); // field removed; BREP is default-required
     expect(manifest.entry).toBeUndefined(); // no legacy single-entry field
   });

@@ -27,7 +27,7 @@ export interface ConvertToFcstdOptions {
   assets?: AssetBytesMap;
   /** 宿主注册的自定义命名空间库（import 的库 binding，如 `{ mylib: { inc } }`）。 */
   libs?: HostLibs;
-  /** 本地 .fai.js 模块源码（相对路径 → 文本），用于展开 `import { x } from './Body.fai.js'`。 */
+  /** 本地 .faijs 模块源码（相对路径 → 文本），用于展开 `import { x } from './Body.faijs'`。 */
   modules?: Record<string, string>;
 }
 
@@ -155,8 +155,9 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
       throw new FcGapError([{ statementId: `line:${f.lineNo ?? f.index}`, callee: 'import_brep', reason }]);
     }
     if (f.callee === 'fromMesh') {
-      // faijs 核心 fromMesh 只接受 @faicad/faijs-mesh 产出的 MeshShape；当前运行时未装/未注入
-      // cad_mesh 命名空间，JS 侧无 MeshShape 来源 → 按 S-A 保持显式 gap，不调 FreeCAD MeshPart。
+      // faijs 核心 fromMesh 只接受 `@faicad/faijs-all` 的 `cad_mesh` 命名空间产出的
+      // MeshShape（原 `@faicad/faijs-mesh` 已并入聚合包）；转换器不构造网格对象，JS 侧
+      // 无 MeshShape 来源 → 按 S-A 保持显式 gap，不调 FreeCAD MeshPart。
       throw new FcGapError([{ statementId: `line:${f.lineNo ?? f.index}`, callee: 'fromMesh', reason: 'fromMesh-requires-cad-mesh' }]);
     }
     if (f.callee === 'import_step') {

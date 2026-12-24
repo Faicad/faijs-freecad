@@ -1,5 +1,5 @@
 /**
- * M2.2/M2.4 — .fai.zip builder.
+ * M2.2/M2.4 — .fai builder.
  *
  * freecad/ shadow: byte-exact copy of every source ZIP member except
  * Document.xml / GuiDocument.xml (kept too — nothing is dropped), verified by
@@ -34,9 +34,9 @@ import { parseDocumentXml, type FcstdDocument } from './document.js';
 import { initialDisposition, type FaiMapping, type ObjectMappingEntry } from './container.js';
 import type { ModelKind } from './product-viability.js';
 
-/** Build output: the .fai.zip bytes, the written manifest, the per-object mapping and the shadow hash table. */
+/** Build output: the .fai bytes, the written manifest, the per-object mapping and the shadow hash table. */
 export interface FaiZipResult {
-  /** the produced .fai.zip archive bytes */
+  /** the produced .fai archive bytes */
   zip: Uint8Array;
   /** the manifest written into the container */
   manifest: ContainerManifest;
@@ -62,7 +62,7 @@ export interface BuildFaiZipOptions {
 }
 
 /**
- * Build the .fai.zip container: byte-exact freecad/ shadow of every source
+ * Build the .fai container: byte-exact freecad/ shadow of every source
  * member, mapping ledger and manifest. No `assets/*.brp` is written here (P1);
  * certified L3′ assets are added by the caller (`convert.ts`).
  * Returns `{ error }` when Document.xml is missing or unparseable.

@@ -194,9 +194,9 @@ try {
       skip('fcstd-to-faijs-gap', `${conv.gaps?.[0]?.reason ?? conv.error ?? 'unknown'}`);
     } else {
       const members = readZipEntries(conv.zip);
-      const codeBytes = members instanceof Map ? members.get('model/main.fai.js') : members['model/main.fai.js'];
+      const codeBytes = members instanceof Map ? members.get('model/main.faijs') : members['model/main.faijs'];
       if (!codeBytes) {
-        problem('faijs-to-fcstd', 'no model/main.fai.js in product zip');
+        problem('faijs-to-fcstd', 'no model/main.faijs in product zip');
       } else {
         const code = new TextDecoder().decode(codeBytes);
         const assets = {};
@@ -206,7 +206,7 @@ try {
           if (typeof k === 'string' && /^assets\/.+\.(?:brp|brep)$/i.test(k)) {
             const u8 = v instanceof Uint8Array ? v : new Uint8Array(v);
             assets[basename(k).replace(/\.(?:brp|brep)$/i, '')] = u8;
-          } else if (typeof k === 'string' && /^model\/.+\.fai\.js$/i.test(k) && k !== 'model/main.fai.js') {
+          } else if (typeof k === 'string' && /^model\/.+\.(?:faijs|fai\.js)$/i.test(k) && k !== 'model/main.faijs' && k !== 'model/main.fai.js') {
             const rel = k.slice('model/'.length);
             const text = new TextDecoder().decode(v instanceof Uint8Array ? v : new Uint8Array(v));
             modules[rel] = text;

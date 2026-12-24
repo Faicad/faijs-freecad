@@ -1,6 +1,6 @@
 /**
  * bench 批量驱动：把 `fixtures/bench` 下**所有** .FCStd 逐件跑
- * 「转换 → 落盘 .fai.zip / 模型代码 → cliRun 出 STEP」。
+ * 「转换 → 落盘 .fai / 模型代码 → cliRun 出 STEP」。
  *
  * 语料根默认就是 fixtures/bench（用户裁决：本项目进度参考只看 fixtures 目录，
  * 不再引用仓外 ../fcstd-port）。

@@ -17,7 +17,7 @@ describe('S5 扇叶: 松散 PolarPattern 回归', () => {
     const res = await convertFcstdFile(join(QQ, '扇叶.FCStd'));
     expect(res.ok, `gaps: ${JSON.stringify(res.gaps)} error: ${res.error ?? ''}`).toBe(true);
     const members = new Map(readZipEntries(res.zip!));
-    const main = dec.decode(members.get('model/main.fai.js'));
+    const main = dec.decode(members.get('model/main.faijs'));
     expect(main).not.toContain('cad.circularPattern');
     for (let k = 1; k <= 5; k++) {
       expect(main).toContain(`let PolarPattern__rot0_${k} = cad.place(AdditivePipe,`);

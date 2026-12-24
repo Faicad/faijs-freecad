@@ -1,7 +1,7 @@
 /**
  * FCStd fidelity ledger schema (`mapping.json`, docs/fai-zip-format.md §8.2).
  *
- * `mapping.json` is a convention of **this producer**, not part of the `.fai.zip`
+ * `mapping.json` is a convention of **this producer**, not part of the `.fai`
  * format: the container itself — `manifest.json`, `models[]`, assets and the
  * read/write API — belongs to the format and lives in core
  * (`@faicad/faijs/io/fai-zip`). What stays here is the per-object accounting a

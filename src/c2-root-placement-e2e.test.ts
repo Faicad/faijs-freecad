@@ -37,7 +37,7 @@ describe.skipIf(!sampleAvailable)('C2 root shape-asset Placement (HBS_assembly)'
     if (!summary.zip) throw new Error('no product');
 
     const { loader } = openContainer(summary.zip);
-    const src = await loader.readSource('main.fai.js');
+    const src = await loader.readSource('main.faijs');
 
     // P1-C: frozen .brp already has the Document Placement baked in; both the
     // root Cut002 (+3) and child Cut001 (+0.5) match their embedded Locations,
@@ -64,7 +64,7 @@ describe.skipIf(!sampleAvailable)('C2 root shape-asset Placement (HBS_assembly)'
     }
 
     const run = await cliRun(
-      join(scratch, 'model', 'main.fai.js'),
+      join(scratch, 'model', 'main.faijs'),
       join(scratch, 'out.step'),
       { assetsDir, projectRoot: scratch },
     );

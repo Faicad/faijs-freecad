@@ -22,7 +22,7 @@ import type { FaiMapping, ObjectMappingEntry, L3PrimeProvenance } from './contai
 export const L3_PRIME_LEVEL = 'L3-prime' as const;
 
 /** 门禁已经核对过的 faijs API 版本（§5.2 第 2 条的事实部分）。 */
-export const API_CHECKED_VERSION = '@faicad/faijs@0.50.2';
+export const API_CHECKED_VERSION = '@faicad/faijs@0.53.2';
 
 const API_CHECKED = `${API_CHECKED_VERSION} cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)`;
 

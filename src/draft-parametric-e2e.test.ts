@@ -77,7 +77,7 @@ const CORPUS = corpusRoot();
 function modelSource(zip: Uint8Array): string {
   const members = readZipEntries(zip);
   return [...members]
-    .filter(([n]) => n.endsWith('.fai.js'))
+    .filter(([n]) => n.endsWith('.faijs'))
     .map(([, b]) => new TextDecoder().decode(b))
     .join('\n');
 }

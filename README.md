@@ -1,6 +1,6 @@
 # @faicad/faijs-freecad
 
-FCStd reader and .fai.js conversion pipeline for [faijs](https://www.npmjs.com/package/@faicad/faijs) — unpack, sketch parse/solve, feature translate, batch CLI.
+FCStd reader and .faijs conversion pipeline for [faijs](https://www.npmjs.com/package/@faicad/faijs) — unpack, sketch parse/solve, feature translate, batch CLI.
 
 ## 语料与进度口径
 

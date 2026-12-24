@@ -78,7 +78,7 @@ for (const c of CASES) {
     if (!flipped) failures++;
   }
   // the landed chain itself, for review: every statement that names a target
-  const modelSrc = new TextDecoder().decode(members.get('model/main.fai.js')!);
+  const modelSrc = new TextDecoder().decode(members.get('model/main.faijs')!);
   for (const line of modelSrc.split('\n')) {
     for (const target of c.targets) {
       if (line.includes(target)) {

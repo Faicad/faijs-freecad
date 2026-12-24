@@ -3,9 +3,9 @@
  * fcstd → faijs → fcstd 对拍门禁（几何一致性）。
  *
  * 链路：对每个 FCStd 样本
- *   1. `convertFcstdFile`（FCStd → .fai.zip）；
- *   2. 取 `model/main.fai.js` + `assets/*.brp` + `model/*.fai.js`；
- *   3. `convertFaijsToFcstd`（.fai.js → FCStd）；
+ *   1. `convertFcstdFile`（FCStd → .fai）；
+ *   2. 取 `model/main.faijs` + `assets/*.brp` + `model/*.faijs`；
+ *   3. `convertFaijsToFcstd`（.faijs → FCStd）；
  *   4. 用 occt-wasm 分别读「原 FCStd 各对象的 Shape .brp」与「再生成 FCStd 的
  *      `<name>.Shape.brp`」，逐对象比对 solids 数 / 精确体积 / 包围盒。
  *

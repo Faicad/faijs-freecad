@@ -1,5 +1,5 @@
 /**
- * D4a (2026-10-02) — every generated `.fai.js` module must be free of
+ * D4a (2026-10-02) — every generated `.faijs` module must be free of
  * undeclared identifiers.
  *
  * The faijs parser rejects a file that references a name which is neither
@@ -10,7 +10,7 @@
  *
  * The FCStd codegen routes calls across Body modules. Before D4a, a call whose
  * input was an INTERNAL variable of another Body (Body007's `Sketch007`,
- * Body001's `Chamfer`) was pushed to `main.fai.js`, which is wired only to each
+ * Body001's `Chamfer`) was pushed to `main.faijs`, which is wired only to each
  * Body's terminal alias — so the internal var was emitted as a bare identifier
  * with no declaration and no import. The owning Body then referenced a main
  * variable it could not see (a cycle). D4a fixes the routing so an own'd call
@@ -143,7 +143,7 @@ async function freeIdentsByModule(abs: string): Promise<Map<string, string[]>> {
   const entries = readZipEntries(s.zip);
   const out = new Map<string, string[]>();
   for (const [p, bytes] of entries) {
-    if (!p.endsWith('.fai.js') || !bytes) continue;
+    if (!p.endsWith('.faijs') || !bytes) continue;
     const { declared, referenced } = analyze(dec.decode(bytes));
     const free = [...referenced].filter((id) => !declared.has(id) && !GLOBALS.has(id));
     if (free.length) out.set(p, free.sort());

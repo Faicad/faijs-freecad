@@ -1,5 +1,5 @@
 ﻿/**
- * M5 — code generation: object graph + M4 call plans → model/*.fai.js.
+ * M5 — code generation: object graph + M4 call plans → model/*.faijs.
  *
  * M5.1 topological order: Body.Group order wins where present; otherwise
  * PropertyLink dependency order. Cycles / missing deps → baked (no fallback
@@ -69,12 +69,12 @@ export interface GenResult {
   /** ordered translated calls (dependency order) */
   calls: CadCall[];
   objects: GenObjectResult[];
-  /** generated .fai.js source (single-file mode or the main/aggregate script) */
+  /** generated .faijs source (single-file mode or the main/aggregate script) */
   code: string;
   /** M10.3: multi-file mode — one script per Body with translated geometry.
-   * Empty in single-file mode. Paths are container-relative (model/<Name>.fai.js). */
+   * Empty in single-file mode. Paths are container-relative (model/<Name>.faijs). */
   files: { path: string; code: string; body: string }[];
-  /** M10.3: variable in main.fai.js holding the grouped result (multi-file mode) */
+  /** M10.3: variable in main.faijs holding the grouped result (multi-file mode) */
   rootVar?: string;
 }
 
@@ -473,7 +473,7 @@ export function generateModel(
       const verdict = sketchVerdict.get(name);
       // A2 (D2 (b)): when the convert-time precheck produced canonical inputs
       // (solve status !== failed), emit a PARAMETRIC `cad.createSketch` — geometry +
-      // constraints travel into the .fai.js and the run-time op re-solves via
+      // constraints travel into the .faijs and the run-time op re-solves via
       // the same planegcs backend. The old solved-contour → `cad.profile`
       // emission becomes the A5 fallback only.
       const inputs = sketchInputs?.get(name);
@@ -1465,8 +1465,8 @@ export function generateModel(
 
   // M10.3/M10.5 — split by Body: calls whose source object belongs to a Body
   // (including the chain union/subtract calls emitted for it) go to
-  // model/<BodyName>.fai.js; everything else (loose Part features) stays in
-  // main.fai.js. When no Body has geometry, everything lands in main (the
+  // model/<BodyName>.faijs; everything else (loose Part features) stays in
+  // main.faijs. When no Body has geometry, everything lands in main (the
   // single-file shape). Aggregate entry compounds per-file roots via cad.compound.
   const callBody = new Map<string, string>();
   for (const r of results) {
@@ -2207,7 +2207,7 @@ export function generateModel(
         for (const d of c.docConsumes ?? []) bodyConsumed.add(d);
       }
       files.push({
-        path: `model/${b}.fai.js`,
+        path: `model/${b}.faijs`,
         code: lowerBody(
           finalCalls,
           `${baseName}/${b}`,
@@ -2218,7 +2218,7 @@ export function generateModel(
         body: b,
       });
     }
-    // main.fai.js: aggregate the per-Body terminals via cad.compound. M10c:
+    // main.faijs: aggregate the per-Body terminals via cad.compound. M10c:
     // cross-file references close through the standard relative-import
     // contract (module-registry D6) — each Body module's terminal alias
     // `<Body>_out` is its live shape, so a named import binds it.
@@ -2723,7 +2723,7 @@ export function generateModel(
     for (const b of bodiesWithGeo) {
       const tname = singleBody ? 'assembly' : `${b}_out`;
       if (!terminalImportRefs.has(tname)) continue;
-      lines.push(`import { ${tname} } from './${b}.fai.js'; // module ${b}`);
+      lines.push(`import { ${tname} } from './${b}.faijs'; // module ${b}`);
     }
     const extraImports = new Map<string, Set<string>>(); // body → var names
     for (const c of emittedMain) {
@@ -2738,7 +2738,7 @@ export function generateModel(
       }
     }
     for (const [b, vars] of extraImports) {
-      for (const v of vars) lines.push(`import { ${v} } from './${b}.fai.js'; // cross-module (D4a)`);
+      for (const v of vars) lines.push(`import { ${v} } from './${b}.faijs'; // cross-module (D4a)`);
     }
     // C1/C2/C4: `const p_*` must precede every use (a `const` is not hoisted? it
     // is, but TDZ still bites), so the block goes after the imports. The id
@@ -2770,7 +2770,7 @@ export function generateModel(
       const lastOut = finalMain.length > 0 ? finalMain[finalMain.length - 1]!.out : undefined;
       // 与 lower() 2870–2877 同构：唯一 root 不是最后一条语句（被消费的中间量 /
       // 导入的 Body 终端排在它后面，如 基本草图 / 飞羽2.2）⇒ 显式以 compound
-      // 收口，使 main.fai.js 自身只有一个正确终终端，任何 cliRun 消费者都得到
+      // 收口，使 main.faijs 自身只有一个正确终终端，任何 cliRun 消费者都得到
       // 真根；无需新增 manifest 字段或调用方传 part。singleBody 时 `assembly`
       // 已被 Body 模块 import 占用，收口名用 `product`。
       if (term !== lastOut) {
@@ -2846,7 +2846,7 @@ function lowerBody(
   lines.push(`// Units: mm (faijs contract; FCStd internal units are mm)`);
   if (crossImports && crossImports.length > 0) {
     for (const { v, owner } of crossImports) {
-      lines.push(`import { ${v} } from './${owner}.fai.js'; // cross-module (D4a)`);
+      lines.push(`import { ${v} } from './${owner}.faijs'; // cross-module (D4a)`);
     }
   }
   // C1/C2/C4: the parameter block precedes every use.
@@ -3055,7 +3055,7 @@ function collectClosedProfileSketchRefs(doc: FcstdDocument): ReadonlySet<string>
   return refs;
 }
 
-/** M5.2 — lower the call plan to .fai.js source. faijs syntax: top-level
+/** M5.2 — lower the call plan to .faijs source. faijs syntax: top-level
  * statement flow with `let <Name> = cad.x(...)` (Name = source object name);
  * no wrapper function.
  *
@@ -3415,7 +3415,7 @@ function containsJsExpr(v: unknown): boolean {
 }
 
 /**
- * 渲染一条调用为 `.fai.js` 表达式。
+ * 渲染一条调用为 `.faijs` 表达式。
  *
  * `cad.subtract` 带 `params.clearance` 时降级为
  * `cad.boolean([base], [tool], "cut", { clearance, ... })`：`cad.subtract` 把

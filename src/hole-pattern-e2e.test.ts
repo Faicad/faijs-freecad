@@ -17,7 +17,7 @@ describe('S5 007: Hole 阵列刀体由 BaseFeature.Shape - Hole.Shape 还原', (
     const res = await convertFcstdFile(join(QQ, '007.FCStd'));
     expect(res.ok, `gaps: ${JSON.stringify(res.gaps)} error: ${res.error ?? ''}`).toBe(true);
     const members = new Map(readZipEntries(res.zip!));
-    const body = dec.decode(members.get('model/Body.fai.js'));
+    const body = dec.decode(members.get('model/Body.faijs'));
     expect(body).toContain('let Hole = cad.import_brep({ asset: "Hole.Shape" });');
     expect(body).toContain('let PolarPattern__holebase0 = cad.import_brep({ asset: "Fillet.Shape" });');
     expect(body).toContain('Hole.keep();');

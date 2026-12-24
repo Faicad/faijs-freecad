@@ -1,14 +1,14 @@
 # faijs → FCStd 自动转换方案（反向转换）
 
-日期：2026-12-19 ｜ 方向：`.fai.js`（faijs 模型脚本）→ `.FCStd`（FreeCAD 文档）
+日期：2026-12-19 ｜ 方向：`.faijs`（faijs 模型脚本）→ `.FCStd`（FreeCAD 文档）
 
 状态：调研 + 方案（未实施）｜ 依赖：`@faicad/faijs` 0.50.2、本仓现有 FCStd 读层
 
 ## 1. 背景与目标
 
-本仓此前只做单向转换：**FCStd → faijs**（解包 → 草图求解 → 特征翻译 → 发射 `.fai.js` → 打包 `.fai.zip`）。
+本仓此前只做单向转换：**FCStd → faijs**（解包 → 草图求解 → 特征翻译 → 发射 `.faijs` → 打包 `.fai`）。
 
-现在需要反向：**faijs → FCStd**。即读入一份 `.fai.js` 模型，产出一个能在 FreeCAD 中打开、
+现在需要反向：**faijs → FCStd**。即读入一份 `.faijs` 模型，产出一个能在 FreeCAD 中打开、
 
 **尽量保持参数化可编辑**的 `.FCStd` 文档。
 
@@ -46,7 +46,7 @@ STEP/IGES/BREP 的完整往返保真、FreeCAD FEM/TechDraw 对象生成。
 
 | 特性       | 事实（来源）                                                                                                                                                                          | 对转换的含义                                                      |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| 脚本形态     | `.fai.js` 是 JS 子集，先解析后编译；语句 id `sN`（`lang/`）                                                                                                                                    | 可直接复用 faijs L0 解析器，不在本仓重写语法                                 |
+| 脚本形态     | `.faijs` 是 JS 子集，先解析后编译；语句 id `sN`（`lang/`）                                                                                                                                    | 可直接复用 faijs L0 解析器，不在本仓重写语法                                 |
 | 语句摘要     | `StatementSummary { id, callee, namespace?, receiver?, positional: HostArg[], args, outputs, outputKeys?, refs?, hasAssignment, hasComputedArgs }`（`lang/statement-summary.ts`） | 前端天然得到「语句 → 调用名 → 实参槽 → 产出变量」的 DAG                          |
 | 链式语句     | `cad.box(...).fillet(...)`、`cad.beginSketch('XY').rect(...).extrude()` 默认建模惯用法；宿主需 `expandChains(code)` 展开成逐步语句（`sketch-contract` §6）                                           | 转换前先 `expandChains`，一条链 → 多个特征节点（Sketch + Extrude + Fillet） |
 | 控制流      | 2026-12-11 收窄：仅有 `if/else`，**已无循环**；`for` 写法消失                                                                                                                                  | 控制流只能在转换期**特化**（给定参数值定分支），不能映射成 FC 拓扑                       |
@@ -247,7 +247,7 @@ src/to-fcstd/
   emit/zip.ts            # 归档打包（members: Document.xml [+GuiDocument.xml][+*.brp]）
   ledger.ts        # FcMapping（per-statement + per-object）
   verify.ts        # 静态结构检查 + 自读回校验 + 可选 FreeCADCmd 重算比对
-  cli.ts           # faijs-freecad-convert to-fcstd <in.fai.js> -o <out.FCStd> [--params k=v] [--allow-frozen]
+  cli.ts           # faijs-freecad-convert to-fcstd <in.faijs> -o <out.FCStd> [--params k=v] [--allow-frozen]
 ```
 
 ### 5.1 前端（`frontend.ts` + `rehearse.ts`）
@@ -457,7 +457,7 @@ type FcNode =
 | 阶段                          | 内容                                                                                                                                                                                                            | 验收                                                                                                                                          |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | **F0 样板与写层骨架**              | 收集 / 生成各对象类型的 FCStd 样板（优先用真实 FreeCAD 生成一次参考 .FCStd：`Part::Box`/`Cylinder`/`Cut`/`Fuse`/`Extrusion`/`Revolution`/`Fillet`/`Chamfer`/`SketchObject`/`App::VarSet`）；落 `emit/zip.ts` + `document-xml.ts` 属性序列化器模板 | 手写最小 `Part::Box` 文档 → `unpackFcstd`/`parseDocumentXml` 读回一致；FreeCADCmd（若有）打开无报错                                                             |
-| **F1 前端与 IR**               | `frontend.ts` + `rehearse.ts` + `ir.ts` + `ledger.ts`；`expandChains` 展开；`Facts` 采集；账本 schema                                                                                                                  | 对现有 `.fai.js` fixtures 全量产出 IR + 账本，执行失败与 gap 均显式                                                                                           |
+| **F1 前端与 IR**               | `frontend.ts` + `rehearse.ts` + `ir.ts` + `ledger.ts`；`expandChains` 展开；`Facts` 采集；账本 schema                                                                                                                  | 对现有 `.faijs` fixtures 全量产出 IR + 账本，执行失败与 gap 均显式                                                                                           |
 | **F2 草图 + 图元 + 布尔 + 拉伸**    | `sketch-xml.ts`（`toFreeCadGeoms`/`toFreeCadConstraints`，过滤 Type 100 与 noops）；`Part::Box/Cylinder/Cone/Sphere`、`Part::Fuse/Cut/Common`、`Part::Extrusion/Revolution`、`Part::Compound`；`VarSet` + 表达式提升（§5.2）    | 典型草图链（`beginSketch('XY').rect(...).circle({hole:true}).extrude(10)`）→ FCStd → 现有 FCStd→faijs 管线读回 → 几何（volume/bbox/ 面数）与源一致；账本 native 覆盖率达标 |
 | **F3 变换 / 挖孔 / 修饰 / 拓扑对齐**  | `translate/place` 并入或 Link；`hole`/`pocket`；`topology.ts` + `Part::Fillet/Chamfer/Thickness`；`mirror`；`sweep/loft`                                                                                             | 选择器对齐单测（唯一匹配 / 不唯一→gap）；含圆角 / 挖孔的端到端夹具通过                                                                                                    |
 | **F4 Body 提升 + 校验门禁 + CLI** | 线性链提升 `PartDesign::Body`（可选）；`verify.ts` 四级校验；CLI `to-fcstd` + `--params` + `--allow-frozen` + `report.json`；批量模式                                                                                             | 旧语料回归：FCStd→faijs→FCStd 往返几何一致率统计；gap 时 exit≠0 不落盘                                                                                          |
@@ -594,7 +594,7 @@ type FcNode =
   - 支持多输入（`--out-dir` 或单输入 `-o`；二者互斥，多输入禁 `-o`），`--lift-body`、`--params`、`--allow-frozen`、`--verify-freecad`、`--report` 均可用；
   - 批量逐文件转换，单文件 gap/校验失败不阻断其它文件，严格模式下失败项不写 `.FCStd`，最终任一失败 exit 1；report 单文件仍写 ledger，批量写 `{total,succeeded,failed,results[]}`（含每文件 counts/gaps/error）；`--verify-freecad` 失败不写盘。
 - **语料往返回归（`scripts/to-fcstd-roundtrip.mjs`，先 build dist）**：
-  - 遍历 `<CORPUS_ROOT>` 前 N 个 `.FCStd`（`--limit` 默认 30、`--allow-frozen`、`--report`、`--out-dir`）：旧管线 `convertFcstdFile` → 解出 `model/main.fai.js` → `convertFaijsToFcstd` → `verifyWithFreeCad`，统计 `fcstdConverted/toFcstdOk/freecadVerified/consistent/consistencyRate/gapReasons` 并逐条写结果。
+  - 遍历 `<CORPUS_ROOT>` 前 N 个 `.FCStd`（`--limit` 默认 30、`--allow-frozen`、`--report`、`--out-dir`）：旧管线 `convertFcstdFile` → 解出 `model/main.faijs` → `convertFaijsToFcstd` → `verifyWithFreeCad`，统计 `fcstdConverted/toFcstdOk/freecadVerified/consistent/consistencyRate/gapReasons` 并逐条写结果。
   - 本机抽样 `--limit 12`（Architectural Parts）：旧管线产出 8 份容器，to-fcstd 成功 5 份且 FreeCAD 重算全部一致（consistencyRate=0.625；3 份因 `import_brep` 需 assets 后端失败，4 份旧管线自身 `sketch-solved-no-closed-loop` 未产出）。
   - 校验：`to-fcstd.test.ts` 25 项（含 liftBody）全过；tsc/lint/编码检查通过；CLI 批量手工实测 1 成功 + 1 gap → exit 1、仅成功文件落盘、report 记录 1/2。
 
@@ -618,7 +618,7 @@ type FcNode =
 - **`import_brep` 资产链**：
   - `rehearse` / `exportLocalizedBreps` / `exportBuilderSketchBreps` 新增 `assets?: AssetBytesMap`（key 为 asset 名，兼容 `assets/<name>.brp` 路径形式），注入 faijs `HostPorts.assets.resolveByKey`；`ConvertToFcstdOptions.assets` 透传，CLI 新增 `--assets <dir>` 批量加载 `.brp/.brep`。
   - `plan.ts` 将 `import_brep` 静态映射为 `Part::Feature` + Shape 缓存，fidelity=`frozen`（显式 frozen 来源 op，无需 `--allow-frozen`）；输出缺失或缓存缺失显式 gap；rehearse 期 `import_brep` 失败转为显式 gap `import_brep-asset-missing`。
-  - `scripts/to-fcstd-roundtrip.mjs` 从旧管线 `.fai.zip` 收集 `assets/*.brp` 并按 asset 名传入转换器。
+  - `scripts/to-fcstd-roundtrip.mjs` 从旧管线 `.fai` 收集 `assets/*.brp` 并按 asset 名传入转换器。
   - 语料 `--limit 12`：to-fcstd 成功 8/8（原 3 份 import_brep 失败全部修通），Beds 也进入转换；FreeCAD 重算一致 7 份（consistencyRate=0.875）。
 - **`sketchOnPlane` `as:'wire'` + contour `spline`**：
   - `sketchOnPlane` 接受 `as:'wire'`（与 face 共用轮廓→SketchObject 发射）；轮廓段新增 `spline`：一次样条按控制点参数线性求值并裁剪到 `[first,last]` 后逐段发 `line`；高次样条（未裁剪）发 `bspline`，裁剪/rational 显式 gap。

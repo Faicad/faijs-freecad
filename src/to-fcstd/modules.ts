@@ -1,7 +1,7 @@
 /**
- * 本地 .fai.js 模块静态打包（model/main.fai.js + model/Body.fai.js 这类多文件容器）。
+ * 本地 .faijs 模块静态打包（model/main.faijs + model/Body.faijs 这类多文件容器）。
  *
- * FCStd→faijs 对多 Body 文档会拆成多个模块，入口只有 `import { x } from './Body.fai.js'`。
+ * FCStd→faijs 对多 Body 文档会拆成多个模块，入口只有 `import { x } from './Body.faijs'`。
  * faijs→FCStd 的分析器只吃单文件脚本，因此这里在转换期把所有**相对路径本地模块**
  * 按依赖顺序静态内联成一份源码：
  *   - 只做静态拼接与顶层重名检查，不执行代码；

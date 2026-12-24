@@ -34,7 +34,7 @@ async function runSketch(contours: Contour[]): Promise<Shape> {
   return runCode(`let part0 = cad.profile({ contours: ${json} })\n`, 'part0')
 }
 
-/** Execute arbitrary .fai.js code in BREP mode and return the named output Shape. */
+/** Execute arbitrary .faijs code in BREP mode and return the named output Shape. */
 async function runCode(code: string, part: string): Promise<Shape> {
   const rt = createRuntime(defaultPorts())
   const result = await rt.execute(code)

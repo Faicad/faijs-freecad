@@ -4,10 +4,10 @@
  * this batch:
  *
  * 1. Cross-module JsExpr references (main-side D4a-3 gap): `cad.loft` passes
- *    its sections as a JsExpr ARRAY LITERAL (`inputs: []`), and main.fai.js's
+ *    its sections as a JsExpr ARRAY LITERAL (`inputs: []`), and main.faijs's
  *    import collection scanned `inputs` + `params.members` only — so
- *    `Loft__sec0` / `DatumPoint__place` (defined in Body.fai.js) were emitted
- *    as bare identifiers in main.fai.js and the parser killed the file:
+ *    `Loft__sec0` / `DatumPoint__place` (defined in Body.faijs) were emitted
+ *    as bare identifiers in main.faijs and the parser killed the file:
  *    `[parser] line 4: [security] SEC_FREE_IDENT ... unknown identifier
  *    "Loft__sec0"`. The Body side fixed exactly this class in D4a-3 via
  *    `inputsOf` (inputs + JsExpr identifier scan + members); main now uses the
@@ -52,8 +52,8 @@ describe.skipIf(!sampleAvailable)('N-2 audit: Hirth-joint loft sections bind acr
     if (!summary.zip) throw new Error('no product');
 
     const { loader } = openContainer(summary.zip);
-    const main = await loader.readSource('main.fai.js');
-    const body = await loader.readSource('Body.fai.js');
+    const main = await loader.readSource('main.faijs');
+    const body = await loader.readSource('Body.faijs');
 
     // The vertex-section lofts become their frozen shapes — never a cad.loft
     // the kernel would reject, never a double-framed section place.
@@ -91,7 +91,7 @@ describe.skipIf(!sampleAvailable)('N-2 audit: Hirth-joint loft sections bind acr
     }
 
     const run = await cliRun(
-      join(scratch, 'model', 'main.fai.js'),
+      join(scratch, 'model', 'main.faijs'),
       join(scratch, 'out.step'),
       { assetsDir, projectRoot: scratch },
     );

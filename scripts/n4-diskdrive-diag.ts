@@ -67,7 +67,7 @@ console.log(`FROZEN Sketch004 (${skBrp}): ${kernel.getSubShapes(skShape, 'edge')
 const summary = await convertFcstdFile(corpusPath(REL));
 if (!summary.ok || !summary.zip) throw new Error(`convert failed: ${JSON.stringify(summary.gaps)}`);
 const members = unzipSync(summary.zip);
-const src = strFromU8(members[Object.keys(members).find((n) => n.endsWith('main.fai.js'))!]!);
+const src = strFromU8(members[Object.keys(members).find((n) => n.endsWith('main.faijs'))!]!);
 const lines = src.split('\n');
 // keep statements up to and including Pad001 (the line that starts `let Pad001`)
 const cut = lines.findIndex((l) => l.startsWith('let Pad001 '));

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * fcstd CLI — batch driver entry: .FCStd → .fai.zip with a machine contract.
+ * fcstd CLI — batch driver entry: .FCStd → .fai with a machine contract.
  *
  * Exit codes (plan §5.2):
  *   0 = converted; mapping final check passed (only translated /
@@ -11,8 +11,8 @@
  * stdout: exactly one JSON line (the summary). Human chatter is forbidden on
  * stdout; diagnostics go to stderr (which must stay empty on success).
  *
- * Run (published):  faijs-freecad-convert <in.FCStd> [out.fai.zip]
- * Run (in-repo):    npm run fcstd:convert -w @faicad/faijs -- <in.FCStd> [out.fai.zip]
+ * Run (published):  faijs-freecad-convert <in.FCStd> [out.fai]
+ * Run (in-repo):    npm run fcstd:convert -w @faicad/faijs -- <in.FCStd> [out.fai]
  * With no <out>, acts as a dry audit (no file written).
  */
 import { writeFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ import { convertFcstdFile } from './convert.js';
 
 const [input, output] = process.argv.slice(2);
 if (!input) {
-  console.error('usage: faijs-freecad-convert <in.FCStd> [out.fai.zip]');
+  console.error('usage: faijs-freecad-convert <in.FCStd> [out.fai]');
   process.exit(1);
 }
 

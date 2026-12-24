@@ -25,7 +25,7 @@ async function convert(name: string) {
   expect(res.zip).toBeDefined();
   const members = new Map(readZipEntries(res.zip!));
   const manifest = JSON.parse(dec.decode(members.get('manifest.json'))) as Record<string, unknown>;
-  const main = dec.decode(members.get('model/main.fai.js'));
+  const main = dec.decode(members.get('model/main.faijs'));
   return { res, members, manifest, main };
 }
 

@@ -3,7 +3,7 @@
  * CLI：faijs → FCStd 自动转换。
  *
  * 用法：
- *   faijs-freecad-to-fcstd <input.fai.js> [more.fai.js ...] [-o <out.FCStd> | --out-dir <dir>]
+ *   faijs-freecad-to-fcstd <input.faijs> [more.faijs ...] [-o <out.FCStd> | --out-dir <dir>]
  *     [--params k=v,k2=2.5] [--lift-body] [--verify-freecad] [--report report.json] [--assets <dir>]
  *
  * 任何未映射/不可表达语句 → 打印 gap 明细、退出码 1、不产生输出文件（S-A：无 --allow-frozen 兜底）。
@@ -55,7 +55,7 @@ function parseArgs(argv: string[]): CliArgs {
     } else if (a === '--assets') {
       args.assetsDir = argv[++i];
     } else if (a === '-h' || a === '--help') {
-      console.log('usage: faijs-freecad-to-fcstd <input.fai.js> [more...] [-o <out.FCStd> | --out-dir <dir>] [--params k=v,...] [--lift-body] [--verify-freecad] [--report report.json] [--assets <dir>]');
+      console.log('usage: faijs-freecad-to-fcstd <input.faijs> [more...] [-o <out.FCStd> | --out-dir <dir>] [--params k=v,...] [--lift-body] [--verify-freecad] [--report report.json] [--assets <dir>]');
       process.exit(0);
     } else if (!a.startsWith('-')) {
       args.inputs.push(a);
@@ -63,7 +63,7 @@ function parseArgs(argv: string[]): CliArgs {
       throw new Error(`unknown argument: ${a}`);
     }
   }
-  if (args.inputs.length === 0) throw new Error('missing input .fai.js path');
+  if (args.inputs.length === 0) throw new Error('missing input .faijs path');
   if (args.out && args.inputs.length > 1) throw new Error('-o/--out cannot be used with multiple inputs; use --out-dir');
   if (args.out && args.outDir) throw new Error('-o/--out and --out-dir are mutually exclusive');
   return args;
@@ -106,7 +106,9 @@ async function main(): Promise<void> {
   const results: BatchEntry[] = [];
   let singleLedger: unknown;
   for (const input of args.inputs) {
-    const base = input.split(/[\\/]/).pop()!.replace(/\.fai\.js$/i, '').replace(/\.js$/i, '');
+    // Strip the script suffix (`model/*.faijs` since the 0.53.x container contract;
+    // the legacy `.fai.js` spelling is still accepted so older checkouts convert).
+    const base = input.split(/[\\/]/).pop()!.replace(/\.faijs$/i, '').replace(/\.fai\.js$/i, '').replace(/\.js$/i, '');
     const outPath = args.out ?? join(args.outDir ?? dirname(input), `${base}.FCStd`);
     let verifyRecord: VerifyRecord | undefined;
     try {

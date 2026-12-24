@@ -65,12 +65,12 @@ for (const [name, bytes] of Object.entries(assets as Record<string, Uint8Array>)
 }
 
 // Dump the generated Body module's final boolean line for inspection.
-if (loader.listModules().includes('Body.fai.js')) {
-  const bodySrc = String(await loader.readSource('Body.fai.js'));
+if (loader.listModules().includes('Body.faijs')) {
+  const bodySrc = String(await loader.readSource('Body.faijs'));
   const subLines = bodySrc
     .split('\n')
     .filter((l) => l.includes('cad.subtract') || l.includes('let assembly'));
-  console.error('--- generated Body.fai.js boolean/terminal lines ---');
+  console.error('--- generated Body.faijs boolean/terminal lines ---');
   for (const l of subLines) console.error(l.trim());
   console.error('--- end ---');
 }

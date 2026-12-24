@@ -38,10 +38,10 @@ const CASES = [
   { name: 'FCBL_nightstand_wall_hung (1 VarSet + 6 Extrusions)', rel: join('Architectural Parts', 'Bedroom', 'FCBL_nightstand_wall_hung.FCStd'), members: 6 },
 ];
 
-/** Read `model/main.fai.js` out of the container and count the compound members. */
+/** Read `model/main.faijs` out of the container and count the compound members. */
 function compoundMemberCount(zip: Uint8Array, objectName: string): number | undefined {
   const members = readZipEntries(zip);
-  const entry = [...members.keys()].find((n) => n.endsWith('main.fai.js'));
+  const entry = [...members.keys()].find((n) => n.endsWith('main.faijs'));
   if (!entry) return undefined;
   const src = new TextDecoder().decode(members.get(entry)!);
   const m = src.match(new RegExp(`(?:let\\s+)?${objectName}\\s*=\\s*cad\\.compound\\(\\{\\s*members:\\s*\\[([^\\]]*)\\]`));

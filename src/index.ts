@@ -7,7 +7,7 @@
  * (profiling, coverage reports, migration tooling) use this entry instead of
  * re-implementing the XML layout.
  *
- * The conversion pipeline (`./convert.js` → `.fai.zip`) is deliberately NOT
+ * The conversion pipeline (`./convert.js` → `.fai`) is deliberately NOT
  * re-exported here: it pulls the planegcs solver and the occt kernel, which are
  * development/peer dependencies, so importing it would drag a solver into every
  * consumer of the read layer. Conversion is exposed separately.
@@ -21,7 +21,7 @@ export { parseSketchObject, parseGeometryList, parseConstraintList, CONSTRAINT_N
 export type { ConstraintType, GeoId, GeoRef, PointPos, SketchCon, SketchGeom, ParsedSketch, SketchGeomMeta, ParsedSketchGeom, ParsedSketchWithMeta } from './sketch-parse.js';
 export { parseExpressionEngine } from './expressions.js';
 export type { ExpressionBinding } from './expressions.js';
-// The `.fai.zip` container layer is NOT re-exported here: it is faijs' own
+// The `.fai` container layer is NOT re-exported here: it is faijs' own
 // container format, owned by core (`@faicad/faijs/io/fai-zip`). This package
 // only reads FCStd and converts it, so it depends on the container layer
 // instead of hosting it.

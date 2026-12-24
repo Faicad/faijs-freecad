@@ -5,7 +5,7 @@
  * 有 27 条属于同一类——**转换期明明握有全部事实，却放行了一个不存在的产物**：
  *
  *   1. `No statements to export`（8 条，全是 `Robots/…/quad_robot_*`）：
- *      codegen 一条 CadCall 都没产出，`main.fai.js` 只剩注释；
+ *      codegen 一条 CadCall 都没产出，`main.faijs` 只剩注释；
  *      `auditMapping` 看不见它，因为每个对象都被重分类成 preserved-only /
  *      skipped-empty / python-baked，`gaps` 为空 ⇒ `ok=true` 发货。
  *   2. `All N live terminal(s) are 2D (no solid)`（19 条）：源档本身就没有实体

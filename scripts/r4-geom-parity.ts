@@ -49,13 +49,13 @@ if (!LIST || !STEPS) {
   process.exit(2);
 }
 
-// rel -> stem（manifest 的 product 去掉 .fai.zip）
+// rel -> stem（manifest 的 product 去掉 .fai）
 const stemOf = new Map<string, string>();
 for (const line of readFileSync(MANIFEST, 'utf8').split('\n')) {
   const t = line.trim();
   if (!t) continue;
   const r = JSON.parse(t) as { rel?: string; product?: string };
-  if (r.rel && r.product) stemOf.set(r.rel.replace(/\\/g, '/'), r.product.replace(/\.fai\.zip$/, ''));
+  if (r.rel && r.product) stemOf.set(r.rel.replace(/\\/g, '/'), r.product.replace(/\.fai$/, '').replace(/\.fai\.zip$/, ''));
 }
 const stepIndex = new Map<string, string>();
 for (const f of readdirSync(STEPS)) {

@@ -1,7 +1,7 @@
 {
   "name": "@faicad/faijs-freecad",
   "version": "0.36.0",
-  "description": "FCStd reader and .fai.js conversion pipeline for faijs - unpack, sketch parse/solve, feature translate, batch CLI",
+  "description": "FCStd reader and .faijs conversion pipeline for faijs - unpack, sketch parse/solve, feature translate, batch CLI",
   "keywords": [
     "faijs",
     "cad",
@@ -43,19 +43,19 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@faicad/faijs-mesh": "^0.51.0",
+    "@faicad/faijs-all": "^0.53.2",
     "@faicad/smlib-wasm": "^0.1.1",
     "@xmldom/xmldom": "^0.9.8",
     "acorn": "^8.18.0",
     "fflate": "^0.8.3"
   },
   "peerDependencies": {
-    "@faicad/faijs": "^0.52.1",
+    "@faicad/faijs-all": "^0.53.2",
     "occt-wasm": "^5.24.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@faicad/faijs": "^0.52.1",
+    "@faicad/faijs-all": "^0.53.2",
     "@types/node": "^26.2.0",
     "@types/three": "^0.184.1",
     "eslint": "^10.12.0",

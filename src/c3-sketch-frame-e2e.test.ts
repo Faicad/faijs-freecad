@@ -68,7 +68,7 @@ describe.skipIf(!sampleAvailable)('C3 sketch plane frame is applied once (Winch 
     if (!summary.zip) throw new Error('no product');
 
     const { loader } = openContainer(summary.zip);
-    const src = await loader.readSource('main.fai.js');
+    const src = await loader.readSource('main.faijs');
 
     // GOTCHA (UPDATED 2026-10-04, axis-anchor projection): the sketches now
     // FULLY project (coincident-to-origin rides as a negative Ref anchor), so
@@ -100,7 +100,7 @@ describe.skipIf(!sampleAvailable)('C3 sketch plane frame is applied once (Winch 
     }
 
     const run = await cliRun(
-      join(scratch, 'model', 'main.fai.js'),
+      join(scratch, 'model', 'main.faijs'),
       join(scratch, 'out.stl'),
       { assetsDir, projectRoot: scratch },
     );

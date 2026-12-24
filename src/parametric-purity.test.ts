@@ -45,7 +45,7 @@ describe('checkParametricPurity (P1 G1 gate)', () => {
   it('passes a pure parametric product with empty assets', () => {
     const violations = checkParametricPurity({
       calls: [call('cad.createSketch', 'Sketch'), call('cad.extrude', 'Pad')],
-      memberNames: ['model/main.fai.js', 'manifest.json', 'mapping.json'],
+      memberNames: ['model/main.faijs', 'manifest.json', 'mapping.json'],
       modelTexts: ['const a = cad.createSketch({}); const b = cad.extrude(a);'],
       mapping: mappingOf(mappingEntry({ name: 'Sketch' }), mappingEntry({ name: 'Pad' })),
     });
@@ -58,7 +58,7 @@ describe('checkParametricPurity (P1 G1 gate)', () => {
         call('cad.createSketch', 'Sketch'),
         call('cad.import_brep', 'PartShape', { asset: 'PartShape' }),
       ],
-      memberNames: ['model/main.fai.js'],
+      memberNames: ['model/main.faijs'],
       modelTexts: ['const a = cad.createSketch({}); const b = cad.import_brep({ asset: "PartShape" });'],
       mapping: mappingOf(mappingEntry({ name: 'Sketch' })),
     });
@@ -71,7 +71,7 @@ describe('checkParametricPurity (P1 G1 gate)', () => {
   it('fails when assets/ carries a .brp member (E2)', () => {
     const violations = checkParametricPurity({
       calls: [call('cad.box', 'Box')],
-      memberNames: ['model/main.fai.js', 'assets/PartShape.brp'],
+      memberNames: ['model/main.faijs', 'assets/PartShape.brp'],
       modelTexts: ['const a = cad.box({});'],
       mapping: mappingOf(mappingEntry({ name: 'Box' })),
     });
@@ -83,7 +83,7 @@ describe('checkParametricPurity (P1 G1 gate)', () => {
   it('fails a zero-call shape-asset object (E7 Part::Feature variant)', () => {
     const violations = checkParametricPurity({
       calls: [call('cad.box', 'Box')],
-      memberNames: ['model/main.fai.js'],
+      memberNames: ['model/main.faijs'],
       modelTexts: ['const a = cad.box({});'],
       mapping: mappingOf(
         mappingEntry({ name: 'Box' }),
@@ -98,7 +98,7 @@ describe('checkParametricPurity (P1 G1 gate)', () => {
   it('does not double-report an object that is both an import_brep source and a shape-asset', () => {
     const violations = checkParametricPurity({
       calls: [call('cad.import_brep', 'FrozenPart', { asset: 'FrozenPart' })],
-      memberNames: ['model/main.fai.js'],
+      memberNames: ['model/main.faijs'],
       modelTexts: ['const a = cad.import_brep({ asset: "FrozenPart" });'],
       mapping: mappingOf(mappingEntry({ name: 'FrozenPart', reason: 'shape-asset' })),
     });
@@ -108,7 +108,7 @@ describe('checkParametricPurity (P1 G1 gate)', () => {
   it('fails when a model source references the freecad/ shadow (E1 backstop)', () => {
     const violations = checkParametricPurity({
       calls: [call('cad.box', 'Box')],
-      memberNames: ['model/main.fai.js'],
+      memberNames: ['model/main.faijs'],
       modelTexts: ['const t = read("freecad/PartShape.brp");'],
       mapping: mappingOf(mappingEntry({ name: 'Box' })),
     });
@@ -119,7 +119,7 @@ describe('checkParametricPurity (P1 G1 gate)', () => {
   it('fails when the emitted source carries import_brep beyond the call plan', () => {
     const violations = checkParametricPurity({
       calls: [call('cad.box', 'Box')],
-      memberNames: ['model/main.fai.js'],
+      memberNames: ['model/main.faijs'],
       modelTexts: ['const a = cad.box({}); const b = cad.import_brep({ asset: "Sneaky" });'],
       mapping: mappingOf(mappingEntry({ name: 'Box' })),
     });

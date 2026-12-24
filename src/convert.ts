@@ -1,5 +1,5 @@
 ﻿/**
- * B0 — THE FCStd → .fai.zip conversion pipeline (batch CLI and tests share it;
+ * B0 — THE FCStd → .fai conversion pipeline (batch CLI and tests share it;
  * `src/fcstd/cli.ts` is its only CLI). Returns a structured summary; the caller
  * decides exit codes and output formatting (C4: batch driver must never absorb
  * failures).
@@ -194,7 +194,7 @@ export interface ConvertOptions {
   keepGappedContainer?: boolean;
 }
 
-/** Structured result of one FCStd → .fai.zip conversion; the caller decides exit codes and formatting. */
+/** Structured result of one FCStd → .fai conversion; the caller decides exit codes and formatting. */
 export interface ConvertSummary {
   /** input file path */
   file: string;
@@ -1061,7 +1061,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
     baseName + '.FCStd',
     // unified format v3: main aggregate + one model per Body (§5 Phase 3.2)
     [
-      { id: 'main', entry: 'model/main.fai.js', label: baseName },
+      { id: 'main', entry: 'model/main.faijs', label: baseName },
       ...gen.files.map((f) => ({ id: f.body, entry: f.path, label: f.body })),
     ],
     { modelKind },
@@ -1074,7 +1074,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
     maxEntries: FCSTD_UNPACK_LIMITS.maxEntries,
     maxTotalBytes: FCSTD_UNPACK_LIMITS.maxUncompressedBytes,
   })) members[k] = v;
-  members['model/main.fai.js'] = new TextEncoder().encode(gen.code);
+  members['model/main.faijs'] = new TextEncoder().encode(gen.code);
   for (const f of gen.files) members[f.path] = new TextEncoder().encode(f.code);
 
   const mapping = built.result.mapping;
@@ -1090,8 +1090,8 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         gcs: o.sketch,
       };
     }
-    if (o.disposition === 'translated' && !entry.artifacts.includes('model/main.fai.js')) {
-      entry.artifacts.push('model/main.fai.js');
+    if (o.disposition === 'translated' && !entry.artifacts.includes('model/main.faijs')) {
+      entry.artifacts.push('model/main.faijs');
     }
   }
 

@@ -27,7 +27,7 @@
  * Members: ALL 11 fits dumped by p2r4c-probe.ts (3 selftest + 8 real);
  * plan acceptance rides on the representatives turned-hex-nut-45,
  * TO3 Nut002001 and Respirador Part__Feature013. Each member's emitted
- * source is written to out/p2r4c-g2-<tag>.fai.js for review.
+ * source is written to out/p2r4c-g2-<tag>.faijs for review.
  * Exit 0 iff every member passes all gates.
  *
  * Usage:
@@ -218,10 +218,10 @@ async function main(): Promise<number> {
     );
 
     const src = emitChain(fit);
-    writeFileSync(`out/p2r4c-g2-${fileTag}.fai.js`, src, 'utf8');
+    writeFileSync(`out/p2r4c-g2-${fileTag}.faijs`, src, 'utf8');
     const r = await runSource(src);
     if (r.failed) {
-      console.log(`CHAIN FAIL: ${r.failed} (source: out/p2r4c-g2-${fileTag}.fai.js)`);
+      console.log(`CHAIN FAIL: ${r.failed} (source: out/p2r4c-g2-${fileTag}.faijs)`);
       allOk = false;
       if (rep) repOk = false;
       continue;

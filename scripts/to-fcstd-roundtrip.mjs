@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * Phase 4 往返语料回归（S-A 口径，无 frozen 兜底）：FCStd → faijs(.fai.zip) → FCStd → FreeCAD 重算校验。
+ * Phase 4 往返语料回归（S-A 口径，无 frozen 兜底）：FCStd → faijs(.fai) → FCStd → FreeCAD 重算校验。
  *
  * 用法（先 build 出 dist）：
  *   node scripts/to-fcstd-roundtrip.mjs [--corpus <FCStd 根>] [--limit 30] [--report out/roundtrip.json] [--out-dir out]
  *
  * 默认语料：fixtures/library（仓库内 93 个 FCStd 语料 + mapping.csv）。
  * 统计口径：
- * - fcstdConverted：FCStd → faijs(.fai.zip) 成功；
+ * - fcstdConverted：FCStd → faijs(.fai) 成功；
  * - toFcstdOk：faijs → FCStd 严格模式成功（无 gap；S-A 无 frozen）；
  * - freecadVerified：本机 freecadcmd touch + recompute 全部通过；
  * - consistent：freecadVerified 全过（几何一致）；
@@ -95,7 +95,7 @@ for (const file of files) {
     }
     stats.fcstdConverted++;
     const members = readZipEntries(conv.zip);
-    const codeBytes = members instanceof Map ? members.get('model/main.fai.js') : members['model/main.fai.js'];
+    const codeBytes = members instanceof Map ? members.get('model/main.faijs') : members['model/main.faijs'];
     if (!codeBytes) {
       stats.toFcstdFailed++;
       residual('faijs-to-fcstd', 'no-main-fai-js');
@@ -111,7 +111,7 @@ for (const file of files) {
       if (typeof k === 'string' && /^assets\/.+\.(?:brp|brep)$/i.test(k)) {
         const u8 = v instanceof Uint8Array ? v : new Uint8Array(v);
         assets[basename(k).replace(/\.(?:brp|brep)$/i, '')] = u8;
-      } else if (typeof k === 'string' && /^model\/.+\.fai\.js$/i.test(k) && k !== 'model/main.fai.js') {
+      } else if (typeof k === 'string' && /^model\/.+\.(?:faijs|fai\.js)$/i.test(k) && k !== 'model/main.faijs' && k !== 'model/main.fai.js') {
         const rel = k.slice('model/'.length);
         const text = new TextDecoder().decode(v instanceof Uint8Array ? v : new Uint8Array(v));
         modules[rel] = text;

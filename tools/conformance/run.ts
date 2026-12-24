@@ -140,7 +140,7 @@ async function runConvert(code: string): Promise<Outcome> {
 const opsItems: any[] = []
 for (const name of manifest.ops) {
   if (filter && !name.includes(filter) && !`ops/${name}`.includes(filter)) continue
-  const file = join(CONF, 'cases', 'ops', `${name}.fai.js`)
+  const file = join(CONF, 'cases', 'ops', `${name}.faijs`)
   const t0 = Date.now()
   if (!existsSync(file)) {
     opsItems.push({ id: `ops/${name}`, name, status: 'failed', detail: 'missing case file' })
@@ -162,12 +162,17 @@ for (const name of manifest.ops) {
 
 // ── syntax ───────────────────────────────────────────────────────────────────
 const synDir = join(CONF, 'cases', 'syntax')
-const synIds = existsSync(synDir) ? readdirSync(synDir).filter((f) => f.endsWith('.fai.js')).map((f) => f.replace(/\.fai\.js$/, '')).sort() : []
+const synIds = existsSync(synDir)
+  ? readdirSync(synDir)
+    .filter((f) => /\.(?:faijs|fai\.js)$/.test(f))
+    .map((f) => f.replace(/\.(?:faijs|fai\.js)$/, ''))
+    .sort()
+  : []
 const syntaxItems: any[] = []
 for (const id of synIds) {
   if (filter && !id.includes(filter)) continue
   const meta = JSON.parse(readFileSync(join(synDir, `${id}.json`), 'utf8'))
-  const file = join(synDir, `${id}.fai.js`)
+  const file = join(synDir, `${id}.faijs`)
   const code = readFileSync(file, 'utf8')
   const t0 = Date.now()
   const SUPPORTED_REQUIRES = new Set(['registered-lib'])

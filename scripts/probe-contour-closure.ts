@@ -14,7 +14,7 @@
  * emitted call kind is both simpler and truer to what the run time will build.
  *
  * Usage: npx tsx scripts/probe-contour-closure.ts [productsRoot]
- *   (default `out/insp2`: one sub-directory per product, each with model/main.fai.js)
+ *   (default `out/insp2`: one sub-directory per product, each with model/main.faijs)
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,7 +25,7 @@ let openLoops = 0;
 const rows: string[] = [];
 
 for (const d of readdirSync(root)) {
-  const f = join(root, d, 'model', 'main.fai.js');
+  const f = join(root, d, 'model', 'main.faijs');
   let src: string;
   try {
     src = readFileSync(f, 'utf8');

@@ -208,7 +208,7 @@ describe('M5 codegen', () => {
   // A2 (2026-09-28 plan, D2 (b)): when the convert-time precheck produced
   // canonical inputs (solve status !== failed), the sketch emits a PARAMETRIC
   // `cad.createSketch({ geoms, constraints })` — geometry AND constraints travel
-  // into the .fai.js and the run-time op re-solves. The old
+  // into the .faijs and the run-time op re-solves. The old
   // solved-contour → cad.profile emission is the A5 fallback only.
   it('emits parametric cad.createSketch (geoms + constraints) when sketch inputs are provided', () => {
     const doc: FcstdDocument = {
@@ -521,7 +521,7 @@ describe('M5 codegen', () => {
 
   // N-2 audit item 2 (Hirth-joint-generator.FCStd — the corpus's ONLY
   // SEC_FREE_IDENT): `cad.loft` passes its sections as a JsExpr ARRAY LITERAL
-  // (`inputs: []`), and main.fai.js's cross-module import collection scanned
+  // (`inputs: []`), and main.faijs's cross-module import collection scanned
   // `inputs` + `params.members` only — every section reference defined in a
   // Body module was emitted as a bare identifier in main
   // (`unknown identifier "Loft__sec0"`). The Body side fixed this class in
@@ -586,11 +586,11 @@ describe('M5 codegen', () => {
       ['SketchB', { ...placeQ, p: [10, 0, 20] as [number, number, number] }],
     ]);
     const r = generateModel(doc, new Map(), NO_CONTOURS, 't', placements, undefined, undefined, undefined, undefined, inputs);
-    expect(r.files.map((f) => f.path)).toEqual(['model/Body.fai.js']);
+    expect(r.files.map((f) => f.path)).toEqual(['model/Body.faijs']);
     // The section vars are bound by named imports — the pre-fix emission left
     // them as bare identifiers (SEC_FREE_IDENT).
-    expect(r.code).toContain("import { SketchA } from './Body.fai.js'");
-    expect(r.code).toContain("import { SketchB } from './Body.fai.js'");
+    expect(r.code).toContain("import { SketchA } from './Body.faijs'");
+    expect(r.code).toContain("import { SketchB } from './Body.faijs'");
     expect(r.code).toContain('cad.loft([SketchA, SketchB]');
     expect(r.code).not.toContain('Loft__sec0');
     // The Body module keeps its own chain.
@@ -623,7 +623,7 @@ describe('M5 codegen', () => {
     // …and NOT imported (importing a home-consumed shape fails A-9).
     expect(r.code).not.toContain("import { SketchPad }");
     // The live-at-home section keeps the import path.
-    expect(r.code).toContain("import { SketchB } from './Body.fai.js'");
+    expect(r.code).toContain("import { SketchB } from './Body.faijs'");
     expect(r.code).toContain('cad.loft([SketchPad, SketchB]');
   });
 
@@ -651,13 +651,13 @@ describe('M5 codegen', () => {
     ]);
     const contours = new Map([['SketchPad', square()], ['SketchA', square()], ['SketchB', square()]]);
     const r = generateModel(doc, verdicts, contours, 't');
-    expect(r.files.map((f) => f.path)).toEqual(['model/Body.fai.js']);
+    expect(r.files.map((f) => f.path)).toEqual(['model/Body.faijs']);
     // The place copies live in the Body module…
     expect(r.files[0]!.code).toContain('let Loft__sec0 = cad.place(SketchA,');
     expect(r.files[0]!.code).toContain('let Loft__sec1 = cad.place(SketchB,');
     // …and main binds them via named imports (pre-fix: bare identifiers).
-    expect(r.code).toContain("import { Loft__sec0 } from './Body.fai.js'");
-    expect(r.code).toContain("import { Loft__sec1 } from './Body.fai.js'");
+    expect(r.code).toContain("import { Loft__sec0 } from './Body.faijs'");
+    expect(r.code).toContain("import { Loft__sec1 } from './Body.faijs'");
     expect(r.code).toContain('cad.loft([Loft__sec0, Loft__sec1]');
   });
 
@@ -1481,14 +1481,14 @@ describe('M5 codegen', () => {
     const r = generateModel(doc, verdicts, contours, 't');
     expect(r.files.length).toBe(2);
     const paths = r.files.map((f) => f.path).sort();
-    expect(paths).toEqual(['model/Body.fai.js', 'model/Body001.fai.js']);
+    expect(paths).toEqual(['model/Body.faijs', 'model/Body001.faijs']);
     for (const f of r.files) {
       expect(f.code).toContain(`let ${f.body}_out =`);
     }
     // M10c: aggregate entry imports each Body's terminal via the standard
     // relative-import contract, then groups them
-    expect(r.code).toContain(`import { Body_out } from './Body.fai.js';`);
-    expect(r.code).toContain(`import { Body001_out } from './Body001.fai.js';`);
+    expect(r.code).toContain(`import { Body_out } from './Body.faijs';`);
+    expect(r.code).toContain(`import { Body001_out } from './Body001.faijs';`);
     expect(r.code).toContain('let assembly = cad.compound({ members: [Body_out, Body001_out] });');
     expect(r.rootVar).toBe('assembly');
   });
@@ -1530,8 +1530,8 @@ describe('M5 codegen', () => {
     const contours = new Map([['Sketch', square()]]);
     const r = generateModel(doc, verdicts, contours, 't', undefined, new Set(['Holder']));
     const imported = r.code.split('\n').filter((l) => l.startsWith('import {'));
-    expect(imported.some((l) => l.includes("'./Body.fai.js'"))).toBe(false);
-    expect(imported.some((l) => l.includes("'./Body001.fai.js'"))).toBe(true);
+    expect(imported.some((l) => l.includes("'./Body.faijs'"))).toBe(false);
+    expect(imported.some((l) => l.includes("'./Body001.faijs'"))).toBe(true);
   });
 
   // Gear Box（2026-12-22）：2ee2bcc 后可见 DocumentObjectGroup 消费其 Body 成员，
@@ -1579,8 +1579,8 @@ describe('M5 codegen', () => {
     expect(r.code).toContain(
       'let Parts = cad.compound({ members: [cad.clone(Body_out), cad.clone(Body001_out)] });',
     );
-    expect(r.code).toContain("import { Body_out } from './Body.fai.js'");
-    expect(r.code).toContain("import { Body001_out } from './Body001.fai.js'");
+    expect(r.code).toContain("import { Body_out } from './Body.faijs'");
+    expect(r.code).toContain("import { Body001_out } from './Body001.faijs'");
   });
 
   // D4c (Duct_linear_rectangular_circular_complet, 2026-10-02): an `import`
@@ -1669,19 +1669,19 @@ describe('M5 codegen', () => {
     // one Body file, terminal named `assembly`
     expect(r.files.length).toBe(1);
     const bodyFile = r.files[0]!;
-    expect(bodyFile.path).toBe('model/Body.fai.js');
+    expect(bodyFile.path).toBe('model/Body.faijs');
     expect(bodyFile.code).toContain('let assembly =');
     expect(bodyFile.code).not.toContain('let Body_out =');
     // main imports `assembly` directly, then closes with a single-member
     // compound so `cliRun` exports that terminal instead of a residual
     // non-root statement (`product` avoids colliding with the import binding).
-    expect(r.code).toContain(`import { assembly } from './Body.fai.js';`);
+    expect(r.code).toContain(`import { assembly } from './Body.faijs';`);
     expect(r.code).not.toContain('let assembly = Body_out');
     expect(r.code).toContain('let product = cad.compound({ members: [assembly] });');
     expect(r.rootVar).toBe('product');
   });
 
-  // M10.5: loose Part features (no Body) stay in main.fai.js even when
+  // M10.5: loose Part features (no Body) stay in main.faijs even when
   // Bodies exist.
   it('keeps loose non-Body features in main alongside the aggregate (M10.5)', () => {
     const mkBody = (name: string, members: string[]): FcstdObject => {
@@ -1716,7 +1716,7 @@ describe('M5 codegen', () => {
       't',
     );
     expect(r.files.length).toBe(1);
-    expect(r.files[0]!.path).toBe('model/Body.fai.js');
+    expect(r.files[0]!.path).toBe('model/Body.faijs');
     // LooseBox call remains in main
     expect(r.code).toContain('cad.box');
   });

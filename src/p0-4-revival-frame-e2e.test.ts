@@ -64,7 +64,7 @@ async function runProduct(): Promise<{ src: string; bounds: ReturnType<typeof st
   expect(summary.ok, `conversion failed: ${JSON.stringify(summary.gaps)}`).toBe(true);
   if (!summary.zip) throw new Error('no product');
   const { loader, assets } = openContainer(summary.zip);
-  const src = await loader.readSource('main.fai.js');
+  const src = await loader.readSource('main.faijs');
 
   const scratch = mkdtempSync(join(tmpdir(), 'p04-sae-e2e-'));
   const assetsDir = join(scratch, 'assets');
@@ -78,7 +78,7 @@ async function runProduct(): Promise<{ src: string; bounds: ReturnType<typeof st
     writeFileSync(p, await loader.readSource(moduleKey));
   }
   const run = await cliRun(
-    join(scratch, 'model', 'main.fai.js'),
+    join(scratch, 'model', 'main.faijs'),
     join(scratch, 'out.stl'),
     { assetsDir, projectRoot: scratch },
   );

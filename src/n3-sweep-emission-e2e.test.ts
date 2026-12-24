@@ -48,7 +48,7 @@ describe.skipIf(!sampleAvailable)('N-3 sweep emission (duct family, the RUN-OK o
     if (!summary.zip) throw new Error('no product');
 
     const { loader } = openContainer(summary.zip);
-    const src = await loader.readSource('main.fai.js');
+    const src = await loader.readSource('main.faijs');
 
     // The in-repo sample's Sweep002/003/004 are MULTI-SECTION sweeps
     // (Sections ≥ 2) — a single-section sweepRaw emission is impossible for
@@ -84,7 +84,7 @@ describe.skipIf(!sampleAvailable)('N-3 sweep emission (duct family, the RUN-OK o
     }
 
     const run = await cliRun(
-      join(scratch, 'model', 'main.fai.js'),
+      join(scratch, 'model', 'main.faijs'),
       join(scratch, 'out.step'),
       { assetsDir, projectRoot: scratch },
     );

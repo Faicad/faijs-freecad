@@ -32,7 +32,7 @@
  *
  * Inputs: the `[fit]` JSON lines produced by p2r4a-probe.ts --dump-fit
  *   (out/p2r4a-fit-selftest.log, out/p2r4a-fit-interruptor.log).
- * Each member's emitted source is written to out/p2r4a-g2-<member>.fai.js for
+ * Each member's emitted source is written to out/p2r4a-g2-<member>.faijs for
  * review. Exit 0 iff every member passes BOTH gates.
  *
  * Usage:
@@ -434,10 +434,10 @@ async function main(): Promise<number> {
 
     // gate 1: full chain through the runtime, constructive vol+COM
     const src = emitChain(m.fit, { sel: m.sel, w }, m.tag);
-    writeFileSync(`out/p2r4a-g2-${m.tag}.fai.js`, src, 'utf8');
+    writeFileSync(`out/p2r4a-g2-${m.tag}.faijs`, src, 'utf8');
     const r = await runSource(src);
     if (r.failed) {
-      console.log(`CHAIN FAIL: ${r.failed} (source: out/p2r4a-g2-${m.tag}.fai.js)`);
+      console.log(`CHAIN FAIL: ${r.failed} (source: out/p2r4a-g2-${m.tag}.faijs)`);
       allOk = false;
       continue;
     }

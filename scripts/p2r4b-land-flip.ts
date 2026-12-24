@@ -59,7 +59,7 @@ console.log(`${TARGET}=${JSON.stringify(entry)} flip=${flipped ? 'OK' : 'MISS'}`
 if (!flipped) failures++;
 
 // the landed chain itself, for review: every statement that names the target
-const modelSrc = new TextDecoder().decode(members.get('model/main.fai.js')!);
+const modelSrc = new TextDecoder().decode(members.get('model/main.faijs')!);
 for (const line of modelSrc.split('\n')) {
   if (line.includes(TARGET)) {
     console.log(`  | ${line.trim()}`);

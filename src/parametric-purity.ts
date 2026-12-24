@@ -54,7 +54,7 @@ export interface ParametricPurityInput {
   calls: readonly CadCall[];
   /** 容器成员名全集（含 model/**、assets/**、manifest.json、mapping.json）。 */
   memberNames: readonly string[];
-  /** 发射的 model/*.fai.js 源码文本（按文件）。 */
+  /** 发射的 model/*.faijs 源码文本（按文件）。 */
   modelTexts: readonly string[];
   /** 对象级账本（auditMapping 之后的最终形态）。 */
   mapping: FaiMapping;

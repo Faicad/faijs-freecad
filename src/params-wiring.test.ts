@@ -1,5 +1,5 @@
 /**
- * C1/C2/C3/C4 (2026-09-28 plan) — the emitted `.fai.js` end of the parameter
+ * C1/C2/C3/C4 (2026-09-28 plan) — the emitted `.faijs` end of the parameter
  * work: the `const p_*` header, the inline parameter expression in the op
  * argument, and the parameter reference inside a `cad.createSketch` constraint.
  *

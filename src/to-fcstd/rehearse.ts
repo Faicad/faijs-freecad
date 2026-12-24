@@ -8,7 +8,8 @@
 import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
 import type { LibNamespace } from '@faicad/faijs/runtime-state';
-import { createNodeMeshPorts } from '@faicad/faijs-mesh/node';
+// `@faicad/faijs-mesh` 已并入 `@faicad/faijs-all`（不再单独发布），网格端口从聚合包的 bundled 子路径导入。
+import { createNodeMeshPorts } from '@faicad/faijs-all/dist-bundled/faijs-mesh/node.js';
 import { asPartName } from '@faicad/faijs/identity';
 import { initOcctWasm, getOcctKernel } from '@faicad/faijs/occt-kernel/occtKernel';
 import type { Shape } from '@faicad/faijs/shape/types';

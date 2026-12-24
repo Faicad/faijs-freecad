@@ -6,7 +6,7 @@
  * M4.3 booleans   → cad.union/subtract/intersect
  * M4.6 Pad/Pocket → cad.extrude/cad.subtract over the M3 sketch contour (M6: sketch is a cad.profile face)
  *
- * The call plan is an intermediate representation: M5 lowers it to .fai.js
+ * The call plan is an intermediate representation: M5 lowers it to .faijs
  * (statements sN, variables partN). Geometry values are already mm (D7).
  */
 import type { FcstdObject, FcstdProperty } from './document.js';
@@ -84,7 +84,7 @@ export function pdCutParams(extra?: Record<string, unknown>): Record<string, unk
 
 
 /**
- * One cad-op call in the M4 call plan (lowered to .fai.js by M5).
+ * One cad-op call in the M4 call plan (lowered to .faijs by M5).
  */
 export interface CadCall {
   /** target variable name (partN, assigned by M5) */

@@ -39,7 +39,7 @@ import { openContainer } from '@faicad/faijs/io/fai-zip';
 
 setSketchSolverInitFn(createNodePlanegcsSolver);
 
-// The host a real `.fai.zip` consumer must provide: platform + sketch. A1
+// The host a real `.fai` consumer must provide: platform + sketch. A1
 // (2026-09-29) removed the Draft `cad.draw` emission — the contours travel as
 // `ProfileLoop` data — so the draw library is no longer part of this host.
 
@@ -65,7 +65,7 @@ const CASES = [
 /** The emitted main module source, for shape assertions on the drawing chain. */
 function mainSource(zip: Uint8Array): string {
   const members = readZipEntries(zip);
-  const entry = [...members.keys()].find((n) => n.endsWith('main.fai.js'));
+  const entry = [...members.keys()].find((n) => n.endsWith('main.faijs'));
   return entry ? new TextDecoder().decode(members.get(entry)!) : '';
 }
 

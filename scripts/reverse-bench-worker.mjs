@@ -1,5 +1,5 @@
 /**
- * MATCH 反向转换单件 worker：fixtures/bench/MATCH/<rel>/（`.fai.zip` 产物 + 解出的 model/ assets/）
+ * MATCH 反向转换单件 worker：fixtures/bench/MATCH/<rel>/（`.fai` 产物 + 解出的 model/ assets/）
  * → faijs 脚本（按相对 import 内联为单脚本）→ `convertFaijsToFcstd` → `<outRoot>/<rel>/<rel>.FCStd`。
  *
  * 与 bench-worker.ts 同因：每件独立子进程（occt-wasm 堆隔离 + 硬超时杀点）。
@@ -36,17 +36,19 @@ function loadFixture() {
   const sources = new Map();
   if (existsSync(modelDir)) {
     for (const p of walkFiles(modelDir)) {
-      if (!/\.fai\.js$/i.test(p)) continue;
+      // Accept both the current `.faijs` and the legacy `.fai.js` so committed
+      // reference fixtures stay readable after the 0.53.x suffix rename.
+      if (!/\.(?:faijs|fai\.js)$/i.test(p)) continue;
       sources.set(relative(fixtureDir, p).replaceAll('\\', '/'), readFileSync(p, 'utf8'));
     }
   }
-  // product.fai.zip 内的 model/** 是权威容器成员（与解出的 model/ 同源，兜底取之）。
-  const zipPath = join(fixtureDir, 'product.fai.zip');
+  // product.fai 内的 model/** 是权威容器成员（与解出的 model/ 同源，兜底取之）。
+  const zipPath = join(fixtureDir, 'product.fai');
   if (existsSync(zipPath)) {
     const { unzipSync } = awaitImportFflate();
     const members = unzipSync(new Uint8Array(readFileSync(zipPath)));
     for (const [k, v] of Object.entries(members)) {
-      if (/^model\/.*\.fai\.js$/i.test(k) && !sources.has(k)) {
+      if (/^model\/.*\.(?:faijs|fai\.js)$/i.test(k) && !sources.has(k)) {
         sources.set(k, new TextDecoder().decode(v));
       }
     }
@@ -75,7 +77,7 @@ function loadAssets() {
       if (/\.(?:brp|brep|step|stp)$/i.test(n)) add(n, new Uint8Array(readFileSync(p)));
     }
   }
-  const zipPath = join(fixtureDir, 'product.fai.zip');
+  const zipPath = join(fixtureDir, 'product.fai');
   if (existsSync(zipPath)) {
     const members = fflateMod.unzipSync(new Uint8Array(readFileSync(zipPath)));
     for (const [k, v] of Object.entries(members)) {
@@ -92,7 +94,7 @@ const IMPORT_RE = /^\s*import\s+(.+?)\s+from\s+['"]([^'"]+)['"]\s*;?\s*(?:\/\/.*
 
 /**
  * 把 faijs 多模块容器脚本按相对 import 内联为单脚本（convertFaijsToFcstd 的输入约定是单脚本）。
- * 只处理 fcstd→faijs 产物使用的 `import { a, b as c } from './x.fai.js'` / `import * as ns` 形态；
+ * 只处理 fcstd→faijs 产物使用的 `import { a, b as c } from './x.faijs'` / `import * as ns` 形态；
  * 其它形态（注册库导入等）留给转换前端按原规则判定。
  */
 function flattenModule(entryKey, sources, stack = []) {
@@ -149,7 +151,7 @@ const row = { rel, ok: false, out: null };
 try {
   const { manifest, sources } = loadFixture();
   const models = Array.isArray(manifest.models) ? manifest.models : [];
-  const entry = models[0]?.entry ?? 'model/main.fai.js';
+  const entry = models[0]?.entry ?? 'model/main.faijs';
   const code = flattenModule(entry, sources);
   const assets = loadAssets();
   const t0 = Date.now();

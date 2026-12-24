@@ -31,7 +31,7 @@ if (!summary.zip) {
 }
 const { unzipSync, strFromU8 } = await import('fflate');
 const members = unzipSync(summary.zip);
-for (const name of Object.keys(members).filter((n) => n.endsWith('.fai.js')).sort()) {
+for (const name of Object.keys(members).filter((n) => n.endsWith('.faijs')).sort()) {
   const src = strFromU8(members[name]!);
   const lines = src.split('\n');
   console.log(`\n=== ${name} (${lines.length} lines) ===`);

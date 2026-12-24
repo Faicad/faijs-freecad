@@ -1535,7 +1535,7 @@ const s = cad.split(b, [t])
     };
     const dir = await mkdtemp(path.join(os.tmpdir(), 'faijs-cli-'));
     try {
-      const paramInput = path.join(dir, 'param.fai.js');
+      const paramInput = path.join(dir, 'param.faijs');
       await writeFile(paramInput, 'const W = 10\nconst b = cad.box(W, 10, 10)\n', 'utf8');
       const singleOut = path.join(dir, 'param.FCStd');
       const singleReport = path.join(dir, 'single-report.json');
@@ -1574,22 +1574,22 @@ const s = cad.split(b, [t])
       await mkdir(assetsDir);
       await writeFile(path.join(assetsDir, 'BoxSample.brp'), brep!, 'utf8');
       await writeFile(path.join(assetsDir, 'import-step-box.step'), readFileSync(path.join(root, 'test', 'fixtures', 'import-step-box.step')));
-      const assetInput = path.join(dir, 'asset.fai.js');
+      const assetInput = path.join(dir, 'asset.faijs');
       await writeFile(assetInput, 'let S = cad.import_brep({ asset: "BoxSample" })\n', 'utf8');
       const assetOut = path.join(dir, 'asset.FCStd');
       const r2 = await runCli([assetInput, '--assets', assetsDir, '-o', assetOut]);
       expect(r2.code, r2.stderr).toBe(0);
       expect(existsSync(assetOut)).toBe(true);
-      const stepInput = path.join(dir, 'step.fai.js');
+      const stepInput = path.join(dir, 'step.faijs');
       await writeFile(stepInput, "const s = cad.import_step({ path: 'C:/models/import-step-box.step' })\n", 'utf8');
       const stepOut = path.join(dir, 'step.FCStd');
       const r2b = await runCli([stepInput, '--assets', assetsDir, '-o', stepOut]);
       expect(r2b.code, r2b.stderr).toBe(0);
       expect(existsSync(stepOut)).toBe(true);
 
-      const goodInput = path.join(dir, 'good.fai.js');
+      const goodInput = path.join(dir, 'good.faijs');
       await writeFile(goodInput, 'const b = cad.box(10, 10, 10)\n', 'utf8');
-      const gapInput = path.join(dir, 'gap.fai.js');
+      const gapInput = path.join(dir, 'gap.faijs');
       await writeFile(gapInput, "const s = cad.import_step({ path: 'missing.step' })\n", 'utf8');
       const outDir = path.join(dir, 'out');
       const batchReport = path.join(dir, 'batch-report.json');
@@ -2291,11 +2291,11 @@ const c = cad.cylinder({ radius: 4, height: 12, pnt: [15, 16, 7] })
     expect(v.problems).toEqual([]);
   }, 180000);
 
-  itf('本地 .fai.js 模块 import 静态展开 → Body 变量可转换并 FreeCAD 重算一致', async () => {
-    const main = `import { assembly } from './Body.fai.js'
+  itf('本地 .faijs 模块 import 静态展开 → Body 变量可转换并 FreeCAD 重算一致', async () => {
+    const main = `import { assembly } from './Body.faijs'
 `;
     const modules = {
-      './Body.fai.js': `const assembly = cad.box(10, 20, 30)
+      './Body.faijs': `const assembly = cad.box(10, 20, 30)
 `,
     };
     const res = await convertFaijsToFcstd(main, { label: 'multi-module', modules });
@@ -2307,7 +2307,7 @@ const c = cad.cylinder({ radius: 4, height: 12, pnt: [15, 16, 7] })
   }, 180000);
 
   itf('本地模块缺失 → 显式 E_IMPORT 报错', async () => {
-    await expect(convertFaijsToFcstd(`import { x } from './Missing.fai.js'\n`, { modules: {} }))
+    await expect(convertFaijsToFcstd(`import { x } from './Missing.faijs'\n`, { modules: {} }))
       .rejects.toThrow(/E_IMPORT/);
   }, 30000);
 

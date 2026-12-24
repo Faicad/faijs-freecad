@@ -1,5 +1,5 @@
 /**
- * Dump EVERY emitted `.fai.js` module of one converted product, with 1-based
+ * Dump EVERY emitted `.faijs` module of one converted product, with 1-based
  * line numbers, so a runtime failure reported as
  * `dependency module failed at line N` can be traced back to real source.
  *
@@ -20,7 +20,7 @@ if (!summary.zip) process.exit(0);
 
 const members = unzipSync(summary.zip);
 for (const [name, bytes] of Object.entries(members)) {
-  if (!name.endsWith('.fai.js')) continue;
+  if (!name.endsWith('.faijs')) continue;
   if (only && !name.includes(only)) continue;
   console.log(`\n===== ${name} =====`);
   const lines = strFromU8(bytes).split('\n');

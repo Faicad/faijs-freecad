@@ -13,7 +13,7 @@ const summary = await convertFcstdFile(file);
 console.log(`ok=${summary.ok} gaps=${JSON.stringify(summary.gaps)}`);
 if (!summary.zip) process.exit(0);
 const members = unzipSync(summary.zip);
-const srcEntry = Object.keys(members).find((n) => n.endsWith('main.fai.js'))!;
+const srcEntry = Object.keys(members).find((n) => n.endsWith('main.faijs'))!;
 const src = strFromU8(members[srcEntry]!);
 const lines = src.split('\n');
 console.log(`--- lines matching /${pattern}/ (${lines.length} lines total) ---`);

@@ -55,7 +55,7 @@ const mapping = JSON.parse(new TextDecoder().decode(members.get('mapping.json')!
 const chamfer = mapping.objects.find((o) => o.name === 'Chamfer001');
 console.log(`Chamfer001=${JSON.stringify(chamfer)}`);
 // the landed chain itself, for review: every statement that names Chamfer001
-const modelSrc = new TextDecoder().decode(members.get('model/main.fai.js')!);
+const modelSrc = new TextDecoder().decode(members.get('model/main.faijs')!);
 for (const line of modelSrc.split('\n')) {
   if (line.includes('Chamfer001')) console.log(`  | ${line.trim()}`);
 }

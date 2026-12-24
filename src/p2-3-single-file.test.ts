@@ -88,17 +88,17 @@ describe.skipIf(!existsSync(CORPUS))('P2-3 single-file acceptance (real FreeCAD 
             `(remaining gaps are unrelated to P2-3: ${JSON.stringify(summary.gaps.map((g) => g.type))})`);
           return;
         }
-        // Extract model/main.fai.js (+ assets) from the produced container.
+        // Extract model/main.faijs (+ assets) from the produced container.
         const scratch = mkdtempSync(join(tmpdir(), 'p2-3-'));
         const members = readZipEntries(summary.zip);
         let mainPath: string | null = null;
         const assetsDir = join(scratch, 'assets');
         for (const [name, bytes] of members) {
-          if (name.startsWith('model/') && name.endsWith('.fai.js')) {
+          if (name.startsWith('model/') && name.endsWith('.faijs')) {
             const p = join(scratch, name.slice('model/'.length));
             mkdirSync(join(p, '..'), { recursive: true });
             writeFileSync(p, new TextDecoder().decode(bytes));
-            if (!mainPath || p.endsWith('main.fai.js')) mainPath = p;
+            if (!mainPath || p.endsWith('main.faijs')) mainPath = p;
           } else if (name.endsWith('.brp') || name.startsWith('assets/')) {
             mkdirSync(assetsDir, { recursive: true });
             // Nested non-asset members (e.g. the byte-exact freecad/ shadow)
@@ -108,7 +108,7 @@ describe.skipIf(!existsSync(CORPUS))('P2-3 single-file acceptance (real FreeCAD 
             writeFileSync(p, Buffer.from(bytes));
           }
         }
-        expect(mainPath, 'container had no model/*.fai.js').not.toBeNull();
+        expect(mainPath, 'container had no model/*.faijs').not.toBeNull();
         const outStep = join(scratch, 'out.step');
         const run = await cliRun(mainPath!, outStep, { assetsDir });
         expect(run.ok, `cliRun failed: ${String((run as { error?: unknown }).error ?? '')}`).toBe(true);

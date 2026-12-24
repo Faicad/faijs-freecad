@@ -44,7 +44,7 @@ const FIXTURES = [
 
 function modelSource(zip: Uint8Array): string {
   return [...readZipEntries(zip)]
-    .filter(([n]) => n.endsWith('.fai.js'))
+    .filter(([n]) => n.endsWith('.faijs'))
     .map(([, b]) => new TextDecoder().decode(b))
     .join('\n');
 }
