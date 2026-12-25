@@ -6,7 +6,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -22,9 +22,9 @@
       "name": "Pad",
       "type": "PartDesign::Pad",
       "disposition": "translated",
-      "reason": "pad-symmetric-two-prisms",
+      "reason": "pad-symmetric-bidirectional",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -34,7 +34,7 @@
       "disposition": "translated",
       "reason": "sketch-profile-fallback: sketch-solve-lost-loop: solved 1 vs stored 2",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/Sketch001.contour.json"
       ],
       "sketch": {
@@ -55,7 +55,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -65,7 +65,7 @@
       "disposition": "translated",
       "reason": "sketch-profile-fallback: sketch-projected-no-closed-loop: projected solve produced no closed contour (runtime E_SKETCHC_NO_CONTOUR)",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/Sketch002.contour.json"
       ],
       "sketch": {
@@ -86,7 +86,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -96,7 +96,7 @@
       "disposition": "translated",
       "reason": "sketch-profile-fallback: sketch-solve-lost-loop: solved 0 vs stored 2",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/Sketch003.contour.json"
       ],
       "sketch": {
@@ -117,7 +117,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -127,7 +127,7 @@
       "disposition": "translated",
       "reason": "sketch-profile-fallback: sketch-solve-lost-loop: solved 0 vs stored 1",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/Sketch004.contour.json"
       ],
       "sketch": {
@@ -146,9 +146,9 @@
       "name": "Pocket003",
       "type": "PartDesign::Pocket",
       "disposition": "translated",
-      "reason": "pocket-Length-symmetric",
+      "reason": "pocket-Length-symmetric-bidirectional",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -158,7 +158,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -176,7 +176,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -186,7 +186,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -204,7 +204,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -214,7 +214,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -232,7 +232,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -242,7 +242,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -260,7 +260,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -270,7 +270,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -288,7 +288,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -298,7 +298,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -316,7 +316,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -326,7 +326,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -344,7 +344,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -354,7 +354,7 @@
       "disposition": "translated",
       "reason": "shape-asset: chamfer-edge-lineage-unresolvable: Body-less PartDesign base: frozen shape carries 260 edge(s) the single-step replay cannot produce (implicit cumulative chain) fallback",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape36.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -363,7 +363,7 @@
         "sha256": "8d63bf3e8aed93914f821ca1f90ef7a6be29049d365602aa4bc825446109ab4b",
         "l1Attempt": "Part::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-edge-lineage-unresolvable: Body-less PartDesign base: frozen shape carries 260 edge(s) the single-step replay cannot produce (implicit cumulative chain) fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -372,7 +372,7 @@
       "disposition": "translated",
       "reason": "shape-asset: fillet-non-partdesign-base:Part::Chamfer fallback",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape37.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -381,7 +381,7 @@
         "sha256": "e2571e5d807aa35e95f5ae2b8f5ec3e856dab55e529d83177019ad3c4c3ea03b",
         "l1Attempt": "Part::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-non-partdesign-base:Part::Chamfer fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -390,7 +390,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -400,7 +400,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -410,7 +410,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -428,7 +428,7 @@
       "disposition": "translated",
       "reason": "group-container",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -438,7 +438,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -456,7 +456,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -466,7 +466,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -484,7 +484,7 @@
       "disposition": "translated",
       "reason": "pad-support-fusion",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -494,7 +494,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -512,7 +512,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -522,7 +522,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -540,7 +540,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -550,7 +550,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -568,7 +568,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -578,7 +578,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -588,7 +588,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:compound",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -598,7 +598,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:compound",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -608,7 +608,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:compound",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -618,7 +618,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -628,7 +628,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -646,7 +646,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -656,7 +656,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -666,7 +666,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -676,7 +676,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -686,7 +686,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -696,7 +696,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -714,7 +714,7 @@
       "disposition": "translated",
       "reason": "group-container",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -724,7 +724,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:prism",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -734,7 +734,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:prism",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -744,7 +744,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:prism",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -754,7 +754,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:prism",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -764,7 +764,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:prism",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -774,7 +774,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:prism",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -784,7 +784,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -794,7 +794,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:prism",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -804,7 +804,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:prism",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -814,7 +814,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:prism",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -824,7 +824,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -834,7 +834,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -852,7 +852,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -862,7 +862,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:revolute",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -872,7 +872,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:revolute",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -882,7 +882,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:revolute",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -892,7 +892,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:revolute",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -902,7 +902,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:revolute",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -912,7 +912,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:revolute",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -922,7 +922,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:revolute",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -932,7 +932,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:revolute",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -942,7 +942,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:revolute",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -952,7 +952,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -962,7 +962,7 @@
       "disposition": "translated",
       "reason": "group-container",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -972,20 +972,17 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js",
-        "assets/Sketch023.contour.json"
+        "model/main.faijs"
       ],
       "sketch": {
-        "level": "initial-value",
-        "reason": "delta-exceeds-t1",
+        "level": "solved",
         "gcs": {
-          "level": "L1",
-          "reason": "delta-exceeds-t1",
-          "maxDelta": 0.325000381464715,
-          "loopCount": 0
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 2
         }
       },
-      "parametricLevel": "rebuilt"
+      "parametricLevel": "native"
     },
     {
       "name": "Pocket025",
@@ -993,7 +990,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -1003,7 +1000,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -1013,7 +1010,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -1023,7 +1020,7 @@
       "disposition": "translated",
       "reason": "shape-asset: chamfer-non-partdesign-base:Part::MultiFuse fallback",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape100.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1032,7 +1029,7 @@
         "sha256": "09d972ce91fa20951609b09f71125f25a00da3211f5651601c4efe9f122ccbc2",
         "l1Attempt": "Part::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-non-partdesign-base:Part::MultiFuse fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1041,7 +1038,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape101.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1050,7 +1047,7 @@
         "sha256": "96fb5c50c11dcf2641667338e81342745ba589d1add3449405092d8de843dbac",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1059,7 +1056,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:prism",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -1069,7 +1066,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:prism",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -1079,7 +1076,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:revolute",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -1089,7 +1086,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:revolute",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -1099,7 +1096,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -1109,7 +1106,7 @@
       "disposition": "translated",
       "reason": "shape-asset: helix-cone-unsupported",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape107.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1118,7 +1115,7 @@
         "sha256": "12cb546efc5024be024bfb4dc6a429f45d8e635c6926e0c5007d6222c4267093",
         "l1Attempt": "Part::Helix has no structural parameterisation path in this converter (reason: shape-asset: helix-cone-unsupported)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1127,7 +1124,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape108.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1136,7 +1133,7 @@
         "sha256": "0c9e7b342e583cf83d215b4071e3cd2f1e467fdeab8f523236a2cf697c93f9a4",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1145,7 +1142,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape109.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1154,7 +1151,7 @@
         "sha256": "7d8c0f9cb206fc20e409e0aa4c5e64fb31c1d6870735a96e25c0a50d20b37924",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1163,7 +1160,7 @@
       "disposition": "translated",
       "reason": "draft-draw(1 closed, 0 open)",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -1173,7 +1170,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape111.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1182,7 +1179,7 @@
         "sha256": "7b082dc371920181df2054549975faa579bdda909678e59afc8aab578e355404",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1191,7 +1188,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape112.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1200,7 +1197,7 @@
         "sha256": "632b7ee6dc1d8bff0ff1b780223820b87444bac5966bd7262b802ac347cf893a",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1209,7 +1206,7 @@
       "disposition": "translated",
       "reason": "draft-draw(1 closed, 0 open)",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -1219,7 +1216,7 @@
       "disposition": "translated",
       "reason": "shape-asset: sweep-nonreplay-input",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape114.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1228,7 +1225,7 @@
         "sha256": "abbe303cf3494a03f80548e1e62732bc37790bd43863f118c39e504923b3b9a7",
         "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1237,7 +1234,7 @@
       "disposition": "translated",
       "reason": "draft-draw(1 closed, 0 open)",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -1247,7 +1244,7 @@
       "disposition": "translated",
       "reason": "shape-asset: sweep-nonreplay-input",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape116.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1256,7 +1253,7 @@
         "sha256": "5113c03d7ff6d8564d8ffc4773712fc5bdbaaf16fedb5769a031051dce357d19",
         "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1265,7 +1262,7 @@
       "disposition": "translated",
       "reason": "draft-draw(1 closed, 0 open)",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -1275,7 +1272,7 @@
       "disposition": "translated",
       "reason": "shape-asset: sweep-nonreplay-input",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape118.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1284,7 +1281,7 @@
         "sha256": "6aa628dddea553addacf3a5f241b9774b05c86e7dd86eb37e56b9408b2e87f54",
         "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1293,7 +1290,7 @@
       "disposition": "translated",
       "reason": "draft-draw(1 closed, 0 open)",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -1303,7 +1300,7 @@
       "disposition": "translated",
       "reason": "shape-asset: sweep-nonreplay-input",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape120.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1312,7 +1309,7 @@
         "sha256": "e21c1fa3a7a9923e4e884fb95396a1491fd695a821bfbceecf564b87c7153468",
         "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1321,7 +1318,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape121.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1330,7 +1327,7 @@
         "sha256": "0c0c912e702fb6ab3e850772dc343cd3c4c2e8f8c8d3eb82270ed5f94a4dedc3",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1339,7 +1336,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape122.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1348,7 +1345,7 @@
         "sha256": "30c378fcf45cf9cae66cd91b17bf9fac46fd330903703e6c667d90de0b27fb31",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1357,7 +1354,7 @@
       "disposition": "translated",
       "reason": "shape-asset: sweep-nonreplay-input",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape123.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1366,7 +1363,7 @@
         "sha256": "d73e6d9e53600096f140b3737eb96de913d3695a243fac02cf56168557a075fc",
         "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1375,7 +1372,7 @@
       "disposition": "translated",
       "reason": "draft-draw(1 closed, 0 open)",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -1385,7 +1382,7 @@
       "disposition": "translated",
       "reason": "shape-asset: sweep-nonreplay-input",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape125.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1394,7 +1391,7 @@
         "sha256": "0cd7d7aa7e885d7af8f5e48c01d3654ab8b9d885b27e82da6303baf7f7d9050b",
         "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1403,7 +1400,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -1413,7 +1410,7 @@
       "disposition": "translated",
       "reason": "group-container",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -1423,7 +1420,7 @@
       "disposition": "translated",
       "reason": "draft-draw(0 closed, 1 open)",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -1433,7 +1430,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape128.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1442,7 +1439,7 @@
         "sha256": "d117ef00750a657d8941e560eb471748e4bcb4f5fa38541c6a7d48b17896f1d7",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1451,7 +1448,7 @@
       "disposition": "translated",
       "reason": "draft-draw(1 closed, 0 open)",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -1461,7 +1458,7 @@
       "disposition": "translated",
       "reason": "shape-asset: sweep-nonreplay-input",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape130.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1470,7 +1467,7 @@
         "sha256": "ae23029b3f6a4b0024c296f3fc588bf011074f570b36613a86878ae7d2442b3a",
         "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1479,7 +1476,7 @@
       "disposition": "translated",
       "reason": "draft-draw(1 closed, 0 open)",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -1489,7 +1486,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape132.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1498,7 +1495,7 @@
         "sha256": "4bdc3cda1aecb7cd2e140bfdce3cbcb3ec6447356c70514b1bb8d472c7eaa265",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1507,7 +1504,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape133.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1516,7 +1513,7 @@
         "sha256": "36e3b37e546bc591a74e11d260ab894ac2ec6682b3606d7c35a56b215b2943de",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1525,7 +1522,7 @@
       "disposition": "translated",
       "reason": "shape-asset: sweep-nonreplay-input",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape134.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1534,7 +1531,7 @@
         "sha256": "75f80491a328b7f7f16cb7b55024cc34dfa59841de03f8b322032351636d7136",
         "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1543,7 +1540,7 @@
       "disposition": "translated",
       "reason": "draft-draw(1 closed, 0 open)",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -1553,7 +1550,7 @@
       "disposition": "translated",
       "reason": "shape-asset: sweep-nonreplay-input",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape136.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1562,7 +1559,7 @@
         "sha256": "2335f9d8bfa4d286ad9d82621ec2810c565630f13b5c0b0d7403d517fe5e5a8d",
         "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1571,7 +1568,7 @@
       "disposition": "translated",
       "reason": "draft-draw(1 closed, 0 open)",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -1581,7 +1578,7 @@
       "disposition": "translated",
       "reason": "shape-asset: sweep-nonreplay-input",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape138.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1590,7 +1587,7 @@
         "sha256": "63e775bc74bec9d24df38977a45a9045537050c514383588d42ef8dab8e7983b",
         "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1599,7 +1596,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -1609,7 +1606,7 @@
       "disposition": "translated",
       "reason": "group-container",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -1619,7 +1616,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape140.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1628,7 +1625,7 @@
         "sha256": "915f6d3dce77103930b20782f03458e6de05380c8807d130f862b853c1f8f565",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1637,7 +1634,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -1647,7 +1644,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape142.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1656,7 +1653,7 @@
         "sha256": "27362358b5fb013977193154afe69be592c743587fca88b7ddc2b1dd0e99eea1",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1665,7 +1662,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape143.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1674,7 +1671,7 @@
         "sha256": "2b3cc6755c6c95ac5eb68bdc26bb501dabd5823b44583ece617622211c873127",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1683,7 +1680,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape144.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1692,7 +1689,7 @@
         "sha256": "6c51e78e037d354c28682835d86ab3c92f3b27d6e14dd60a2b15c7d8b969e70c",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1701,7 +1698,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -1711,7 +1708,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape146.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1720,7 +1717,7 @@
         "sha256": "2276d5b4caa692d9ee3823742810a21e603a4448ed4b03c35a1e8d963d6d4f62",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1729,7 +1726,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -1747,7 +1744,7 @@
       "disposition": "translated",
       "reason": "shape-asset: sweep-nonreplay-input",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape148.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1756,7 +1753,7 @@
         "sha256": "19411e5fc584a5f978faf39755d1635fa4821edbc19bb0f5c08cc3987dc62c11",
         "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1765,7 +1762,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape149.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1774,7 +1771,7 @@
         "sha256": "6c51e78e037d354c28682835d86ab3c92f3b27d6e14dd60a2b15c7d8b969e70c",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1783,7 +1780,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -1793,7 +1790,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape151.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1802,7 +1799,7 @@
         "sha256": "2ff51160128a2502cb89d8c972b02da18c050ab05efe2bebf8592faf014ab49c",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1811,7 +1808,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -1829,7 +1826,7 @@
       "disposition": "translated",
       "reason": "shape-asset: sweep-nonreplay-input",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape153.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1838,7 +1835,7 @@
         "sha256": "d25335baa2d76b6c0dce2a8082921c1c1bf9eb899abb1d3f0c44ee9caa14d17d",
         "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1847,7 +1844,7 @@
       "disposition": "translated",
       "reason": "shape-asset: chamfer-non-partdesign-base:Part::Sweep fallback",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape154.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1856,7 +1853,7 @@
         "sha256": "803691d1519d99e84da38b7ed501fa7d34b26ffad04d298f42d9789ec6d435fd",
         "l1Attempt": "Part::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-non-partdesign-base:Part::Sweep fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1865,7 +1862,7 @@
       "disposition": "translated",
       "reason": "pending-sketch-channel",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "sketch": {
         "level": "solved",
@@ -1883,7 +1880,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape156.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1892,7 +1889,7 @@
         "sha256": "93f897dedf8eab69dc5218f4c3d0e95543478d9079167c4d858cdcc67c04100d",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1901,7 +1898,7 @@
       "disposition": "translated",
       "reason": "shape-asset: sweep-nonreplay-input",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape157.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1910,7 +1907,7 @@
         "sha256": "7ef08e7d6e8f833046a2c0daf89e792ae1af4d539fb7ed3200a1912c7eb8ea31",
         "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1919,7 +1916,7 @@
       "disposition": "translated",
       "reason": "shape-asset: chamfer-non-partdesign-base:Part::Sweep fallback",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape158.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1928,7 +1925,7 @@
         "sha256": "207b78b771e8b98dbf5e500b51dee3ba834ba8bd50c059455985a9016ee71000",
         "l1Attempt": "Part::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-non-partdesign-base:Part::Sweep fallback)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1937,7 +1934,7 @@
       "disposition": "translated",
       "reason": "group-container",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -1947,7 +1944,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape159.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1956,7 +1953,7 @@
         "sha256": "803691d1519d99e84da38b7ed501fa7d34b26ffad04d298f42d9789ec6d435fd",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1965,7 +1962,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape160.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -1974,7 +1971,7 @@
         "sha256": "207b78b771e8b98dbf5e500b51dee3ba834ba8bd50c059455985a9016ee71000",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -1983,7 +1980,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -1993,7 +1990,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape162.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -2002,7 +1999,7 @@
         "sha256": "81fba3fe89273b5c88ad2d9a54183b93e291be8424c31382c61efac65393ab19",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -2011,7 +2008,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:revolute",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -2021,7 +2018,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape164.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -2030,7 +2027,7 @@
         "sha256": "152c723e6d442f3c15a6ae031accbecfce21e8f2464c8e8c69e2773365d58c4a",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -2039,7 +2036,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape165.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -2048,7 +2045,7 @@
         "sha256": "0a64d362676d1b3fff34105d8d6d9a9593765869aa2cd4604ca96b0679b43e89",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -2057,7 +2054,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:revolute",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -2067,7 +2064,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:revolute",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -2077,7 +2074,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape168.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -2086,7 +2083,7 @@
         "sha256": "b919ff47ff7ec2a36ee749a48a4f9b5450386cb9f3e51a0bd4e62f0009d6ba30",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -2095,7 +2092,7 @@
       "disposition": "translated",
       "reason": "brep-rebuilt:revolute",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "rebuilt"
     },
@@ -2105,7 +2102,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     },
@@ -2115,7 +2112,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape171.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -2124,7 +2121,7 @@
         "sha256": "c1e7d0c6677075f2a59c83a236648936e29ba0c96965cc1318b13de5bc831571",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -2133,7 +2130,7 @@
       "disposition": "translated",
       "reason": "shape-asset",
       "artifacts": [
-        "model/main.fai.js",
+        "model/main.faijs",
         "assets/PartShape172.brp"
       ],
       "parametricLevel": "L3-prime",
@@ -2142,7 +2139,7 @@
         "sha256": "aa182d46c8c8a20196756936d5e2d04260dd64621c1ceef71674b68966b57e74",
         "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
         "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
-        "apiChecked": "@faicad/faijs@0.50.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
       }
     },
     {
@@ -2151,7 +2148,7 @@
       "disposition": "translated",
       "reason": "feature-translation-pending",
       "artifacts": [
-        "model/main.fai.js"
+        "model/main.faijs"
       ],
       "parametricLevel": "native"
     }

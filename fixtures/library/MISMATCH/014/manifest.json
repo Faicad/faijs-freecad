@@ -4,7 +4,7 @@
   "models": [
     {
       "id": "main",
-      "entry": "model/main.fai.js",
+      "entry": "model/main.faijs",
       "label": "014"
     }
   ],
