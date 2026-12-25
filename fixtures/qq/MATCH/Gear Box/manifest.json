@@ -1,0 +1,317 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.faijs",
+      "label": "Gear Box"
+    },
+    {
+      "id": "Body",
+      "entry": "model/Body.faijs",
+      "label": "Body"
+    },
+    {
+      "id": "Body001",
+      "entry": "model/Body001.faijs",
+      "label": "Body001"
+    },
+    {
+      "id": "Body002",
+      "entry": "model/Body002.faijs",
+      "label": "Body002"
+    },
+    {
+      "id": "Body003",
+      "entry": "model/Body003.faijs",
+      "label": "Body003"
+    },
+    {
+      "id": "Body004",
+      "entry": "model/Body004.faijs",
+      "label": "Body004"
+    },
+    {
+      "id": "Body005",
+      "entry": "model/Body005.faijs",
+      "label": "Body005"
+    },
+    {
+      "id": "Body006",
+      "entry": "model/Body006.faijs",
+      "label": "Body006"
+    },
+    {
+      "id": "Body007",
+      "entry": "model/Body007.faijs",
+      "label": "Body007"
+    },
+    {
+      "id": "Body008",
+      "entry": "model/Body008.faijs",
+      "label": "Body008"
+    },
+    {
+      "id": "Body009",
+      "entry": "model/Body009.faijs",
+      "label": "Body009"
+    },
+    {
+      "id": "Body010",
+      "entry": "model/Body010.faijs",
+      "label": "Body010"
+    },
+    {
+      "id": "Body011",
+      "entry": "model/Body011.faijs",
+      "label": "Body011"
+    },
+    {
+      "id": "Body012",
+      "entry": "model/Body012.faijs",
+      "label": "Body012"
+    },
+    {
+      "id": "Body013",
+      "entry": "model/Body013.faijs",
+      "label": "Body013"
+    },
+    {
+      "id": "Body014",
+      "entry": "model/Body014.faijs",
+      "label": "Body014"
+    },
+    {
+      "id": "Body015",
+      "entry": "model/Body015.faijs",
+      "label": "Body015"
+    },
+    {
+      "id": "Body016",
+      "entry": "model/Body016.faijs",
+      "label": "Body016"
+    },
+    {
+      "id": "Body017",
+      "entry": "model/Body017.faijs",
+      "label": "Body017"
+    },
+    {
+      "id": "Body018",
+      "entry": "model/Body018.faijs",
+      "label": "Body018"
+    },
+    {
+      "id": "Body019",
+      "entry": "model/Body019.faijs",
+      "label": "Body019"
+    },
+    {
+      "id": "Body020",
+      "entry": "model/Body020.faijs",
+      "label": "Body020"
+    },
+    {
+      "id": "Body023",
+      "entry": "model/Body023.faijs",
+      "label": "Body023"
+    },
+    {
+      "id": "Body025",
+      "entry": "model/Body025.faijs",
+      "label": "Body025"
+    },
+    {
+      "id": "Body026",
+      "entry": "model/Body026.faijs",
+      "label": "Body026"
+    },
+    {
+      "id": "Body027",
+      "entry": "model/Body027.faijs",
+      "label": "Body027"
+    },
+    {
+      "id": "Body028",
+      "entry": "model/Body028.faijs",
+      "label": "Body028"
+    },
+    {
+      "id": "Body030",
+      "entry": "model/Body030.faijs",
+      "label": "Body030"
+    },
+    {
+      "id": "Body031",
+      "entry": "model/Body031.faijs",
+      "label": "Body031"
+    },
+    {
+      "id": "Body032",
+      "entry": "model/Body032.faijs",
+      "label": "Body032"
+    },
+    {
+      "id": "Body033",
+      "entry": "model/Body033.faijs",
+      "label": "Body033"
+    },
+    {
+      "id": "Body044",
+      "entry": "model/Body044.faijs",
+      "label": "Body044"
+    },
+    {
+      "id": "Body047",
+      "entry": "model/Body047.faijs",
+      "label": "Body047"
+    },
+    {
+      "id": "Body048",
+      "entry": "model/Body048.faijs",
+      "label": "Body048"
+    },
+    {
+      "id": "Body049",
+      "entry": "model/Body049.faijs",
+      "label": "Body049"
+    },
+    {
+      "id": "Body050",
+      "entry": "model/Body050.faijs",
+      "label": "Body050"
+    },
+    {
+      "id": "Body051",
+      "entry": "model/Body051.faijs",
+      "label": "Body051"
+    },
+    {
+      "id": "Body052",
+      "entry": "model/Body052.faijs",
+      "label": "Body052"
+    },
+    {
+      "id": "Body053",
+      "entry": "model/Body053.faijs",
+      "label": "Body053"
+    },
+    {
+      "id": "Body054",
+      "entry": "model/Body054.faijs",
+      "label": "Body054"
+    },
+    {
+      "id": "Body055",
+      "entry": "model/Body055.faijs",
+      "label": "Body055"
+    },
+    {
+      "id": "Body056",
+      "entry": "model/Body056.faijs",
+      "label": "Body056"
+    },
+    {
+      "id": "Body057",
+      "entry": "model/Body057.faijs",
+      "label": "Body057"
+    },
+    {
+      "id": "Body058",
+      "entry": "model/Body058.faijs",
+      "label": "Body058"
+    },
+    {
+      "id": "Body059",
+      "entry": "model/Body059.faijs",
+      "label": "Body059"
+    },
+    {
+      "id": "Body060",
+      "entry": "model/Body060.faijs",
+      "label": "Body060"
+    },
+    {
+      "id": "Body061",
+      "entry": "model/Body061.faijs",
+      "label": "Body061"
+    },
+    {
+      "id": "Body062",
+      "entry": "model/Body062.faijs",
+      "label": "Body062"
+    },
+    {
+      "id": "Body063",
+      "entry": "model/Body063.faijs",
+      "label": "Body063"
+    },
+    {
+      "id": "Body064",
+      "entry": "model/Body064.faijs",
+      "label": "Body064"
+    },
+    {
+      "id": "Body065",
+      "entry": "model/Body065.faijs",
+      "label": "Body065"
+    },
+    {
+      "id": "Body066",
+      "entry": "model/Body066.faijs",
+      "label": "Body066"
+    },
+    {
+      "id": "Body067",
+      "entry": "model/Body067.faijs",
+      "label": "Body067"
+    },
+    {
+      "id": "Body068",
+      "entry": "model/Body068.faijs",
+      "label": "Body068"
+    },
+    {
+      "id": "Body069",
+      "entry": "model/Body069.faijs",
+      "label": "Body069"
+    },
+    {
+      "id": "Body070",
+      "entry": "model/Body070.faijs",
+      "label": "Body070"
+    },
+    {
+      "id": "Body071",
+      "entry": "model/Body071.faijs",
+      "label": "Body071"
+    },
+    {
+      "id": "Body073",
+      "entry": "model/Body073.faijs",
+      "label": "Body073"
+    },
+    {
+      "id": "Body074",
+      "entry": "model/Body074.faijs",
+      "label": "Body074"
+    },
+    {
+      "id": "Body075",
+      "entry": "model/Body075.faijs",
+      "label": "Body075"
+    },
+    {
+      "id": "Body076",
+      "entry": "model/Body076.faijs",
+      "label": "Body076"
+    }
+  ],
+  "source": {
+    "file": "Gear Box.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  },
+  "modelKind": "solid"
+}

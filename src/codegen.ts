@@ -2468,7 +2468,8 @@ export function generateModel(
         // 旧实现漏掉 LT=false 时「目标自身 Placement 的逆变换」，且恒等
         // LinkPlacement 直接别名目标、零语句，导致 Gear Box 60 个顶层 Link
         // root 全部静默消失（候选 solids 60 vs 真值 120）。
-        // 有元件列表（ElementList）时元件级变换链未校准，仍如实报 gap。
+        // 有元件列表（ElementList）时按同一 LT 语义逐元件建模：LT=true 用
+        // P_target ∘ P_el 共轭（055），LT=false 忽略目标 Placement（036）。
         const linkTransformFalse =
           obj.properties.get('LinkTransform')?.children[0]?.attributes.value === 'false';
         const linkedNames: string[] = [];
@@ -2482,10 +2483,6 @@ export function generateModel(
         const elNames: string[] = [];
         const el = obj.properties.get('ElementList');
         if (el) collectLinkValues(el, elNames);
-        if (linkTransformFalse && elNames.length > 0) {
-          whyLog.push(`${obj.name}: LinkTransform=false 且带元件列表，元件变换语义未校准`);
-          return undefined;
-        }
         const calls: CadCall[] = [];
         const placeOnce = (target: string, pl: Placement, tag: string): string => {
           if (isIdentityPlacement(pl)) return target;
@@ -2559,12 +2556,34 @@ export function generateModel(
           const elTargetObj = byName.get(elTargetName);
           const pTarget = elTargetObj ? placementOf(elTargetObj) : IDENTITY_PLACEMENT;
           const pEl = placementOf(eo);
-          const relEl = composePlacement(
-            composePlacement(pTarget, pEl),
-            invertPlacement(pTarget),
-          );
-          let v = placeOnce(tv, relEl, `el${i}`);
-          v = placeOnce(v, linkPl, `lk${i}`);
+          let v: string;
+          if (linkTransformFalse) {
+            // LT=false 元件语义（036 Fasteners 实测）：链接忽略被链对象自身的
+            // Placement，元件世界形状 = P_Link.Placement ∘ P_element ∘ 目标局部形状。
+            // 036 校准：Screw 自带 Placement=(12.4,12.4,2) 被剥掉后，三个元件落
+            // (12.4,-12.4,2) / (-12.4,12.4,2) / (-12.4,-12.4,2)，与直接成员
+            // Screw(12.4,12.4,2) 恰好合成 ±12.4 四角阵列（含真实 Screw 共 4 颗）。
+            const invT = invertPlacement(pTarget);
+            v = placeOnce(tv, invT, `elu${i}`);
+            v = placeOnce(v, pEl, `elp${i}`);
+            v = placeOnce(v, placementOfProp(obj.properties.get('Placement')), `elk${i}`);
+          } else {
+            // FreeCAD 语义（055 Digital_caliper 实测校准）：元件 Placement 定义在
+            // **被链对象的局部坐标系**里，元件世界位姿 = P_target ∘ P_el。而 tv
+            // 已是「含 P_target 的全局几何」（资产/体终端按全局口径发射），因此
+            // 需要施加共轭变换 T = P_target ∘ P_el ∘ P_target⁻¹：
+            //   T ∘ G = (P_target ∘ P_el ∘ P_target⁻¹) ∘ (P_target ∘ L)
+            //         = P_target ∘ P_el ∘ L = 元件真实全局形状。
+            // 旧实现直接对全局资产施加 P_el，漏掉 P_target 的旋转部分——当被链
+            // 对象自身带旋转时整圈元件错位（055：Screw002 Rx(±90°) 的三个 Link
+            // 元件 x/z 互换、Body009 系出 y 向 bbox 偏差）。
+            const relEl = composePlacement(
+              composePlacement(pTarget, pEl),
+              invertPlacement(pTarget),
+            );
+            v = placeOnce(tv, relEl, `el${i}`);
+            v = placeOnce(v, linkPl, `lk${i}`);
+          }
           elemVars.push(v);
         }
         const out = emitVar(obj.name);
@@ -2589,21 +2608,25 @@ export function generateModel(
           whyLog.push(`${name}: 对象不存在`);
           return undefined;
         }
-        const already = finalMain.find((c) => c.source === name);
-        if (already !== undefined) {
-          objResolved.set(name, already.out);
-          return already.out;
-        }
         if (bodiesWithGeo.has(name)) {
           const t = singleBody ? 'assembly' : `${name}_out`;
           objResolved.set(name, t);
           return t;
         }
+        // 036（Encoder_1 引用 Part__Feature003）：必须先取翻译台账的最终变量。
+        // 台账 `variable` 是 verdict.calls 的**末条** out（pocket-prism 链 = 实体
+        // 名）；而 finalMain.find 命中首条 source 记录，对多调用链会拿到中间量
+        // （`…__cap` 草图面）。旧顺序使 Encoder_1 成员退化为面、丢失 913.16 实体。
         const r0 = results.find((rr) => rr.name === name);
         if (r0 !== undefined && r0.disposition === 'translated' && r0.variable !== undefined) {
           const v = variables.get(r0.variable) ?? r0.variable;
           objResolved.set(name, v);
           return v;
+        }
+        const already = finalMain.find((c) => c.source === name);
+        if (already !== undefined) {
+          objResolved.set(name, already.out);
+          return already.out;
         }
         if (!CONTAINER_LIKE.has(obj.type)) {
           whyLog.push(`${name} (${obj.type}): 非容器且无已发射变量`);
@@ -2659,6 +2682,14 @@ export function generateModel(
       }
       for (const d of c.docConsumes ?? []) mainConsumed.add(d);
     }
+    // 036：嵌套纯容器放置变量（EE_SX1105__part 等）被父 compound 以 clone
+    // 引用时已计入产品，不能再作为顶层 root 重复出现（truth 只经 Group005 计
+    // 一次）。仅压纯容器源，独立顶层容器不变。
+    const mainCloneMemberRefs = new Set<string>();
+    for (const c of finalMain) {
+      const members = (c.params as { members?: unknown } | undefined)?.members;
+      if (Array.isArray(members)) for (const m of members) if (typeof m === 'string') mainCloneMemberRefs.add(m);
+    }
     const isMainRoot = (c: CadCall): boolean => {
       if (PROFILE_OPS.has(c.op)) return false;
       // G1-open fallback：开口导线是 path carrier，不是产品 root（未被消费时）。
@@ -2678,6 +2709,12 @@ export function generateModel(
       // plan §3.1 (S4): 文档对象被其他对象通过任意属性链接引用 ⇒ 中间量。
       // source 是原始文档对象名（c.out 是发射变量名，两者可能不同）。
       if (docGraph.consumed.has(c.source)) return false;
+      if (
+        mainCloneMemberRefs.has(c.out) &&
+        PURE_CONTAINER_TYPES.has(byName.get(c.source)?.type ?? '')
+      ) {
+        return false;
+      }
       // D-1 修正（2026-12-21，033.FCStd 实证）：真值 pick_roots 的消费判据是
       // 「任何带 Shape 的 InList 成员」——Part::Mirroring.Source 与 Draft
       // _Clone.Objects 都是这样的成员，故镜像/克隆的**源**恒被消费、永不为
@@ -2831,7 +2868,15 @@ export function generateModel(
       });
       rootVar = 'assembly';
     }
-    code = lower(calls, baseName, params, truthRootRevival, modelKind === 'empty', resolveDocumentRoots(doc, nullShapeFiles).consumed);
+    code = lower(
+      calls,
+      baseName,
+      params,
+      truthRootRevival,
+      modelKind === 'empty',
+      resolveDocumentRoots(doc, nullShapeFiles).consumed,
+      new Set(doc.objects.filter((o) => PURE_CONTAINER_TYPES.has(o.type)).map((o) => o.name)),
+    );
     if (calls.length === 0 && modelKind === 'empty') rootVar = 'assembly';
   }
   return { calls, objects: results, code, files, rootVar };
@@ -3192,6 +3237,7 @@ function lower(
   revive?: readonly { v: string; idx: number; pd: boolean; place?: { rotation: [number, number, number, number]; position: [number, number, number] } }[],
   emptyProduct?: boolean,
   docConsumed?: ReadonlySet<string>,
+  pureContainerSources?: ReadonlySet<string>,
 ): string {
   const lines: string[] = [];
   lines.push(`// Generated by faijs FCStd port — ${baseName}`);
@@ -3249,12 +3295,26 @@ function lower(
   // core 的 replicate keep(input) 只让源保持 live，并不改变产品口径；现行导出层
   // （P6）默认只写最后一个终端（assembly），多出的源终端被显式忽略，不会像老 CLI
   // 那样漏成额外 STEP——D-1 的前提已不成立。
+  // 036（Fasteners）：嵌套纯容器（App::Part EE_SX1105 / NTC_thermistor_blue /
+  // EE_SX1105001 位于 Encoder_1 内）的放置变量同时被父容器 compound 以
+  // `clone` 引用、又作为顶层 root 重复出现 → 候选多出 4 个小型件（2×28.35 +
+  // 2×1.124）。truth 只把 Encoder_1 子树经 Group005 计一次，纯容器本身从不
+  // 是 root。仅当该纯容器变量已被另一 compound 引用时才压掉（独立顶层容器
+  // 保持原行为，避免大面积回归）。
+  const cloneMemberRefs = new Set<string>();
+  for (const c of calls) {
+    const members = (c.params as { members?: unknown } | undefined)?.members;
+    if (Array.isArray(members)) for (const m of members) if (typeof m === 'string') cloneMemberRefs.add(m);
+  }
   const isRootOut = (c: (typeof calls)[number]) => {
     if (consumed.has(c.out)) return false;
     // S5 续查（轴线.FCStd）：文档对象级消费图对单文件（无 Body）路径同样生效——
     // DocumentObjectGroup 的 Shape 是成员 compound（消费成员），它自己又被
     // GeometryPython 容器消费，真值只剩 Line。
     if (docConsumed?.has(c.source)) return false;
+    if (cloneMemberRefs.has(c.out) && pureContainerSources?.has(c.source) === true) {
+      return false;
+    }
     return !PROFILE_OPS.has(c.op) && !c.profileOnly;
   };
   const roots = calls.filter(isRootOut).map((c) => c.out);
