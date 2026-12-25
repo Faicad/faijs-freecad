@@ -570,9 +570,9 @@ const t = cad.translate(b, { offset: [5, 10, 15] })
     expect(v.report?.['t']?.volume).toBeCloseTo(6000, 1);
   }, 180000);
 
-  itf('rotate_euler（XYZ 弧度 + pivot）→ Part::Compound Placement，FreeCAD 重算体积与包围盒一致', async () => {
+  itf('rotate（轴角弧度 + at）→ Part::Compound Placement，FreeCAD 重算体积与包围盒一致', async () => {
     const code = `const b = cad.box(10, 20, 30)
-const r = cad.rotate_euler(b, { angles: [0, 0, DEGREE(90)], pivot: [5, 0, 0] })
+const r = cad.rotate(b, DEGREE(90), { axis: [0, 0, 1], at: [5, 0, 0] })
 `;
     const res = await convertFaijsToFcstd(code, { label: 'rotate' });
     expect(res.ledger.gaps).toEqual([]);
@@ -815,13 +815,13 @@ const q = cad.pocket(b, { profile: w, depth: 3 })
     expect(v.report?.['q']?.volume).toBeCloseTo(3952, 1);
   }, 180000);
 
-  itf('scale / scale3d（center 与已平移基体）→ Part::Scale，FreeCAD 重算体积与包围盒正确', async () => {
+  itf('scale（单轴/三轴与 center、已平移基体）→ Part::Scale，FreeCAD 重算体积与包围盒正确', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const s1 = cad.scale(b, 2)
-const s3 = cad.scale3d(b, [2, 3, 4])
+const s3 = cad.scale(b, [2, 3, 4])
 const t = cad.translate(b, [5, 0, 0])
 const st = cad.scale(t, 2)
-const sc = cad.scale3d(b, [2, 1, 1], { center: [10, 0, 0] })
+const sc = cad.scale(b, [2, 1, 1], { center: [10, 0, 0] })
 `;
     const res = await convertFaijsToFcstd(code, { label: 'scale' });
     expect(res.ledger.gaps).toEqual([]);

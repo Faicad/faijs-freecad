@@ -41,7 +41,7 @@ const MODELING_CALLEES = new Set([
   'compound', 'createSketch', 'sketch', 'sketchOnPlane', 'sketchOnFace', 'sketchOnSurface', 'profile',
   'extrude', 'revolve', 'sweep', 'loft',
   'fillet', 'chamfer', 'shell', 'hole', 'pocket', 'drill', 'punchHole',
-  'translate', 'rotate', 'rotate_euler', 'place', 'scale', 'scale3d', 'mirror', 'alignTo', 'applyMatrix', 'pattern',
+  'translate', 'rotate', 'place', 'scale', 'mirror', 'alignTo', 'applyMatrix', 'pattern',
   'gridPattern', 'rectangularPattern',
   'beginSketch', 'rect', 'circle', 'build', 'line', 'polyline', 'arc', 'close', 'moveTo', 'lineTo', 'roundedRect', 'polygon', 'slot', 'trapezoid', 'ellipse', 'bspline', 'point',
   'group', 'assembly', 'do_assemble', 'text', 'svgExtrude', 'dxfExtrude', 'screw', 'import_brep', 'copy', 'clone',
@@ -116,7 +116,7 @@ const PMI_RECEIVER_METHODS = new Set([
 /** 形状接收者链式方法（`shape.fillet(...)` 等）：等价于在实参前补 receiver。 */
 const SHAPE_RECEIVER_METHOD_CALLEES = new Set([
   'fillet', 'chamfer', 'shell', 'filletVariable', 'offset2d', 'thicken', 'draft',
-  'translate', 'rotate', 'rotate_euler', 'scale', 'scale3d', 'mirror', 'pattern',
+  'translate', 'rotate', 'scale', 'mirror', 'pattern',
   'drill', 'pocket', 'punchHole', 'cut', 'fuse', 'union', 'subtract', 'intersect',
 ]);
 
@@ -224,15 +224,11 @@ function quatMul(a: Quat, b: Quat): Quat {
   ];
 }
 
-/** faijs rotate_euler：欧拉角（弧度，XYZ 顺序）→ 四元数（对应 three.js Euler XYZ: R = Rx·Ry·Rz）。 */
-function eulerXyzRadToQuat(angles: Vec3): Quat {
-  const hx = angles[0] / 2;
-  const hy = angles[1] / 2;
-  const hz = angles[2] / 2;
-  const qx: Quat = [Math.cos(hx), Math.sin(hx), 0, 0];
-  const qy: Quat = [Math.cos(hy), 0, Math.sin(hy), 0];
-  const qz: Quat = [Math.cos(hz), 0, 0, Math.sin(hz)];
-  return quatMul(quatMul(qx, qy), qz);
+/** faijs rotate：轴角（弧度，绕单位轴 axis 旋转 angle）→ 四元数。 */
+function axisAngleRadToQuat(axis: Vec3, angle: number): Quat {
+  const h = angle / 2;
+  const s = Math.sin(h);
+  return [Math.cos(h), axis[0] * s, axis[1] * s, axis[2] * s];
 }
 
 /** 把本地 +Z 轴旋转到给定单位方向的四元数。 */
@@ -2808,41 +2804,35 @@ export function planFcstd(ctx: PlanContext): FcModel {
           });
           break;
         }
-        case 'scale':
-        case 'scale3d': {
+        case 'scale': {
           const baseNode = shapeRef(positional[0], `${callee}-input`);
           let factor: Vec3;
           let centerRaw: unknown;
-          if (callee === 'scale') {
-            if (typeof positional[1] === 'number') {
-              const f = num(positional[1], 'scale.factor');
-              const opts = optionsFrom(positional, 2, named);
-              centerRaw = opts.center;
-              factor = [f, f, f];
-            } else {
-              const opts = { ...(isPlainObject(positional[1]) ? positional[1] : {}), ...named } as Record<string, unknown>;
-              const f = num(opts.factor, 'scale.factor');
-              centerRaw = opts.center;
-              factor = [f, f, f];
-            }
-            if (factor[0]! < 0) fail('scale-negative-factor');
-          } else {
-            let rawFactor: unknown;
-            let opts: Record<string, unknown>;
-            if (Array.isArray(positional[1])) {
-              rawFactor = positional[1];
-              opts = optionsFrom(positional, 2, named);
-            } else {
-              const o = { ...(isPlainObject(positional[1]) ? positional[1] : {}), ...named } as Record<string, unknown>;
-              rawFactor = o.factor;
-              opts = o;
-            }
+          if (typeof positional[1] === 'number') {
+            const f = num(positional[1], 'scale.factor');
+            const opts = optionsFrom(positional, 2, named);
             centerRaw = opts.center;
-            if (!Array.isArray(rawFactor) || rawFactor.length !== 3) fail('scale3d-factor-invalid');
-            factor = [num(rawFactor[0], 'scale3d.fx'), num(rawFactor[1], 'scale3d.fy'), num(rawFactor[2], 'scale3d.fz')];
-            if (factor.some((f) => f < 0)) fail('scale3d-negative-factor');
+            factor = [f, f, f];
+          } else if (isVec3(positional[1])) {
+            factor = [
+              num(positional[1][0], 'scale.fx'),
+              num(positional[1][1], 'scale.fy'),
+              num(positional[1][2], 'scale.fz'),
+            ];
+            centerRaw = optionsFrom(positional, 2, named).center;
+          } else {
+            const opts = { ...(isPlainObject(positional[1]) ? positional[1] : {}), ...named } as Record<string, unknown>;
+            const rawFactor = opts.factor;
+            centerRaw = opts.center;
+            if (isVec3(rawFactor)) {
+              factor = [num(rawFactor[0], 'scale.fx'), num(rawFactor[1], 'scale.fy'), num(rawFactor[2], 'scale.fz')];
+            } else {
+              const f = num(rawFactor, 'scale.factor');
+              factor = [f, f, f];
+            }
           }
-          if (factor.some((f) => !(f > 0))) fail(`${callee}-nonpositive-factor`);
+          if (factor.some((f) => f < 0)) fail('scale-negative-factor');
+          if (factor.some((f) => !(f > 0))) fail('scale-nonpositive-factor');
           const center: Vec3 = centerRaw === undefined ? [0, 0, 0] : vec3(centerRaw, 'scale.center');
           const bp = nodePlacements.get(baseNode) ?? IDENTITY_PLACEMENT;
           if (Math.abs(bp.q0) > 1e-9 || Math.abs(bp.q1) > 1e-9 || Math.abs(bp.q2) > 1e-9 || Math.abs(Math.abs(bp.q3) - 1) > 1e-9) {
@@ -2859,7 +2849,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           const placement: FcPlacement = { px: d[0], py: d[1], pz: d[2], q0: 0, q1: 0, q2: 0, q3: 1 };
           const props = baseProps(name, placement);
           props.set('Base', fprops.link(baseNode));
-          const uniform = callee === 'scale' && Math.abs(factor[0] - factor[1]) < 1e-12 && Math.abs(factor[1] - factor[2]) < 1e-12;
+          const uniform = Math.abs(factor[0] - factor[1]) < 1e-12 && Math.abs(factor[1] - factor[2]) < 1e-12;
           props.set('Uniform', fprops.bool(uniform));
           props.set('UniformScale', fprops.float(factor[0]));
           props.set('XScale', fprops.float(factor[0]));
@@ -2885,27 +2875,27 @@ export function planFcstd(ctx: PlanContext): FcModel {
           pushNode({ name, type: 'Part::Compound', statementId: line.id, fidelity: 'native', props, outputVar: v, brep: cacheBrep(v) });
           break;
         }
-        case 'rotate_euler': {
-          const ref = shapeRef(positional[0], 'rotate_euler-input');
-          let anglesRaw: unknown;
-          let pivotRaw: unknown;
-          if (isVec3(positional[1])) {
-            anglesRaw = positional[1];
-            pivotRaw = isPlainObject(positional[2]) ? optionsFrom(positional, 2, named).pivot : undefined;
-          } else if (typeof positional[1] === 'number' && typeof positional[2] === 'number' && typeof positional[3] === 'number') {
-            anglesRaw = [positional[1], positional[2], positional[3]];
-            pivotRaw = isPlainObject(positional[4]) ? optionsFrom(positional, 4, named).pivot : undefined;
+        case 'rotate': {
+          const ref = shapeRef(positional[0], 'rotate-input');
+          let angleRaw: unknown;
+          let opts: Record<string, unknown>;
+          if (typeof positional[1] === 'number') {
+            angleRaw = positional[1];
+            opts = optionsFrom(positional, 2, named);
           } else {
-            const opts = optionsFrom(positional, 1, named);
-            anglesRaw = opts.angles;
-            pivotRaw = opts.pivot;
+            opts = optionsFrom(positional, 1, named);
+            angleRaw = opts.angle;
           }
-          const angles = vec3(anglesRaw, 'rotate_euler.angles');
-          const pivot = pivotRaw === undefined ? ([0, 0, 0] as Vec3) : vec3(pivotRaw, 'rotate_euler.pivot');
-          const q = eulerXyzRadToQuat(angles);
-          const rp = rotateVecByQuat(q, pivot);
+          const angle = num(angleRaw, 'rotate.angle');
+          const at = opts.at === undefined ? ([0, 0, 0] as Vec3) : vec3(opts.at, 'rotate.at');
+          const axisRaw = opts.axis === undefined ? ([0, 0, 1] as Vec3) : vec3(opts.axis, 'rotate.axis');
+          const axisLen = Math.hypot(axisRaw[0], axisRaw[1], axisRaw[2]);
+          if (axisLen < 1e-15) fail('rotate-zero-axis');
+          const axis: Vec3 = [axisRaw[0] / axisLen, axisRaw[1] / axisLen, axisRaw[2] / axisLen];
+          const q = axisAngleRadToQuat(axis, angle);
+          const rp = rotateVecByQuat(q, at);
           const placement: FcPlacement = {
-            px: pivot[0] - rp[0], py: pivot[1] - rp[1], pz: pivot[2] - rp[2],
+            px: at[0] - rp[0], py: at[1] - rp[1], pz: at[2] - rp[2],
             q0: q[1], q1: q[2], q2: q[3], q3: q[0],
           };
           const v = singleOut(line);

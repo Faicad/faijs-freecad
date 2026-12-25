@@ -46,9 +46,7 @@ import { symbolTableNames } from '@faicad/faijs/symbol-table';
  */
 const EDITOR_OWNED: Record<string, string> = {
   translate: 'api/transform.d.ts',
-  rotate_euler: 'api/transform.d.ts',
   scale: 'api/transform.d.ts',
-  scale3d: 'api/transform.d.ts',
 };
 
 /**
