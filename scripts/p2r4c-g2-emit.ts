@@ -125,9 +125,8 @@ function segSource(seg: FitSegment): string {
     return `{ kind: 'line', x1: ${num(seg.x1!)}, y1: ${num(seg.y1!)}, x2: ${num(seg.x2!)}, y2: ${num(seg.y2!)} }`;
   }
   return (
-    `{ kind: 'arc', cx: ${num(seg.cx!)}, cy: ${num(seg.cy!)}, radius: ${num(seg.radius!)}, ` +
-    `startAngle: ${ang(seg.startAngle!)}, endAngle: ${ang(seg.endAngle!)}, ccw: ${seg.ccw === true}, ` +
-    `x1: ${num(seg.x1!)}, y1: ${num(seg.y1!)}, x2: ${num(seg.x2!)}, y2: ${num(seg.y2!)} }`
+    `{ kind: 'centerAngleArc', cx: ${num(seg.cx!)}, cy: ${num(seg.cy!)}, radius: ${num(seg.radius!)}, ` +
+    `startAngle: ${ang(seg.startAngle!)}, endAngle: ${ang(seg.endAngle!)}, ccw: ${seg.ccw === true} }`
   );
 }
 

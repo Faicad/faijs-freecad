@@ -190,14 +190,12 @@ function loopSource(loop: FitLoop, origin: FitVec, xAxis: FitVec, yAxis: FitVec)
     const c = to2(loop.edges[0]!.center!);
     const r = loop.edges[0]!.radius!;
     segs.push(
-      `{ kind: 'arc', cx: ${num(c[0])}, cy: ${num(c[1])}, radius: ${num(r)}, ` +
-        `startAngle: 0, endAngle: ${ang(Math.PI)}, ccw: true, ` +
-        `x1: ${num(c[0] + r)}, y1: ${num(c[1])}, x2: ${num(c[0] - r)}, y2: ${num(c[1])} }`,
+      `{ kind: 'centerAngleArc', cx: ${num(c[0])}, cy: ${num(c[1])}, radius: ${num(r)}, ` +
+        `startAngle: 0, endAngle: ${ang(Math.PI)}, ccw: true }`,
     );
     segs.push(
-      `{ kind: 'arc', cx: ${num(c[0])}, cy: ${num(c[1])}, radius: ${num(r)}, ` +
-        `startAngle: ${ang(Math.PI)}, endAngle: ${ang(2 * Math.PI)}, ccw: true, ` +
-        `x1: ${num(c[0] - r)}, y1: ${num(c[1])}, x2: ${num(c[0] + r)}, y2: ${num(c[1])} }`,
+      `{ kind: 'centerAngleArc', cx: ${num(c[0])}, cy: ${num(c[1])}, radius: ${num(r)}, ` +
+        `startAngle: ${ang(Math.PI)}, endAngle: ${ang(2 * Math.PI)}, ccw: true }`,
     );
   } else {
     for (const [p, q] of orderLineEdges(loop.edges)) {

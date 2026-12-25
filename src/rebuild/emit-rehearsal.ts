@@ -87,9 +87,8 @@ function segmentSource(s: DraftSegment): string {
   }
   const a: DraftArcSegment = s;
   return (
-    `{ kind: 'arc', cx: ${num(a.cx)}, cy: ${num(a.cy)}, radius: ${num(a.radius)}, ` +
-    `startAngle: ${ang(a.startAngle)}, endAngle: ${ang(a.endAngle)}, ccw: ${a.ccw}, ` +
-    `x1: ${num(a.x1)}, y1: ${num(a.y1)}, x2: ${num(a.x2)}, y2: ${num(a.y2)} }`
+    `{ kind: 'centerAngleArc', cx: ${num(a.cx)}, cy: ${num(a.cy)}, radius: ${num(a.radius)}, ` +
+    `startAngle: ${ang(a.startAngle)}, endAngle: ${ang(a.endAngle)}, ccw: ${a.ccw} }`
   );
 }
 
