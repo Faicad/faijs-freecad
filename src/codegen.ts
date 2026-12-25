@@ -11,7 +11,7 @@
  * 本文件为 Placement 发射平台 `cad.place`（旋转四元数 + 平移，单点）、为产物聚合发射
  * 平台 `cad.compound`（几何复合体，内核 `makeCompound`，持 OCCT 句柄）。这两个是 faijs
  * 平台几何 op（H11，方案 §4），不再借用 `../3d_editor` 的 `cad.group` /
- * `cad.translate` / `cad.rotate_euler`（编辑器交互 op，JSDoc 已 @deprecated）。
+ * `cad.translate` / `cad.rotate`（编辑器交互 op，JSDoc 已 @deprecated）。
  */
 import type { FcstdDocument, FcstdObject, FcstdProperty } from './document.js';
 import type { CadCall, JsExpr, TranslateVerdict } from './feature-translate.js';
@@ -936,7 +936,7 @@ export function generateModel(
       }
       // M8.3: features build in sketch-local coordinates (cad.profile lays the
       // face on local XY; extrude runs along local +Z). Re-orient the final
-      // solid by the PROFILE SKETCH's Placement: rotate_euler then translate,
+      // solid by the PROFILE SKETCH's Placement: rotate then translate,
       // so the result lands where FreeCAD puts it. Identity placements emit
       // nothing.
       // GOTCHA (PadTest V6, relErr 3.20%): a PartDesign feature's geometry is
