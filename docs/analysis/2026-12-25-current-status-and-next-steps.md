@@ -1,0 +1,178 @@
+# FCStd → faijs 全量转换：现状总结与下一步路线（2026-12-25）
+
+范围：`fixtures/{bench, qq, library}` 三个语料桶全部归档件。判定口径：
+parity-judge-fc.py（freecadcmd，真值＝各库 truth 导出），solid 通道相对
+worst = max(d_vol, d_area, d_size, d_center)，MATCH ≤ 1e-5、NEAR ≤ 1e-3。
+统计方法：递归定位每件 `product.fai.zip`，解压 `model/*.fai.js` 检测
+`cad.import_brep` 调用（L3′ 冻结）；provenance 取 `mapping.json` 对象级登记。
+
+---
+
+## 1. 现状总览
+
+### 1.1 三桶判定结果（407 件）
+
+| 语料桶 | MATCH | NEAR | MISMATCH | 小计 |
+|---|---|---|---|---|
+| bench | 125 | 2 | 3 | 130 |
+| qq | 143 | 10 | 8 | 161 |
+| library | 108 | 2 | 6 | 116 |
+| **合计** | **376** | **14** | **17** | **407** |
+
+构成：bench 130 与真值语料一一对应；qq 161 ＝ 历史批次 139 ＋ 本会话批次 22
+（benz / ship / testaglin / Gear Box 4 件升级进 MATCH）；library 116 ＝ 编号语料
+93（MATCH 85 ＋ NEAR 2 ＋ MISMATCH 6）＋ FreeCAD-library 分类样本 23（全部 MATCH）。
+
+### 1.2 MATCH 的技术构成：真正参数化只有 149 件（39.6%）
+
+| 语料桶 | 纯参数化（无 import_brep） | L3′ 认证冻结导入（import_brep，全部带 provenance） |
+|---|---|---|
+| bench | 116 / 125（92.8%） | 9 |
+| qq | 12 / 143（8.4%） | 131 |
+| library | 21 / 108（19.4%） | 87 |
+| **合计** | **149（39.6%）** | **227（60.4%）** |
+
+L3′ 登记对象规模：三桶合计约 7,200 个对象、255 件含登记。类型分布（前几大）：
+
+| 类型 | 登记对象数（qq+library+bench） | 性质 |
+|---|---|---|
+| `Part::Feature` | ≈4,065 | 冻结 loose 实体，多无特征历史 |
+| `Part::FeaturePython` / `App::FeaturePython` | ≈1,346 | 上游脚本特征，通常不可反推 |
+| `PartDesign::Fillet` / `Chamfer`（含 Part 系） | ≈678 | 边血统不可静态解析（shape-asset） |
+| `Part::Extrusion` | 145 | 拉伸实体冻结 |
+| `Surface::Filling` 等 `Surface::*` | ≈120 | 曲面重建候选 |
+| `Part::Sweep` | 72 | 扫掠 |
+| Loft 家族（Part/Additive/Subtractive） | 62 | 放样 |
+| `Thickness` | 46 | 壁厚 |
+| Mirrored / MultiTransform / Pattern 残 | ≈57 | 阵列变换 |
+
+原因码几乎全部为 `shape-asset:*`（边血统、累积链结果不可解析重建），少量
+`feature-translation-pending` 与 `pocket-face-profile-addsubshape`。
+
+### 1.3 残余归因（17 MISMATCH ＋ 14 NEAR）
+
+**可收敛类（转换器/真值侧可修）**
+
+| 件 | 现状 | 定性 |
+|---|---|---|
+| bench 8056 | MISMATCH | 共面贴齐未融合（KNOWN-GAP；需先核对待定边界） |
+| bench 9749 | MISMATCH | 分裂＋缺料 |
+| bench b9f4_target | MISMATCH | 过盈＋独立小片 |
+| bench 267c / ea9e | NEAR | 真实微差（非回归） |
+| library 014 | MISMATCH 1.1436e-3 | truth 侧根含 `App::DocumentObjectGroup` 容器（建模缺口，同族 DFN-8） |
+| library 092 / 093 | MISMATCH 1.258e-4 | 布尔近贴齐薄壁 ±1 solid 残余，solids 138 vs 139 |
+| library 026 / 078 / 079 | MISMATCH | truth 为陈旧保存态 Shape，recompute 后才一致 |
+| qq BUICK | MISMATCH 0.0255 | 近精确：体积/bbox/拓扑几乎全同，仅 edges 972 vs 977 |
+| qq TWS | MISMATCH 0.5634 | 几何精确（BREP worst 2.8e-14）；零面积构造曲线的拓扑计数差 |
+| qq 折刀ID外观设计 | MISMATCH 0.0208 | products 完整体积/bbox 精确；缺零实体壳 + Compound 轮廓差 |
+| qq 01 | MISMATCH 0.1246 | surface 通道拓扑级计数差 |
+| qq NEAR 10（含 036、051） | NEAR | 阈值边缘微差（036 为跨内核 fillet BREP 噪声 2.29e-5；051 为 B样条 STEP 近似） |
+
+**源档真实差异（MATCH 不可达，唯一真 gap）**
+
+qq 五件：瓶子造型切割（0.25）、曲面拆分实例（0.2667）、艺术瓶子纹理2（0.0498）、
+百花缭乱（体积 −11.2%）、01（拓扑）。候选与真值几何本质不同（个别候选更正确），
+属源档自身缺陷，按政策只能保持 MISMATCH 并逐件定性归档，不应、也无法通过
+转换器修改消除。
+
+**严格结论**：「407 件全部 MATCH」在数学上不可达——至少上述 5 件源档缺陷件
+必然停在 MISMATCH/NEAR。可达目标是：**可修差异清零（MISMATCH 17 → ≤5，NEAR
+14 → ≤2），源档差异全部逐件归档**。
+
+---
+
+## 2. 下一步：实现全部可达 MATCH 的工作项
+
+按「先易后难、先口径后几何」排序；每项验收判据均为同判据复判、桶迁移、既有
+行零退化。
+
+1. **truth 口径修正（026/078/079 及同类）**：真值生成改为 recompute 后导出或
+   直接读保存态 Shape，剔除陈旧态；重判后预计转 MATCH/NEAR。属真值流水线修正，
+   不动转换器。
+2. **容器根建模（014、DFN-8 同族）**：pick_roots 把 `App::DocumentObjectGroup`
+   / `PartGroup` / `LinkGroup` 容器作为根并消费其全部组成员（与 lib 内 23 个
+   分类件的既有口径一致）；验收：014 复判 worst 进入 NEAR/MATCH 且组内子件齐全。
+3. **薄壁近贴齐布尔（092/093）**：对 ±1 solid 的近贴齐薄壁做可判定性处理
+   （顶点见证 / 厚度补偿或显式 gap 登记），消除 138 vs 139 的系统差。
+4. **布尔分裂与碎屑（bench 9749、b9f4、8056）**：扩展 boolean-guard / 确定性
+   恢复阶梯到分裂 solid 的合并与独立小片取舍；8056 先复核是否属既有
+   coincident-cut 设计边界，若否则显式 KNOWN-GAP 归档。
+5. **导出端表示收敛（BUICK、TWS、折刀）**：STEP/BREP 导出写裁剪参数域、
+   合并 degenerate 边、保留零实体壳，使表面通道计数与真值一致；BUICK 争取
+   升 MATCH（其几何侧已近精确，残差全在边计数）。
+6. **跨内核噪声（036、051）**：occt-wasm BREP 往返保真（fillet 曲面重写、
+   裁剪参数域）或导出端补差；目标 NEAR → MATCH。
+7. **源档差异件（qq 5 件）**：逐件补充「候选 vs 源档」对照证据链（已有
+   2026-12-25-qq-final-and-residuals.md 表），维持 MISMATCH 桶，不再投入。
+
+执行顺序建议：1、2、5 先做（改动小、结论明确），再 3、4（需要内核行为验证），
+6 视引擎迭代，7 只归档。
+
+---
+
+## 3. 如何提高参数化比例
+
+现状：149/376 ＝ 39.6%（bench 92.8%、qq 8.4%、library 19.4%）。提升对象是
+227 件 L3′（bench 9 / qq 131 / library 87），按类型分梯队推进。每一级都要求
+「升级后在同判据下 parity 零退化」，升级即把该件从 L3′ 桶移入参数化桶。
+
+**第一梯队——边血统（≈678 个登记对象，最大单块）**
+`PartDesign::Fillet/Chamfer`（含 Part 系）目前全部因「引用的边/面集无法静态
+解析」（shape-asset）走冻结。手段：§6.2 边血统——按 lineage/TopoRef 选边
+（上游 core API 提案第 4 条「fillet/chamfer 的边引用稳定性」），先在
+bench/036 类混合件上验证，再批量回灌。这是把 qq/library 大量件转参数化的
+主通道。
+
+**第二梯队——结构参数化（≈280 个登记对象）**
+`Part::Sweep`（72）、Loft 家族（62）、`Part::Extrusion`（145）：faijs 已有
+loft/sweep/拉伸能力，缺口在截面定位、transition、多段脊线（上游提案第 2 条）
+与 option 面。按 S3 逐件裁决后逐个补 translator 映射，优先 library 分类样本
+（Sprocket、HBS、Chair 等已接触过者）。
+
+**第三梯队——阵列与变换（≈57 个对象）**
+Mirrored（36）、MultiTransform（8）、PolarPattern/LinearPattern 残量：转换器
+已具备 circularPattern/polarPattern + dressup 减性切除（提交 de8b187），把
+pending 的 pattern 翻译补齐即可回收这批。
+
+**第四梯队——脚本特征与冻结 loose 实体（≈5,400 个对象）**
+`Part::Feature`（4,065）与 `*FeaturePython`（1,346）：抽样做 L1 可行性审计
+（方案 S3）——存在可读建模定义/表达式的那部分转 L1；几何规整、可分解为
+解析 op 的转 L2；其余维持 L3′ 认证。此梯队量最大但命中率最低，预期只转化
+其中一小部分，用于防止比例被「死死冻结」拖住。
+
+**第五梯队——曲面与壁厚（≈170 个对象）**
+`Surface::Filling` 等（≈120）走 L2 解析重建（保持曲线身份前提）；
+`Thickness`（46）需 core 补 offset/加厚语义（上游提案第 5 条附近）。
+
+量化预期（上限口径，非承诺）：若第一梯队边血统全部可修，涉及对象约占
+L3′ 总量的 9%（678/7,200），但件维度覆盖面广（多数件含 fillet/chamfer）；
+二、三梯队合计再覆盖约 5% 对象。参数化率每提升一档都应按「件数 + 对象数」
+双口径记录，避免用大对象数小件数刷比例。
+
+---
+
+## 4. 风险与红线
+
+- 维持政策：不做运行期兜底；不放松 L3′ 认证（四元组 + sha256 相符）；
+  不静默丢约束；不用启发式掩盖漂移。
+- 「全部 MATCH」不可达的诚实边界：源档缺陷件必须留在 MISMATCH 并有对照
+  证据，不允许为凑数修改候选去迁就源档。
+- 跨仓依赖（§7 core API 清单）：边引用稳定性、polyline 脊线扫掠、
+  thickness 语义、布尔恢复阶梯——以 faijs 迭代为准，本仓先留本地过渡，
+  不阻塞转换器侧可修项。
+- 所有改动遵守全局铁律：只用具体路径 add/commit、push 前先 pull；不 stash、
+  不 worktree、不 junction、不改 .gitignore。
+
+---
+
+## 附：证据索引
+
+| 主题 | 文件 |
+|---|---|
+| 总量/参数化统计（本文数字） | 由 `product.fai.zip` × `mapping.json` 直读，2026-12-25 |
+| bench v18 全量复跑与剩余 5 件定性 | `docs/analysis/2026-12-21-upto-next-cog.md` |
+| qq 22 件终轮与 8 件 MISMATCH 定性 | `docs/analysis/2026-12-25-qq-final-and-residuals.md` |
+| library 036 dressup 切除修复 | `docs/analysis/2026-12-25-library-036-dressup-pattern-cut.md` |
+| library 014 / 092/093 终态 | `docs/analysis/2026-12-25-library-{014,092-093}-final-status.md` |
+| 政策基准与出路与优先级 | `docs/plans/2026-12-24-full-parametric-investigation-plan.md`、`docs/plans/2026-12-18-full-fcstd-conversion-plan.md` §11 |
+| L3′ 认证 schema | `src/l3-prime.ts` |
