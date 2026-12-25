@@ -36,17 +36,30 @@ const DEG_TO_RAD = Math.PI / 180;
 const POCKET_PRISM_FUZZY = 1e-6;
 
 /**
- * Pocket ThroughAll 哨兵刀体的 BOP Fuzzy（mm），与定长 Pocket 的 1e-6 分开。
+ * Pocket ThroughAll **双向**哨兵刀体（Midplane / 两端异号）的 BOP Fuzzy（mm），
+ * 与定长 Pocket 的 1e-6 分开。
  *
  * ThroughAll 用 ±1e6 深拉伸，轮廓侧壁常与基体表面**近共面**：草图外部几何按
  * float32 记数（Gear Box Sketch122 求解 y=-140.844559 vs 真值 -140.844566，
  * 漂移 ~7e-6）。fuzzy=1e-6 时 OCCT 留下约 1e-5 厚的零体积残膜（Pocket077
  * 低层 0.76 mm³、bbox ymin 外扩 34mm）；fuzzy=1e-5 更把残膜撕成**第二个
  * solid**（solids=2，直接 MISMATCH）。实测 ≥3e-5 恢复单固体且 bbox/体积对齐
- * （3,783,327.021 vs 真值 3,783,327.181，rel 4.2e-8）。取 1e-4 留余量，只作用于
- * ThroughAll 刀体，定长 Pocket 维持 1e-6。
+ * （3,783,327.021 vs 真值 3,783,327.181，rel 4.2e-8）。取 1e-4 留余量。
+ *
+ * 单向深哨兵（Reversed/普通 Type，单条拉伸）没有双向棱柱的相接缝，无需放大：
+ * 见 {@link POCKET_THROUGH_ALL_FUZZY_UNI}（033 Pocket010 实证）。
  */
 const POCKET_THROUGH_ALL_FUZZY = 1e-4;
+
+/**
+ * Pocket ThroughAll **单向**哨兵刀体的 BOP Fuzzy（mm）：1e-6（与定长一致）。
+ *
+ * 033 Pocket010：斜平面法向的超长哨兵刀（extrude length 1e6 normal -n）切小
+ * Pad011。fuzzy=1e-4 时 BOP 把刀尖附近面放宽，面积相对差 1.3e-4（faces 数量
+ * 不变但面片拟合变粗）；fuzzy=1e-6 实测 worst 3.0e-8、体积差 6.6e-6 mm³，
+ * 逐位精确。单向拉伸无双向棱柱的相接缝，故不放大。
+ */
+const POCKET_THROUGH_ALL_FUZZY_UNI = 1e-6;
 
 /**
  * Groove 刀体的 BOP Fuzzy 取值（与 POCKET_PRISM_FUZZY 分开）：两个样本把可行区间夹在
@@ -596,6 +609,23 @@ const SUBTRACTIVE_TOOL_VAR_SUFFIX: Readonly<Record<string, string>> = {
 const PATTERN_DATUM_TYPES = new Set([
   'App::Origin', 'App::Plane', 'App::Line', 'App::Point',
   'PartDesign::Plane', 'PartDesign::Line', 'PartDesign::Point',
+]);
+
+/**
+ * 2026-12-25（fixtures/library 036）：Transformed 特征的 `Originals` 可以包含
+ * dressup（PartDesign::Chamfer/Fillet）。FC 的重建对这些条目**取各自的
+ * AddSubShape（被 dressup 移除的倒角/圆角片）做切除变换**——036
+ * PolarPattern007（`Originals=[Pad015, Chamfer004]`，BaseFeature=Chamfer004）：
+ * 逐份实测 base(Chamfer004) ∪ 6×Pad015.AddSubShape = 974.1234；再切
+ * 6×Chamfer004.AddSubShape(0.376337) = 971.8654，与 FC PP007 保存态**逐位
+ * 吻合**；Body012 链继续切削后即真值 971.4972。反之把 dressup 当加性 fuse
+ * （累计 Shape 或 AddSubShape）会多出材料，跳过该条目也会少切（本函数早期
+ * 版本两种做法实测都差 +2.258mm³）。故 dressup 原件按**减性**处理：import 其
+ * AddSubShape 刀体，随阵列变换后从累积体减去。
+ */
+const PATTERN_DRESSUP_ORIGINAL_TYPES = new Set([
+  'PartDesign::Chamfer',
+  'PartDesign::Fillet',
 ]);
 
 /**
@@ -1927,6 +1957,29 @@ function planPatternOriginals(
     // G3-2k：基准/原点原件不产生实体材料（078 实测 0 solids），FC 的布尔
     // 变换对它们无操作——跳过，不得报 original-baked-upstream gap。
     if (PATTERN_DATUM_TYPES.has(type)) continue;
+    // dressup 条目（Chamfer/Fillet）：FC 重建取该 dressup 的 AddSubShape（被
+    // 移除的倒角/圆角片）随阵列变换后**切除**，见 PATTERN_DRESSUP_ORIGINAL_TYPES
+    // 的逐份实测注释（036：少切 6×0.3763 即 +2.258mm³ 偏差）。
+    if (PATTERN_DRESSUP_ORIGINAL_TYPES.has(type)) {
+      const addSubFile = docObjects?.find((o) => o.name === name)
+        ?.properties.get('AddSubShape')?.children[0]?.attributes['file'];
+      if (!addSubFile) return { gap: `dressup-addsub-shape-missing:${name}` };
+      // L3′ 登记按「一对象一份资产」认证；同一原件重复出现会让先登记的那份
+      // 失去覆盖——显式 gap 而非发货不完整的阵列。
+      if (out.some((p) => p.prelude && p.name === name)) {
+        return { gap: `dressup-original-duplicated:${name}` };
+      }
+      const asset = addSubFile.replace(/^.*[/\\]/, '').replace(/\.brp$/i, '');
+      const toolVar = `${obj.name}__dstool${out.length}`;
+      out.push({
+        name, type, additive: false, toolVar,
+        prelude: [{
+          out: toolVar, op: 'cad.import_brep', source: obj.name, inputs: [],
+          params: { asset },
+        }],
+      });
+      continue;
+    }
     if (!isSubtractiveFeatureType(type)) {
       const v = inputVar(name);
       if (!v) return { gap: `original-baked-upstream:${name}` };
@@ -3970,7 +4023,7 @@ export function translateObject(
             calls: [
               { out: `${out}__ext`, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, span.thickness.value]], params: {} },
               { out: cutVar, op: 'cad.place', source: obj.name, inputs: [`${out}__ext`], params: { position: sameSideOffset(span, axis) } },
-              pocketCut(cutVar, ftype === 'ThroughAll' ? POCKET_THROUGH_ALL_FUZZY : POCKET_PRISM_FUZZY),
+              pocketCut(cutVar, ftype === 'ThroughAll' ? POCKET_THROUGH_ALL_FUZZY_UNI : POCKET_PRISM_FUZZY),
             ],
           };
         }
@@ -4014,9 +4067,10 @@ export function translateObject(
       const calls: CadCall[] = [{
         out: cutVar, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, signed]], params: {},
       }];
-      // ThroughAll 哨兵刀体与基体表面近共面（外部几何 float32 漂移）⇒ 需更大
-      // fuzzy 合并残膜，见 POCKET_THROUGH_ALL_FUZZY。
-      calls.push(pocketCut(cutVar, ftype === 'ThroughAll' ? POCKET_THROUGH_ALL_FUZZY : POCKET_PRISM_FUZZY));
+      // ThroughAll **双向**哨兵刀体与基体表面近共面（外部几何 float32 漂移）
+      // ⇒ 需更大 fuzzy 合并残膜，见 POCKET_THROUGH_ALL_FUZZY；单向深哨兵无接缝，
+      // 用 1e-6 精确档（033 Pocket010），见 POCKET_THROUGH_ALL_FUZZY_UNI。
+      calls.push(pocketCut(cutVar, ftype === 'ThroughAll' ? POCKET_THROUGH_ALL_FUZZY_UNI : POCKET_PRISM_FUZZY));
       return { kind: 'translated', calls };
     }
     case 'Part::Extrusion': {

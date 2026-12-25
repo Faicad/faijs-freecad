@@ -999,6 +999,28 @@ describe('M4.6 Pad/Pocket', () => {
     expect((v.calls[1]!.params as { fuzzyValue: number }).fuzzyValue).toBe(1e-4);
   });
 
+  // library 033 Pocket010：ThroughAll 单向深哨兵（无 Midplane）。双向棱柱的
+  // 相接缝不存在 ⇒ fuzzy 用精确档 1e-6：实测 worst 3.0e-8、体积差 6.6e-6 mm³
+  // （1e-4 会把刀尖面放宽到相对面积差 1.3e-4，超 MATCH 线）。
+  it('emits precise fuzzy for unidirectional ThroughAll sentinel (library 033 Pocket010)', () => {
+    const pocket = obj('PartDesign::Pocket', 'Pocket010', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch023' } }),
+      prop('BaseFeature', { name: 'Link', attrs: { value: 'Pad011' } }),
+      prop('Type', { name: 'Integer', attrs: { value: '1' } }),
+      prop('Length', { name: 'Float', attrs: { value: '5' } }),
+      prop('Midplane', { name: 'Bool', attrs: { value: 'false' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'true' } }),
+    ]);
+    const v = translateObject(pocket, (dep) => (dep === 'Sketch023' ? 'Sketch023' : dep === 'Pad011' ? 'Pad011' : undefined));
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.calls.map((c) => c.op)).toEqual(['cad.extrude', 'cad.subtract']);
+    // Reversed 单向哨兵：literals [[0,0,+1e6]]（codegen 结合草图法向发出
+    // normal=-n、length=1e6 的贯穿刀）。
+    expect(v.calls[0]!.literals).toEqual([[0, 0, 1e6]]);
+    expect((v.calls[1]!.params as { fuzzyValue: number }).fuzzyValue).toBe(1e-6);
+  });
+
   it('emits a single offset prism for Pad Type=TwoLengths when Length2 < 0 (Gear Box Pad085)', () => {
     const pad = obj('PartDesign::Pad', 'Pad085', [
       prop('Profile', { name: 'Link', attrs: { value: 'Sketch160' } }),
@@ -3641,6 +3663,102 @@ describe('S5 电磁线圈: Draft Array 极阵列 Fuse=false 逐副本 compound',
     if (v.kind === 'translated') {
       expect(v.calls.map((c) => c.op)).toEqual(['cad.circularPattern']);
     }
+  });
+});
+
+describe('library 036: dressup entries in pattern Originals cut their AddSubShape', () => {
+  function linkProp(name: string, target: string): [string, FcstdProperty] {
+    return [name, {
+      name, type: 'App::PropertyLink', tagName: 'Property',
+      children: [{ name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: target } }],
+      valueText: '', attributes: {},
+    }];
+  }
+  function linkListProp(name: string, targets: readonly string[]): [string, FcstdProperty] {
+    return [name, {
+      name, type: 'App::PropertyLinkList', tagName: 'Property',
+      children: [{
+        name: 'LinkList', type: '', tagName: 'LinkList',
+        children: targets.map((value) => ({
+          name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value },
+        })),
+        valueXml: '', valueText: '', attributes: { count: String(targets.length) },
+      }],
+      valueText: '', attributes: {},
+    }];
+  }
+
+  // FC 036 PolarPattern007.Originals = [Pad015, Chamfer004]（BaseFeature=Chamfer004）。
+  const pad = obj('PartDesign::Pad', 'Pad015', []);
+  const chamfer = obj('PartDesign::Chamfer', 'Chamfer004', [
+    prop('AddSubShape', { name: 'Part', attrs: { file: 'PartShape153.brp' } }),
+  ]);
+  const pp = obj('PartDesign::PolarPattern', 'PolarPattern007', [
+    linkProp('BaseFeature', 'Chamfer004'),
+    linkListProp('Originals', ['Pad015', 'Chamfer004']),
+    prop('Axis', { name: 'LinkSub', attrs: { value: 'Z_Axis013' } }),
+    prop('Angle', { name: 'Float', attrs: { value: '360' } }),
+    prop('Occurrences', { name: 'Integer', attrs: { value: '6' } }),
+  ]);
+
+  it('cuts the dressup AddSubShape after fusing the additive original', () => {
+    const v = translateObject(
+      pp,
+      (dep) => (dep === 'Pad015' ? 'Pad015' : dep === 'Chamfer004' ? 'Chamfer004' : undefined),
+      [pad, chamfer, pp],
+    );
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    // dressup 的 AddSubShape 刀体经 prelude import，随阵列变换后从累积体切除
+    const imports = v.calls.filter((c) => c.op === 'cad.import_brep');
+    expect(imports).toHaveLength(1);
+    // prelude 调用挂在模式特征上（与 Hole/G1-pipe 同约定）：source=模式对象名，
+    // 变量 out=PolarPattern007__dstool1，资产是该 dressup 的 AddSubShape。
+    expect(imports[0]!).toMatchObject({
+      source: 'PolarPattern007',
+      out: 'PolarPattern007__dstool1',
+      params: { asset: 'PartShape153' },
+    });
+    const pats = v.calls.filter((c) => c.op === 'cad.circularPattern');
+    expect(pats).toHaveLength(2);
+    expect(pats[0]!.inputs).toEqual(['Pad015']);
+    expect(pats[1]!.inputs).toEqual(['PolarPattern007__dstool1']);
+    const subs = v.calls.filter((c) => c.op === 'cad.subtract');
+    expect(subs).toHaveLength(1);
+    expect(v.calls[v.calls.length - 1]).toMatchObject({ out: 'PolarPattern007', op: 'cad.subtract' });
+    expect(v.calls.some((c) => (c.inputs as readonly string[]).includes('Chamfer004'))).toBe(false);
+  });
+
+  it('all-dressup Originals become a subtract-only pattern instead of a gap', () => {
+    const bare = obj('PartDesign::Fillet', 'Fillet001', [
+      prop('AddSubShape', { name: 'Part', attrs: { file: 'Fillet001.AddSub.brp' } }),
+    ]);
+    const pp2 = obj('PartDesign::LinearPattern', 'LinearPattern001', [
+      linkProp('BaseFeature', 'Fillet001'),
+      linkListProp('Originals', ['Fillet001']),
+      prop('Direction', { name: 'LinkSub', attrs: { value: 'Z_Axis' } }),
+      prop('Length', { name: 'Float', attrs: { value: '30' } }),
+      prop('Occurrences', { name: 'Integer', attrs: { value: '3' } }),
+    ]);
+    const v = translateObject(pp2, () => 'Fillet001', [bare, pp2]);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.calls.some((c) => c.op === 'cad.import_brep')).toBe(true);
+    expect(v.calls[v.calls.length - 1]).toMatchObject({ out: 'LinearPattern001', op: 'cad.subtract' });
+  });
+
+  it('dressup without a serialized AddSubShape is an explicit gap', () => {
+    const bare = obj('PartDesign::Fillet', 'Fillet001', []);
+    const pp3 = obj('PartDesign::LinearPattern', 'LinearPattern002', [
+      linkProp('BaseFeature', 'Fillet001'),
+      linkListProp('Originals', ['Fillet001']),
+      prop('Direction', { name: 'LinkSub', attrs: { value: 'Z_Axis' } }),
+      prop('Length', { name: 'Float', attrs: { value: '30' } }),
+      prop('Occurrences', { name: 'Integer', attrs: { value: '3' } }),
+    ]);
+    const v = translateObject(pp3, () => 'Fillet001', [bare, pp3]);
+    expect(v.kind).toBe('baked');
+    if (v.kind === 'baked') expect(v.reason).toContain('dressup-addsub-shape-missing:Fillet001');
   });
 });
 
