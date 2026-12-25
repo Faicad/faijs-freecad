@@ -13,6 +13,7 @@
 - **`scripts/roundtrip-pass.txt` = GitHub CI 的全量 MATCH 清单。** `.github/workflows/ci.yml` 的 `parity` job 分 4 片跑这份清单的**全部条目**（每行一个相对 `fixtures/library` 的样本文件名）。它就是「所有 MATCH 文件」的裁决清单——MATCH 集有多大，CI 就跑多大。
 - **`scripts/ci.ps1` 是独立的本地脚本，不是全量门禁。** 它复用同一个门禁脚本、同一个 corpus、同一套容差，但只跑清单**前几项**（`FAIJS_ROUNDTRIP_LIMIT`，默认 2），定位是盯重复出错的、少数典型样本的快速回归；跑绿本地脚本**不代表**全量 MATCH 通过。
 - **铁律：每完成一个 fcstd 的转换并通过 MATCH，必须立即把该样本追加进 `scripts/roundtrip-pass.txt`**（按编号顺序插入，勿破坏既有顺序）。只留本地、只写文档、口头汇报都不算数——清单里没有 = CI 没覆盖到。新增 MATCH 桶后，先核对 `fixtures/library/MATCH/` 的编号桶与清单逐项对齐，再提交。
+- **已知上游失败用 xfail 登记（`scripts/roundtrip-xfail.json`），不是拒发开关。** 仅收「已定位到上游内核缺陷、修复未发版」的样本：命中条目时 fail 记 `xfail`（不计失败），但样本一旦 pass/skip 立即判 `xpass=fail`，强制移除过期条目；不得用于掩盖本仓转换回归（详见该文件注释）。
 
 ## ⚠️ 最高级铁律：禁止运行期尝试，一切结论静态提前可知
 

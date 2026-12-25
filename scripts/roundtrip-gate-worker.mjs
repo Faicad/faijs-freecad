@@ -168,6 +168,28 @@ async function regeneratedSolidMembers(resEntries) {
 }
 
 const rec = { rel: basename(sample, '.FCStd'), status: 'pass', problems: [] };
+
+/**
+ * 已知上游失败登记（xfail 语义，见 scripts/roundtrip-xfail.json）：命中条目的
+ * fail 记 xfail 不计失败；样本未按预期失败（pass/skip）则判 xpass=fail，强制
+ * 移除过期条目。不得用于掩盖本仓转换回归。
+ */
+let XFAIL_ENTRIES = [];
+try {
+  XFAIL_ENTRIES = JSON.parse(readFileSync(new URL('./roundtrip-xfail.json', import.meta.url), 'utf8')).entries ?? [];
+} catch {
+  /* 无登记文件时按空处理 */
+}
+function xfailEntryFor(r) {
+  const problems = r.problems ?? [];
+  return XFAIL_ENTRIES.find((e) => {
+    if (e.rel !== r.rel && e.rel !== `${r.rel}.FCStd`) return false;
+    if (e.stage && e.stage !== r.stage) return false;
+    if (e.callee && !problems.some((p) => String(p).includes(e.callee))) return false;
+    if (e.match && !problems.some((p) => new RegExp(e.match).test(String(p)))) return false;
+    return true;
+  });
+}
 const problem = (stage, message) => {
   rec.status = 'fail';
   rec.stage = stage;
@@ -273,4 +295,16 @@ try {
   problem('exception', e instanceof Error ? e.message : String(e));
 }
 if (rec.status === 'fail' && !rec.stage) rec.stage = 'unknown';
+{
+  const xf = xfailEntryFor(rec);
+  if (xf && rec.status === 'fail') {
+    rec.status = 'xfail';
+    rec.xfailReason = `${xf.reason} (${xf.issue})`;
+  } else if (xf && rec.status !== 'fail') {
+    // 登记的上游失败没有复现（样本转 pass/skip）⇒ 条目已过期，必须移除。
+    rec.status = 'fail';
+    rec.stage = 'xpass';
+    rec.problems = [`known-upstream-failure entry did not reproduce; remove ${rec.rel} from scripts/roundtrip-xfail.json (${xf.issue})`];
+  }
+}
 console.log(`__GATE_RESULT__ ${JSON.stringify(rec)}`);

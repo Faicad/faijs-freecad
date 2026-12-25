@@ -1,0 +1,29 @@
+{
+  "comment": "对拍门禁的已知上游失败登记（xfail 语义）。仅收『已定位到上游内核缺陷、修复未发版』的样本：命中条目时 fail 记 xfail（不计失败），但样本一旦通过立即判 xpass=fail，强制移除条目。不得用于掩盖本仓转换回归。",
+  "entries": [
+    {
+      "rel": "033.FCStd",
+      "stage": "faijs-to-fcstd",
+      "callee": "createSketch",
+      "match": "E_SKETCHC_NO_CONTOUR",
+      "reason": "faijs 0.53.2 arrangement cusp（自切线月牙轮廓）回归：上游已修（ab0246c1）未发版；转换侧发射已与源逐值核对一致",
+      "issue": "docs/issues/2026-12-24-faijs-arrangement-cusp-regression.md"
+    },
+    {
+      "rel": "064.FCStd",
+      "stage": "faijs-to-fcstd",
+      "callee": "createSketch",
+      "match": "E_SKETCHC_NO_CONTOUR",
+      "reason": "同 033：faijs 0.53.2 arrangement cusp 回归（上游已修未发版）",
+      "issue": "docs/issues/2026-12-24-faijs-arrangement-cusp-regression.md"
+    },
+    {
+      "rel": "063.FCStd",
+      "stage": "faijs-to-fcstd",
+      "callee": "createSketch",
+      "match": "E_SKETCHC_NO_CONTOUR",
+      "reason": "同 033：bundled line 29 的 Sketch001 在 (0,94.977) 处弧端切线与相邻竖直线共线反平行（cusp），faijs 0.53.2 arrangement 回归（上游已修 ab0246c1 未发版）；基线 5c07799/5e49c9a 同样复现",
+      "issue": "docs/issues/2026-12-24-faijs-arrangement-cusp-regression.md"
+    }
+  ]
+}
