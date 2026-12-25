@@ -87,8 +87,11 @@ function fixImports(content, filePath) {
     /(from\s+|import\s*\(\s*)(['"])(\.{1,2}\/[^'"]+?)(['"])/g
 
   let out = content.replace(pattern, (match, prefix, q1, path, q2) => {
-    // Already has an extension?
-    if (/\.(js|mjs|cjs|json)$/.test(path)) return match
+    // Already has an extension? `.faijs` is a final container artifact name
+    // (model/*.faijs), NOT a TS source path — appending `.js` here corrupts
+    // the emitted module specifier (`./Body.faijs.js`) and breaks every
+    // multi-file product in the dist consumer (roundtrip gate E_IMPORT).
+    if (/\.(js|mjs|cjs|json|faijs)$/.test(path)) return match
     // Resolve to actual file
     const resolved = resolveImportPath(path, filePath)
     return `${prefix}${q1}${resolved}${q2}`
