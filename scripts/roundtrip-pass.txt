@@ -4,6 +4,9 @@
 # GitHub Actions（.github/workflows/ci.yml）跑本清单全量；
 # 本地 scripts/ci.ps1 只跑清单前几项（省算力，可用 FAIJS_ROUNDTRIP_LIMIT 调整）。
 #
+# 已知上游失败（xfail 语义）见 scripts/roundtrip-xfail.json：命中条目的 fail 记
+# xfail 不计失败；样本转 pass/skip 立即判 xpass=fail，强制移除过期条目。
+#
 # 收录口径：本门禁几何一致（solids 数 / 精确体积 / 包围盒逐对象一致，
 001.FCStd
 002.FCStd

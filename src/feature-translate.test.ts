@@ -981,8 +981,10 @@ describe('M4.6 Pad/Pocket', () => {
 
   // Gear Box Body065 Pocket077：ThroughAll+Midplane。旧双棱柱 union 在
   // y=-140.8446 处留 ~1e-5 厚残膜（低层 0.76 mm³、bbox ymin 外扩 34mm）；
-  // 单条双向哨兵棱柱 + 提升 fuzzy（1e-4）后 bbox/体积与真值一致。
-  it('emits single bidirectional sentinel tool + raised fuzzy for Pocket ThroughAll (Gear Box Pocket077)', () => {
+  // 单条双向棱柱 + 提升 fuzzy（1e-4）后 bbox/体积与真值一致。哨兵行程由
+  // bidirectionalPairExtrude 钳到 1e4（内核对 ≥1e5 深刀体在曲面目标上静默
+  // 截断，见 BIDIRECTIONAL_SENTINEL_CLAMP）。
+  it('emits single bidirectional clamped tool + raised fuzzy for Pocket ThroughAll (Gear Box Pocket077)', () => {
     const pocket = obj('PartDesign::Pocket', 'Pocket077', [
       prop('Profile', { name: 'Link', attrs: { value: 'Sketch122' } }),
       prop('BaseFeature', { name: 'Link', attrs: { value: 'Pocket076' } }),
@@ -995,8 +997,40 @@ describe('M4.6 Pad/Pocket', () => {
     expect(v.kind).toBe('translated');
     if (v.kind !== 'translated') return;
     expect(v.calls.map((c) => c.op)).toEqual(['cad.extrude', 'cad.subtract']);
-    expect(v.calls[0]!.params).toEqual({ length: 1e6, backwardLength: 1e6 });
+    expect(v.calls[0]!.params).toEqual({ length: 1e4, backwardLength: 1e4 });
     expect((v.calls[1]!.params as { fuzzyValue: number }).fuzzyValue).toBe(1e-4);
+  });
+
+  // 055 Body014 回归防护：内核对 ≥1e5 单向深刀体在曲面目标上静默截断
+  // （1e5 半切、1e6 no-op），哨兵量级钳到 1e4；有限真实行程（<1e5）不动。
+  it('clamps only sentinel-magnitude depths in bidirectional extrude (055 Pocket029 GOTCHA)', () => {
+    const pad = obj('PartDesign::Pad', 'Pad', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch' } }),
+      prop('Type', { name: 'Integer', attrs: { value: '0' } }),
+      prop('SideType', { name: 'Integer', attrs: { value: '1' } }),
+      prop('Length', { name: 'Float', attrs: { value: '200000' } }),
+      prop('Length2', { name: 'Float', attrs: { value: '100' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'false' } }),
+    ]);
+    const v = translateObject(pad, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined));
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.calls[0]!.params).toEqual({ length: 1e4, backwardLength: 100 });
+  });
+
+  it('keeps finite bidirectional depths below the sentinel threshold untouched', () => {
+    const pad = obj('PartDesign::Pad', 'Pad', [
+      prop('Profile', { name: 'Link', attrs: { value: 'Sketch' } }),
+      prop('Type', { name: 'Integer', attrs: { value: '0' } }),
+      prop('SideType', { name: 'Integer', attrs: { value: '1' } }),
+      prop('Length', { name: 'Float', attrs: { value: '99999' } }),
+      prop('Length2', { name: 'Float', attrs: { value: '100' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'false' } }),
+    ]);
+    const v = translateObject(pad, (dep) => (dep === 'Sketch' ? 'sketch0' : undefined));
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.calls[0]!.params).toEqual({ length: 99999, backwardLength: 100 });
   });
 
   it('emits a single offset prism for Pad Type=TwoLengths when Length2 < 0 (Gear Box Pad085)', () => {

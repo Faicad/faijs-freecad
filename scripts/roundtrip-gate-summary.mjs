@@ -31,8 +31,10 @@ let total = 0;
 let pass = 0;
 let fail = 0;
 let skip = 0;
+let xfail = 0;
 const failures = [];
 const skipped = [];
+const xfailed = [];
 const problems = [];
 const shardsSeen = new Set();
 
@@ -52,13 +54,17 @@ for (const p of paths) {
   pass += json.pass ?? 0;
   fail += json.fail ?? 0;
   skip += json.skip ?? 0;
+  xfail += json.xfail ?? 0;
   for (const f of json.failed ?? []) {
     failures.push({ shard: tag, rel: f.rel, stage: f.stage, problems: (f.problems ?? []).slice(0, 3) });
   }
   for (const s of json.skipped ?? []) {
     skipped.push({ shard: tag, rel: s.rel, stage: s.stage, reason: s.reason });
   }
-  console.log(`[shard ${tag}] total=${json.total} pass=${json.pass} fail=${json.fail} skip=${json.skip ?? 0}`);
+  for (const s of json.xfailed ?? []) {
+    xfailed.push({ shard: tag, rel: s.rel, stage: s.stage, reason: s.reason });
+  }
+  console.log(`[shard ${tag}] total=${json.total} pass=${json.pass} fail=${json.fail} skip=${json.skip ?? 0} xfail=${json.xfail ?? 0}`);
 }
 
 if (expect > 0) {
@@ -67,7 +73,12 @@ if (expect > 0) {
   }
 }
 
-console.log(`TOTAL samples=${total} pass=${pass} fail=${fail} skip=${skip}`);
+console.log(`TOTAL samples=${total} pass=${pass} fail=${fail} skip=${skip} xfail=${xfail}`);
+
+if (xfailed.length > 0) {
+  console.log('XFAILED (known upstream failures — must flip to pass after the fix ships; stale entries fail CI as xpass):');
+  for (const s of xfailed) console.log(`  - [shard ${s.shard}] ${s.rel} (${s.stage}): ${s.reason}`);
+}
 
 if (skipped.length > 0) {
   console.log('SKIPPED (declarative gaps — unsupported semantics, not regressions):');

@@ -49,6 +49,21 @@ const POCKET_PRISM_FUZZY = 1e-6;
 const POCKET_THROUGH_ALL_FUZZY = 1e-4;
 
 /**
+ * 双向棱柱哨兵深度的钳制上限（mm），见 bidirectionalPairExtrude。
+ *
+ * GOTCHA（2026-12-25，fixtures/library 055 Body014）：`cad.boolean` 对**深拉伸
+ * 刀体**在曲面目标上会静默降级——同一轮廓实测 |depth| ≤ 1e4 正常切除；1e5 只
+ * 切到一半（结果等价单向）；≥1e6 完全 no-op（返回值 = 基体，不抛错、无告警）。
+ * Gear Box 的 ThroughAll 刀体正是靠单条双向哨兵棱柱消除 union 相触缝
+ * （Pocket077），不能退回双棱柱；故把哨兵量级行程钳到 1e4：仍远超任何零件
+ * 尺寸、保持单体无接缝，且落在内核可靠区。有限真实尺寸不受影响。
+ */
+const BIDIRECTIONAL_SENTINEL_CLAMP = 1e4;
+
+/** 视为哨兵量级的行程下限（mm）：|行程| ≥ 此值按 BIDIRECTIONAL_SENTINEL_CLAMP 钳制。 */
+const SENTINEL_MAGNITUDE = 1e5;
+
+/**
  * Groove 刀体的 BOP Fuzzy 取值（与 POCKET_PRISM_FUZZY 分开）：两个样本把可行区间夹在
  * (1e-9, 1e-6] 之外——083 的刀体是「两支分离锥体」，fuzzy=1e-9/无 fuzzy 时内核
  * isValid 校验不过（invalid-shape）；064 的刀体是单实体，fuzzy=1e-6 时 BOP 会造出
@@ -1347,6 +1362,10 @@ function sketchExtrudeAxis(
  *
  * 仅两端点**静态异号**时可用（同侧走 sameSideSpan 的「厚度+平移」，带表达式
  * 保持符号发射）。返回 undefined 时调用方回落旧双棱柱口径。
+ *
+ * 哨兵量级（ThroughAll ±1e6）行程钳到 BIDIRECTIONAL_SENTINEL_CLAMP：内核对
+ * 超深单向刀体在曲面目标上静默截断（1e5 半切、1e6 全无操作），钳深后仍
+ * 贯穿零件且保留单体无接缝收益。
  */
 export function bidirectionalPairExtrude(
   out: string,
@@ -1359,9 +1378,11 @@ export function bidirectionalPairExtrude(
   const b = pair.b.expr === undefined ? pair.b.value : undefined;
   if (a === undefined || b === undefined) return undefined;
   if (!(a > 0 && b < 0) && !(a < 0 && b > 0)) return undefined;
+  const clampSentinel = (v: number) =>
+    Math.abs(v) >= SENTINEL_MAGNITUDE ? Math.sign(v) * BIDIRECTIONAL_SENTINEL_CLAMP : v;
   const params: Record<string, unknown> = {
-    length: Math.max(a, b),
-    backwardLength: -Math.min(a, b),
+    length: clampSentinel(Math.max(a, b)),
+    backwardLength: -clampSentinel(Math.min(a, b)),
   };
   // frame carrier 的轮廓面已在世界系：params 形态不会被 codegen M8.3 改写，
   // 必须自带世界法向（否则内核缺省 +Z 拉出轮廓平面）。局部系保持缺省 +Z，
