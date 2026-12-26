@@ -1,5 +1,13 @@
 # library 014 终态：转换完成 + 判定与容器根口径归因（2026-12-25）
 
+> **更正（2026-12-25 晚些）**：本文 §2「候选只重建 Compound004005/006，不含 Group
+> 等容器根几何」已被随后生成的 `_p014asm`/`_lib-014-final` 模型推翻——候选 assembly
+> 已含全部 6 个 DocumentObjectGroup/Compound roots，逐 root 体积和与 truth 内存一致；
+> truth BREP vs 候选 assembly BREP 判 **MATCH**（worst 6.78e-8、solids 109=109）。
+> residual 是候选 STEP 导出丢 6 solid。详见
+> `docs/analysis/2026-12-25-w2-w5-container-and-export.md`。
+
+
 样本：`fixtures/library/014.FCStd`（96 个顶层形状对象；转换期望终端
 `Compound004005`/`Compound004006`）。真值 `out/library-truth/steps/0013-e991b505.step`
 （及本次生成的 BREP 聚合 `out/_lib-014-final/014.truth.brp`）。

@@ -61,7 +61,7 @@ L3′ 登记对象规模：三桶合计约 7,200 个对象、255 件含登记。
 | bench 267c / ea9e | NEAR | 真实微差（非回归） |
 | library 014 | MISMATCH 1.1436e-3 | truth 侧根含 `App::DocumentObjectGroup` 容器（建模缺口，同族 DFN-8） |
 | library 092 / 093 | MISMATCH 1.258e-4 | 布尔近贴齐薄壁 ±1 solid 残余，solids 138 vs 139 |
-| library 026 / 078 / 079 | MISMATCH | truth 为陈旧保存态 Shape，recompute 后才一致 |
+| library 026 / 078 / 079 | MISMATCH | truth 保存态与重算态自相矛盾（上游数据质量）；双口径复判仍 MISMATCH（详见 `2026-12-25-truth-pipeline-rejudge.md`），归档不改转换器 |
 | qq BUICK | MISMATCH 0.0255 | 近精确：体积/bbox/拓扑几乎全同，仅 edges 972 vs 977 |
 | qq TWS | MISMATCH 0.5634 | 几何精确（BREP worst 2.8e-14）；零面积构造曲线的拓扑计数差（B 档） |
 | qq 折刀ID外观设计 | MISMATCH 0.0208 | products 完整体积/bbox 精确；缺零实体壳 + Compound 轮廓差（B 档） |
@@ -99,9 +99,18 @@ P0 已落地、待上游能力清单）。可达目标：**可修差异清零（
    真值生成改为 recompute 后导出或直接读保存态 Shape，并对 exportStep 塌陷/丢
    solid 的件改采内存不变量基准（truth-in-memory）；重判后 A 档两件转 MATCH。
    属真值流水线修正，不动转换器。
+   **状态（2026-12-25）：已完成**——`FAIJS_TRUTH_RECOMPUTE=1` 既有 opt-in；A 档两件
+   经 truth-in-memory 转 MATCH；026/078/079 双口径复判仍 MISMATCH（真值侧矛盾），
+   归档。证据见 `docs/analysis/2026-12-25-truth-pipeline-rejudge.md`。
 2. **容器根建模（014、DFN-8 同族）**：pick_roots 把 `App::DocumentObjectGroup`
    / `PartGroup` / `LinkGroup` 容器作为根并消费其全部组成员（与 lib 内 23 个
    分类件的既有口径一致）；验收：014 复判 worst 进入 NEAR/MATCH 且组内子件齐全。
+   **状态（2026-12-25）：已完成**——014 的 truth BREP vs 候选 assembly BREP 判
+   **MATCH**（worst 6.78e-8、solids 109=109、组内 6 个 DocumentObjectGroup/
+   Compound 根齐全）；候选 STEP 通道 residual 是 STEP 导出丢 6 solid（转 §5）。
+   DFN-8 源档缺失（Electrical Parts 仅 Endstop/Winch）无法端到端复判；本机无任何
+   `PartGroup`/`LinkGroup` 样本，且 055 已确立纯容器不消费口径，故不做语义反转。
+   证据见 `docs/analysis/2026-12-25-w2-w5-container-and-export.md`。
 3. **薄壁近贴齐布尔（092/093）**：对 ±1 solid 的近贴齐薄壁做可判定性处理
    （顶点见证 / 厚度补偿或显式 gap 登记），消除 138 vs 139 的系统差。
 4. **布尔分裂与碎屑（bench 9749、b9f4、8056）**：扩展 boolean-guard / 确定性
@@ -110,6 +119,12 @@ P0 已落地、待上游能力清单）。可达目标：**可修差异清零（
 5. **导出端表示收敛（BUICK）**：STEP/BREP 导出写裁剪参数域、合并 degenerate
    边，使表面通道计数与真值一致；BUICK 争取升 MATCH（其几何侧已近精确，残差
    全在边计数 972 vs 977）。
+   **状态（2026-12-25）：已完成调查，结论为不可达**——候选 STEP 与内存 BREP **逐
+   solid 吻合**（sol0 vol 490,299.13 vs 490,299.43、面积差 ~1e-5），候选侧无缺陷；
+   真值三口径互相矛盾（内存 BREP 1,229,072 / 新 STEP 1,372,240 / 旧 STEP
+   761,484），残差源于 truth 聚合多根重叠双计 + exportStep 失真（面积均偏大
+   318,421.58），不存在能让 BUICK 判 MATCH 的真值口径。归档 A 档，不做导出端改动。
+   证据见 `docs/analysis/2026-12-25-w2-w5-container-and-export.md`。
 6. **跨内核噪声（036、051）**：occt-wasm BREP 往返保真（fillet 曲面重写、
    裁剪参数域）或导出端补差；目标 NEAR → MATCH。
 7. **Python proxy L2 重放（B 档：01 / TWS / 折刀ID外观设计）**：按
