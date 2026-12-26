@@ -46,8 +46,8 @@
     "@faicad/faijs-all": "^0.54.0",
     "@faicad/smlib-wasm": "^0.1.1",
     "@xmldom/xmldom": "^0.9.8",
-    "acorn": "^8.18.0",
-    "fflate": "^0.8.3"
+    "acorn": "^8.19.2",
+    "fflate": "^0.8.4"
   },
   "peerDependencies": {
     "@faicad/faijs-all": "^0.54.0",
@@ -56,16 +56,16 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@faicad/faijs-all": "^0.54.0",
-    "@types/node": "^26.2.0",
-    "@types/three": "^0.184.1",
-    "eslint": "^10.12.0",
-    "globals": "^17.13.0",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
     "occt-wasm": "^5.29.0",
-    "three": "^0.184.0",
-    "tsx": "^4.19.0",
-    "typescript": "^5.6.0",
-    "typescript-eslint": "^8.71.0",
-    "vitest": "^3.1.0"
+    "three": "^0.187.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/fix-import-extensions.mjs dist",
