@@ -23,12 +23,21 @@ import { corpusRoot } from './corpus-root.js';
 
 const CORPUS = corpusRoot();
 
-/** The fixtures the plan names, with the step FreeCAD actually uses. */
+/**
+ * The fixtures the plan names, with the step FreeCAD actually uses.
+ *
+ * `emittedCount` is what the converter emits for the pattern call after the
+ * W1a fix (2026-12-25): when the patterned original IS the Body's BaseFeature,
+ * the identity copy (k=0) is already carried by the base solid, so only
+ * k=1..occ-1 are emitted (078 Body009 empirical; see feature-translate.ts
+ * `emitPolarPatternCalls`). Non-self originals keep the full `count`.
+ */
 const FIXTURES = [
   {
     label: 'DN15_Stamped_Flange (Angle 360°, 4 occurrences)',
     rel: join('Pipes and tubes', 'DN15_Stamped_Flange.FCStd'),
     count: 4,
+    emittedCount: 4,
     step: Math.PI / 2,
   },
   {
@@ -38,6 +47,8 @@ const FIXTURES = [
       'Sprocket ISO606 simplex 8x3,0 z21.FCStd',
     ),
     count: 21,
+    // Self original (patterned tooth is the BaseFeature) ⇒ k=1..20 only.
+    emittedCount: 20,
     step: (2 * Math.PI) / 21,
   },
 ] as const;
@@ -109,8 +120,8 @@ describe.skipIf(!existsSync(CORPUS))('P0-2 PolarPattern per-copy step (real Free
             expect(Math.abs(c.step)).toBeLessThan(2 * Math.PI - 1e-12);
           }
         }
-        const main = calls.find((c) => c.count === fx.count);
-        expect(main, `no circularPattern with count ${fx.count} in ${JSON.stringify(calls)}`).toBeDefined();
+        const main = calls.find((c) => c.count === fx.emittedCount);
+        expect(main, `no circularPattern with count ${fx.emittedCount} in ${JSON.stringify(calls)}`).toBeDefined();
         expect(main!.step).toBeCloseTo(fx.step, 9);
       },
       600_000,

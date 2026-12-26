@@ -2122,6 +2122,76 @@ function emitPatternCalls(
 }
 
 /**
+ * 极阵列（in-body）调用序。与 `emitPatternCalls` 的差别只在**恒等副本**：
+ * faijs `cad.circularPattern(shape, axis, count, step, center)` 的副本集是
+ * k=0..count-1（含恒等——实测 count=2/step=π/2 → 0° 与 90° 两份），而 FreeCAD
+ * 对「BaseFeature 就是原件」的自发阵列只补 k=1..occ-1 份（恒等由基体携带）：
+ * 078 Body009 实证 occ=7 传 7 份会多融一个恒等副本（体积 +12.66 = 一个 tool），
+ * 传 occ-1 份与 FC 重算 85.391114 一致到 4e-6；三个自发的 PolarPattern 的
+ * AddSubShape 成员也都是恰 occ-1=6 个 solid（k=1..6），减性原件（Groove/Pocket）
+ * 同理。故自发原件先 `cad.place` 预置 +step、再取 count=occ-1，落在 k=1..occ-1；
+ * 非自发原件（材料不在基体里）保持原 occ 份口径不变。
+ */
+function emitPolarPatternCalls(
+  obj: FcstdObject,
+  out: string,
+  originals: readonly PatternOriginalPlan[],
+  baseVar: string,
+  baseName: string | undefined,
+  axisInfo: { axis: [number, number, number]; at: [number, number, number] },
+  occ: number,
+  stepRad: number,
+): CadCall[] {
+  const calls: CadCall[] = [];
+  const rawLen = Math.hypot(axisInfo.axis[0], axisInfo.axis[1], axisInfo.axis[2]);
+  const u: [number, number, number] = rawLen > 1e-12
+    ? [axisInfo.axis[0] / rawLen, axisInfo.axis[1] / rawLen, axisInfo.axis[2] / rawLen]
+    : [0, 0, 1];
+  // cad.place 是 p' = R(q)·p + t；把「绕 center 转 θ」表成 q 与 t。
+  const placeAt = (ang: number): { rotation: [number, number, number, number]; position: [number, number, number] } => {
+    const s = Math.sin(ang / 2), c = Math.cos(ang / 2);
+    const q: [number, number, number, number] = [u[0]! * s, u[1]! * s, u[2]! * s, c];
+    const m = quatToMatrix(q);
+    const c0 = axisInfo.at;
+    const rc: [number, number, number] = [
+      m[0]! * c0[0]! + m[1]! * c0[1]! + m[2]! * c0[2]!,
+      m[3]! * c0[0]! + m[4]! * c0[1]! + m[5]! * c0[2]!,
+      m[6]! * c0[0]! + m[7]! * c0[1]! + m[8]! * c0[2]!,
+    ];
+    return { rotation: q, position: [c0[0]! - rc[0], c0[1]! - rc[1], c0[2]! - rc[2]] };
+  };
+  let acc = baseVar;
+  originals.forEach((o, i) => {
+    if (o.prelude) calls.push(...o.prelude);
+    const self = baseName !== undefined && o.name === baseName;
+    const startK = self ? 1 : 0;
+    const count = self ? Math.max(1, occ - 1) : occ;
+    let toolVar = o.toolVar;
+    if (startK !== 0) {
+      const ph = `${out}__phase${i}`;
+      calls.push({
+        out: ph, op: 'cad.place', source: obj.name, inputs: [toolVar],
+        params: placeAt(startK * stepRad),
+      });
+      toolVar = ph;
+    }
+    const inst = `${out}__inst${i}`;
+    calls.push({
+      out: inst, op: 'cad.circularPattern', source: obj.name, inputs: [toolVar],
+      literals: [axisInfo.axis, count, stepRad, axisInfo.at], params: {},
+    });
+    const last = i === originals.length - 1;
+    const nv = last ? out : `${out}__acc${i}`;
+    calls.push({
+      out: nv, op: o.additive ? 'cad.union' : 'cad.subtract', source: obj.name,
+      inputs: [acc, inst], params: o.additive ? {} : pdCutParams(),
+    });
+    acc = nv;
+  });
+  return calls;
+}
+
+/**
  * 大数量单原件环形阵列：把 occ 份拆成若干 ≤ CIRCULAR_PATTERN_CHUNK_LIMIT 的
  * 连续角度块，每块 `circularPattern`（内核 fuseAll），块间两体 union 融合成
  * 单一结果，再按原件加减性折叠回 Body 链。几何等价于一次 fuseAll（见常量注释）。
@@ -2135,6 +2205,7 @@ function emitCircularPatternChunked(
   literals: readonly unknown[],
   baseVar: string,
   original: PatternOriginalPlan,
+  opts?: { firstK?: number; total?: number },
 ): CadCall[] {
   const [axis, count, step, center] = literals as [
     readonly [number, number, number],
@@ -2163,13 +2234,16 @@ function emitCircularPatternChunked(
     return { rotation: q, position: [center[0]! - rc[0], center[1]! - rc[1], center[2]! - rc[2]] };
   };
   const groups: number[] = [];
-  for (let left = Math.round(count); left > 0;) {
+  // 自发原件（BaseFeature == 原件）排除恒等副本：总数 occ-1、起始相位 k=1
+  // （见 emitPolarPatternCalls 注释；078 Body009 实证）。
+  const total = opts?.total ?? Math.round(count);
+  for (let left = total; left > 0;) {
     const g = Math.min(CIRCULAR_PATTERN_CHUNK_LIMIT, left);
     groups.push(g);
     left -= g;
   }
   const chunkVars: string[] = [];
-  let start = 0;
+  let start = opts?.firstK ?? 0;
   groups.forEach((g, gi) => {
     const pl = placeFor(start * step);
     const rb = `${out}__chunkbase${gi}`;
@@ -4823,6 +4897,8 @@ export function translateObject(
       if (occ > CIRCULAR_PATTERN_CHUNK_LIMIT && polPlan.originals.length === 1) {
         // 大数量整周交叠阵列：一次 fuseAll 会抛 `BOOLEAN_FAILED: fuseAll:
         // unreachable`（063，76 份叶片）。分块融合几何等价，见常量注释。
+        const chunkSelf = polBaseLink !== undefined &&
+          polPlan.originals[0]!.name === polBaseLink;
         return {
           kind: 'translated',
           chainComplete: true,
@@ -4831,16 +4907,16 @@ export function translateObject(
             obj, out,
             [axisInfo.axis, occ, stepDeg * DEG_TO_RAD, axisInfo.at],
             polBase, polPlan.originals[0]!,
+            chunkSelf ? { firstK: 1, total: occ - 1 } : undefined,
           ),
         };
       }
       return {
         kind: 'translated',
         chainComplete: true,
-        calls: emitPatternCalls(
-          obj, out, 'cad.circularPattern',
-          [axisInfo.axis, occ, stepDeg * DEG_TO_RAD, axisInfo.at],
-          polBase, polPlan.originals,
+        calls: emitPolarPatternCalls(
+          obj, out, polPlan.originals, polBase, polBaseLink,
+          axisInfo, occ, stepDeg * DEG_TO_RAD,
         ),
       };
     }

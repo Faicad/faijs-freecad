@@ -3756,7 +3756,11 @@ describe('library 036: dressup entries in pattern Originals cut their AddSubShap
     const pats = v.calls.filter((c) => c.op === 'cad.circularPattern');
     expect(pats).toHaveLength(2);
     expect(pats[0]!.inputs).toEqual(['Pad015']);
-    expect(pats[1]!.inputs).toEqual(['PolarPattern007__dstool1']);
+    // Chamfer004 是 BaseFeature（自发原件）：恒等副本由基体携带，faijs 的
+    // circularPattern 含 k=0 恒等份会多融一个 tool，故先 place 预置 +step、
+    // 取 occ-1 份（078 Body009 实证）。几何等价：恒等 chamfer 刀体在基体里
+    // 已切除，少切一份是 no-op。
+    expect(pats[1]!.inputs).toEqual(['PolarPattern007__phase1']);
     const subs = v.calls.filter((c) => c.op === 'cad.subtract');
     expect(subs).toHaveLength(1);
     expect(v.calls[v.calls.length - 1]).toMatchObject({ out: 'PolarPattern007', op: 'cad.subtract' });

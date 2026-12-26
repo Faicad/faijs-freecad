@@ -3,9 +3,15 @@
 
 由 `freecadcmd.exe` 执行，参数走环境变量（freecadcmd 会把多余位置参数当文件打开）：
     FAIJS_TRUTH_STEP  真值 STEP（p1-truth-pipeline 导出）
+    FAIJS_TRUTH_BRP   真值 BREP（优先于 STEP；OCCT 原生，exportStep 非恒等时更可信）
     FAIJS_CAND_STEP   待检 STEP（本仓 convert → cliRun 产物）
+    FAIJS_CAND_BRP    待检 BREP（优先于 STEP；用于 exportStep 丢/并 solid 的件，
+                      2026-12-25 实证 014 候选 STEP 103 solids vs 内存/BREP 109）
     FAIJS_CHANNEL     （可选）solid | surface | sketch2d | annotation | empty | auto
                       auto（默认）= 两侧都无 solid 且非空 ⇒ surface 通道；双方都空 ⇒ 空通道 MATCH。
+    FAIJS_VBBOX       （可选，默认关）=1 时 bbox/中心通道改用顶点范围（Vertexes 点集
+                      min/max）。用于未裁剪 B-spline 面：BoundBox/exportBrep 会按控制
+                      域保守外扩，而顶点范围逐位一致（见 _vertex_bbox 注释）。
 
 判据：1e-5 相对容差（方案 §8，沿用 fcstd-port 口径；RUN-OK 不算交付）。
     【solid 通道】（至少一侧有 solid，或 auto 下存在 solid）
@@ -40,6 +46,26 @@ def _geom_bbox(shape):
         return shape.optimalBoundingBox()
     except Exception:  # noqa: BLE001
         return shape.BoundBox
+
+
+def _vertex_bbox(shape):
+    """顶点范围包围盒（vbbox）：Vertexes 点集的 min/max，不受未裁剪参数域影响。
+
+    GOTCHA（2026-12-25 实测）：FreeCAD / OCCT 对**未裁剪 B-spline 面**写出的
+    BoundBox / exportBrep 回读框是保守外扩的（控制多边形域），而实际曲面顶点
+    完全一致。瓶子造型切割的 exportBrep 候选 bbox 比真值大 ~0.1mm，vbbox 则逐位
+    一致。因此 B-spline 场景可用 FAIJS_VBBOX=1 以顶点范围裁决 bbox/中心通道。
+    """
+    try:
+        vs = shape.Vertexes
+        if not vs:
+            return None
+        xs = [v.Point.x for v in vs]
+        ys = [v.Point.y for v in vs]
+        zs = [v.Point.z for v in vs]
+        return [min(xs), min(ys), min(zs), max(xs), max(ys), max(zs)]
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def shape_invariants(shape):
@@ -83,6 +109,7 @@ def shape_invariants(shape):
         "area": float(shape.Area),
         "length": length,
         "bbox": [bb.XMin, bb.YMin, bb.ZMin, bb.XMax, bb.YMax, bb.ZMax],
+        "vbbox": _vertex_bbox(shape),
         "center": center,
         "com": [cx, cy, cz],
         "solids": solids,
@@ -97,7 +124,7 @@ def shape_invariants(shape):
 def empty_invariants():
     return {
         "volume": None, "area": 0.0, "length": 0.0,
-        "bbox": None, "center": None, "com": None,
+        "bbox": None, "vbbox": None, "center": None, "com": None,
         "solids": 0, "shells": 0, "faces": 0, "wires": 0, "edges": 0, "vertices": 0,
     }
 
@@ -118,7 +145,13 @@ def load_step(path):
     import Part
 
     try:
-        sh = Part.read(path)
+        if path.lower().endswith(".brp"):
+            # BREP 不是 Part.read 的原生格式（它按 STEP/IGES 分派），用
+            # Shape.read 读 OCCT 原生 BREP；exportBrep 往返逐位一致。
+            sh = Part.Shape()
+            sh.read(path)
+        else:
+            sh = Part.read(path)
     except Exception:  # noqa: BLE001 — 空 STEP / 不可读：交给调用方按 empty 通道裁决
         return None
     if sh is None or sh.isNull():
@@ -140,7 +173,7 @@ def main():
     # 是默认口径。见 fcstd-truth-worker.py 的 FAIJS_TRUTH_BRP_OUT 注释：FreeCAD
     # 的 exportStep 对含 B-spline/挤出面的实体不是恒等变换，会把正确转换器判负。
     truth_path = os.environ.get("FAIJS_TRUTH_BRP", "").strip() or os.environ.get("FAIJS_TRUTH_STEP", "")
-    cand_path = os.environ.get("FAIJS_CAND_STEP", "")
+    cand_path = os.environ.get("FAIJS_CAND_BRP", "").strip() or os.environ.get("FAIJS_CAND_STEP", "")
     channel_req = os.environ.get("FAIJS_CHANNEL", "auto").strip() or "auto"
     if not truth_path or not cand_path:
         log("__PARITY__" + json.dumps({"ok": False, "error": "need FAIJS_TRUTH_STEP / FAIJS_CAND_STEP"}))
@@ -189,6 +222,14 @@ def main():
         return 0
 
     tb, cb = t["bbox"], c["bbox"]
+    # FAIJS_VBBOX=1：未裁剪 B-spline 参数域会让 exportBrep/optimalBoundingBox
+    # 保守外扩；顶点范围（vbbox）才是稳定通道。仅当两侧都有顶点时启用，否则回退。
+    bbox_source = "optimalBoundingBox"
+    if os.environ.get("FAIJS_VBBOX", "").strip() == "1":
+        tvb, cvb = t.get("vbbox"), c.get("vbbox")
+        if tvb and cvb:
+            tb, cb = tvb, cvb
+            bbox_source = "vertexBBox"
     tsize = [tb[3] - tb[0], tb[4] - tb[1], tb[5] - tb[2]]
     csize = [cb[3] - cb[0], cb[4] - cb[1], cb[5] - cb[2]]
     tcenter = [(tb[3] + tb[0]) / 2, (tb[4] + tb[1]) / 2, (tb[5] + tb[2]) / 2]
@@ -247,6 +288,7 @@ def main():
         "channel": channel,
         "verdict": verdict,
         "worst": worst,
+        "bbox_source": bbox_source,
         "solids_equal": solids_equal,
         "counts_equal": counts_equal,
         "truth": t,

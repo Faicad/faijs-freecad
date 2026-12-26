@@ -115,18 +115,13 @@ describe.skipIf(!existsSync(CORPUS))('A1 analytic Draft rebuild (real FreeCAD do
       expect((loop.match(/kind["']?:\s*["']line["']/g) ?? []).length).toBe(42);
     }, 600_000);
 
-    // TEMPORARY EXPECTED FAILURE — upstream kernel regression, not a converter defect.
-    // `@faicad/faijs@0.53.2` arrangement extraction mishandles self-tangent crescent
-    // contours (cusp tie-break picks the wrong successor → zero-area figure-8 → no
-    // face → fallback not triggered) and raises `E_SKETCHC_NO_CONTOUR` for this
-    // sprocket. Fixed upstream by faijs commit `ab0246c1` (not yet released to npm).
-    // See `docs/issues/2026-12-24-faijs-arrangement-cusp-regression.md`.
-    //
-    // `it.fails` is deliberate: when a release containing `ab0246c1` reaches the
-    // resolved dependency, this assertion starts passing and vitest FAILS with
-    // "expected test to fail" — that is the signal to restore `it(...)`. Do not
-    // delete or weaken this case while the regression is live.
-    it.fails('runs the product end to end (the old emission never produced a STEP at all)', async () => {
+    // RESTORED (2026-12-25): the upstream kernel regression is fixed in the
+    // resolved `@faicad/faijs` (`ab0246c1` — arrangement extraction no longer
+    // raises `E_SKETCHC_NO_CONTOUR` on the self-tangent crescent contours), so
+    // this product now runs end to end. The `it.fails` signal fired ("expected
+    // test to fail"); per the original note the case is restored to a normal
+    // assertion. See `docs/issues/2026-12-24-faijs-arrangement-cusp-regression.md`.
+    it('runs the product end to end (the old emission never produced a STEP at all)', async () => {
       const summary = await convertFcstdFile(join(CORPUS, REL));
       expect(summary.zip).toBeDefined();
       const err = await runProduct(summary.zip!);
