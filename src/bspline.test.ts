@@ -225,9 +225,11 @@ describe('extractContours: bspline flattening (P4)', () => {
     // sampled sub-segments), plus the bottom line = 2 segments total.
     expect(segs.length).toBe(2);
     // closure: first seg starts at spline start, last seg ends back there
-    expect(segs[0]!.x1).toBeCloseTo(0, 10);
-    expect(segs[0]!.y1).toBeCloseTo(0, 10);
-    const last = segs[segs.length - 1]!;
+    // （ContourSeg 是联合类型；这两段按构造必为带端点的 line/spline。）
+    const first = segs[0] as { x1: number; y1: number };
+    const last = segs[segs.length - 1] as { x2: number; y2: number };
+    expect(first.x1).toBeCloseTo(0, 10);
+    expect(first.y1).toBeCloseTo(0, 10);
     expect(last.x2).toBeCloseTo(0, 10);
     expect(last.y2).toBeCloseTo(0, 10);
   });

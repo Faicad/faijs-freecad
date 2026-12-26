@@ -531,7 +531,9 @@ function lowerContourArc(s: unknown): unknown {
     startAngle?: unknown; endAngle?: unknown; ccw?: unknown;
     x1?: unknown; y1?: unknown; x2?: unknown; y2?: unknown;
   };
-  if (seg.kind !== 'arc') return s;
+  // 0.54.0：faijs 的 ContourSeg 已移除 legacy `arc`，弧段统一为
+  // `centerAngleArc`（无端点、角度为弧度）；legacy `arc` 仅作历史输入保留。
+  if (seg.kind !== 'arc' && seg.kind !== 'centerAngleArc') return s;
   const num = (v: unknown): number => (typeof v === 'number' ? v : NaN);
   const cx = num(seg.cx), cy = num(seg.cy), radius = num(seg.radius);
   const startAngle = num(seg.startAngle), endAngle = num(seg.endAngle);

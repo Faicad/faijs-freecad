@@ -114,8 +114,8 @@ function circleAt(cx: number, cy: number, r: number): Contour {
   return {
     closed: true,
     segments: [{
-      kind: 'arc', cx, cy, radius: r, startAngle: 0, endAngle: Math.PI * 2,
-      ccw: true, x1: cx + r, y1: cy, x2: cx + r, y2: cy,
+      // 0.54.0：ContourSeg 的弧段统一为 `centerAngleArc`（无端点字段）。
+      kind: 'centerAngleArc', cx, cy, radius: r, startAngle: 0, endAngle: Math.PI * 2, ccw: true,
     }],
   }
 }

@@ -43,24 +43,24 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@faicad/faijs-all": "^0.53.2",
+    "@faicad/faijs-all": "^0.54.0",
     "@faicad/smlib-wasm": "^0.1.1",
     "@xmldom/xmldom": "^0.9.8",
     "acorn": "^8.18.0",
     "fflate": "^0.8.3"
   },
   "peerDependencies": {
-    "@faicad/faijs-all": "^0.53.2",
-    "occt-wasm": "^5.24.1"
+    "@faicad/faijs-all": "^0.54.0",
+    "occt-wasm": "^5.29.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@faicad/faijs-all": "^0.53.2",
+    "@faicad/faijs-all": "^0.54.0",
     "@types/node": "^26.2.0",
     "@types/three": "^0.184.1",
     "eslint": "^10.12.0",
     "globals": "^17.13.0",
-    "occt-wasm": "^5.24.1",
+    "occt-wasm": "^5.29.0",
     "three": "^0.184.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",

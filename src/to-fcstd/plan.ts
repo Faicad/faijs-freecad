@@ -16,7 +16,8 @@ import {
   type SketchConstraint,
   type SketchGeom,
 } from '@faicad/faijs/sketch';
-import { contourAnglesToRadians } from '@faicad/faijs/api/profile';
+// 0.54.0：`contourAnglesToRadians` 已随 legacy profile `arc` 段一并移除
+// （faijs 6bd714d9）；本函数自行按弧度解释 centerAngleArc 的 start/endAngle。
 import {
   FcGapError,
   IDENTITY_PLACEMENT,
@@ -428,17 +429,6 @@ function contoursToCanonicalGeoms(contoursRaw: unknown): SketchGeom[] {
   for (const c of contoursRaw) {
     if (Array.isArray(c)) loops.push(...c);
     else loops.push(c);
-  }
-  let cloned: unknown;
-  try {
-    cloned = JSON.parse(JSON.stringify(loops));
-  } catch {
-    fail('contours-not-serializable');
-  }
-  try {
-    contourAnglesToRadians(cloned);
-  } catch (e) {
-    fail(`contours-angle-normalize-failed:${e instanceof Error ? e.message : String(e)}`);
   }
   const geoms: SketchGeom[] = [];
   const TAU = 2 * Math.PI;

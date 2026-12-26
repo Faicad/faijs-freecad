@@ -50,7 +50,9 @@ export type EdgeOrdinalRemap = { ok: true; map: Map<number, number> } | { ok: fa
  */
 export type SketchContourSeg =
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number }
-  | { kind: 'arc'; cx: number; cy: number; radius: number; startAngle: number; endAngle: number; ccw: boolean; x1: number; y1: number; x2: number; y2: number }
+  // 0.54.0：legacy `arc` 已从 faijs profile/sketch 面移除，统一为 `centerAngleArc`
+  // （角度字段为弧度、不带端点；与 `@faicad/faijs/sketch` 的 ContourSeg 对齐）。
+  | { kind: 'centerAngleArc'; cx: number; cy: number; radius: number; startAngle: number; endAngle: number; ccw: boolean }
   // Phase 3 (G1-3/G1-7): faijs 0.48+ contour segments include spline and
   // ellipse kinds. edge-remap only processes line/arc segments; the others
   // are accepted structurally and skipped in the processing loops.
@@ -997,8 +999,15 @@ export function buildContourFace(
     let a = 0;
     const pts: { x: number; y: number }[] = [];
     for (const s of c.segments) {
-      if (s.kind === 'line') pts.push({ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 });
-      else pts.push({ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 });
+      // line/spline/ellipse/… 带端点；centerAngleArc 的端点由角度推出。
+      if (s.kind === 'centerAngleArc') {
+        pts.push(
+          { x: s.cx + s.radius * Math.cos(s.startAngle), y: s.cy + s.radius * Math.sin(s.startAngle) },
+          { x: s.cx + s.radius * Math.cos(s.endAngle), y: s.cy + s.radius * Math.sin(s.endAngle) },
+        );
+      } else {
+        pts.push({ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 });
+      }
     }
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i]!;
@@ -1020,19 +1029,27 @@ export function buildContourFace(
         const [ax, ay, az] = W(s.x1, s.y1);
         const [bx, by, bz] = W(s.x2, s.y2);
         edges.push(kernel.makeEdge(kernel.makeVertex(ax, ay, az), kernel.makeVertex(bx, by, bz)));
-      } else if (s.kind === 'arc') {
-        const rawSpan = (((s.endAngle - s.startAngle) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-        const span = Math.abs(rawSpan);
-        if (span < 1e-6 || Math.abs(span - 2 * Math.PI) < 1e-6) {
+      } else if (s.kind === 'centerAngleArc') {
+        // 0.54.0：ContourSeg 的弧段统一为 `centerAngleArc`（无端点字段，
+        // 端点由 cx/cy/radius/startAngle/endAngle 推出）；按 ccw 决定扫角方向，
+        // 中点必须落在实际遍历侧（跨 ±π 分支 Cut 时取角度平均会跑到对面）。
+        const TAU = 2 * Math.PI;
+        const norm = (x: number): number => ((x % TAU) + TAU) % TAU;
+        const delta = s.ccw ? norm(s.endAngle - s.startAngle) : norm(s.startAngle - s.endAngle);
+        const pt = (a: number): [number, number] => [
+          s.cx + s.radius * Math.cos(a), s.cy + s.radius * Math.sin(a),
+        ];
+        if (delta < 1e-6 || delta >= TAU - 1e-9) {
           const [cx, cy, cz] = W(s.cx, s.cy);
           edges.push(kernel.makeCircleEdge({ x: cx, y: cy, z: cz }, { x: N[0], y: N[1], z: N[2] }, s.radius));
         } else {
-          const midAngle = (s.startAngle + s.endAngle) / 2;
-          const mlx = s.cx + s.radius * Math.cos(midAngle);
-          const mly = s.cy + s.radius * Math.sin(midAngle);
-          const [s1x, s1y, s1z] = W(s.x1, s.y1);
-          const [mx, my, mz] = W(mlx, mly);
-          const [s2x, s2y, s2z] = W(s.x2, s.y2);
+          const midAngle = s.ccw ? s.startAngle + delta / 2 : s.startAngle - delta / 2;
+          const [psx, psy] = pt(s.startAngle);
+          const [pmx, pmy] = pt(midAngle);
+          const [pex, pey] = pt(s.endAngle);
+          const [s1x, s1y, s1z] = W(psx, psy);
+          const [mx, my, mz] = W(pmx, pmy);
+          const [s2x, s2y, s2z] = W(pex, pey);
           edges.push(kernel.makeArcEdge({ x: s1x, y: s1y, z: s1z }, { x: mx, y: my, z: mz }, { x: s2x, y: s2y, z: s2z }));
         }
       } else {

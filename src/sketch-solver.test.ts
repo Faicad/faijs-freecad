@@ -185,8 +185,14 @@ describe('sketch solver channel (M3)', () => {
   // WHOLE sketch with `unsupported-constraint`. They must be dropped-and-recorded
   // (droppedConstraints) instead, letting the sketch still solve to L0.
   // Phase 5 (G2-1): InternalAlignment (type 15) is now a solving constraint —
-  // it is no longer dropped. With internalAlignmentType=0 (missing), it is a
-  // no-op but still not in droppedConstraints.
+  // it is no longer pre-filtered like Block/Weight. faijs 0.54.0
+  // (planegcs-backend): `internalAlignmentType ?? 0` breaks out of
+  // constraintToPrimitives with ZERO primitives, and the driving-constraint
+  // zero-primitive rule then records it in droppedConstraints ("no silent
+  // loss"). So this synthetic IA (no InternalAlignmentType, line parents) is
+  // dropped-and-recorded; only Block (17)/Weight (19) stay unrecorded because
+  // they are filtered before lowering. Real FCStd sketches always carry the
+  // XML `InternalAlignmentType` (see sketch-parse.ts).
   it('solves a sketch containing ignorable constraint types 17/19 (dropped, not fatal)', async () => {
     const geoms = parseSketchObject(
       geomProp(
@@ -211,11 +217,12 @@ describe('sketch solver channel (M3)', () => {
     const outcome = (result as { value: { geoms: typeof geoms; converged: boolean; reason?: string; droppedConstraints: number[] } }).value;
     expect(outcome.converged, `reason: ${outcome.reason}`).toBe(true);
     // ignorable types recorded explicitly (no silent loss)
-    // Phase 5: Block (type 17) and Weight (type 19) are handled as no-op
-    // solving constraints (they don't produce planegcs primitives, but they
-    // are not in droppedConstraints either). InternalAlignment (type 15) is
-    // now a solving constraint. The sketch still solves to L0.
-    expect(outcome.droppedConstraints).toEqual([]);
+    // faijs 0.54.0: Block (type 17) and Weight (type 19) are pre-filtered
+    // non-solving constraints (never pushed, never recorded). InternalAlignment
+    // (type 15) reached the lowering with no `internalAlignmentType` and line
+    // parents → zero primitives → recorded by the driving-constraint rule.
+    // The sketch still solves to L0.
+    expect(outcome.droppedConstraints).toEqual([2]);
     const delta = maxPointDistance(outcome.geoms, geoms);
     expect(delta).toBeLessThan(1e-6);
     const verdict = classifySketch(outcome as never, geoms, 1e-6);

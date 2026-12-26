@@ -18,6 +18,11 @@ import { symbolTableNames } from '@faicad/faijs/symbol-table';
  * model, so they are deprecated on the faijs platform surface (their source
  * JSDoc carries `@deprecated`).
  *
+ * faijs 0.54.0 retired that split: the transform family was unified and
+ * `translate` / `scale` became neutral platform ops, so the marker guard now
+ * pins their CURRENT published status (see EDITOR_OWNED below) instead of
+ * assuming "editor-owned ⇒ deprecated".
+ *
  * 2026-09-21 (H11): the platform now owns the three ops the conversion layer
  * needed — `cad.import_brep` (frozen BREP asset → Shape), `cad.compound`
  * (geometry compound on the OCCT kernel) and `cad.place` (rigid placement from
@@ -43,10 +48,19 @@ import { symbolTableNames } from '@faicad/faijs/symbol-table';
  * splitting the family would leave the end side without it. `load` /
  * `group` / `assembly` / `copy` moved to `@faicad/faijs-extra` and are no longer
  * reachable from here.
+ *
+ * faijs 0.54.0 (upstream transform unification, 2026-12-25): `translate` /
+ * `scale` are NO LONGER editor-owned — both were promoted to neutral platform
+ * ops (pure translation / scalar-or-per-axis scaling) and their `@deprecated`
+ * markers were deliberately removed; the `rotate_euler` / `scale3d`
+ * compatibility aliases were deleted outright. The table below records the
+ * expected deprecation status per op, so the guard pins the CURRENT published
+ * contract: a future re-deprecation (or a silent re-marking) fails here instead
+ * of slipping through as an invisible boundary change.
  */
-const EDITOR_OWNED: Record<string, string> = {
-  translate: 'api/transform.d.ts',
-  scale: 'api/transform.d.ts',
+const EDITOR_OWNED: Record<string, { file: string; deprecated: boolean }> = {
+  translate: { file: 'api/transform.d.ts', deprecated: false },
+  scale: { file: 'api/transform.d.ts', deprecated: false },
 };
 
 /**
@@ -103,14 +117,18 @@ function loweringCallees(): string[] {
 }
 
 describe('editor-owned op boundary', () => {
-  it('every editor-owned op still carries @deprecated in its published JSDoc', () => {
-    for (const [op, file] of Object.entries(EDITOR_OWNED)) {
+  it('every editor-owned op carries its declared deprecation status in the published JSDoc', () => {
+    for (const [op, { file, deprecated }] of Object.entries(EDITOR_OWNED)) {
       const text = read(file);
       const nameAt = text.indexOf(`@name ${op}\n`);
       expect(nameAt, `${file} declares @name ${op}`).toBeGreaterThan(-1);
       const jsdocEnd = text.indexOf('*/', nameAt);
       const jsdoc = text.slice(nameAt, jsdocEnd);
-      expect(jsdoc, `${op} carries @deprecated`).toContain('@deprecated');
+      if (deprecated) {
+        expect(jsdoc, `${op} carries @deprecated`).toContain('@deprecated');
+      } else {
+        expect(jsdoc, `${op} must not carry @deprecated (0.54.0 promoted it to a neutral op)`).not.toContain('@deprecated');
+      }
     }
   });
 

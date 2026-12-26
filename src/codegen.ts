@@ -3172,12 +3172,11 @@ function sketch2dEdgeContours(
     } else if (kind === 'circle') {
       const { cx, cy, r } = g as { cx: number; cy: number; r: number };
       if (![cx, cy, r].every(Number.isFinite)) return undefined;
+      // 0.54.0：profile/sketch 的 ContourSeg 已无 legacy `arc`，统一
+      // `centerAngleArc`；start==end（扫角 0）由 faijs 归一为整圆。
       out.push({
         closed: true,
-        segments: [{
-          kind: 'arc', cx, cy, radius: r, startAngle: 0, endAngle: 0, ccw: true,
-          x1: cx + r, y1: cy, x2: cx + r, y2: cy,
-        }],
+        segments: [{ kind: 'centerAngleArc', cx, cy, radius: r, startAngle: 0, endAngle: 0, ccw: true }],
       });
     } else if (kind === 'arc') {
       const { cx, cy, r, a0, a1 } = g as { cx: number; cy: number; r: number; a0: number; a1: number };
@@ -3185,11 +3184,7 @@ function sketch2dEdgeContours(
       const ccw = g.ccw !== false;
       out.push({
         closed: false,
-        segments: [{
-          kind: 'arc', cx, cy, radius: r, startAngle: a0, endAngle: a1, ccw,
-          x1: cx + r * Math.cos(a0), y1: cy + r * Math.sin(a0),
-          x2: cx + r * Math.cos(a1), y2: cy + r * Math.sin(a1),
-        }],
+        segments: [{ kind: 'centerAngleArc', cx, cy, radius: r, startAngle: a0, endAngle: a1, ccw }],
       });
     } else if (kind === 'bspline') {
       const b = g as {

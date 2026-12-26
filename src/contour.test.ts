@@ -25,7 +25,8 @@ describe('contour extraction (M3.6)', () => {
     const geoms: SketchGeom[] = [{ kind: 'circle', index: 0, cx: 1, cy: 2, cz: 0, radius: 3 }];
     const contours = extractContours(geoms);
     expect(contours.length).toBe(1);
-    expect(contours[0]!.segments[0]!.kind).toBe('arc');
+    // 0.54.0：extractContours 的弧段统一为 `centerAngleArc`（legacy `arc` 已移除）。
+    expect(contours[0]!.segments[0]!.kind).toBe('centerAngleArc');
   });
 
   // A6 (2026-09-28 plan) GOTCHA: ellipses were silently DROPPED before — the
