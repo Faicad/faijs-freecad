@@ -36,6 +36,25 @@ const DEG_TO_RAD = Math.PI / 180;
 const POCKET_PRISM_FUZZY = 1e-6;
 
 /**
+ * pocket-prism 刀体越过基体端面的余量（mm）。
+ *
+ * GOTCHA（faijs 0.54.0，016 Part__Feature009）：刀体恰好止于基体端面（与端面
+ * 共面）时，faijs 正则化 cut 的零体积预检用裸 `kernel.intersect` 探测公共体积，
+ * 会因贴面返回 ~0 而把真实刀体误判为零体积 no-op，静默跳过整刀。沿切削方向越出
+ * 端面一小段：越出部分在基体之外，不改变切除结果，却消除了与端面的共面退化。
+ */
+const POCKET_PRISM_TOOL_OVERSHOOT = 1e-3;
+
+/** pocket-prism 刀体发射用挤出向量：沿 plan 方向加长 POCKET_PRISM_TOOL_OVERSHOOT。 */
+function pocketPrismToolVector(dir: readonly number[]): [number, number, number] {
+  const d: [number, number, number] = [dir[0]!, dir[1]!, dir[2]!];
+  const len = Math.hypot(d[0], d[1], d[2]);
+  if (!(len > 0)) return d;
+  const s = (len + POCKET_PRISM_TOOL_OVERSHOOT) / len;
+  return [d[0] * s, d[1] * s, d[2] * s];
+}
+
+/**
  * Pocket ThroughAll **双向**哨兵刀体（Midplane / 两端异号）的 BOP Fuzzy（mm），
  * 与定长 Pocket 的 1e-6 分开。
  *
@@ -2563,7 +2582,7 @@ export function translateObject(
               },
               {
                 out: toolVar, op: 'cad.extrude', source: obj.name, inputs: [pkVar],
-                literals: [[pk.dir[0], pk.dir[1], pk.dir[2]]],
+                literals: [pocketPrismToolVector(pk.dir)],
                 params: {},
               },
               {

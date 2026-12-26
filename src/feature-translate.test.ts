@@ -3035,7 +3035,12 @@ describe('P2-F1 Part::Feature prism rebuild (brep-analytic wiring)', () => {
     expect(pkFace.out).toBe('Block__pocket_0');
     expect(tool.op).toBe('cad.extrude');
     expect(tool.out).toBe('Block__ptool_0');
-    expect(tool.literals).toEqual([[0, 0, 1.5]]);
+    // pocket 刀体沿切削方向多伸 1e-3mm（越出基体端面，防 faijs 0.54 零体积预检
+    // 把共面端面误判为 no-op 静默跳过整刀）
+    const toolVec = tool.literals![0] as number[];
+    expect(toolVec[0]).toBe(0);
+    expect(toolVec[1]).toBe(0);
+    expect(toolVec[2]).toBeCloseTo(1.5 + 1e-3, 9);
     // the LAST subtract result takes the object's variable name
     expect(cut.op).toBe('cad.subtract');
     expect(cut.out).toBe('Block');
