@@ -1,12 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync as fsExists } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { convertFcstdFile } from './convert.js';
 import { corpusRoot } from './corpus-root.js';
-import { readZipEntries } from '@faicad/faijs/io/zip';
-import { cliRun } from '@faicad/faijs/node';
 
 /**
  * P2-3 single-file acceptance (2026-09-24): prove the sweep/loft/helix
@@ -49,6 +47,10 @@ const DEFECT_REASON = 'type-not-whitelisted';
 function defectGaps(gaps: { name: string; type: string; reason: string }[]) {
   return targetGaps(gaps).filter((g) => g.reason === DEFECT_REASON);
 }
+// Doors_windows 的 cliRun+STEP 实测约 10.5 分钟（2026-12-26，faijs 0.54 /
+// occt-wasm 5.29，631,898ms），远超 vitest 默认 5 分钟；这是真实耗时、不是挂死，
+// 显式放宽到 15 分钟，避免默认超时把通过判成失败。
+const SLOW_TEST_TIMEOUT_MS = 15 * 60 * 1000;
 
 describe.skipIf(!existsSync(CORPUS))('P2-3 single-file acceptance (real FreeCAD sweep/loft/helix)', () => {
   for (const c of CASES) {
@@ -82,41 +84,23 @@ describe.skipIf(!existsSync(CORPUS))('P2-3 single-file acceptance (real FreeCAD 
     it.skipIf(!available)(
       `${c.name}: runs end-to-end (cliRun + STEP) when conversion is gap-free`,
       async () => {
-        const summary = await convertFcstdFile(file);
-        if (!summary.ok || !summary.zip) {
-          console.log(`[${c.name}] conversion not gap-free (ok=${summary.ok}); skipping kernel run ` +
-            `(remaining gaps are unrelated to P2-3: ${JSON.stringify(summary.gaps.map((g) => g.type))})`);
-          return;
-        }
-        // Extract model/main.faijs (+ assets) from the produced container.
-        const scratch = mkdtempSync(join(tmpdir(), 'p2-3-'));
-        const members = readZipEntries(summary.zip);
-        let mainPath: string | null = null;
-        const assetsDir = join(scratch, 'assets');
-        for (const [name, bytes] of members) {
-          if (name.startsWith('model/') && name.endsWith('.faijs')) {
-            const p = join(scratch, name.slice('model/'.length));
-            mkdirSync(join(p, '..'), { recursive: true });
-            writeFileSync(p, new TextDecoder().decode(bytes));
-            if (!mainPath || p.endsWith('main.faijs')) mainPath = p;
-          } else if (name.endsWith('.brp') || name.startsWith('assets/')) {
-            mkdirSync(assetsDir, { recursive: true });
-            // Nested non-asset members (e.g. the byte-exact freecad/ shadow)
-            // need their own directory before the write, same as model/ above.
-            const p = join(scratch, name.replace(/^assets\//, 'assets/'));
-            mkdirSync(join(p, '..'), { recursive: true });
-            writeFileSync(p, Buffer.from(bytes));
-          }
-        }
-        expect(mainPath, 'container had no model/*.faijs').not.toBeNull();
-        const outStep = join(scratch, 'out.step');
-        const run = await cliRun(mainPath!, outStep, { assetsDir });
-        expect(run.ok, `cliRun failed: ${String((run as { error?: unknown }).error ?? '')}`).toBe(true);
-        expect(fsExists(outStep), 'STEP file not written').toBe(true);
-        const size = readFileSync(outStep).length;
-        expect(size, 'STEP file empty').toBeGreaterThan(0);
-        console.log(`[${c.name}] run ok, STEP written: ${size} bytes`);
+        // 重负载（convert + cliRun + STEP，实测 10~15 分钟）放独立子进程执行：
+        // vitest worker 若被长 wasm 负载占住事件循环，会在 birpc 内部 60s 超时后
+        // 抛 `[vitest-worker]: Timeout calling "onTaskUpdate"` 未处理错误。详见
+        // scripts/p2-3-e2e-runner.ts。
+        const runner = fileURLToPath(new URL('../scripts/p2-3-e2e-runner.ts', import.meta.url));
+        const child = spawn(process.execPath, ['--import', 'tsx', runner, file], {
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        let stdout = '';
+        let stderr = '';
+        child.stdout.on('data', (d) => { stdout += String(d); });
+        child.stderr.on('data', (d) => { stderr += String(d); });
+        const code = await new Promise<number | null>((resolve) => child.on('exit', (c) => resolve(c)));
+        if (stdout.trim()) console.log(stdout.trimEnd());
+        expect(code, `p2-3 e2e runner failed:\n${stderr.trimEnd()}`).toBe(0);
       },
+      SLOW_TEST_TIMEOUT_MS,
     );
   }
 });

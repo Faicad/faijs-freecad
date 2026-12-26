@@ -29,6 +29,7 @@ import { parseDocumentXml, type FcstdObject, type FcstdDocument, type FcstdPrope
 import { parseSketchObject } from './sketch-parse.js';
 import type { ParsedSketchGeom, ParsedSketchWithMeta } from './sketch-parse.js';
 import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
+import { installPlanegcsDistanceRefCompat } from './planegcs-distance-ref-compat.js';
 import { classifySketch } from '@faicad/faijs/sketch';
 import { resolveExternalGeometry, resolveExternalAlternatives, resolveMirrorPlaneFace, shapeBrpFile } from './external-geo.js';
 import type { ExternalLink } from './external-geo.js';
@@ -290,6 +291,9 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   if (!isOk(doc)) return fail(`parse failed: ${doc.error.message}`);
 
   // M3: solve every sketch (same pipeline as the dev script)
+  // faijs 0.54.0 planegcs regression shim — must be installed before ANY solver
+  // instance lowers constraints (convert-time here, run-time via prototype).
+  await installPlanegcsDistanceRefCompat();
   const solver = await createNodePlanegcsSolver();
   const sketchVerdict = new Map<string, { level: 'L0' | 'L1' | 'L2'; reason?: string; loopCount?: number }>();
   const sketchContours = new Map<string, Contour[]>();
