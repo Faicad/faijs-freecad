@@ -179,8 +179,8 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 | `wedge` | Sketch + Extrusion + Compound | composed | 已实现；3 节点组合记 composed |
 | `createSketch` / `beginSketch` 链（`rect`/`circle`/`line`/`arc`/`polyline`/`constraint`/`build`） | `Sketcher::SketchObject` | native / rebuilt | 已实现；约束投影丢约束 → rebuilt；无约束按投影规则；builder 终端展开草图 + 拉伸 → composed |
 | `cad.profile` / `sketchOnPlane` / `wire` / `wireFromEdges` / `faceFromWire` | `Sketcher::SketchObject`（平面）或 `Part::Feature`（3D wire/face） | native / rebuilt / composed / computed | 平面 2D 轮廓：Sketch 有约束 `native`、无约束 `rebuilt`，带 Extrusion `composed`；非平面/自由曲线 `computed`（`Part::Feature` 载体） |
-| `cad.edge` / `circleArc` / `ellipseEdge` / `ellipseArc` / `tangentArc` / 曲线构造族 | `Part::Feature`（或 Sketch 几何） | computed | FreeCAD 无对应参数化曲线对象；faijs 内核算出曲线 BREP → 载体（已登记 computed 集合）。例外：`approximatePoints`、`interpolateWithTangents` 对拍未过（逼近/切向参数化口径不一致）→ 已移出登记，输出 gap |
-| `cad.surface`（控制点阵） | `Surface::Filling`（参数可一一对应）；否则 `Part::Feature` | native / computed | 参数能一一对应 → `native`；否则 op 级 computed（`Part::Feature` 载体） |
+| `cad.edge` / `circleArc` / `ellipseEdge` / `ellipseArc` / `tangentArc` / 曲线构造族 | `Part::Feature`（或 Sketch 几何） | computed | FreeCAD 无对应参数化曲线对象；faijs 内核算出曲线 BREP → 载体（已登记 computed 集合）。例外：`approximateCurve`、`interpolateCurve`（带端点切向）对拍参数化口径不一致 → 以 op 级 computed 快照登记（faijs 2026-12-26 已删除旧名 `approximatePoints`/`interpolateWithTangents`） |
+| `cad.interpolateSurface`（控制点阵；旧名 `surface` 已删除） | `Surface::Filling`（参数可一一对应）；否则 `Part::Feature` | native / computed | 参数能一一对应 → `native`；否则 op 级 computed（`Part::Feature` 载体） |
 | `extrude`（basic + `combine:'cut'`） | `Part::Extrusion` +（cut 时）`Part::Cut` | native / composed | 已实现 |
 | `extrude` 高级（`upTo` last/first/plane、`offset`、`both`、`through`、`combine`、`baseFeature`） | `Part::Extrusion` + `Part::Cut` | composed | 已实现；目标面/平面不可唯一解析 → gap；只支持轴对齐盒 `last/first` |
 | `revolve`（`axisPoint`、`axis`） | `Part::Revolution` | native | 已实现；弧度→度；`Solid`/`Symmetric` |
@@ -240,7 +240,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 | `sew` / `sewAndSolidify` / `solidFromFaces` | `Part::Feature` 载体 + Shape 缓存 | computed | op 级 computed（已登记集合）；tolerance 参数语义由 faijs 内核 |
 | `sectionByPlane` | `Part::Section` + 有限工具面；`as:'faces'` → 载体 | composed / computed | 非 `as:'faces'` → `composed`；`as:'faces'` → op 级 `computed` |
 | `halfSpace` | 虚拟操作数：作为布尔/切分工具时按对侧 bbox 生成有限 `Part::Box`（Placement 对齐 origin/normal）并链接；作为终端独立输出 → gap | composed / gap | 有限盒外扩量沿用 `drill` 通孔投影约定：各轴方向 bbox 外扩 1 mm；**账本注明 `approximation: halfSpace-bbox-bounded`**——只对当次 bbox 内消费精确，不是等价无限半空间。**当前实现状态**：虚拟操作数路径尚未实现，已从 `REGISTERED_COMPUTED_CALLEES` 移除，输出显式 gap |
-| `surface` | `Part::Feature` 载体 + Shape 缓存 | computed | 曲面/面集生成；已登记 computed |
+| `interpolateSurface` | `Part::Feature` 载体 + Shape 缓存 | computed | 曲面/面集生成；已登记 computed |
 
 ### 4.6 字体、导入与外部资产
 
@@ -301,7 +301,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 7. **全量重算校验（真实 FreeCAD 1.1.4）**：`verifyWithFreeCad` 对现有用例在 FreeCAD 打开→`recompute()`→逐对象比对参数与几何：
    - `native` / `composed` / `rebuilt`：打开 → `touch()` → `recompute()`，逐对象与 faijs 期望几何按**等价判据**比较：体积、表面积、bbox、质心、惯性矩在容差内一致；不得只用体积+bbox 作唯一判据。
    - `computed` / `imported` 载体：`recompute()` 后 Shape 与 faijs 期望一致（缓存即结果，Part::Feature 无参数可改）；参数与 notes 齐备。
-8. **op 级参考宏对拍**：每个 `computed` op 在 `scripts/dev/faijs-op-ref.py` 有 FreeCAD Python API（`Part.*` / `OCC.Core.*`）参考实现，dev 测试断言 faijs 内核结果与参考结果按几何不变量一致；参考宏不存在或不一致 → 该 op 不得登记。**当前进度**：框架已建；已加 `FAIJS_OP_REF_JOB` JSON 作业模式（支持多输入 `inputs`、`__measure` 读 faijs 导出 BREP 量不变量）与 dev 对拍测试：`copy`、`reverseShape`、`unifySameDomain`、`wireFromEdges`、`faceFromWire`、`solidFromFaces`、`sew`、`sewAndSolidify`、`edge`、`circleArc`、`ellipseEdge`、`ellipseArc`、`tangentArc`、`sectionByPlane`、`split`、`surface`、`defeature`、`draft`、`draftPrism`、`loftAdvanced`、`sweepRaw`、`fai_drill`、`fai_drill_tapper`、`svgExtrude`、`dxfExtrude`、`screw`、`thicken`（非草图面源）的 faijs 结果与 FreeCAD 参考实现体积/表面积/长度/bbox 一致（bbox 容差 0.01mm、长度相对 0.5%；faijs occt-wasm 椭圆边为近似边：bbox 偏差 ~5e-4、周长偏差 0.13%）（`Part.Shape().importBrep` 读 faijs BREP；FreeCAD `CenterOfMass` 对导入 BREP 不可靠，故未纳入判据）；`REGISTERED_COMPUTED_CALLEES` 全部成员均已对拍通过；对拍未过或载体不匹配已移出登记并回退显式 gap：`removeHolesFromFace`（面积 300 vs 400）、`approximatePoints`（ymax 5.13 vs 7.81）、`interpolateWithTangents`（ymax 5.00 vs 5.26）、`text`（体积 23.9885 vs 23.9637）、`halfSpace`（无界实体无有限不变量，独立使用保留显式 gap；作为布尔工具需虚拟操作数展开，不在 Phase 1/2 登记范围）、`fai_split` 与 `splitByPlane`（双输出与单输出 computed 载体不匹配）。
+8. **op 级参考宏对拍**：每个 `computed` op 在 `scripts/dev/faijs-op-ref.py` 有 FreeCAD Python API（`Part.*` / `OCC.Core.*`）参考实现，dev 测试断言 faijs 内核结果与参考结果按几何不变量一致；参考宏不存在或不一致 → 该 op 不得登记。**当前进度**：框架已建；已加 `FAIJS_OP_REF_JOB` JSON 作业模式（支持多输入 `inputs`、`__measure` 读 faijs 导出 BREP 量不变量）与 dev 对拍测试：`copy`、`reverseShape`、`unifySameDomain`、`wireFromEdges`、`faceFromWire`、`solidFromFaces`、`sew`、`sewAndSolidify`、`edge`、`circleArc`、`ellipseEdge`、`ellipseArc`、`tangentArc`、`sectionByPlane`、`split`、`interpolateSurface`、`defeature`、`draft`、`draftPrism`、`loftAdvanced`、`sweepRaw`、`fai_drill`、`fai_drill_tapper`、`svgExtrude`、`dxfExtrude`、`screw`、`thicken`（非草图面源）的 faijs 结果与 FreeCAD 参考实现体积/表面积/长度/bbox 一致（bbox 容差 0.01mm、长度相对 0.5%；faijs occt-wasm 椭圆边为近似边：bbox 偏差 ~5e-4、周长偏差 0.13%）（`Part.Shape().importBrep` 读 faijs BREP；FreeCAD `CenterOfMass` 对导入 BREP 不可靠，故未纳入判据）；`REGISTERED_COMPUTED_CALLEES` 全部成员均已对拍通过；对拍未过或载体不匹配已移出登记并回退显式 gap：`removeHolesFromFace`（面积 300 vs 400）、`approximatePoints`（ymax 5.13 vs 7.81）、`interpolateWithTangents`（ymax 5.00 vs 5.26）、`text`（体积 23.9885 vs 23.9637）、`halfSpace`（无界实体无有限不变量，独立使用保留显式 gap；作为布尔工具需虚拟操作数展开，不在 Phase 1/2 登记范围）、`fai_split` 与 `splitByPlane`（双输出与单输出 computed 载体不匹配）。
 9. **（S-A 废除）内嵌 Python 可执行性门禁**：不再适用；改由 7、8 覆盖。
 10. **CLI 端到端**：单文件/批量/`--params`/`--lift-body`/`--assets`/`--report`/gap 拒绝；产物无临时文件泄漏。
 11. **版本基线**：模板与校验锁定 FreeCAD 1.1.4；对其它 FreeCAD 版本不承诺一致性。
@@ -349,7 +349,7 @@ S-A 拍板后不实施、不生成内嵌 Python、不写 `Part::FeaturePython`�
 ### Phase 2：`computed` 登记 op 的 dev 参考对拍与载体固化
 
 - 已完成：`scripts/dev/faijs-op-ref.py` 支持 `FAIJS_OP_REF_JOB` JSON 作业（输入 BREP → 参考宏或 `__measure` → 输出体积/表面积/bbox；支持 `inputs` 多输入）；新增对拍测试覆盖 `copy`、`reverseShape`、`unifySameDomain`、`wireFromEdges`、`faceFromWire`、`solidFromFaces`、`sew`、`sewAndSolidify`、`edge`、`circleArc`、`ellipseEdge`、`ellipseArc`、`tangentArc`、`sectionByPlane`、`split`、`surface`、`defeature`、`draft`、`draftPrism`、`loftAdvanced`、`sweepRaw`、`fai_drill`、`fai_drill_tapper`、`svgExtrude`、`dxfExtrude`、`screw`、`thicken`（faijs 导出 BREP 与 FreeCAD 参考实现体积/表面积/长度/bbox 一致）。
-- 已完成：`REGISTERED_COMPUTED_CALLEES` 全部成员的参考宏与对拍（faijs 导出 BREP 与 FreeCAD 参考实现体积/表面积/长度/bbox 一致）；未过对拍或载体不匹配的 op 已移出登记回退 gap：`removeHolesFromFace`、`approximatePoints`、`interpolateWithTangents`、`text`、`halfSpace`、`fai_split`、`splitByPlane`。
+- 已完成：`REGISTERED_COMPUTED_CALLEES` 全部成员的参考宏与对拍（faijs 导出 BREP 与 FreeCAD 参考实现体积/表面积/长度/bbox 一致）；未过对拍或载体不匹配的 op 已移出登记回退 gap：`removeHolesFromFace`、`text`、`halfSpace`、`fai_split`、`splitByPlane`。
 - 已完成：每个 computed op 的 Shape 缓存与 notes 固化（`op-level-computed:<op>`、`op-algorithm:faijs-kernel`、`snapshot-no-link`、`source-statement:<id>`）；新增 `split` computed 载体校验测试与 `splitByPlane`/`fai_split` 多输出静态判定 gap 测试。
 - 已完成：`computed` 节点不进入「改参数重算」断言，只验载体可读、`recompute()` 后几何与 faijs 期望一致（`split` 等对拍/载体测试均按此验证）。
 

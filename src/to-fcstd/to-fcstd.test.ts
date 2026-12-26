@@ -1832,28 +1832,28 @@ const p = cad.removeHolesFromFace(f)
     expect(res.got.bbox[4]).toBeGreaterThanOrEqual(10 - 0.01);
   }, 180000);
 
-  itf('approximatePoints 对拍存在参数化差异 → 以 computed 快照登记（不再 gap）', async () => {
+  itf('approximateCurve 对拍存在参数化差异 → 以 computed 快照登记（不再 gap）', async () => {
     // 对拍事实：4 点 S 形点集，faijs 结果 bbox y=[-5,5.13]，FreeCAD approximate 默认 ymax=7.81（过冲）；
     // gap 归零口径下保留 op 级 computed 快照登记。
-    const code = 'const c = cad.approximatePoints([[0, 0, 0], [5, 5, 0], [10, 0, 0], [15, -5, 0]])\n';
+    const code = 'const c = cad.approximateCurve([[0, 0, 0], [5, 5, 0], [10, 0, 0], [15, -5, 0]])\n';
     const res = await convertFaijsToFcstd(code, { label: 'approxComputed' });
     expect(res.ledger.gaps).toEqual([]);
-    expect(res.ledger.entries.find((e) => e.callee === 'approximatePoints')?.disposition).toBe('computed');
+    expect(res.ledger.entries.find((e) => e.callee === 'approximateCurve')?.disposition).toBe('computed');
     const node = res.model.nodes.find((n) => n.outputVar === 'c')!;
     expect(node.type).toBe('Part::Feature');
-    expect(node.notes).toContain('op-level-computed:approximatePoints');
+    expect(node.notes).toContain('op-level-computed:approximateCurve');
   }, 180000);
 
-  itf('interpolateWithTangents 对拍存在参数化差异 → 以 computed 快照登记（不再 gap）', async () => {
+  itf('interpolateCurve（带端点切向）对拍存在参数化差异 → 以 computed 快照登记（不再 gap）', async () => {
     // 对拍事实：三点 + 单位端切向，faijs 曲线 ymax=4.99995，FreeCAD BSplineCurve.interpolate ymax=5.2617；
     // gap 归零口径下保留 op 级 computed 快照登记。
-    const code = 'const c = cad.interpolateWithTangents([[0, 0, 0], [5, 5, 0], [10, 0, 0]], [0.7071067811865476, 0.7071067811865476, 0], [0.7071067811865476, -0.7071067811865476, 0])\n';
+    const code = 'const c = cad.interpolateCurve([[0, 0, 0], [5, 5, 0], [10, 0, 0]], { startTangent: [0.7071067811865476, 0.7071067811865476, 0], endTangent: [0.7071067811865476, -0.7071067811865476, 0] })\n';
     const res = await convertFaijsToFcstd(code, { label: 'interpComputed' });
     expect(res.ledger.gaps).toEqual([]);
-    expect(res.ledger.entries.find((e) => e.callee === 'interpolateWithTangents')?.disposition).toBe('computed');
+    expect(res.ledger.entries.find((e) => e.callee === 'interpolateCurve')?.disposition).toBe('computed');
     const node = res.model.nodes.find((n) => n.outputVar === 'c')!;
     expect(node.type).toBe('Part::Feature');
-    expect(node.notes).toContain('op-level-computed:interpolateWithTangents');
+    expect(node.notes).toContain('op-level-computed:interpolateCurve');
   }, 180000);
 
   itf('Phase 2 参考宏对拍：sectionByPlane（无限平面求交线）', async () => {
@@ -1923,10 +1923,10 @@ const { front, back } = cad.fai_split(b, { normal: [0, 0, 1], offset: 0, cutMode
     }
   }, 180000);
 
-  itf('Phase 2 参考宏对拍：surface（控制点阵 B 样条面）', async () => {
-    const code = `const s = cad.surface({ points: [[-5, -5, 0], [5, -5, 0], [-5, 5, 0], [5, 5, 0]], rows: 2, cols: 2 })
+  itf('Phase 2 参考宏对拍：interpolateSurface（控制点阵 B 样条面）', async () => {
+    const code = `const s = cad.interpolateSurface({ points: [[-5, -5, 0], [5, -5, 0], [-5, 5, 0], [5, 5, 0]], rows: 2, cols: 2 })
 `;
-    const res = await runOpRefParity('surface', code, [], 's', {
+    const res = await runOpRefParity('interpolateSurface', code, [], 's', {
       points: [[-5, -5, 0], [5, -5, 0], [-5, 5, 0], [5, 5, 0]],
       rows: 2,
       cols: 2,

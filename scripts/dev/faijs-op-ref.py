@@ -124,7 +124,7 @@ def ref_tangentArc(shape, args=None):
     ).toShape()
 
 
-def ref_approximatePoints(shape, args=None):
+def ref_approximateCurve(shape, args=None):
     """点集逼近（Part.BSplineCurve.approximate 默认参数）。"""
     a = args or {}
     pts = [FreeCAD.Vector(p[0], p[1], p[2]) for p in a["points"]]
@@ -133,8 +133,8 @@ def ref_approximatePoints(shape, args=None):
     return c.toShape()
 
 
-def ref_interpolateWithTangents(shape, args=None):
-    """带端点切向的插值（Part.BSplineCurve.interpolate）。"""
+def ref_interpolateCurve(shape, args=None):
+    """带端点切向的插值（Part.BSplineCurve.interpolate，对应 cad.interpolateCurve 的 startTangent/endTangent 选项）。"""
     a = args or {}
     pts = [FreeCAD.Vector(p[0], p[1], p[2]) for p in a["points"]]
     st = a["startTangent"]; et = a["endTangent"]
@@ -496,7 +496,7 @@ def ref_defeature(shape, args=None):
     return shape.defeaturing([shape.Faces[int(idx)]])
 
 
-def ref_surface(shape, args=None):
+def ref_interpolateSurface(shape, args=None):
     """控制点阵 → B 样条曲面（FreeCAD BSplineSurface，度 1 退化网格线性插值）。"""
     a = args or {}
     pts = a["points"]
@@ -599,11 +599,11 @@ REF_OPS = {
     "ellipseEdge": (ref_ellipseEdge, {}),
     "ellipseArc": (ref_ellipseArc, {}),
     "tangentArc": (ref_tangentArc, {}),
-    "approximatePoints": (ref_approximatePoints, {}),
-    "interpolateWithTangents": (ref_interpolateWithTangents, {}),
+    "approximateCurve": (ref_approximateCurve, {}),
+    "interpolateCurve": (ref_interpolateCurve, {}),
     "sectionByPlane": (ref_sectionByPlane, {}),
     "split": (ref_split, {}),
-    "surface": (ref_surface, {}),
+    "interpolateSurface": (ref_interpolateSurface, {}),
     "defeature": (ref_defeature, {}),
     "draft": (ref_draft, {}),
     "draftPrism": (ref_draftPrism, {}),
@@ -694,15 +694,15 @@ def main():
                 res = fn(None, {"center": [0, 0, 0], "normal": [0, 0, 1], "major": 10, "minor": 5, "start": 0, "end": 1.5707963267948966})
             elif name == "tangentArc":
                 res = fn(None, {"start": [0, 0, 0], "tangent": [0, 1, 0], "end": [10, 10, 0]})
-            elif name == "approximatePoints":
+            elif name == "approximateCurve":
                 res = fn(None, {"points": [[0, 0, 0], [5, 5, 0], [10, 0, 0], [15, -5, 0]]})
-            elif name == "interpolateWithTangents":
+            elif name == "interpolateCurve":
                 res = fn(None, {"points": [[0, 0, 0], [5, 5, 0], [10, 0, 0]], "startTangent": [1, 1, 0], "endTangent": [1, -1, 0]})
             elif name == "sectionByPlane":
                 res = fn(box, {"point": [0, 0, 5], "normal": [0, 0, 1]})
             elif name == "split":
                 res = fn([box, Part.makeBox(10, 10, 10, FreeCAD.Vector(5, 0, 0))], {})
-            elif name == "surface":
+            elif name == "interpolateSurface":
                 res = fn(None, {
                     "points": [[-5, -5, 0], [5, -5, 0], [-5, 5, 0], [5, 5, 0]],
                     "rows": 2,
