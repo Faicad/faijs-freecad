@@ -1,0 +1,110 @@
+new_name,source_relative_path,coverage_reason,file_size_bytes
+001.FCStd,Architectural Parts\Bathroom\Bathroom_cabinet_sink.FCStd,category-coverage,1043469
+002.FCStd,Architectural Parts\Beams\Profile HEA.FCStd,category-coverage,183210
+003.FCStd,Architectural Parts\Bedroom\Beds.FCStd,category-coverage,137635
+004.FCStd,Architectural Parts\Building Construction\Slab adjustable scaffolder.FCStd,category-coverage,205307
+005.FCStd,Architectural Parts\Doors_Windows\Doors_windows_module_01.FCStd,category-coverage,2355136
+006.FCStd,Architectural Parts\Electric equipment\Air conditionning.FCStd,category-coverage,98269
+007.FCStd,Architectural Parts\Garden\Fountain.FCStd,category-coverage,4986525
+008.FCStd,Architectural Parts\Kitchen\Kitchen_cabinet_superior.FCStd,category-coverage,424028
+009.FCStd,Architectural Parts\Living room\Rectangular_tables.FCStd,category-coverage,100264
+010.FCStd,Architectural Parts\Roof\steel-sheets-2000mm.fcstd,category-coverage,54034
+011.FCStd,Architectural Parts\Solar\SolarTubes.FCStd,has_geometry_python,45664
+012.FCStd,Architectural Parts\Symbols\People symbols\Man06.FCStd,category-coverage,21702
+013.FCStd,Architectural Parts\Wikihouse\Mallet.FCStd,category-coverage,23230
+014.FCStd,Computing\Webcam\Webcam support\soporte webcam.FCStd,category-coverage,558454
+015.FCStd,DummiesAndSculptures\Mannequin_mp\Mannequin_mp-dummy-1850mm-sitting-000.FCStd,has_coordinate_system,4195299
+016.FCStd,DummiesAndSculptures\Mannequin_mp\Mannequin_mp-dummy-1850mm-standing-001.FCStd,category-coverage,4194584
+017.FCStd,DummiesAndSculptures\Mannequin_mp\Mannequin_mp-dummy-VariableHeight-standing-001.FCStd,category-coverage,3322918
+018.FCStd,Electrical Parts\Batteries\battery-holder-6F22.fcstd,has_cone, has_multicommon,842360
+019.FCStd,Electrical Parts\Enclosures\Metal_Box_Aliexpress_170x130x80.fcstd,has_multitransform,385707
+020.FCStd,Electrical Parts\Endstop\endstopsmall.fcstd,category-coverage,57993
+021.FCStd,Electrical Parts\Hotend\CatNozzle.fcstd,category-coverage,163957
+022.FCStd,Electrical Parts\Motors\motor-dfrobot-GB37Y3530-45.8EN.FCStd,category-coverage,59674
+023.FCStd,Electrical Parts\Push buttons\Emergency stop mushroom head push-button - 22 mm.FCStd,category-coverage,72851
+024.FCStd,Electrical Parts\Winch\Winch-Model1-Parts\Winch-Model1-Horizontal-roll.fcstd,category-coverage,10349
+025.FCStd,Electrical Parts\fans\blower-50x50mm.fcstd,category-coverage,261821
+026.FCStd,Electro-pneumatic\Cylinders\Guss&Roch\DA-50-XXX-TCA.FCStd,has_fuse, has_measure_distance,1159278
+027.FCStd,Electro-pneumatic\Fixings\Guss&Roch\Foot.FCStd,category-coverage,56193
+028.FCStd,Electro-pneumatic\Manifolds\Guss&Roch\Fixings\Foot.FCStd,category-coverage,55096
+029.FCStd,Electronics Parts\Batteries\Parametric_LiPo.FCStd,category-coverage,82133
+030.FCStd,Electronics Parts\Boards\Shields\radio\Nordic NRF24L01_plus.fcstd,has_annotation,379524
+031.FCStd,Electronics Parts\Buttons\THT\PushButton-OnOff-Judco_40-4520-00.FCStd,has_sub_shape_binder_pd,76299
+032.FCStd,Electronics Parts\Buzzers\Buzzer.FCStd,category-coverage,51678
+033.FCStd,Electronics Parts\Capacitors\MKT_3steps.FCStd,category-coverage,19126
+034.FCStd,Electronics Parts\Crystals\xtal-through-hole.fcstd,category-coverage,56258
+035.FCStd,Electronics Parts\Diodes\SMD\SOD-323.fcstd,category-coverage,64560
+036.FCStd,Electronics Parts\Displays\Display 7 segmentos\Archivos\Display 7 segmentos.FCStd,has_offset,151789
+037.FCStd,Electronics Parts\Fans\Support Fan CoolMaster 70mmx70mm.FCStd,category-coverage,135421
+038.FCStd,Electronics Parts\Fiducials\Fiducial-1.fcstd,category-coverage,9263
+039.FCStd,Electronics Parts\Fuses\Fuse_5x20\Viewfinder.FCStd,category-coverage,4660
+040.FCStd,Electronics Parts\Headers\2mm-pitch\2x1-male-pin-header-2mm-pitch.fcstd,category-coverage,42266
+041.FCStd,Electronics Parts\Heatsinks\SK431_2.FCStd,category-coverage,4701
+042.FCStd,Electronics Parts\Jumpers\jumper-cap-2.54mm.fcstd,category-coverage,112317
+043.FCStd,Electronics Parts\LEDs\led-5mm.fcstd,category-coverage,26561
+044.FCStd,Electronics Parts\Microcontroller\IntCirc-DIL\DIP8.FCStd,category-coverage,82605
+045.FCStd,Electronics Parts\Miscellaneous\DaggerPod.FCStd,category-coverage,10319
+046.FCStd,Electronics Parts\Motors\Stepper\NEMA\Nema-17_Mount_Bracket\Nema-17_Mount_Bracket.fcstd,has_wedge,67472
+047.FCStd,Electronics Parts\Motors\Stepper\NEMA\Old\NEMA-23_Stepper_Motor.fcstd,has_drawing,58817
+048.FCStd,Electronics Parts\Op Amps\LMV358\LMV358IDGKR.FCStd,category-coverage,425289
+049.FCStd,Electronics Parts\Optical\Reflective sensor\Component_IR.FCStd,category-coverage,12135
+050.FCStd,Electronics Parts\Photoresistor\Photoresistor.FCStd,category-coverage,49149
+051.FCStd,Electronics Parts\Resistors\R_Array_4x0603.fcstd,has_plane_primitive,110519
+052.FCStd,Electronics Parts\Rotary resistors\rotary-resistor-M64W103KB40.fcstd,category-coverage,28440
+053.FCStd,Electronics Parts\Rotatory encoders\rotatory-enconder.fcstd,category-coverage,366653
+054.FCStd,Electronics Parts\Semiconductors\DO41_4steps.FCStd,category-coverage,8861
+055.FCStd,Electronics Parts\Sockets\DIP\DIP 28.FCStd,category-coverage,137205
+056.FCStd,Electronics Parts\Switch\THT\slide-sw-spdt.fcstd,category-coverage,78657
+057.FCStd,Electronics Parts\Transistors\TO-92-2.fcstd,category-coverage,35159
+058.FCStd,Electronics Parts\Ultrasonic Sensors\MaxSonar\MB1010\MaxSonar-MB1010.fcstd,category-coverage,34642
+059.FCStd,Generic objects\Button_Proudly_made_by_a_Maker.fcstd,category-coverage,16499244
+060.FCStd,Generic objects\Googly_eyes\Googly_eyes.FCStd,has_additive_ellipsoid,151115
+061.FCStd,Generic objects\Inserto tapa lboxx.FCStd,category-coverage,93877
+062.FCStd,Generic objects\KeyChains\FreeCADpart\Terminal.fcstd,category-coverage,91791
+063.FCStd,Generic objects\LEGO Doll\Lego basic Doll.FCStd,category-coverage,367418
+064.FCStd,Generic objects\SelfieCAT\SelfieCAT.FCStd,category-coverage,213232
+065.FCStd,Generic objects\Shopping Handle\Shopping Handle x2 x3.FCStd,category-coverage,551513
+066.FCStd,Generic objects\beer_bottle.FCStd,category-coverage,178331
+067.FCStd,Generic objects\cup.FCStd,category-coverage,553509
+068.FCStd,Generic objects\euro-coin.fcstd,category-coverage,2987255
+069.FCStd,Generic objects\key-model-1.fcstd,category-coverage,108646
+070.FCStd,Generic objects\key-ring-18_9-mm.fcstd,category-coverage,22129
+071.FCStd,Generic objects\lac-can-600ml.fcstd,category-coverage,564760
+072.FCStd,Generic objects\lego_brick.fcstd,category-coverage,26965
+073.FCStd,Generic objects\oven-aluminum-plate.fcstd,category-coverage,722399
+074.FCStd,Generic objects\plastic_bottle.FCStd,category-coverage,974512
+075.FCStd,Generic objects\plastic_part_PcBox.fcstd,category-coverage,52097
+076.FCStd,Generic objects\raspberry-vesa-support.fcstd,category-coverage,2955461
+077.FCStd,Generic objects\soft-drink-can.fcstd,category-coverage,110228
+078.FCStd,HVAC\Ducts\Circular\Duct_linear_circular_complete.FCStd,has_draw_proj_group, has_draw_rich_anno,62185
+079.FCStd,HVAC\Ducts\Flex\Duct_flex_complete.FCStd,has_perpendicular_constraint,464591
+080.FCStd,HVAC\Pipes\Round_pipe_reduction.FCStd,category-coverage,40506
+081.FCStd,Hydraulics\Pump\Vertical Pump\vertical Pump.FCStd,category-coverage,757095
+082.FCStd,Industrial Design\Coffee Capsules\Dolce_Gusto_type_capsule.fcstd,category-coverage,31391
+083.FCStd,Industrial Design\Coffee Tables\IKEA_Lack_550_550_450.FCStd,category-coverage,10970
+084.FCStd,Industrial Design\Connectors\Ironsmith Parts\Footer_Type_U_L70.fcstd,category-coverage,20369
+085.FCStd,Industrial Design\Hinge\Rustic hinge\Hinge_200.FCStd,category-coverage,72675
+086.FCStd,Industrial Design\Jewelry\Diamond\Diamond.FCStd,category-coverage,195514
+087.FCStd,Industrial Design\Locks\cabinet_lock_40x42mm.fcstd,category-coverage,25912
+088.FCStd,Industrial Design\Tables\GenericTable_1x2m.FCStd,category-coverage,41200
+089.FCStd,Logistics\Shipping Containers\20_Feet_ISO_Container\20ft-container.FCStd,has_draw_view_dimension,3482491
+090.FCStd,Mechanical Parts\4-wire thread\Trapezoidal_nut_cross-section.fcstd,category-coverage,53860
+091.FCStd,Mechanical Parts\Automotive\CrankShaft.FCStd,category-coverage,2577998
+092.FCStd,Mechanical Parts\Carpentry iron profile\Perfil_R_5853.FCStd,category-coverage,13293
+093.FCStd,Mechanical Parts\Coupling\Beam-coupling-5mm-5mm.FCStd,has_subtractive_pipe,3338463
+094.FCStd,Mechanical Parts\Enclosures\Waterproof_case\Tapon.FCStd,category-coverage,13764
+095.FCStd,Mechanical Parts\Mountings\Corner\Corner_bracket.FCStd,has_link_group,374167
+096.FCStd,Mechanical Parts\Mountings\T8_screw_nut\Anti_backlash_nut\T8_antibacklash_nut.FCStd,has_additive_helix,859409
+097.FCStd,Mechanical Parts\cable-chain-links\cable-chain-link-25_5x16x12_5mm.fcstd,category-coverage,162541
+098.FCStd,Medical Parts\AerosolBox\AerosolBox.FCStd,category-coverage,29298
+099.FCStd,Medical Parts\Hygiene Hand Antimicrobial\Hygiene Hand Antimicrobial.FCStd,category-coverage,19025
+100.FCStd,Medical Parts\Pressure Bag\PressureBag ResistenciaTeam.FCStd,category-coverage,31339
+101.FCStd,Medical Parts\Surgical mask strap\Surgical mask strap.FCStd,category-coverage,171963
+102.FCStd,Pipes and tubes\Generic siphon.FCStd,category-coverage,45539
+103.FCStd,Pipes and tubes\Generic siphoned box.FCStd,category-coverage,727563
+104.FCStd,Pipes and tubes\PVC 90d Elbow 32mm.FCStd,category-coverage,48125
+105.FCStd,Pipes and tubes\PVC Tee 32mm.FCStd,category-coverage,75988
+106.FCStd,Pipes and tubes\Water tank 500L flat.FCStd,category-coverage,41516
+107.FCStd,Robots\Quadruped robot\Spider robot\01 FCStd\quad_robot_coxa_right.FCStd,category-coverage,8182
+108.FCStd,Robots\Quadruped robot\Spider robot\01 FCStd\quad_robot_furmer.FCStd,category-coverage,8181
+109.FCStd,Topography\Parametric_terrain.FCStd,category-coverage,214878
