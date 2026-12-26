@@ -9,7 +9,7 @@ not vendored here); it carries its own license.
 Runtime dependencies (not distributed inside this package)
 ----------------------------------------------------------
 
-- `@faicad/faijs` — MIT (peer; engine Result/occt-kernel surface)
+- `@faicad/faijs` — LicenseRef-MITNC-1.1, MIT + No Capture (peer; engine Result/occt-kernel surface)
 - `occt-wasm` — JS glue: MIT OR Apache-2.0; the compiled WASM output is
   LGPL-3.0 (Open CASCADE Technology), loaded by the host at runtime.
 - `@salusoft89/planegcs` — LGPL-2.1-or-later (planegcs, FreeCAD sketch

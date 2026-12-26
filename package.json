@@ -9,7 +9,7 @@
     "freecad",
     "converter"
   ],
-  "license": "AGPL-3.0-or-later",
+  "license": "LicenseRef-MITNC-1.1",
   "repository": {
     "type": "git",
     "url": "git+https://gitcode.com/Faicad/faijs-freecad.git"
