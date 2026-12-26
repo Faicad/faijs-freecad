@@ -38,4 +38,4 @@ node node_modules/tsx/dist/cli.mjs scripts/p1-parity-judge.ts \
 
 ## License
 
-AGPL-3.0-or-later — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+LicenseRef-MITNC-1.1 (MIT + No Capture) — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
