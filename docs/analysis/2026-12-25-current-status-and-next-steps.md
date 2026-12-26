@@ -63,21 +63,30 @@ L3′ 登记对象规模：三桶合计约 7,200 个对象、255 件含登记。
 | library 092 / 093 | MISMATCH 1.258e-4 | 布尔近贴齐薄壁 ±1 solid 残余，solids 138 vs 139 |
 | library 026 / 078 / 079 | MISMATCH | truth 为陈旧保存态 Shape，recompute 后才一致 |
 | qq BUICK | MISMATCH 0.0255 | 近精确：体积/bbox/拓扑几乎全同，仅 edges 972 vs 977 |
-| qq TWS | MISMATCH 0.5634 | 几何精确（BREP worst 2.8e-14）；零面积构造曲线的拓扑计数差 |
-| qq 折刀ID外观设计 | MISMATCH 0.0208 | products 完整体积/bbox 精确；缺零实体壳 + Compound 轮廓差 |
-| qq 01 | MISMATCH 0.1246 | surface 通道拓扑级计数差 |
+| qq TWS | MISMATCH 0.5634 | 几何精确（BREP worst 2.8e-14）；零面积构造曲线的拓扑计数差（B 档） |
+| qq 折刀ID外观设计 | MISMATCH 0.0208 | products 完整体积/bbox 精确；缺零实体壳 + Compound 轮廓差（B 档） |
 | qq NEAR 10（含 036、051） | NEAR | 阈值边缘微差（036 为跨内核 fillet BREP 噪声 2.29e-5；051 为 B样条 STEP 近似） |
 
-**源档真实差异（MATCH 不可达，唯一真 gap）**
+**剩余差异按「谁的数据有问题」分三档**（判据：FreeCAD 自身对同一文档存在两份
+不一致几何——落盘 `.brp` 快照 vs 打开时 `execute()` 重算；`exportStep` 导出
+塌陷/丢 solid；保存参数与 Shape 脱节。转换器只能贴其中一口径；若为迁就某份
+真值去改候选，等于把几何改错）：
 
-qq 五件：瓶子造型切割（0.25）、曲面拆分实例（0.2667）、艺术瓶子纹理2（0.0498）、
-百花缭乱（体积 −11.2%）、01（拓扑）。候选与真值几何本质不同（个别候选更正确），
-属源档自身缺陷，按政策只能保持 MISMATCH 并逐件定性归档，不应、也无法通过
-转换器修改消除。
+| 档 | 件 | worst | 机制（实测证据） |
+|---|---|---|---|
+| A. 真值导出失真（候选与 FC 内存口径一致，修 truth 可达 MATCH） | 瓶子造型切割 | 0.25 | exportStep 把 Body004 写成 z=200 零高度实体（内存口径 250） |
+| | 曲面拆分实例 | 0.2667 | exportStep 丢 solid（truth STEP 0 vs 内存 1）+ ShapeBinder 落盘快照 x −74..50 vs 运行期 −44.7..44.8 |
+| B. Python proxy 快照/重算差（有 L2 重放路线，未实施） | 01 | 0.1246 | BooleanFragments002 落盘 L=896.67/12 edges vs truth 内存 711.70/10 edges（execute() 重算差） |
+| | TWS | 0.5634 | 主体几何精确（BREP 2.8e-14），残差为零面积构造曲线的拓扑计数 |
+| | 折刀ID外观设计 | 0.0208 | 完整体积/bbox 精确；缺零实体壳 + Compound 冻结轮廓差 ~979.6 mm² |
+| C. 源档真实几何差异（MATCH 不可达，唯一真 gap） | 百花缭乱 | 0.1124 | counts 全等、体积 −11.2%（保存 Shape 与参数状态脱节一类，无转换器可修证据） |
+| | 艺术瓶子纹理2 | 0.0498 | 面集差（Body001 修复后 0.784→0.0498，仍缺/多面） |
 
-**严格结论**：「407 件全部 MATCH」在数学上不可达——至少上述 5 件源档缺陷件
-必然停在 MISMATCH/NEAR。可达目标是：**可修差异清零（MISMATCH 17 → ≤5，NEAR
-14 → ≤2），源档差异全部逐件归档**。
+**严格结论**：「407 件全部 MATCH」不可达——C 档两件（百花缭乱、艺术瓶子纹理2）
+只能停在 MISMATCH；A 档两件在 truth 生成改为内存口径/保形导出后**可达 MATCH**；
+B 档三件需完成 Python-proxy L2 重放（`docs/plans/2026-12-23-python-proxy-l2-replay-plan.md`，
+P0 已落地、待上游能力清单）。可达目标：**可修差异清零（MISMATCH 17 → ≤2，NEAR
+14 → ≤2），其余逐件归档**。
 
 ---
 
@@ -86,9 +95,10 @@ qq 五件：瓶子造型切割（0.25）、曲面拆分实例（0.2667）、艺�
 按「先易后难、先口径后几何」排序；每项验收判据均为同判据复判、桶迁移、既有
 行零退化。
 
-1. **truth 口径修正（026/078/079 及同类）**：真值生成改为 recompute 后导出或
-   直接读保存态 Shape，剔除陈旧态；重判后预计转 MATCH/NEAR。属真值流水线修正，
-   不动转换器。
+1. **truth 口径修正（026/078/079 陈旧态；瓶子造型切割/曲面拆分导出失真·A 档）**：
+   真值生成改为 recompute 后导出或直接读保存态 Shape，并对 exportStep 塌陷/丢
+   solid 的件改采内存不变量基准（truth-in-memory）；重判后 A 档两件转 MATCH。
+   属真值流水线修正，不动转换器。
 2. **容器根建模（014、DFN-8 同族）**：pick_roots 把 `App::DocumentObjectGroup`
    / `PartGroup` / `LinkGroup` 容器作为根并消费其全部组成员（与 lib 内 23 个
    分类件的既有口径一致）；验收：014 复判 worst 进入 NEAR/MATCH 且组内子件齐全。
@@ -97,16 +107,21 @@ qq 五件：瓶子造型切割（0.25）、曲面拆分实例（0.2667）、艺�
 4. **布尔分裂与碎屑（bench 9749、b9f4、8056）**：扩展 boolean-guard / 确定性
    恢复阶梯到分裂 solid 的合并与独立小片取舍；8056 先复核是否属既有
    coincident-cut 设计边界，若否则显式 KNOWN-GAP 归档。
-5. **导出端表示收敛（BUICK、TWS、折刀）**：STEP/BREP 导出写裁剪参数域、
-   合并 degenerate 边、保留零实体壳，使表面通道计数与真值一致；BUICK 争取
-   升 MATCH（其几何侧已近精确，残差全在边计数）。
+5. **导出端表示收敛（BUICK）**：STEP/BREP 导出写裁剪参数域、合并 degenerate
+   边，使表面通道计数与真值一致；BUICK 争取升 MATCH（其几何侧已近精确，残差
+   全在边计数 972 vs 977）。
 6. **跨内核噪声（036、051）**：occt-wasm BREP 往返保真（fillet 曲面重写、
    裁剪参数域）或导出端补差；目标 NEAR → MATCH。
-7. **源档差异件（qq 5 件）**：逐件补充「候选 vs 源档」对照证据链（已有
-   2026-12-25-qq-final-and-residuals.md 表），维持 MISMATCH 桶，不再投入。
+7. **Python proxy L2 重放（B 档：01 / TWS / 折刀ID外观设计）**：按
+   `docs/plans/2026-12-23-python-proxy-l2-replay-plan.md` 在转换期静态重放
+   FeatureBooleanFragments / FeatureSlice 等几何算法为 faijs 解析构造（不运行
+   期尝试）；上游能力清单落地后批量回灌，验收同判据复判零退化。
+8. **源档差异件（C 档：百花缭乱、艺术瓶子纹理2）**：逐件补充「候选 vs 源档」
+   对照证据链（已有 2026-12-25-qq-final-and-residuals.md 表），维持 MISMATCH
+   桶，不再投入转换器侧修改。
 
 执行顺序建议：1、2、5 先做（改动小、结论明确），再 3、4（需要内核行为验证），
-6 视引擎迭代，7 只归档。
+6 视引擎迭代，7 随上游能力清单排期，8 只归档。
 
 ---
 
@@ -155,8 +170,8 @@ L3′ 总量的 9%（678/7,200），但件维度覆盖面广（多数件含 fill
 
 - 维持政策：不做运行期兜底；不放松 L3′ 认证（四元组 + sha256 相符）；
   不静默丢约束；不用启发式掩盖漂移。
-- 「全部 MATCH」不可达的诚实边界：源档缺陷件必须留在 MISMATCH 并有对照
-  证据，不允许为凑数修改候选去迁就源档。
+- 「全部 MATCH」不可达的诚实边界：C 档源档差异件必须留在 MISMATCH 并有对照
+  证据，不允许为凑数修改候选去迁就源档；A/B 档按 §2 工作项冲 MATCH。
 - 跨仓依赖（§7 core API 清单）：边引用稳定性、polyline 脊线扫掠、
   thickness 语义、布尔恢复阶梯——以 faijs 迭代为准，本仓先留本地过渡，
   不阻塞转换器侧可修项。
