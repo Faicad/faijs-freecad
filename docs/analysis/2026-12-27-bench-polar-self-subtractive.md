@@ -64,3 +64,5 @@ self-skip 只存在于 `emitPolarPatternCalls` 与其分块版 `emitCircularPatt
 - 全量 bench 130：converted=130 ran=130；parity MATCH 113 / MISMATCH 16 / NEAR 1，
   与基线（MATCH 112 / MISMATCH 17 / NEAR 1）逐件 diff 仅
   `freecad-37e718eb2a_reference.FCStd: MISMATCH→MATCH`。
+- 提交前 `git pull --rebase` 合入远端 2ebf507/f5ed9c0/2383443（library2 修复、草图 construction 标志、faijs-all ^0.54.1），冲突在 codegen/convert/feature-translate 三处按「两者都保留」解决（remote 的 `multiSolidShapeAssets` 与 `addSubShapePrelude` + 本方的 `singleSolidBodyNames` 与 `dressup` 标记）。变基后重跑：typecheck 通过、feature-translate 188 passed、全量 vitest 825 passed / 0 failed、全量 bench 130 converted=ran=130、parity 分布不变。变基后唯一数值漂移是 `805633e8a2` worst 0.01456→0.34583（仍 MISMATCH）——经远端 f5ed9c0 快照单跑复现同一数值，属远端「construction 标志」改动对 fixtures/bench 的副作用，与本次修法无关（该件在两侧都未 MATCH）。
+
