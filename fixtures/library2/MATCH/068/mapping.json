@@ -1,0 +1,1232 @@
+{
+  "objects": [
+    {
+      "name": "Cylinder",
+      "type": "Part::Cylinder",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cylinder001",
+      "type": "Part::Cylinder",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cylinder002",
+      "type": "Part::Cylinder",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cylinder003",
+      "type": "Part::Cylinder",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cut",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cylinder004",
+      "type": "Part::Cylinder",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "path3051001",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape6.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape6.brp",
+        "sha256": "3cd12d64bd0204c2c98be8e446e7b61d58ea42e0c028d647c856fc547a038fe7",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "path3051002",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape7.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape7.brp",
+        "sha256": "df9bc63d9ebd686bba212226670da628a8fc1a5f2c6c328965b08c37486ceb37",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "path3051090",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape8.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape8.brp",
+        "sha256": "4731a2113e1f092e7a0bbaa9b48e473147eed54ccb896bec207e2542ff584bb2",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "path3051092",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape9.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape9.brp",
+        "sha256": "4da2b1d26dad14c0d01d3e57882a12331b0fcffbfc225aef758e8eafc11ff7b2",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "path3051095",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape10.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape10.brp",
+        "sha256": "6a6542ee4d06dc90cf14b2e08b51fe56204c17b927a7dadd1ed338b123a5cbd3",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "path3051096",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape11.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape11.brp",
+        "sha256": "8590ba8f0291b12e0332bb820055fbe08b38450903badebf247ee1e2e9b4b1cf",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "path3051098",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape12.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape12.brp",
+        "sha256": "a573c923aebbe6905dc2d481f5c61ca2d90bc2837113739c0b1a69fd7ec00be4",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "path3051103",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape13.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape13.brp",
+        "sha256": "065a7a7bf3bd2859b0197ad331751264566767b2038e05b0db4ab08d433208c8",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "path3051104",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape14.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape14.brp",
+        "sha256": "8b3ef8c835db08333748143e14efc91b4d2f72f240188cc8c1da544379568083",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Face",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape15.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape15.brp",
+        "sha256": "934b0e25baed7461e1ade1c47f900e067bbf3077a159a8f8b04fc3aeb34f64b7",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Face001",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape16.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape16.brp",
+        "sha256": "63a46228168142ccb03575542ebb12f047708e674a37ef89f17c5c98aac89f79",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Face002",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape17.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape17.brp",
+        "sha256": "d007991182a5758c090bdfd0347189f66d1210b8f7356cba841f851036003873",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Face003",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape18.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape18.brp",
+        "sha256": "865077d8f6089708dc20c418c186a3fdba8860434cc26b5ecb2cd72549c2dfb5",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Face004",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape19.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape19.brp",
+        "sha256": "cf9654ede69af6f2d035b68c068fcc4f6dd2b7aa7ae5498dc3a7fc66e34eef2e",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Face005",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape20.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape20.brp",
+        "sha256": "99315bb081b8293ba62d69cc2adac65b0c5df60bd00f8141d389555fa18f00d4",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Face006",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape21.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape21.brp",
+        "sha256": "9ea88a939a51d713c11ae14cbb3aa9042d4d921859e509e0b742033ff0f3cd01",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Face007",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape22.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape22.brp",
+        "sha256": "5987853e9ccdcfb775f7885bf5d7ff6d7c43570caa47c216604f32ab4b62ec1f",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Face008",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape23.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape23.brp",
+        "sha256": "4612cf205f46633ee443570de908dd4182ca6424433ab1f74ee1b71834b51b17",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape24.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape24.brp",
+        "sha256": "f6689b3c91d92a0850798c8d498bea230af74cbb2738b6a71f12b7c569d8e51a",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude001",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape25.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape25.brp",
+        "sha256": "0e065b12e92be901d1b60def6609255c5661800d6674aca6eee4a35a53a58bc0",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude002",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape26.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape26.brp",
+        "sha256": "fd31a44bb779ea372f7d18fe6706381e6117531b86da8daf9a1bc8b31c590c55",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude003",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape27.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape27.brp",
+        "sha256": "e8be1e2d412832e7f5501993b32f5fc81ae76f5bd28a3da69bd08cd6483a7b4b",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude004",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape28.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape28.brp",
+        "sha256": "939410455cf9a225f1cd2633ad68f04b7867e70f2c735e45cf9d50eecb85e44e",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude005",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape29.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape29.brp",
+        "sha256": "31c27a56166725d532ce2503027ac140bcb666afed96cd60e75b09aa67713947",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude006",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape30.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape30.brp",
+        "sha256": "bd835c23716cc68b0c24fcbc68e8f310ed70c972e670d1ab34fd764c1d01c35a",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude007",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape31.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape31.brp",
+        "sha256": "4849e8762e465080dc88eedb3aba88ff9f2611db246d669d9c030b7fb37c2243",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude008",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape32.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape32.brp",
+        "sha256": "c0e5395900e41c84b4e9d1cc79ec38a1dfb54dcbe95863e64a0cfbadb99c8d87",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Grupo",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Fusion",
+      "type": "Part::MultiFuse",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Face009",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape34.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape34.brp",
+        "sha256": "53cdfe4f83ac1c2cb7e25ae00f85d6a6540d0d294ba3e46940304937d87e9786",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "ShapeString",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(6 closed, 0 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Cut001",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude009",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape37.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape37.brp",
+        "sha256": "4bc6f36aa04fe844abcbe8160ab1f5499024ee69bc682126be4851ec137b9c7e",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude010",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Fusion001",
+      "type": "Part::MultiFuse",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cylinder005",
+      "type": "Part::Cylinder",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Fusion002",
+      "type": "Part::MultiFuse",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Common",
+      "type": "Part::MultiCommon",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cut002",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cylinder006",
+      "type": "Part::Cylinder",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cylinder007",
+      "type": "Part::Cylinder",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Common001",
+      "type": "Part::MultiCommon",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Fusion003",
+      "type": "Part::MultiFuse",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude011",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape48.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape48.brp",
+        "sha256": "c0e5395900e41c84b4e9d1cc79ec38a1dfb54dcbe95863e64a0cfbadb99c8d87",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude012",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape49.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape49.brp",
+        "sha256": "e8be1e2d412832e7f5501993b32f5fc81ae76f5bd28a3da69bd08cd6483a7b4b",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude013",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape50.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape50.brp",
+        "sha256": "4849e8762e465080dc88eedb3aba88ff9f2611db246d669d9c030b7fb37c2243",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude014",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape51.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape51.brp",
+        "sha256": "fd31a44bb779ea372f7d18fe6706381e6117531b86da8daf9a1bc8b31c590c55",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude015",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape52.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape52.brp",
+        "sha256": "0e065b12e92be901d1b60def6609255c5661800d6674aca6eee4a35a53a58bc0",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude016",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape53.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape53.brp",
+        "sha256": "939410455cf9a225f1cd2633ad68f04b7867e70f2c735e45cf9d50eecb85e44e",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude017",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape54.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape54.brp",
+        "sha256": "bd835c23716cc68b0c24fcbc68e8f310ed70c972e670d1ab34fd764c1d01c35a",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude018",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape55.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape55.brp",
+        "sha256": "31c27a56166725d532ce2503027ac140bcb666afed96cd60e75b09aa67713947",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude019",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape56.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape56.brp",
+        "sha256": "f6689b3c91d92a0850798c8d498bea230af74cbb2738b6a71f12b7c569d8e51a",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Cut003",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cylinder008",
+      "type": "Part::Cylinder",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cylinder009",
+      "type": "Part::Cylinder",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Common002",
+      "type": "Part::MultiCommon",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Fusion004",
+      "type": "Part::MultiFuse",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude020",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape62.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape62.brp",
+        "sha256": "c0e5395900e41c84b4e9d1cc79ec38a1dfb54dcbe95863e64a0cfbadb99c8d87",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude021",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape63.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape63.brp",
+        "sha256": "e8be1e2d412832e7f5501993b32f5fc81ae76f5bd28a3da69bd08cd6483a7b4b",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude022",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape64.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape64.brp",
+        "sha256": "4849e8762e465080dc88eedb3aba88ff9f2611db246d669d9c030b7fb37c2243",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude023",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape65.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape65.brp",
+        "sha256": "fd31a44bb779ea372f7d18fe6706381e6117531b86da8daf9a1bc8b31c590c55",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude024",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape66.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape66.brp",
+        "sha256": "0e065b12e92be901d1b60def6609255c5661800d6674aca6eee4a35a53a58bc0",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude025",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape67.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape67.brp",
+        "sha256": "939410455cf9a225f1cd2633ad68f04b7867e70f2c735e45cf9d50eecb85e44e",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude026",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape68.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape68.brp",
+        "sha256": "bd835c23716cc68b0c24fcbc68e8f310ed70c972e670d1ab34fd764c1d01c35a",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude027",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape69.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape69.brp",
+        "sha256": "31c27a56166725d532ce2503027ac140bcb666afed96cd60e75b09aa67713947",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude028",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "shape-asset: extrusion-non-sketch-base",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape70.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape70.brp",
+        "sha256": "f6689b3c91d92a0850798c8d498bea230af74cbb2738b6a71f12b7c569d8e51a",
+        "l1Attempt": "Part::Extrusion has no structural parameterisation path in this converter (reason: shape-asset: extrusion-non-sketch-base)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Cylinder010",
+      "type": "Part::Cylinder",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Common003",
+      "type": "Part::MultiCommon",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cylinder002001",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "brep-rebuilt:prism",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Cut004",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "brep-rebuilt:prism",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Cut001001",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "brep-rebuilt:prism",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Common004",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape76.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape76.brp",
+        "sha256": "e1659849c0767ac0e9e322b832b8f8c1e2c6b5e7addfa201a7dc4dcf8edf1ca5",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Common001001",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape77.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape77.brp",
+        "sha256": "12f681be3a41ace7a7df063a309a5a5fe0f7b3f113c204b7939f3217d43b55d1",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Common002001",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape78.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape78.brp",
+        "sha256": "d5be20740a3245974cf58ad46d08bb529ff798764772980acdcc0caecfac0656",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Common003001",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape79.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape79.brp",
+        "sha256": "0665548f5b3fc346f5dd9c60a1f76f2f7ba73972b56f39c90ad7ece5d4681b1f",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Compound",
+      "type": "Part::Compound",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    }
+  ]
+}
