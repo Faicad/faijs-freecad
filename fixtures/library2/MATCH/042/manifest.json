@@ -1,0 +1,17 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.faijs",
+      "label": "042"
+    }
+  ],
+  "source": {
+    "file": "042.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  },
+  "modelKind": "solid"
+}

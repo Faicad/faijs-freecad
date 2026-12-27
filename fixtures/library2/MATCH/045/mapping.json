@@ -1,0 +1,22 @@
+{
+  "objects": [
+    {
+      "name": "Chamfer001",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset: emit-chain-unsupported:selector-unreachable",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape.brp",
+        "sha256": "346488cf5e57c1f0e0f2e42e3c3cbc554c1c62ff7b5269dafb41aea30a2e76b5",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset: emit-chain-unsupported:selector-unreachable)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    }
+  ]
+}

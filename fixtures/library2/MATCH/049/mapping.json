@@ -1,0 +1,22 @@
+{
+  "objects": [
+    {
+      "name": "Fusion",
+      "type": "Part::MultiFuse",
+      "disposition": "translated",
+      "reason": "shape-asset: multifuse-missing-dependency",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape.brp",
+        "sha256": "d791cfa698224cf93f06434bf63f6bc9bc432df14baf504b491bf3e83e7db7af",
+        "l1Attempt": "Part::MultiFuse has no structural parameterisation path in this converter (reason: shape-asset: multifuse-missing-dependency)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    }
+  ]
+}

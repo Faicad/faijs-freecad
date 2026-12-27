@@ -1,0 +1,14 @@
+{
+  "objects": [
+    {
+      "name": "Pocket001",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "brep-rebuilt:pocket-prism",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    }
+  ]
+}
