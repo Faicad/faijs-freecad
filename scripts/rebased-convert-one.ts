@@ -100,36 +100,44 @@ try {
       .map((e) => `${e.stage}: ${e.message}`);
     const productOut = join(scratch, 'product');
     mkdirSync(productOut, { recursive: true });
+    // v2 baseline only needs the per-root BREP artifacts; the legacy STEP export
+    // (cliRun) is the dominant cost on big documents. FAIJS_PARITY_SKIP_STEP=1
+    // skips it and derives `ran` from the per-root BREP export below.
+    const SKIP_STEP = process.env.FAIJS_PARITY_SKIP_STEP === '1';
     try {
-      const r = await cliRun(entry, join(productOut, 'out.step'), {
-        assetsDir,
-        projectRoot: scratch,
-      });
-      if (!r.ok) {
-        row.runError = String(r.error ?? '(no error text)');
-        // Honest-gap probe (N-7.1 / A.3): a 2D-terminal run error means the
-        // product's geometry cannot be solidified at runtime. After the boolean
-        // anchor fix (feature-translate.ts → BODY_CHAIN_BASE) this is no longer a
-        // code regression but a pre-existing sketch→face construction limitation
-        // (e.g. 2x1¼ sprockets: every extrude/revolve of the sketch yields a 2D
-        // shell). Tag it so the regression gate can separate it from genuine
-        // code defects instead of counting it as a hard RUN-OK→RUN-FAIL drop.
-        if (/2D \(no solid\)/i.test(row.runError)) {
-          row.gaps = [{ name: stem, type: '*product*', reason: 'sketch-face-degenerate' }];
+      let runOk = true;
+      if (!SKIP_STEP) {
+        const r = await cliRun(entry, join(productOut, 'out.step'), {
+          assetsDir,
+          projectRoot: scratch,
+        });
+        runOk = r.ok;
+        if (!r.ok) {
+          row.runError = String(r.error ?? '(no error text)');
+          // Honest-gap probe (N-7.1 / A.3): a 2D-terminal run error means the
+          // product's geometry cannot be solidified at runtime. After the boolean
+          // anchor fix (feature-translate.ts → BODY_CHAIN_BASE) this is no longer a
+          // code regression but a pre-existing sketch→face construction limitation
+          // (e.g. 2x1¼ sprockets: every extrude/revolve of the sketch yields a 2D
+          // shell). Tag it so the regression gate can separate it from genuine
+          // code defects instead of counting it as a hard RUN-OK→RUN-FAIL drop.
+          if (/2D \(no solid\)/i.test(row.runError)) {
+            row.gaps = [{ name: stem, type: '*product*', reason: 'sketch-face-degenerate' }];
+          }
+        } else {
+          mkdirSync(OUT_DIR, { recursive: true });
+          for (const f of readdirSync(productOut)) {
+            if (f !== 'out.step' && !f.startsWith('out.step_')) continue;
+            const dest = f === 'out.step' ? `${stem}.step` : `${stem}__${f.slice('out.step_'.length)}`;
+            copyFileSync(join(productOut, f), join(OUT_DIR, dest));
+            (row.steps as string[]).push(dest);
+          }
+          row.ran = (row.steps as string[]).length > 0;
+          if (!row.ran) row.runError = 'cliRun ok but wrote no STEP terminal';
         }
-      } else {
-        mkdirSync(OUT_DIR, { recursive: true });
-        for (const f of readdirSync(productOut)) {
-          if (f !== 'out.step' && !f.startsWith('out.step_')) continue;
-          const dest = f === 'out.step' ? `${stem}.step` : `${stem}__${f.slice('out.step_'.length)}`;
-          copyFileSync(join(productOut, f), join(OUT_DIR, dest));
-          (row.steps as string[]).push(dest);
-        }
-        row.ran = (row.steps as string[]).length > 0;
-        if (!row.ran) row.runError = 'cliRun ok but wrote no STEP terminal';
       }
       // STEP 只用于 `--contract v1` 历史复现；v2 的裁决几何是逐根 BREP。
-      if (r.ok) {
+      if (runOk) {
         try {
           // P2-3: L3′ pure pass-through roots hand the judge the raw source
           // member bytes (no occt-wasm re-serialization).
@@ -142,6 +150,10 @@ try {
           });
           row.rootBrps = breps.roots;
           row.aggregateBrp = breps.aggregate;
+          if (SKIP_STEP) {
+            row.ran = breps.roots.length > 0 || breps.aggregate !== null;
+            if (!row.ran) row.runError = 'runtime executed but exported no root BREP';
+          }
         } catch (e) {
           row.rootBrepError = `THREW: ${String((e as Error)?.message ?? e)}`;
         }
