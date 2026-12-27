@@ -3,7 +3,8 @@ import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { asPartName } from '@faicad/faijs/identity';
-import { certifyEmission, certifyGeneratedProduct, executeGeneratedProduct, GATE_VERSION, GATE_TOLERANCE } from './equivalence-gate';
+import { certifyEmission, certifyGeneratedProduct, evaluateHandlePair, executeGeneratedProduct, GATE_VERSION, GATE_TOLERANCE } from './equivalence-gate';
+import type { BrepEngineApi, BrepHandle } from '@faicad/faijs/brep/engine/primitives';
 
 async function brepTextOf(source: string, varName = 'part0'): Promise<string> {
   await initOcctWasm();
@@ -119,5 +120,54 @@ describe('P3 equivalence gate (conversion-time, same occt-wasm kernel)', () => {
       sources: [{ name: 'Box', variable: 'part0', sourceBrepText: source }],
     });
     expect(viaAsset.results[0]?.certificate?.ok).toBe(true);
+  });
+
+  it('solid gate requires true COM (bbox center alone can collide) and records topology as diagnostic', () => {
+    type Counts = { solid: number; shell: number; face: number; wire: number; edge: number; vertex: number };
+    interface StubShape { counts: Counts; com: [number, number, number] }
+    const truth: StubShape = {
+      counts: { solid: 1, shell: 1, face: 6, wire: 6, edge: 12, vertex: 8 },
+      com: [5, 10, 15],
+    };
+    const stubKernel = (shapes: Map<number, StubShape>): BrepEngineApi => ({
+      getSubShapes: (h: BrepHandle, kind: string) => {
+        const n = shapes.get(h as unknown as number)!.counts[kind as keyof Counts] ?? 0;
+        return Array.from({ length: n }, (_, i) => i);
+      },
+      getBoundingBox: () => ({ xmin: 0, ymin: 0, zmin: 0, xmax: 10, ymax: 20, zmax: 30 }),
+      getVolume: () => 6000,
+      getCenterOfMass: (h: BrepHandle) => {
+        const c = shapes.get(h as unknown as number)!.com;
+        return { x: c[0], y: c[1], z: c[2] };
+      },
+      getSurfaceArea: () => 2200,
+      getLength: () => 0,
+      surfaceType: () => 'plane',
+      isSame: () => false,
+      toBREP: () => undefined,
+    } as unknown as BrepEngineApi);
+    const run = (cand: StubShape) => evaluateHandlePair({
+      kernel: stubKernel(new Map([[1, truth], [2, cand]])),
+      srcHandle: 1 as unknown as BrepHandle,
+      candHandle: 2 as unknown as BrepHandle,
+      sourceBrepSha256: 'x',
+      tolerance: GATE_TOLERANCE,
+      channel: 'solid',
+    });
+
+    const identical = run({ counts: { ...truth.counts }, com: [5, 10, 15] });
+    expect(identical.ok).toBe(true);
+
+    const extraFace = run({ counts: { ...truth.counts, face: 7 }, com: [5, 10, 15] });
+    // Representation-level topology differences are diagnostic only: the v2
+    // judge solid channel does not require exact face/edge counts either.
+    expect(extraFace.ok).toBe(true);
+    expect(extraFace.topologyEqual).toBe(false);
+    expect(extraFace.truth?.counts.faces).toBe(6);
+    expect(extraFace.candidate?.counts.faces).toBe(7);
+
+    const shiftedCom = run({ counts: { ...truth.counts }, com: [5.5, 10, 15] });
+    expect(shiftedCom.ok).toBe(false);
+    expect(shiftedCom.delta?.com && Math.max(...shiftedCom.delta.com)).toBeGreaterThan(GATE_TOLERANCE * 1e4);
   });
 });

@@ -61,6 +61,7 @@ import { buildFaiZip } from './build-fai-zip.js';
 import { annotateParametricLevels, checkParametricPurity } from './parametric-purity.js';
 import { brepAssetLooksLoadable, brepAssetHasSolid, makeProvenance, L3_PRIME_LEVEL } from './l3-prime.js';
 import { certifyGeneratedProduct, type EquivalenceCertificate } from './equivalence-gate.js';
+import type { GateSummary } from './container.js';
 import { isOk } from '@faicad/faijs/api/result';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { writeZipEntries } from '@faicad/faijs/io';
@@ -988,6 +989,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // P3 root-level gate state (visible after the codegen try block for mapping).
   const rootGateCerts = new Map<string, EquivalenceCertificate>();
   const rootGateFailures = new Map<string, EquivalenceCertificate>();
+  let gateSummary: GateSummary | undefined;
   try {
     // Pre-placed assets: skip cad.place ONLY when the .brp's embedded location
     // EQUALS the Document Placement (Section: embedded z=1500 == doc (0,0,1500)
@@ -1102,18 +1104,48 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
     );
     gen = runGenerate();
 
-    // P3 root-level gate (conversion-time, published faijs/occt-wasm runtime):
-    // execute the generated product once, certify every solid root with a saved
-    // `.brp` against it, and statically rewrite failing roots to L3′ imports,
-    // then regenerate. No FreeCAD call, no runtime try/catch in the product.
-    try {
-      // Object-level gate over every shape-bearing solid object (covers group/
-      // multi-root documents where resolveDocumentRoots leaves only containers
-      // without a `.brp`, e.g. library2/085 Rustic hinge).
-      const byName = new Map(gen.objects.map((o) => [o.name, o]));
-      for (let pass = 0; pass < 4; pass++) {
+    // P3 conversion-time gate (published faijs/occt-wasm runtime):
+    // execute the generated product once, certify every shape-bearing solid
+    // object with a saved `.brp` against it, and statically rewrite failing
+    // objects to L3′ imports, then regenerate. No FreeCAD call, no runtime
+    // try/catch in the product.
+    //
+    // Fail-closed (2026-12-27 hardening): an object may keep a parametric
+    // emission only when the gate issued a PASS certificate against the
+    // *current* generated product. Gate runtime errors, thrown gate calls,
+    // missing outputs and pass-limit exhaustion all freeze the pending objects
+    // to L3′ — an uncertified emission never ships silently. Certificates from
+    // an earlier pass are cleared whenever regeneration changes the product.
+    {
+      const GATE_MAX_PASSES = 16;
+      const gateAttempted = new Set<string>();
+      const gateFrozen = new Set<string>();
+      const gateInternal = new Set<string>();
+      const freezeRoot = (
+        src: { name: string; shapeFile: string; overrideOut: string },
+        reason: string,
+      ): boolean => {
+        if (rootOverrides.has(src.overrideOut)) return false;
+        rootOverrides.set(src.overrideOut, {
+          asset: src.shapeFile.replace(/\.brp$/, ''),
+          source: src.name,
+          reason,
+        });
+        gateCertificates.delete(src.name);
+        rootGateCerts.delete(src.name);
+        gateFrozen.add(src.name);
+        return true;
+      };
+      for (let pass = 0; ; pass++) {
+        // Object-level gate over every shape-bearing solid object (covers group/
+        // multi-root documents where resolveDocumentRoots leaves only containers
+        // without a `.brp`, e.g. library2/085 Rustic hinge).
+        const byName = new Map(gen.objects.map((o) => [o.name, o]));
         const rootVarMap = generatedRootVariableMap(gen.code);
-        const gateSources: { name: string; variable: string; sourceBrepText: string; object: (typeof doc.value.objects)[number]; shapeFile: string }[] = [];
+        const gateSources: {
+          name: string; variable: string; sourceBrepText: string;
+          shapeFile: string; overrideOut: string;
+        }[] = [];
         for (const obj of doc.value.objects) {
           const name = obj.name;
           const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file'];
@@ -1124,47 +1156,88 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           if (!variable) continue;
           const overrideOut = gateOverrideOut(obj, variable, gen);
           if (!overrideOut || rootOverrides.has(overrideOut)) continue; // already frozen
+          // Objects already emitted as a static L3′ import (shape-asset fallback
+          // etc.) are not parametric candidates — certifying an import against
+          // its own source bytes is trivial and says nothing about Q.
+          const genObj = byName.get(name);
+          if (!genObj || genObj.calls?.some((c) => c.op === 'cad.import_brep')) continue;
           const text = memberText(unpacked.value, shapeFile);
           if (!text) continue;
-          gateSources.push({ name, variable, sourceBrepText: text, object: obj, shapeFile });
+          gateSources.push({ name, variable, sourceBrepText: text, shapeFile, overrideOut });
+          gateAttempted.add(name);
         }
         if (gateSources.length === 0) break;
-        const gate = await certifyGeneratedProduct({
-          mainSource: gen.code,
-          modules: gen.files.map((f) => ({ path: f.path, code: f.code })),
-          assets: unpacked.value.members,
-          sources: gateSources.map((s) => ({
-            name: s.name, variable: s.variable, sourceBrepText: s.sourceBrepText, channel: 'solid' as const,
-          })),
-          tolerance: undefined,
-        });
-        if (gate.runtimeError) break; // product execution itself failed: leave existing static verdicts
+        if (pass >= GATE_MAX_PASSES) {
+          // Pathological cascade: freeze every still-pending object wholesale.
+          for (const src of gateSources) freezeRoot(src, 'equivalence-gate:pass-limit');
+          gen = runGenerate();
+          rootGateCerts.clear();
+          break;
+        }
+        let runtimeError: string | undefined;
+        let results: Awaited<ReturnType<typeof certifyGeneratedProduct>>['results'] = [];
+        try {
+          const gate = await certifyGeneratedProduct({
+            mainSource: gen.code,
+            modules: gen.files.map((f) => ({ path: f.path, code: f.code })),
+            assets: unpacked.value.members,
+            sources: gateSources.map((s) => ({
+              name: s.name, variable: s.variable, sourceBrepText: s.sourceBrepText, channel: 'solid' as const,
+            })),
+            tolerance: undefined,
+          });
+          runtimeError = gate.runtimeError;
+          results = gate.results;
+        } catch (e) {
+          runtimeError = `gate-threw:${String((e as Error)?.message ?? e).slice(0, 200)}`;
+        }
         let changed = false;
-        for (const r of gate.results) {
-          const src = gateSources.find((s) => s.name === r.name);
-          if (!src || !r.certificate) continue;
-          if (r.certificate.ok) {
-            rootGateCerts.set(src.name, r.certificate);
-            rootGateFailures.delete(src.name);
-            continue;
+        if (runtimeError) {
+          for (const src of gateSources) {
+            if (freezeRoot(src, `equivalence-gate:runtime-error:${runtimeError}`)) changed = true;
           }
-          if (r.error) continue; // output mapping / handle absent: not a geometry verdict
-          rootGateFailures.set(src.name, r.certificate);
-          rootGateCerts.delete(src.name);
-          const overrideOut = gateOverrideOut(src.object, src.variable, gen);
-          const asset = src.shapeFile.replace(/\.brp$/, '');
-          if (overrideOut && !rootOverrides.has(overrideOut)) {
-            rootOverrides.set(overrideOut, {
-              asset, source: src.name,
-              reason: `equivalence-gate:${r.certificate.reason ?? 'failed'}`,
-            });
-            changed = true;
+        } else {
+          for (const r of results) {
+            const src = gateSources.find((s) => s.name === r.name);
+            if (!src) continue;
+            if (r.error?.startsWith('no-output:') || r.error?.startsWith('candidate-no-brep-handle:')) {
+              // Not a terminal of the generated product (internal PartDesign
+              // feature consumed by its Body/root): it is covered by its
+              // consumer root's gate, so it is not a gate target here.
+              rootGateFailures.delete(src.name);
+              gateInternal.add(src.name);
+              continue;
+            }
+            if (r.certificate?.ok) {
+              rootGateCerts.set(src.name, r.certificate);
+              rootGateFailures.delete(src.name);
+              continue;
+            }
+            if (r.certificate) rootGateFailures.set(src.name, r.certificate);
+            const reason = `equivalence-gate:${r.certificate?.reason ?? r.error ?? 'no-certificate'}`;
+            if (freezeRoot(src, reason)) changed = true;
           }
         }
         if (!changed) break;
         gen = runGenerate();
+        // Certificates issued against the previous generated product are stale:
+        // freezing one root changes downstream outputs, so every surviving
+        // parametric object is re-certified on the regenerated product.
+        rootGateCerts.clear();
       }
-    } catch { /* gate infrastructure error must not break static conversion */ }
+      // Coverage ledger: every attempted gate target must be certified, frozen
+      // to L3′, or an internal feature covered by its consumer root. Anything
+      // else would be an uncertified parametric emission (must stay 0).
+      const unproven = [...gateAttempted].filter((n) =>
+        !rootGateCerts.has(n) && !gateFrozen.has(n) && !gateInternal.has(n)).length;
+      gateSummary = {
+        targets: gateAttempted.size,
+        certified: rootGateCerts.size,
+        fallback: gateFrozen.size,
+        internal: gateInternal.size,
+        unproven,
+      };
+    }
   } catch (e) {
     return fail(`codegen failed: ${(e as Error).message}`);
   }
@@ -1249,6 +1322,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
   if (paramTable.list.length > 0) {
     mapping.params = paramTable.list.map((p) => ({ name: p.name, source: p.source }));
   }
+  if (gateSummary) mapping.gateSummary = gateSummary;
 
   // C4 final check: reclassify python-opaque; everything else baked = gap
   const gaps = auditMapping(mapping);
@@ -1308,11 +1382,19 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       dVol: cert.delta?.volume ?? null,
       dArea: cert.delta?.area,
       dBBox: maxOf(cert.delta?.size),
-      dCOM: maxOf(cert.delta?.center),
+      dCOM: maxOf(cert.delta?.com ?? cert.delta?.center),
       solidsEqual: cert.truth !== null && cert.candidate !== null
         && cert.truth.counts.solids === cert.candidate.counts.solids,
       topologyEqual: cert.topologyEqual,
       crossKernelSensitive: cert.sensitive.crossKernelSensitive,
+      solidsSource: cert.truth?.counts.solids,
+      solidsCandidate: cert.candidate?.counts.solids,
+      facesSource: cert.truth?.counts.faces,
+      facesCandidate: cert.candidate?.counts.faces,
+      edgesSource: cert.truth?.counts.edges,
+      edgesCandidate: cert.candidate?.counts.edges,
+      verticesSource: cert.truth?.counts.vertices,
+      verticesCandidate: cert.candidate?.counts.vertices,
     };
   };
   for (const [name, cert] of gateCertificates) attachGateCertificate(name, cert);

@@ -85,6 +85,15 @@ export interface GateMetricsSummary {
   solidsEqual?: boolean;
   topologyEqual?: boolean;
   crossKernelSensitive?: boolean;
+  /** 拓扑计数明细（诊断用；P3 判据与 false-pass 审计依据）。 */
+  solidsSource?: number;
+  solidsCandidate?: number;
+  facesSource?: number;
+  facesCandidate?: number;
+  edgesSource?: number;
+  edgesCandidate?: number;
+  verticesSource?: number;
+  verticesCandidate?: number;
 }
 
 /**
@@ -128,6 +137,22 @@ export interface FaiMapping {
    * order. Omitted when the document has none.
    */
   params?: ParamMappingEntry[];
+  /** P3：转换期证书门覆盖摘要（诊断/静态断言 `unproven === 0`）。 */
+  gateSummary?: GateSummary;
+}
+
+/** P3 conversion-time gate coverage summary (see docs/plans/2026-12-27-guaranteed-match-plan.md). */
+export interface GateSummary {
+  /** Shape-bearing solid objects (saved solid `.brp` + generation variable) the gate attempted. */
+  targets: number;
+  /** Gate targets keeping parametric emission with a PASS certificate on the final product. */
+  certified: number;
+  /** Gate targets statically frozen to L3′ by the gate (gate-fail / sensitive / runtime-error / pass-limit). */
+  fallback: number;
+  /** Gate targets that are internal features (not outputs of the product), covered by their consumer root. */
+  internal: number;
+  /** Gate targets left without a certificate on the final product — must be 0 (fail-closed). */
+  unproven: number;
 }
 
 /**

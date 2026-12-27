@@ -32,7 +32,10 @@ export interface GateMeasurement {
   area: number;
   length: number;
   bbox: [number, number, number, number, number, number] | null;
+  /** bbox midpoint (cheap positional anchor, not the mass center). */
   center: [number, number, number] | null;
+  /** true center of mass (GProp); null when the shape has no volume mass (0 solids). */
+  com: [number, number, number] | null;
   counts: Record<'solids' | 'shells' | 'faces' | 'wires' | 'edges' | 'vertices', number>;
 }
 
@@ -41,7 +44,10 @@ export interface EquivalenceDelta {
   area: number;
   length: number;
   size: [number, number, number] | null;
+  /** bbox-center offset / scale. */
   center: [number, number, number] | null;
+  /** center-of-mass offset / scale (only for volume-bearing shapes). */
+  com: [number, number, number] | null;
 }
 
 export interface EquivalenceCertificate {
@@ -108,8 +114,13 @@ function measure(kernel: BrepEngineApi, handle: BrepHandle): GateMeasurement {
     bbox = [b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax];
   } catch { /* 空/退化形状无 bbox */ }
   let volume: number | null = null;
+  let com: GateMeasurement['com'] = null;
   if (counts.solids > 0) {
     try { volume = kernel.getVolume(handle); } catch { volume = null; }
+    try {
+      const c = kernel.getCenterOfMass(handle);
+      com = [c.x, c.y, c.z];
+    } catch { com = null; }
   }
   let area = 0;
   try { area = kernel.getSurfaceArea(handle); } catch { area = 0; }
@@ -118,7 +129,7 @@ function measure(kernel: BrepEngineApi, handle: BrepHandle): GateMeasurement {
   const center: GateMeasurement['center'] = bbox
     ? [(bbox[0] + bbox[3]) / 2, (bbox[1] + bbox[4]) / 2, (bbox[2] + bbox[5]) / 2]
     : null;
-  return { volume, area, length, bbox, center, counts };
+  return { volume, area, length, bbox, center, com, counts };
 }
 
 function channelOf(m: GateMeasurement, requested?: GateChannel): GateChannel {
@@ -506,7 +517,7 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
   }
 
   let delta: EquivalenceDelta = {
-    volume: null, area: 0, length: 0, size: null, center: null,
+    volume: null, area: 0, length: 0, size: null, center: null, com: null,
   };
   if (truth.bbox && candidate.bbox) {
     const tsize = [
@@ -530,6 +541,13 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
       Math.abs((truth.center?.[1] ?? 0) - (candidate.center?.[1] ?? 0)) / scale,
       Math.abs((truth.center?.[2] ?? 0) - (candidate.center?.[2] ?? 0)) / scale,
     ];
+    const dCom: [number, number, number] | null = truth.com && candidate.com
+      ? [
+          Math.abs(truth.com[0] - candidate.com[0]) / scale,
+          Math.abs(truth.com[1] - candidate.com[1]) / scale,
+          Math.abs(truth.com[2] - candidate.com[2]) / scale,
+        ]
+      : null;
     const dVol = truth.volume !== null && candidate.volume !== null
       ? relDiff(truth.volume, candidate.volume)
       : null;
@@ -539,9 +557,10 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
       length: relDiff(truth.length, candidate.length),
       size: dSize,
       center: dCenter,
+      com: dCom,
     };
   } else if (truth.bbox || candidate.bbox) {
-    delta = { volume: null, area: 1, length: 1, size: null, center: null };
+    delta = { volume: null, area: 1, length: 1, size: null, center: null, com: null };
   }
 
   const baseOut = {
@@ -575,12 +594,20 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
     pass = bothEmpty;
     reason = bothEmpty ? '' : 'empty-channel-count-mismatch';
   } else if (channel === 'solid') {
+    // Mirrors the v2 judge solid channel (solids equal + volume/area/bbox/
+    // center/COM within tolerance). Topology counts stay diagnostic only:
+    // FreeCAD saved BReps and occt-wasm booleans legitimately differ in face
+    // and edge splitting for identical geometry (0280: 61 vs 107 faces with
+    // volume/area/COM equal to 1e-16), so requiring exact counts would reject
+    // provably identical solids. `topologyEqual` is still recorded on the
+    // certificate for audit. COM is the true mass center (not bbox midpoint).
     pass = truth.counts.solids === candidate.counts.solids
       && delta.volume !== null && delta.volume <= tolerance
       && delta.area <= tolerance
       && delta.size !== null && Math.max(...delta.size) <= tolerance
-      && delta.center !== null && Math.max(...delta.center) <= tolerance;
-    if (!pass) reason = `solid-delta-exceeds-tolerance:${JSON.stringify({ tolerance, ...delta })}`;
+      && delta.center !== null && Math.max(...delta.center) <= tolerance
+      && delta.com !== null && Math.max(...delta.com) <= tolerance;
+    if (!pass) reason = `solid-delta-exceeds-tolerance:${JSON.stringify({ tolerance, topologyEqual, ...delta })}`;
   } else if (channel === 'sketch2d') {
     pass = truth.counts.solids === 0 && candidate.counts.solids === 0
       && delta.length <= tolerance
