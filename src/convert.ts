@@ -38,7 +38,6 @@ import { checkProductViability, countBrepTopology, countSolidsInBrep, type Model
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { bodyFeatureNames } from './codegen.js';
 import { detectStaleBodyShapes } from './body-stale-shape.js';
-import { frozenCallOverridesFor } from './freeze-overrides.js';
 import { hasConstraintClosedLoop, selfClosedSplineContours } from './sketch-loop-topology.js';
 import { extractContours, solveSketch, toFreeCadGeoms, maxPointDistance } from '@faicad/faijs/sketch';
 import type { Contour } from '@faicad/faijs/sketch';
@@ -1085,15 +1084,12 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       const nSolids = countSolidsInBrep(memberText(unpacked.value, shapeFile));
       if (nSolids === 1) singleSolidBodyNames.add(obj.name);
     }
-    // Migration seam for P3-3: legacy freeze-overrides can be disabled to prove
-    // the conversion-time gate reproduces the same static L3′ verdict on real
-    // recorded mismatch fixtures (085/093/103/060/074/...).
-    const baseFrozen = process.env.FAIJS_DISABLE_FREEZE_OVERRIDES === '1'
-      ? undefined
-      : frozenCallOverridesFor(baseName, (m) => unpacked.value.members.has(m));
-    const rootOverrides = new Map<string, { asset: string; source: string; reason?: string }>(
-      baseFrozen ? [...baseFrozen.entries()].map(([k, v]) => [k, { ...v }]) : [],
-    );
+    // P3-3（2026-12-28）：按样本名硬编码的静态冻结清单 `freeze-overrides.ts` 已删除。
+    // 转换期等价门（下方 gate 块）对每个有保存态 solid `.brp` 的对象做同核比较，
+    // 失败即静态降级 L3′——实证 060/085/093/103/074 停用旧清单后 v2 判定与旧清单
+    // 逐件一致（见 docs/plans/2026-12-27-guaranteed-match-plan.md 实施记录）。
+    // `rootOverrides` 现在只由门块写入，作为发射期的「本对象已冻结」登记表。
+    const rootOverrides = new Map<string, { asset: string; source: string; reason?: string }>();
     const runGenerate = (): GenResult => generateModel(
       doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
       brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,

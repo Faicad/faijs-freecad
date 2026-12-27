@@ -395,9 +395,10 @@ export function generateModel(
    *  终端需把布尔链遗留的多 solid compound 逐一 union 回单 solid（运行时
    *  `isCompound` 守卫；单 solid 时整段退化为恒等别名）。 */
   singleSolidBodyNames?: ReadonlySet<string>,
-  /** 跨内核 parity 实证的静态终端冻结覆盖（src/freeze-overrides.ts）：
-   *  按发射变量名把选定 call 改为 L3′ `cad.import_brep`，保留 inputs 的
-   *  消费关系以免上游变成多余 root。 */
+  /** 转换期等价门判失败后写入的静态终端冻结覆盖：按发射变量名把选定 call
+   *  改为 L3′ `cad.import_brep`，保留 inputs 的消费关系以免上游变成多余 root。
+   *  （P3-3 前是 src/freeze-overrides.ts 的按样本名硬编码清单，已删除——门的
+   *  同核比较对每个有保存态 `.brp` 的对象独立给出同样裁决，见 convert.ts。） */
   frozenCallOverrides?: ReadonlyMap<string, { asset: string; source: string }>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
