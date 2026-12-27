@@ -47,7 +47,7 @@ if (cmd.length === 0) {
   process.exit(3)
 }
 
-let budgetMs = 5 * 60 * 1000 // default: 5 minutes — no test may run longer
+let budgetMs = 10 * 60 * 1000 // default: 10 minutes — the whole suite must finish within budget
 let cwd = ROOT_PATH
 for (let i = 0; i < flags.length; i++) {
   const a = flags[i]

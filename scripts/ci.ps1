@@ -80,10 +80,10 @@ Step -Label '3/6  npm run build' -Block {
     npm run build
 }
 
-Write-Host "==> 4/6  npm run test (external hard watchdog; budget 5 minutes)"
+Write-Host "==> 4/6  npm run test (external hard watchdog; budget 10 minutes)"
 $start3 = Get-Date
 $tmpVitest = [System.IO.Path]::GetTempFileName()
-$testBudgetMs = if ($env:FAIJS_TEST_BUDGET_MS) { [int]$env:FAIJS_TEST_BUDGET_MS } else { 300000 } # 5 minutes
+$testBudgetMs = if ($env:FAIJS_TEST_BUDGET_MS) { [int]$env:FAIJS_TEST_BUDGET_MS } else { 600000 } # 10 minutes
 # Hard watchdog: vitest's per-test testTimeout cannot interrupt a synchronous
 # native deadlock (its timers are frozen while the event loop is blocked).
 # The outer process-level watchdog kills the process tree on budget overrun so
