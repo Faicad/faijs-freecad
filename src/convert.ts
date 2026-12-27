@@ -990,6 +990,11 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   const rootGateCerts = new Map<string, EquivalenceCertificate>();
   const rootGateFailures = new Map<string, EquivalenceCertificate>();
   let gateSummary: GateSummary | undefined;
+  // P3-1：门覆盖记账（fallback / consumer-root）必须在门块结束后仍可查，
+  // 供 mapping.json 的静态覆盖标注与 `src/gate-coverage.ts` 断言使用。
+  const gateFrozenNames = new Set<string>();
+  const gateInternalNames = new Set<string>();
+  let gateUnprovenGap: string | undefined;
   try {
     // Pre-placed assets: skip cad.place ONLY when the .brp's embedded location
     // EQUALS the Document Placement (Section: embedded z=1500 == doc (0,0,1500)
@@ -1119,8 +1124,6 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
     {
       const GATE_MAX_PASSES = 16;
       const gateAttempted = new Set<string>();
-      const gateFrozen = new Set<string>();
-      const gateInternal = new Set<string>();
       const freezeRoot = (
         src: { name: string; shapeFile: string; overrideOut: string },
         reason: string,
@@ -1133,7 +1136,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         });
         gateCertificates.delete(src.name);
         rootGateCerts.delete(src.name);
-        gateFrozen.add(src.name);
+        gateFrozenNames.add(src.name);
         return true;
       };
       for (let pass = 0; ; pass++) {
@@ -1205,7 +1208,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
               // feature consumed by its Body/root): it is covered by its
               // consumer root's gate, so it is not a gate target here.
               rootGateFailures.delete(src.name);
-              gateInternal.add(src.name);
+              gateInternalNames.add(src.name);
               continue;
             }
             if (r.certificate?.ok) {
@@ -1218,6 +1221,19 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
             if (freezeRoot(src, reason)) changed = true;
           }
         }
+        if (!changed) {
+          // Fail-closed (P3-1): a target with no verdict on this final product
+          // (neither certificate, nor frozen, nor internal) is not allowed to
+          // ship parametrically. Freeze it to L3′ and regenerate once more;
+          // the loop re-runs the gate over the new product.
+          const pending = gateSources.filter((s) =>
+            !rootGateCerts.has(s.name) && !gateFrozenNames.has(s.name) && !gateInternalNames.has(s.name));
+          if (pending.length > 0 && pass + 1 < GATE_MAX_PASSES) {
+            for (const src of pending) {
+              if (freezeRoot(src, 'equivalence-gate:unhandled-emission')) changed = true;
+            }
+          }
+        }
         if (!changed) break;
         gen = runGenerate();
         // Certificates issued against the previous generated product are stale:
@@ -1228,14 +1244,20 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       // Coverage ledger: every attempted gate target must be certified, frozen
       // to L3′, or an internal feature covered by its consumer root. Anything
       // else would be an uncertified parametric emission (must stay 0).
-      const unproven = [...gateAttempted].filter((n) =>
-        !rootGateCerts.has(n) && !gateFrozen.has(n) && !gateInternal.has(n)).length;
+      const unprovenNames = [...gateAttempted].filter((n) =>
+        !rootGateCerts.has(n) && !gateFrozenNames.has(n) && !gateInternalNames.has(n));
+      if (unprovenNames.length > 0) {
+        // 结构上不可达（见上方 fail-closed 分支），仍按「不静默发货」处理：
+        // 记显式 gap（在 auditMapping 之后并入 gaps），产物退出而不是带未认证
+        // 发射走。
+        gateUnprovenGap = `equivalence-gate:unproven-emission:${unprovenNames.join(',')}`;
+      }
       gateSummary = {
         targets: gateAttempted.size,
         certified: rootGateCerts.size,
-        fallback: gateFrozen.size,
-        internal: gateInternal.size,
-        unproven,
+        fallback: gateFrozenNames.size,
+        internal: gateInternalNames.size,
+        unproven: unprovenNames.length,
       };
     }
   } catch (e) {
@@ -1326,6 +1348,9 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
 
   // C4 final check: reclassify python-opaque; everything else baked = gap
   const gaps = auditMapping(mapping);
+  if (gateUnprovenGap) {
+    gaps.push({ name: '*product*', type: '*product*', reason: gateUnprovenGap });
+  }
 
   // P1 (forced-parametric plan, 2026-11-12): ledger marking + purity gate —
   // G1 零 BREP 依赖。标注先于 mapping.json 落盘（账本带着 parametricLevel 发货）；
@@ -1387,6 +1412,9 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         && cert.truth.counts.solids === cert.candidate.counts.solids,
       topologyEqual: cert.topologyEqual,
       crossKernelSensitive: cert.sensitive.crossKernelSensitive,
+      faceSignatureKindSetsEqual: cert.delta?.faceSignature?.kindSetsEqual ?? null,
+      faceSignatureMaxAreaRel: cert.delta?.faceSignature?.maxAreaRel ?? null,
+      faceSignatureTruncated: cert.delta?.faceSignature?.skipped ?? false,
       solidsSource: cert.truth?.counts.solids,
       solidsCandidate: cert.candidate?.counts.solids,
       facesSource: cert.truth?.counts.faces,
@@ -1400,6 +1428,17 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
   for (const [name, cert] of gateCertificates) attachGateCertificate(name, cert);
   for (const [name, cert] of rootGateCerts) attachGateCertificate(name, cert);
   for (const [name, cert] of rootGateFailures) attachGateCertificate(name, cert);
+
+  // P3-1 静态覆盖标注：每个参数化（native/rebuilt）对象要么带等价证书
+  // （`equivalence.ok`），要么显式标注覆盖来源；两者皆无即「未认证发射」，
+  // 由 `src/gate-coverage.ts` 静态抓出。门块内冻结的对象已转为 L3′（其上头
+  // 是 provenance），此处跳过。
+  for (const entry of mapping.objects) {
+    if (entry.parametricLevel !== 'native' && entry.parametricLevel !== 'rebuilt') continue;
+    if (entry.equivalence?.ok === true) continue;
+    if (gateFrozenNames.has(entry.name)) continue;
+    entry.gateCoverage = gateInternalNames.has(entry.name) ? 'consumer-root' : 'not-gate-target';
+  }
 
   const purityViolations = checkParametricPurity({
     calls: gen.calls,

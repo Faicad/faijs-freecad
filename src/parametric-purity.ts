@@ -41,6 +41,7 @@ import type { CadCall } from './feature-translate.js';
 import type { FaiMapping, ObjectMappingEntry, ParametricLevel } from './container.js';
 import type { GenObjectResult } from './codegen.js';
 import { collectL3PrimeViolations, isL3PrimeCertified } from './l3-prime.js';
+import { checkGateLedgerInvariants, GATE_COVERAGE_FAMILY } from './gate-coverage.js';
 
 export type { ParametricLevel } from './container.js';
 
@@ -134,6 +135,19 @@ export function checkParametricPurity(input: ParametricPurityInput): PurityViola
       type: '*product*',
       reason: `${BREPPENDENCY_FAMILY}: cad.import_brep in emitted source beyond call plan`,
     });
+  }
+
+  // P3-1 门覆盖静态断言：每个参数化发射都必须有等价证书或显式覆盖标注，
+  // 且 gateSummary 四桶自洽（`unproven === 0`）。这条与转换期 fail-closed
+  // 分支互为表里——那里保证结构上不可达，这里保证产物真的没带病发货。
+  for (const finding of checkGateLedgerInvariants(input.mapping)) {
+    violations.push({
+      name: finding.name,
+      type: finding.type,
+      reason: `${GATE_COVERAGE_FAMILY}: ${finding.reason}`
+        + (finding.detail ? ` (${finding.detail})` : ''),
+    });
+    flagged.add(finding.name);
   }
 
   return violations;

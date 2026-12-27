@@ -70,7 +70,17 @@ export interface ObjectMappingEntry {
    * 降级原因记在 provenance.gateOutcome / gateMetrics。
    */
   equivalence?: EquivalenceCertificate;
+  /**
+   * P3-1 覆盖标注：参数化发射（native/rebuilt）没有证书时的静态解释。
+   * - `consumer-root`：该对象不是产物终端，几何由消费它的根对象的门证书覆盖；
+   * - `not-gate-target`：不是 solid 门目标（曲面/线框/草图/无保存 .brp 等）。
+   * 缺省（无标注）+ 无证书 = 未认证发射，由 `src/gate-coverage.ts` 静态抓出。
+   */
+  gateCoverage?: GateCoverage;
 }
+
+/** P3-1 参数化发射的覆盖来源标注（见 {@link ObjectMappingEntry.gateCoverage}）。 */
+export type GateCoverage = 'consumer-root' | 'not-gate-target';
 
 /** P3 证书门结果分类（写入 L3′ provenance，供 Q 改进队列分组）。 */
 export type GateOutcome = 'exact' | 'passed' | 'gate-fail' | 'cross-kernel-sensitive' | 'no-candidate';
@@ -85,6 +95,10 @@ export interface GateMetricsSummary {
   solidsEqual?: boolean;
   topologyEqual?: boolean;
   crossKernelSensitive?: boolean;
+  /** P3-1 面签名证据（诊断记录）。 */
+  faceSignatureKindSetsEqual?: boolean | null;
+  faceSignatureMaxAreaRel?: number | null;
+  faceSignatureTruncated?: boolean;
   /** 拓扑计数明细（诊断用；P3 判据与 false-pass 审计依据）。 */
   solidsSource?: number;
   solidsCandidate?: number;

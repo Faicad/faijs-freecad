@@ -169,5 +169,33 @@ describe('P3 equivalence gate (conversion-time, same occt-wasm kernel)', () => {
     const shiftedCom = run({ counts: { ...truth.counts }, com: [5.5, 10, 15] });
     expect(shiftedCom.ok).toBe(false);
     expect(shiftedCom.delta?.com && Math.max(...shiftedCom.delta.com)).toBeGreaterThan(GATE_TOLERANCE * 1e4);
+
+    // P3-1 face signature: a different surface-kind SET (not merely different
+    // counts/areas) fails the solid channel even when every aggregate invariant
+    // matches bit-for-bit.
+    const kindKernel = (() => {
+      const base = stubKernel(new Map([[1, truth], [2, truth]]));
+      return {
+        ...base,
+        getSubShapes: (h: BrepHandle, kind: string) => {
+          if (kind === 'face' && h === 2) return Array.from({ length: 6 }, (_, i) => i + 6);
+          return base.getSubShapes(h, kind as never);
+        },
+        surfaceType: (f: BrepHandle) => (f >= 6 ? 'cylinder' : 'plane'),
+      } as unknown as BrepEngineApi;
+    })();
+    const kindMismatch = evaluateHandlePair({
+      kernel: kindKernel,
+      srcHandle: 1 as unknown as BrepHandle,
+      candHandle: 2 as unknown as BrepHandle,
+      sourceBrepSha256: 'x',
+      tolerance: GATE_TOLERANCE,
+      channel: 'solid',
+    });
+    expect(kindMismatch.truth?.faceSignature.areaByKind).toEqual({ plane: 2200 * 6 });
+    expect(kindMismatch.candidate?.faceSignature.areaByKind).toEqual({ cylinder: 2200 * 6 });
+    expect(kindMismatch.delta?.faceSignature?.kindSetsEqual).toBe(false);
+    expect(kindMismatch.ok).toBe(false);
+    expect(kindMismatch.reason).toContain('solid-delta-exceeds-tolerance');
   });
 });

@@ -180,3 +180,57 @@ describe('annotateParametricLevels (P1 ledger marking)', () => {
     expect(mapping.objects[1]!.parametricLevel).toBeUndefined();
   });
 });
+
+describe('checkParametricPurity (P3-1 gate coverage assertion)', () => {
+  const CERTIFIED = { ok: true } as ObjectMappingEntry['equivalence'];
+
+  function purityInput(mapping: FaiMapping) {
+    return {
+      calls: [call('cad.createSketch', 'Sketch'), call('cad.extrude', 'Pad')],
+      memberNames: ['model/main.fai.js', 'manifest.json', 'mapping.json'],
+      modelTexts: [],
+      mapping,
+    };
+  }
+
+  it('ignores archives without a gate ledger (pre-P3 output)', () => {
+    const mapping = mappingOf(mappingEntry({ name: 'Pad', parametricLevel: 'native' }));
+    expect(checkParametricPurity(purityInput(mapping))).toEqual([]);
+  });
+
+  it('asserts unproven_param_emissions = 0 over the ledger', () => {
+    // 一个 native 发射既无证书又无覆盖标注 → 必须被抓出。
+    const mapping = mappingOf(
+      mappingEntry({ name: 'Pad', parametricLevel: 'native' }),
+      mappingEntry({ name: 'Body', parametricLevel: 'native', equivalence: CERTIFIED }),
+      // 草图走 sketch2d 保真阶梯，不进 solid 门覆盖口径。
+      mappingEntry({ name: 'Sketch', type: 'Sketcher::SketchObject', parametricLevel: 'native' }),
+    );
+    mapping.gateSummary = { targets: 1, certified: 1, fallback: 0, internal: 0, unproven: 0 };
+    const violations = checkParametricPurity(purityInput(mapping));
+    expect(violations).toHaveLength(1);
+    expect(violations[0]!.name).toBe('Pad');
+    expect(violations[0]!.reason.startsWith('gate-coverage: uncertified-parametric-emission')).toBe(true);
+  });
+
+  it('accepts a fully covered ledger (certified / consumer-root / not-gate-target)', () => {
+    const mapping = mappingOf(
+      mappingEntry({ name: 'Pad', parametricLevel: 'native', equivalence: CERTIFIED }),
+      mappingEntry({ name: 'Internal', parametricLevel: 'rebuilt', gateCoverage: 'consumer-root' }),
+      mappingEntry({ name: 'Surface', parametricLevel: 'rebuilt', gateCoverage: 'not-gate-target' }),
+    );
+    mapping.gateSummary = { targets: 2, certified: 1, fallback: 0, internal: 1, unproven: 0 };
+    expect(checkParametricPurity(purityInput(mapping))).toEqual([]);
+  });
+
+  it('flags a non-zero unproven bucket even when no object is individually named', () => {
+    const mapping = mappingOf(
+      mappingEntry({ name: 'Pad', parametricLevel: 'native', equivalence: CERTIFIED }),
+    );
+    mapping.gateSummary = { targets: 2, certified: 1, fallback: 0, internal: 0, unproven: 1 };
+    const violations = checkParametricPurity(purityInput(mapping));
+    expect(violations.map((v) => v.reason)).toContainEqual(
+      expect.stringContaining('gate-coverage: ledger-invariant-violated'),
+    );
+  });
+});

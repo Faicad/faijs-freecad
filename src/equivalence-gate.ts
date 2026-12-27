@@ -24,8 +24,39 @@ type SubShapeKind = 'solid' | 'shell' | 'face' | 'wire' | 'edge' | 'vertex';
 export const GATE_VERSION = 'equivalence-gate/1';
 export const GATE_TOLERANCE = 1e-8;
 export const GATE_SCHEMA_VERSION = 1;
+/**
+ * Face-signature scan cap (P3-1). `surfaceType`/`getSurfaceArea` per face is
+ * more expensive than the aggregate invariants, so very large faces sets are
+ * sampled; a truncated signature is marked and cannot be used as a pass guard
+ * (it stays diagnostic evidence).
+ */
+export const GATE_FACE_SCAN_CAP = 512;
 
 export type GateChannel = 'solid' | 'surface' | 'sketch2d' | 'annotation' | 'empty';
+
+/**
+ * 面签名（P3-1）：按曲面类型聚合的面证据。**按类型的面积和**在布尔导致的面
+ * 切分下是不变量（实证：0280 truth 61 面 / 候选 107 面，plane 面积和逐位相同），
+ * 而精确面数/面列表不是；因此 `facesByKind` 只作诊断，`areaByKind` 才是可比的
+ * 证据通道。`truncated` 表示扫描触到 {@link GATE_FACE_SCAN_CAP}、类型集合可能不完整。
+ */
+export interface FaceSignature {
+  /** surface kind → summed face area. */
+  areaByKind: Record<string, number>;
+  /** surface kind → face count (diagnostic only; splits change it). */
+  facesByKind: Record<string, number>;
+  truncated: boolean;
+}
+
+/** 两侧面签名的比较结论（写入证书 delta，供审计与后续是否升为判据校准）。 */
+export interface FaceSignatureDelta {
+  /** 曲面类型集合是否完全一致（任一侧 truncated 时为 null）。 */
+  kindSetsEqual: boolean | null;
+  /** 同类型面积和的最大相对差（类型集合不同或 truncated 时为 null）。 */
+  maxAreaRel: number | null;
+  /** 因 truncated 而未参与比较。 */
+  skipped: boolean;
+}
 
 export interface GateMeasurement {
   volume: number | null;
@@ -37,6 +68,8 @@ export interface GateMeasurement {
   /** true center of mass (GProp); null when the shape has no volume mass (0 solids). */
   com: [number, number, number] | null;
   counts: Record<'solids' | 'shells' | 'faces' | 'wires' | 'edges' | 'vertices', number>;
+  /** 面签名（按曲面类型聚合）；空形状为零映射。 */
+  faceSignature: FaceSignature;
 }
 
 export interface EquivalenceDelta {
@@ -48,6 +81,11 @@ export interface EquivalenceDelta {
   center: [number, number, number] | null;
   /** center-of-mass offset / scale (only for volume-bearing shapes). */
   com: [number, number, number] | null;
+  /**
+   * 面签名比较（P3-1）：solid 通道用**曲面类型集合**作附加判据（不一致 → FAIL
+   * 回退 L3′）；`maxAreaRel`/`facesByKind` 为诊断记录，不单独设容差门。
+   */
+  faceSignature?: FaceSignatureDelta;
 }
 
 export interface EquivalenceCertificate {
@@ -106,6 +144,47 @@ function countsOf(kernel: BrepEngineApi, handle: BrepHandle): GateMeasurement['c
   };
 }
 
+/**
+ * 面签名扫描：遍历面（上限 {@link GATE_FACE_SCAN_CAP}），按 `surfaceType` 聚合
+ * 面积与计数。单面失败只跳过该面（不抛），整体无面时为空签名。
+ */
+export function faceSignatureOf(kernel: BrepEngineApi, handle: BrepHandle): FaceSignature {
+  const areaByKind: Record<string, number> = {};
+  const facesByKind: Record<string, number> = {};
+  let truncated = false;
+  try {
+    const faces = kernel.getSubShapes(handle, 'face');
+    truncated = faces.length > GATE_FACE_SCAN_CAP;
+    for (const f of faces.slice(0, GATE_FACE_SCAN_CAP)) {
+      let kind = '';
+      try { kind = String(kernel.surfaceType(f)); } catch { continue; }
+      if (!kind) continue;
+      let area = 0;
+      try { area = kernel.getSurfaceArea(f); } catch { area = 0; }
+      areaByKind[kind] = (areaByKind[kind] ?? 0) + area;
+      facesByKind[kind] = (facesByKind[kind] ?? 0) + 1;
+    }
+  } catch { /* 无面形状 */ }
+  return { areaByKind, facesByKind, truncated };
+}
+
+/** 比较两侧面签名：类型集合相等 + 同类型面积和相对差。 */
+export function compareFaceSignatures(truth: FaceSignature, candidate: FaceSignature): FaceSignatureDelta {
+  if (truth.truncated || candidate.truncated) {
+    return { kindSetsEqual: null, maxAreaRel: null, skipped: true };
+  }
+  const tKinds = Object.keys(truth.areaByKind).sort();
+  const cKinds = Object.keys(candidate.areaByKind).sort();
+  const sameKinds =
+    tKinds.length === cKinds.length && tKinds.every((k, i) => k === cKinds[i]);
+  if (!sameKinds) return { kindSetsEqual: false, maxAreaRel: null, skipped: false };
+  let maxAreaRel = 0;
+  for (const k of tKinds) {
+    maxAreaRel = Math.max(maxAreaRel, relDiff(truth.areaByKind[k]!, candidate.areaByKind[k]!));
+  }
+  return { kindSetsEqual: true, maxAreaRel, skipped: false };
+}
+
 function measure(kernel: BrepEngineApi, handle: BrepHandle): GateMeasurement {
   const counts = countsOf(kernel, handle);
   let bbox: GateMeasurement['bbox'] = null;
@@ -129,7 +208,8 @@ function measure(kernel: BrepEngineApi, handle: BrepHandle): GateMeasurement {
   const center: GateMeasurement['center'] = bbox
     ? [(bbox[0] + bbox[3]) / 2, (bbox[1] + bbox[4]) / 2, (bbox[2] + bbox[5]) / 2]
     : null;
-  return { volume, area, length, bbox, center, com, counts };
+  const faceSignature = faceSignatureOf(kernel, handle);
+  return { volume, area, length, bbox, center, com, counts, faceSignature };
 }
 
 function channelOf(m: GateMeasurement, requested?: GateChannel): GateChannel {
@@ -518,6 +598,7 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
 
   let delta: EquivalenceDelta = {
     volume: null, area: 0, length: 0, size: null, center: null, com: null,
+    faceSignature: compareFaceSignatures(truth.faceSignature, candidate.faceSignature),
   };
   if (truth.bbox && candidate.bbox) {
     const tsize = [
@@ -558,9 +639,13 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
       size: dSize,
       center: dCenter,
       com: dCom,
+      faceSignature: compareFaceSignatures(truth.faceSignature, candidate.faceSignature),
     };
   } else if (truth.bbox || candidate.bbox) {
-    delta = { volume: null, area: 1, length: 1, size: null, center: null, com: null };
+    delta = {
+      volume: null, area: 1, length: 1, size: null, center: null, com: null,
+      faceSignature: compareFaceSignatures(truth.faceSignature, candidate.faceSignature),
+    };
   }
 
   const baseOut = {
@@ -595,19 +680,27 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
     reason = bothEmpty ? '' : 'empty-channel-count-mismatch';
   } else if (channel === 'solid') {
     // Mirrors the v2 judge solid channel (solids equal + volume/area/bbox/
-    // center/COM within tolerance). Topology counts stay diagnostic only:
-    // FreeCAD saved BReps and occt-wasm booleans legitimately differ in face
-    // and edge splitting for identical geometry (0280: 61 vs 107 faces with
-    // volume/area/COM equal to 1e-16), so requiring exact counts would reject
-    // provably identical solids. `topologyEqual` is still recorded on the
-    // certificate for audit. COM is the true mass center (not bbox midpoint).
+    // center/COM within tolerance), plus the P3-1 face-signature guard below.
+    // Topology counts stay diagnostic only: FreeCAD saved BReps and occt-wasm
+    // booleans legitimately differ in face and edge splitting for identical
+    // geometry (0280: 36 vs 58 faces with volume/area/COM equal to 1e-16), so
+    // requiring exact counts would reject provably identical solids.
+    // `topologyEqual` is still recorded on the certificate for audit, and
+    // per-kind summed areas agree to float noise under such splits, which is
+    // why the SIGNATURE guard compares the surface-kind SET rather than counts
+    // or areas: a different kind set means the candidate built different surface
+    // types (a genuine representation difference), so it fails closed to L3′.
+    // The guard is skipped when either scan was truncated (`skipped`).
+    const sig = delta.faceSignature;
+    const sigGuard = sig !== undefined && !sig.skipped;
     pass = truth.counts.solids === candidate.counts.solids
       && delta.volume !== null && delta.volume <= tolerance
       && delta.area <= tolerance
       && delta.size !== null && Math.max(...delta.size) <= tolerance
       && delta.center !== null && Math.max(...delta.center) <= tolerance
-      && delta.com !== null && Math.max(...delta.com) <= tolerance;
-    if (!pass) reason = `solid-delta-exceeds-tolerance:${JSON.stringify({ tolerance, topologyEqual, ...delta })}`;
+      && delta.com !== null && Math.max(...delta.com) <= tolerance
+      && (!sigGuard || sig!.kindSetsEqual === true);
+    if (!pass) reason = `solid-delta-exceeds-tolerance:${JSON.stringify({ tolerance, topologyEqual, faceSignature: sig ?? null, ...delta })}`;
   } else if (channel === 'sketch2d') {
     pass = truth.counts.solids === 0 && candidate.counts.solids === 0
       && delta.length <= tolerance
