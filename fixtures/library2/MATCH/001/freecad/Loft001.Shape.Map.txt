@@ -1,0 +1,72 @@
+BeginElementMap v1
+102 PostfixCount 17
+Edge
+Face
+Vertex
+;SKT;:G(g1172;SKT;K-1;:Hb85:4,E);LFT;:Hb84:20,F
+;SKT;:Hb84,E
+;SKT;:Hb84,E;:L(g1169;SKT;:Hb84,E|g1170;SKT;:Hb84,E|g1171;SKT;:Hb84,E);LFT;:Hb84:3e,F
+;SKT;:G(g1172v1;SKT;K-1;:Hb85:4,V);LFT;:Hb84:22,E
+;SKT;:Hb84,V
+;SKT;:G(g1172v2;SKT;K-1;:Hb85:4,V);LFT;:Hb84:22,E
+;SKT;:G(g1173;SKT;K-1;:Hb85:4,E);LFT;:Hb84:20,F
+;SKT;:G(g1173v2;SKT;K-1;:Hb85:4,V);LFT;:Hb84:22,E
+;SKT;:G(g1174;SKT;K-1;:Hb85:4,E);LFT;:Hb84:20,F
+;SKT;:G(g1174v2;SKT;K-1;:Hb85:4,V);LFT;:Hb84:22,E
+;SKT;:G(g1175;SKT;K-1;:Hb85:4,E);LFT;:Hb84:20,F
+;SKT;:Hb85,E
+;SKT;:Hb85,E;:L(g1173;SKT;:Hb85,E|g1174;SKT;:Hb85,E|g1175;SKT;:Hb85,E);LFT;:Hb85:3e,F
+;SKT;:Hb85,V
+
+MapCount 1
+
+ElementMap 1 102 3
+
+Edge
+
+ChildCount 0
+
+NameCount 13
+0
+;g1168.5 0
+;g1168v2.9 0
+;g1172.f 0
+;g1168v1.7 0
+;g1170.5 0
+;g1170v2.d 0
+;g1174.f 0
+;g1169.5 0
+;g1169v2.b 0
+;g1173.f 0
+;g1171.5 0
+;g1175.f 0
+
+Face
+
+ChildCount 0
+
+NameCount 7
+0
+;g1168.4 0
+;g1170.c 0
+;g1169.a 0
+;g1171.e 0
+;g1168.6 0
+;g1172.10 0
+
+Vertex
+
+ChildCount 0
+
+NameCount 9
+0
+;g1168v1.8 ;g1171v2.8 0
+;g1168v2.8 ;g1170v1.8 0
+;g1172v2.11 ;g1174v1.11 0
+;g1172v1.11 ;g1175v2.11 0
+;g1170v2.8 ;g1169v1.8 0
+;g1174v2.11 ;g1173v1.11 0
+;g1169v2.8 ;g1171v1.8 0
+;g1173v2.11 ;g1175v1.11 0
+
+EndMap

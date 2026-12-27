@@ -1,0 +1,173 @@
+BeginElementMap v1
+146 PostfixCount 47
+Edge
+Face
+Vertex
+;:Hab0,E;:Hab3,E
+;:G;XTR;:Hab0:7,F;:M;FUS;:Hab3:7,F
+;FAC;:Hab0:4,F;:Hab3,F
+;:Hab0,V;:Hab3,V
+;:G;XTR;:Hab0:7,E;:G#12e;FUS;:Hab3:b,V
+;:G;XTR;:Hab0:7,E;:M;FUS;:Hab3:7,E
+;SKT;:Hab5,E;:G;XTR;:Hab5:7,F;:G4#12c;FUS;:Hab2:c,E
+;SKT;:Hab5,E;:G;XTR;:Hab5:7,F;:M;FUS;:Hab2:7,F
+;SKT;:Hab5,E;:G;XTR;:Hab5:7,F;:U;XTR;:Hab5:7,E;:Hab2,E
+;SKT;:Hab5,E;:G;XTR;:Hab5:7,F;:U;XTR;:Hab5:7,E;:U;XTR;:Hab5:7,V;:Hab2,V
+;SKT;:Hab5,E;:Hab2,E
+;SKT;:Hab5,E;FAC;:Hab5:4,F;:G0;XTR;:Hab5:8,F;:Hab2,F
+;SKT;:Hab5,E;FAC;:Hab5:4,F;:Hab2,F
+;SKT;:Hab5,V;:G;XTR;:Hab5:7,E;:Hab2,E
+;SKT;:Hab5,V;:Hab2,V
+;SKT;:Hab6,E;:G;XTR;:Hab6:7,F;:G#12b;FUS;:Hab1:b,E
+;SKT;:Hab6,E;:G;XTR;:Hab6:7,F;:M;FUS;:Hab1:7,F
+;SKT;:Hab6,E;:Hab1,E
+;SKT;:Hab6,E;FAC;:Hab6:4,F;:Hab1,F
+;SKT;:Hab6,V;:G;XTR;:Hab6:7,E;:G#12d;FUS;:Hab1:b,V
+;SKT;:Hab6,V;:G;XTR;:Hab6:7,E;:M;FUS;:Hab1:7,E
+;SKT;:Hab6,V;:Hab1,V
+;:Ha97,E;:Ha98,E
+;:G;XTR;:Ha97:7,F;:M;FUS;:Ha98:7,F
+;FAC;:Ha97:4,F;:Ha98,F
+;:Ha97,V;:Ha98,V
+;:G;XTR;:Ha97:7,E;:G#141;FUS;:Ha98:b,V
+;:G;XTR;:Ha97:7,E;:M;FUS;:Ha98:7,E
+;SKT;:H897,E;:G;XTR;:H897:7,F;:G4#13f;FUS;:H892:c,E
+;SKT;:H897,E;:G;XTR;:H897:7,F;:M;FUS;:H892:7,F
+;SKT;:H897,E;:G;XTR;:H897:7,F;:U;XTR;:H897:7,E;:H892,E
+;SKT;:H897,E;:G;XTR;:H897:7,F;:U;XTR;:H897:7,E;:U;XTR;:H897:7,V;:H892,V
+;SKT;:H897,E;:H892,E
+;SKT;:H897,E;FAC;:H897:4,F;:G0;XTR;:H897:8,F;:H892,F
+;SKT;:H897,E;FAC;:H897:4,F;:H892,F
+;SKT;:H897,V;:G;XTR;:H897:7,E;:H892,E
+;SKT;:H897,V;:H892,V
+;SKT;:H898,E;:G;XTR;:H898:7,F;:G#13e;FUS;:H891:b,E
+;SKT;:H898,E;:G;XTR;:H898:7,F;:M;FUS;:H891:7,F
+;SKT;:H898,E;:H891,E
+;SKT;:H898,E;FAC;:H898:4,F;:H891,F
+;SKT;:H898,V;:G;XTR;:H898:7,E;:G#140;FUS;:H891:b,V
+;SKT;:H898,V;:G;XTR;:H898:7,E;:M;FUS;:H891:7,E
+;SKT;:H898,V;:H891,V
+
+MapCount 3
+
+ElementMap 1 147 3
+
+Edge
+
+ChildCount 0
+
+NameCount 10
+0
+;g1121.15 0
+;g1121v1.18 0
+;g1121.13.12b 0
+;g1120.e 0
+;g1120v1.11 0
+;g1120.c 0
+;g1120.a.b.120.122.12c 0
+$#120:461.4.b 0
+$#37c.9 0
+
+Face
+
+ChildCount 0
+
+NameCount 8
+0
+;g1121.14 0
+;g1121.16 0
+;g1120.b 0
+;g1120.10 0
+;g1120.f 0
+$#122:461.5.b.120 0
+$#122:461.6.b.120 0
+
+Vertex
+
+ChildCount 0
+
+NameCount 7
+0
+;g1121v1.19 0
+;g1121v1.17.12d 0
+;g1120v1.12 0
+;g1120.d 0
+$#37c.8.12e 0
+$#37b.7 0
+
+EndMap
+
+ElementMap 2 148 3
+
+Edge
+
+ChildCount 0
+
+NameCount 10
+0
+;g1077.2b 0
+;g1077v1.2e 0
+;g1077.29.13e 0
+;g1076.24 0
+;g1076v1.27 0
+;g1076.22 0
+;g1076.20.b.133.135.13f 0
+$#133:435.1a.b 0
+$#380.1f 0
+
+Face
+
+ChildCount 0
+
+NameCount 8
+0
+;g1077.2a 0
+;g1077.2c 0
+;g1076.21 0
+;g1076.26 0
+;g1076.25 0
+$#135:435.1b.b.133 0
+$#135:435.1c.b.133 0
+
+Vertex
+
+ChildCount 0
+
+NameCount 7
+0
+;g1077v1.2f 0
+;g1077v1.2d.140 0
+;g1076v1.28 0
+;g1076.23 0
+$#380.1e.141 0
+$#37f.1d 0
+
+EndMap
+
+ElementMap 3 146 3
+
+Edge
+
+ChildCount 2
+1 0 9 0 1 ;:Hab4,E;:Hcb0:8,E;:H:12,E 0
+1 9 9 0 2 ;:H893,E;:Hcb0:8,E;:H:12,E 0
+
+NameCount 0
+
+Face
+
+ChildCount 2
+1 0 7 0 1 ;:Hab4,F;:Hcb0:8,F;:H:12,F 0
+1 7 7 0 2 ;:H893,F;:Hcb0:8,F;:H:12,F 0
+
+NameCount 0
+
+Vertex
+
+ChildCount 2
+1 0 6 0 1 ;:Hab4,V;:Hcb0:8,V;:H:12,V 0
+1 6 6 0 2 ;:H893,V;:Hcb0:8,V;:H:12,V 0
+
+NameCount 0
+
+EndMap

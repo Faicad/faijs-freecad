@@ -1792,6 +1792,14 @@ export function generateModel(
         // member contributes nothing to a parent group's compound and must not
         // block group emission (Doors_windows Prop/Prop001… inside Group242).
         if (brokenShapeAssets?.has(name)) return 'none';
+        // 059（2026-12-27）：ShapeString030/033 的 .brp 存在但零拓扑（`Co` 空
+        // compound）——FreeCAD 运行期 o.Shape 为空（faces 0），不进组 compound；
+        // 转换侧它们 downgrade 成 preserved-only `empty-shape-asset` 无变量，
+        // 旧实现只在 brokenShapeAssets 里查，漏掉 emptyShapeAssets 后它们被
+        // 当作 'solid' 成员留在 effectiveMembers，`allResolved=false` 把
+        // Grupo001→FcString001 整条链静默跳过（候选缺 14 个 ShapeString 面 +
+        // Cut007 实体，真值 5 根变 4 根）。
+        if (emptyShapeAssets?.has(name)) return 'none';
         if (carrierTypes.has(o.type)) {
           if (o.type === 'PartDesign::Body') return 'solid';
           if (o.type === 'App::Link') {

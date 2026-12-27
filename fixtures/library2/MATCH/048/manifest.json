@@ -1,0 +1,27 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.faijs",
+      "label": "048"
+    },
+    {
+      "id": "Body",
+      "entry": "model/Body.faijs",
+      "label": "Body"
+    },
+    {
+      "id": "Body001",
+      "entry": "model/Body001.faijs",
+      "label": "Body001"
+    }
+  ],
+  "source": {
+    "file": "048.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  },
+  "modelKind": "solid"
+}

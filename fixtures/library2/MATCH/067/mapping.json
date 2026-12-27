@@ -1,0 +1,168 @@
+{
+  "objects": [
+    {
+      "name": "Cone",
+      "type": "Part::Cone",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape.brp",
+        "sha256": "d2ca971e1e30ecb55500d043416be87b26585dca21568d21a3d40a0b805d30d2",
+        "l1Attempt": "Part::Cone has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Extrude",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Array",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset: draft-array-frozen",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape2.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape2.brp",
+        "sha256": "808218e26d6045eb746da4fef2018eea0330b91fcc7f97aaa8f039ca8ea76f99",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset: draft-array-frozen)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cut",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Fillet",
+      "type": "Part::Fillet",
+      "disposition": "translated",
+      "reason": "shape-asset: fillet-non-partdesign-base:Part::Cut fallback",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape5.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape5.brp",
+        "sha256": "549e7efc626f39a8af53e6fcf22b8394a2a3bd31f04f211088ca0d497f33d6d7",
+        "l1Attempt": "Part::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-non-partdesign-base:Part::Cut fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Fillet001",
+      "type": "Part::Fillet",
+      "disposition": "translated",
+      "reason": "shape-asset: fillet-non-partdesign-base:Part::Fillet fallback",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape6.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape6.brp",
+        "sha256": "7bd52e4ff7417296a706af933b85f665a64440860213ac22561d3a9f0fca3d0b",
+        "l1Attempt": "Part::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-non-partdesign-base:Part::Fillet fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Fillet002",
+      "type": "Part::Fillet",
+      "disposition": "translated",
+      "reason": "shape-asset: fillet-non-partdesign-base:Part::Fillet fallback",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape7.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape7.brp",
+        "sha256": "9d34de7865b960e082c55a7c95c0c1620fb8b60afaf6b1cb78bc6d1c118f67b1",
+        "l1Attempt": "Part::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-non-partdesign-base:Part::Fillet fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Thickness",
+      "type": "Part::Thickness",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape8.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape8.brp",
+        "sha256": "478bb3e27c27295ee58abdc2356f603f78c4da202ae198de309104118279169f",
+        "l1Attempt": "Part::Thickness has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Fillet003",
+      "type": "Part::Fillet",
+      "disposition": "translated",
+      "reason": "shape-asset: fillet-non-partdesign-base:Part::Thickness fallback",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape9.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape9.brp",
+        "sha256": "aa658a155276a0e3f03d0f5e2061e7533d320f27ed7e8a8db0112e61b0b7871d",
+        "l1Attempt": "Part::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-non-partdesign-base:Part::Thickness fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    }
+  ]
+}

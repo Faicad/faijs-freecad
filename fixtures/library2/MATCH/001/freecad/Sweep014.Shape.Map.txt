@@ -1,0 +1,97 @@
+BeginElementMap v1
+213 PostfixCount 26
+Edge
+Face
+Vertex
+;SKT;:G2;SWP;:Hd7a:8,E
+;SKT;:G2;SWP;:Hd7a:8,E;:U2;SWP;:Hd7a:8,V
+;SKT;:G2;SWP;:Hd7a:8,E;:U;SWP;:Hd7a:7,V
+;SKT;:G;SWP;:Hd7a:7,E
+;SKT;:G;SWP;:Hd7a:7,E;:U;SWP;:Hd7a:7,V
+;SKT;:Hd7b,E;:G(g1287;SKT;K-1;:Hd7a:4,E);SWP;:Hd7b:20,F
+;SKT;:Hd7b,E;:G2(g1288;SKT;K-1;:Hd7a:4,E);SWP;:Hd7b:21,F
+;SKT;:Hd7b,E;:G3(g1289;SKT;K-1;:Hd7a:4,E);SWP;:Hd7b:21,F
+;SKT;:Hd7b,E;:G4(g1290;SKT;K-1;:Hd7a:4,E);SWP;:Hd7b:21,F
+;SKT;:Hd7b,V;:G2;SWP;:Hd7b:8,E
+;SKT;:Hd7b,V;:G2;SWP;:Hd7b:8,E;:L(g1291v1;SKT;:Hd7b,V;:G3;SWP;:Hd7b:8,E|g1291v1;SKT;:Hd7b,V;:G4;SWP;:Hd7b:8,E|g1291v1;SKT;:Hd7b,V;:G;SWP;:Hd7b:7,E);SWP;:Hd7b:79,F
+;SKT;:Hd7b,V;:G3;SWP;:Hd7b:8,E
+;SKT;:Hd7b,V;:G4;SWP;:Hd7b:8,E
+;SKT;:Hd7b,V;:G;SWP;:Hd7b:7,E
+;SKT;:Hd7b,V;D213e;:Hd7b:6,V;:G2;SWP;:Hd7b:8,E
+;SKT;:Hd7b,V;D213e;:Hd7b:6,V;:G2;SWP;:Hd7b:8,E;:L(g1291v2;SKT;:Hd7b,V;D213e;:Hd7b:6,V;:G3;SWP;:Hd7b:8,E|g1291v2;SKT;:Hd7b,V;D213e;:Hd7b:6,V;:G4;SWP;:Hd7b:8,E|g1291v2;SKT;:Hd7b,V;D213e;:Hd7b:6,V;:G;SWP;:Hd7b:7,E);SWP;:Hd7b:a9,F
+;SKT;:Hd7b,V;D213e;:Hd7b:6,V;:G3;SWP;:Hd7b:8,E
+;SKT;:Hd7b,V;D213e;:Hd7b:6,V;:G4;SWP;:Hd7b:8,E
+;SKT;:Hd7b,V;D213e;:Hd7b:6,V;:G;SWP;:Hd7b:7,E
+;SKT;:Hd7b,E;:G(g1287;SKT;K-2;:Hd7a:4,E);SWP;:Hd7b:20,F
+;SKT;:Hd7b,E;:G2(g1288;SKT;K-2;:Hd7a:4,E);SWP;:Hd7b:21,F
+;SKT;:Hd7b,E;:G3(g1289;SKT;K-2;:Hd7a:4,E);SWP;:Hd7b:21,F
+;SKT;:Hd7b,E;:G4(g1290;SKT;K-2;:Hd7a:4,E);SWP;:Hd7b:21,F
+
+MapCount 1
+
+ElementMap 1 213 3
+
+Edge
+
+ChildCount 0
+
+NameCount 21
+0
+;g1287v1.7 0
+;g1291v1.11 0
+;g1287v2.7 0
+;g1291v2.11 0
+;g1291v1.d 0
+;g1288v2.7 0
+;g1291v2.d 0
+;g1291v1.f 0
+;g1289v2.7 0
+;g1291v2.f 0
+;g1291v1.10 0
+;g1291v2.10 0
+;g1287v1.4 0
+;g1287v2.4 0
+;g1291v2.16 0
+;g1288v2.4 0
+;g1291v2.12 0
+;g1289v2.4 0
+;g1291v2.14 0
+;g1291v2.15 0
+
+Face
+
+ChildCount 0
+
+NameCount 11
+0
+;g1291.9 0
+;g1291.a 0
+;g1291.b 0
+;g1291.c 0
+;g1292.17 0
+;g1292.18 0
+;g1292.19 0
+;g1292.1a 0
+;g1291v1.e 0
+;g1291v2.13 0
+
+Vertex
+
+ChildCount 0
+
+NameCount 13
+0
+;g1287v1.8 0
+;g1287v1.6 0
+;g1287v2.8 0
+;g1287v2.6 0
+;g1288v2.8 0
+;g1288v2.6 0
+;g1289v2.8 0
+;g1289v2.6 0
+;g1287v1.5 0
+;g1287v2.5 0
+;g1288v2.5 0
+;g1289v2.5 0
+
+EndMap

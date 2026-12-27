@@ -1,0 +1,30 @@
+BeginElementMap v1
+225 PostfixCount 2
+Edge
+Vertex
+
+MapCount 1
+
+ElementMap 1 225 2
+
+Edge
+
+ChildCount 4
+1 0 45 0 0 ;:H,E;:H:5,E 0
+1 45 18 0 0 ;:C1;:H:4,E;:H:b,E 0
+1 63 3 0 0 ;:C2;:H:4,E;:H:b,E 0
+1 66 8 0 0 ;:C3;:H:4,E;:H:b,E 0
+
+NameCount 0
+
+Vertex
+
+ChildCount 4
+1 0 85 0 0 ;:H,V;:H:5,V 0
+1 85 32 0 0 ;:C1;:H:4,V;:H:b,V 0
+1 117 6 0 0 ;:C2;:H:4,V;:H:b,V 0
+1 123 16 0 0 ;:C3;:H:4,V;:H:b,V 0
+
+NameCount 0
+
+EndMap

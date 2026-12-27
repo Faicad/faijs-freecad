@@ -1,0 +1,96 @@
+BeginElementMap v1
+174 PostfixCount 13
+Edge
+Face
+Vertex
+;:Hd78,V
+;:G;XTR;:Hd78:7,F
+;FAC;:Hd78:4,F
+;:G0;XTR;:Hd78:8,F
+;:U;XTR;:Hd78:7,E
+;:G;XTR;:Hd78:7,E
+;:U;XTR;:Hd78:7,V
+;:Hd78,E
+;:Hd78,V;:Hd57,V
+;:U;XTR;:Hd78:7,V;:Hd57,V
+
+MapCount 2
+
+ElementMap 1 175 3
+
+Edge
+
+ChildCount 0
+
+NameCount 7
+0
+$#3e9.9 0
+$#b:504.b 0
+$#323:504.8.b.31c 0
+$#3ea.9 0
+$#b:503.b 0
+$#323:503.8.b.31c 0
+
+Face
+
+ChildCount 0
+
+NameCount 7
+0
+$#31c:504.5.b 0
+$#31c:504.6.b 0
+$#321:504.7.b.31c 0
+$#31c:503.5.b 0
+$#31c:503.6.b 0
+$#321:503.7.b.31c 0
+
+Vertex
+
+ChildCount 0
+
+NameCount 5
+0
+$#31a.4 0
+$#3ec:504.a.b.31c.323 0
+$#319.4 0
+$#3ec:503.a.b.31c.323 0
+
+EndMap
+
+ElementMap 2 174 3
+
+Edge
+
+ChildCount 4
+1 0 6 3415 1 ;:Hd57,E 0
+1 6 8 3392 0 ;:Hd40,E 0
+1 14 65 3419 0 ;:Hd5b,E 0
+1 79 14 3420 0 ;:Hd5c,E 0
+
+NameCount 0
+
+Face
+
+ChildCount 4
+1 0 6 3415 1 ;:Hd57,F 0
+1 6 5 3392 0 ;:Hd40,F 0
+1 11 31 3419 0 ;:Hd5b,F 0
+1 42 10 3420 0 ;:Hd5c,F 0
+
+NameCount 0
+
+Vertex
+
+ChildCount 3
+1 4 5 3392 0 ;:Hd40,V 0
+1 9 32 3419 0 ;:Hd5b,V 0
+1 41 8 3420 0 ;:Hd5c,V 0
+
+NameCount 5
+0
+$#31a.c 0
+$#3ec:504.d.b.31c.323 0
+$#319.c 0
+$#3ec:503.d.b.31c.323 0
+
+EndMap

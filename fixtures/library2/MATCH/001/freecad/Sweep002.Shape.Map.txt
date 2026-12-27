@@ -1,0 +1,115 @@
+BeginElementMap v1
+35 PostfixCount 28
+Edge
+Face
+Vertex
+;SKT;:G(g1111;SKT;K-1;:Ha35:4,E);SWP;:Ha34:20,F
+;SKT;:G2(g1112;SKT;K-1;:Ha35:4,E);SWP;:Ha34:21,F
+;SKT;:G3(g1113;SKT;K-1;:Ha35:4,E);SWP;:Ha34:21,F
+;SKT;:G2;SWP;:Ha34:8,E
+;SKT;:G2;SWP;:Ha34:8,E;:U2;SWP;:Ha34:8,V
+;SKT;:G2;SWP;:Ha34:8,E;:U;SWP;:Ha34:7,V
+;SKT;:G3;SWP;:Ha34:8,E
+;SKT;:G3;SWP;:Ha34:8,E;:U2;SWP;:Ha34:8,V
+;SKT;:G;SWP;:Ha34:7,E
+;SKT;:G;SWP;:Ha34:7,E;:U;SWP;:Ha34:7,V
+;SKT;:G(g1111;SKT;K-2;:Ha35:4,E);SWP;:Ha34:20,F
+;SKT;:G2(g1112;SKT;K-2;:Ha35:4,E);SWP;:Ha34:21,F
+;SKT;:G3(g1113;SKT;K-2;:Ha35:4,E);SWP;:Ha34:21,F
+;SKT;:G(g1111;SKT;K-3;:Ha35:4,E);SWP;:Ha34:20,F
+;SKT;:G2(g1112;SKT;K-3;:Ha35:4,E);SWP;:Ha34:21,F
+;SKT;:G3(g1113;SKT;K-3;:Ha35:4,E);SWP;:Ha34:21,F
+;SKT;:G(g1111;SKT;K-4;:Ha35:4,E);SWP;:Ha34:20,F
+;SKT;:G2(g1112;SKT;K-4;:Ha35:4,E);SWP;:Ha34:21,F
+;SKT;:G3(g1113;SKT;K-4;:Ha35:4,E);SWP;:Ha34:21,F
+;SKT;:G2;SWP;:Ha35:8,E
+;SKT;:G2;SWP;:Ha35:8,E;:L(g1111v1;SKT;:G3;SWP;:Ha35:8,E|g1111v1;SKT;:G4;SWP;:Ha35:8,E|g1111v1;SKT;:G;SWP;:Ha35:7,E);SWP;:Ha35:61,F
+;SKT;:G3;SWP;:Ha35:8,E
+;SKT;:G4;SWP;:Ha35:8,E
+;SKT;:G;SWP;:Ha35:7,E
+;SKT;:G2;SWP;:Ha35:8,E;:L(g1113v2;SKT;:G3;SWP;:Ha35:8,E|g1113v2;SKT;:G4;SWP;:Ha35:8,E|g1113v2;SKT;:G;SWP;:Ha35:7,E);SWP;:Ha35:61,F
+
+MapCount 1
+
+ElementMap 1 35 3
+
+Edge
+
+ChildCount 0
+
+NameCount 29
+0
+;g1107v1.c 0
+;g1111v1.1b 0
+;g1107v2.c 0
+;g1111v2.1b 0
+;g1111v1.17 0
+;g1108v2.c 0
+;g1111v2.17 0
+;g1111v1.19 0
+;g1109v2.c 0
+;g1111v2.19 0
+;g1111v1.1a 0
+;g1111v2.1a 0
+;g1107v1.7 0
+;g1107v2.7 0
+;g1112v2.1b 0
+;g1108v2.7 0
+;g1112v2.17 0
+;g1109v2.7 0
+;g1112v2.19 0
+;g1112v2.1a 0
+;g1107v1.a 0
+;g1107v2.a 0
+;g1113v2.1b 0
+;g1108v2.a 0
+;g1113v2.17 0
+;g1109v2.a 0
+;g1113v2.19 0
+;g1113v2.1a 0
+
+Face
+
+ChildCount 0
+
+NameCount 15
+0
+;g1107.4 0
+;g1108.e 0
+;g1109.11 0
+;g1110.14 0
+;g1107.5 0
+;g1108.f 0
+;g1109.12 0
+;g1110.15 0
+;g1107.6 0
+;g1108.10 0
+;g1109.13 0
+;g1110.16 0
+;g1111v1.18 0
+;g1113v2.1c 0
+
+Vertex
+
+ChildCount 0
+
+NameCount 17
+0
+;g1107v1.d 0
+;g1107v1.9 0
+;g1107v2.d 0
+;g1107v2.9 0
+;g1108v2.d 0
+;g1108v2.9 0
+;g1109v2.d 0
+;g1109v2.9 0
+;g1107v1.8 0
+;g1107v2.8 0
+;g1108v2.8 0
+;g1109v2.8 0
+;g1107v1.b 0
+;g1107v2.b 0
+;g1108v2.b 0
+;g1109v2.b 0
+
+EndMap

@@ -1,0 +1,48 @@
+BeginElementMap v1
+127 PostfixCount 11
+Edge
+Face
+Vertex
+;SKT;:Hbd0,E
+;SKT;:Hbd0,E;:G;XTR;:Hbd0:7,F
+;SKT;:Hbd0,E;:G;XTR;:Hbd0:7,F;:U;XTR;:Hbd0:7,E
+;SKT;:Hbd0,E;:G;XTR;:Hbd0:7,F;:U;XTR;:Hbd0:7,E;:U;XTR;:Hbd0:7,V
+;SKT;:Hbd0,E;FAC;:Hbd0:4,F
+;SKT;:Hbd0,E;FAC;:Hbd0:4,F;:G0;XTR;:Hbd0:8,F
+;SKT;:Hbd0,V
+;SKT;:Hbd0,V;:G;XTR;:Hbd0:7,E
+
+MapCount 1
+
+ElementMap 1 127 3
+
+Edge
+
+ChildCount 0
+
+NameCount 4
+0
+;g1227v1.b 0
+;g1227.4 0
+;g1227.6 0
+
+Face
+
+ChildCount 0
+
+NameCount 4
+0
+;g1227.5 0
+;g1227.8 0
+;g1227.9 0
+
+Vertex
+
+ChildCount 0
+
+NameCount 3
+0
+;g1227v1.a 0
+;g1227.7 0
+
+EndMap

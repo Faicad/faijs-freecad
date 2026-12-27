@@ -1,0 +1,28 @@
+BeginElementMap v1
+55 PostfixCount 4
+Edge
+Vertex
+;:Hcb9,E
+;:Hcb9,V
+
+MapCount 1
+
+ElementMap 1 55 2
+
+Edge
+
+ChildCount 0
+
+NameCount 2
+0
+$#a:3c3.3 0
+
+Vertex
+
+ChildCount 0
+
+NameCount 2
+0
+$#f0.4 0
+
+EndMap

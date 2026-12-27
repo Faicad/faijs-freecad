@@ -1,0 +1,48 @@
+BeginElementMap v1
+58 PostfixCount 11
+Edge
+Face
+Vertex
+;:Hcb2,V
+;:G;XTR;:Hcb2:7,E
+;:U;XTR;:Hcb2:7,V
+;:Hcb2,E
+;:G;XTR;:Hcb2:7,F
+;FAC;:Hcb2:4,F
+;:G0;XTR;:Hcb2:8,F
+;:U;XTR;:Hcb2:7,E
+
+MapCount 1
+
+ElementMap 1 58 3
+
+Edge
+
+ChildCount 0
+
+NameCount 4
+0
+$#13c.5 0
+$#f4:3c3.7 0
+$#fc:3c3.b 0
+
+Face
+
+ChildCount 0
+
+NameCount 4
+0
+$#f6:3c3.8 0
+$#f6:3c3.9 0
+$#fa:3c3.a 0
+
+Vertex
+
+ChildCount 0
+
+NameCount 3
+0
+$#13b.4 0
+$#13e:3c3.6 0
+
+EndMap

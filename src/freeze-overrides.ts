@@ -70,6 +70,58 @@ const FROZEN_CALL_OVERRIDES: Readonly<Record<string, readonly FrozenCallOverride
       reason: 'cross-kernel PolarPattern/Pocket boolean drift (23 vs 21 faces); freeze Body saved Shape',
     },
   ],
+  // 048: no freeze entry — source defect on the truth side. The saved
+  // Body001.Shape (PartShape1.brp) is corrupt: isValid False, 2 faces with
+  // BoundBox x=1e100, 583 edges, and occt-wasm import throws
+  // `BRepAdaptor_Curve::No geometry`. The parametric candidate matches the
+  // valid truth: candidate STEP vs truth STEP (FreeCAD exportStep sanitizes
+  // the corrupt BREP) is MATCH 9.23e-11 with 2 solids / 200 faces / 572 edges
+  // equal; truth STEP vs truth BRP itself is NEAR 8.43e-4.
+  //
+  // 073（2026-12-27）: no freeze entry — kernel capability gap. The document's
+  // two draft-array assets hold 759/704 disjoint cylinders (1463 solids total)
+  // and `cad.union(Array001, Array)` does not terminate (>40 min); the
+  // terminal Cut001.Shape (PartShape14.brp, 1 solid / 1478 faces / 4421 edges)
+  // cannot be imported either: a single `cad.import_brep(PartShape14)` fails
+  // with `E_OUT_OF_MEMORY: meshShape: out of memory: the WebAssembly memory
+  // could not grow`. No parametric or L3′ path fits occt-wasm 5.29 memory.
+  //
+  // 059（2026-12-27）：两个 `Part::Cut` 链在 occt-wasm 5.29 的 BOP 上失控——
+  //   Cut004 = subtract(Fillet002 (PartShape65, 5 面带合并顶面), Array002)：
+  //     隔离复测 >10 分钟不返回，整模型 regen 42 分钟后导出 5 个畸形大体
+  //     （bbox ±106 / z0..211，体积 2710→1292 等），truth Grupo 为
+  //     2710.249(Revolution) + 2563.780(Cut004) + 2471.247(Cut005)；
+  //   Cut009 = subtract(subtract(Fillet005 (PartShape85), Array005), Fusion)：
+  //     Cut008 隔离正常 1758.645，再减 16-solid Fusion(PartShape140) >4 分钟
+  //     不返回；truth Cut009 为 1716.465（474 面）。
+  // 两处均为 OCCT 布尔与 occt-wasm 的暴走/失真，冻结为源档保存 Shape；
+  // 其余参数化链保留（Revolve 2710.249 / Cut 2430.580 / Cut007 2432.496
+  // 隔离复测均与真值一致）。
+  '059': [
+    {
+      out: 'Cut004', asset: 'PartShape70', source: 'Cut004',
+      reason: 'occt-wasm subtract hangs/garbles on Fillet002 5-face snapshot minus Array002; freeze saved Shape (truth 2563.78, 9 faces)',
+    },
+    {
+      out: 'Cut009', asset: 'PartShape141', source: 'Cut009',
+      reason: 'occt-wasm subtract(Cut008, 16-solid Fusion) does not return; freeze saved Shape (truth 1716.46, 474 faces)',
+    },
+  ],
+  // 074（2026-12-27）：truth 根 Fusion001（Part::MultiFuse，源档保存 Shape
+  // PartShape24.brp）与参数化 `union(Sweep, Revolve, Thickness)` 拓扑全等
+  // （1 solid/1114 faces/2483 edges/bbox 逐位一致）但体积 27430.214 vs
+  // 27361.190（-0.2516%）、面积 -3.1e-5、vertices 1414/1413：冻结资产
+  // Sweep/Thickness 与螺旋 Revolve 的跨内核融合差（螺旋小螺纹区）。冻结
+  // 终态为源档保存 Shape，L3′ 导入与 truth 同源：候选 BREP vs 真值 BREP
+  // MATCH worst=0（1 solid/1114 faces/2483 edges 全等）；候选 STEP vs 真值
+  // STEP MATCH 2.85e-7，而真值自身 STEP vs 真值 BREP 也 MISMATCH 2.52e-3
+  //（FreeCAD exportStep 对螺旋 B-spline 面非恒等）。
+  '074': [
+    {
+      out: 'Fusion001', asset: 'PartShape24', source: 'Fusion001',
+      reason: 'cross-kernel MultiFuse volume drift -0.2516% (27361.19 vs 27430.21) with identical 1114f/2483e topology; freeze terminal saved Shape (candidate BREP vs truth BREP MATCH worst=0)',
+    },
+  ],
 };
 
 /**

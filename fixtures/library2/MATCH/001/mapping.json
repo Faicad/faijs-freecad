@@ -1,0 +1,3647 @@
+{
+  "objects": [
+    {
+      "name": "Sketch022",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 2
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch029",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sweep001",
+      "type": "Part::Sweep",
+      "disposition": "translated",
+      "reason": "shape-asset: sweep-nonreplay-input",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Sweep001.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Sweep001.Shape.brp",
+        "sha256": "f20b4386451f7434bd20fc31744a133dd0cf3818077642cc72eaf227f14bb6eb",
+        "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch030",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude039019",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch031",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 2.842170943040401e-14,
+          "loopCount": 2
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude039020",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude039021",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch033",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude039022",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Section",
+      "type": "App::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Section.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Section.Shape.brp",
+        "sha256": "519c352f63a869e0026b1e38bfae95160b4d9a0e219fa54ce3a81c6a24761c3a",
+        "l1Attempt": "App::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Section001",
+      "type": "App::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Section001.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Section001.Shape.brp",
+        "sha256": "fbba2d92536ed6948b579f64bb991e42bb6c5eadd345f223111cd513608b27b2",
+        "l1Attempt": "App::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Section002",
+      "type": "App::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Section002.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Section002.Shape.brp",
+        "sha256": "b68e380763db1cd67a98bdc07eb44501de64b876281a9b77c50b54f21a77da49",
+        "l1Attempt": "App::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Section003",
+      "type": "App::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Section003.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Section003.Shape.brp",
+        "sha256": "dcd32409442d78285856771d7e9f44ce40046c14f5ba1f684cf51db890d86f68",
+        "l1Attempt": "App::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Section004",
+      "type": "App::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Section004.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Section004.Shape.brp",
+        "sha256": "f5ad28652272d04e65f7e36b12095fa115db56b3640d58cc81e2f7976f235c5e",
+        "l1Attempt": "App::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Section005",
+      "type": "App::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Section005.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Section005.Shape.brp",
+        "sha256": "e4c5304d2890eff2c7a5dc318bf46a6a9274fdb7c043188ce39051fccef439cb",
+        "l1Attempt": "App::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Group002",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Sketch037",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "PathArray",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray.Shape.brp",
+        "sha256": "d580fee4ef8c0a64e32a638620c5352300b710f272f12cf238acc84c62799aa6",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Group224",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group229",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group230",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "MaterialContainer",
+      "type": "App::DocumentObjectGroupPython",
+      "disposition": "python-baked",
+      "reason": "python-opaque",
+      "artifacts": []
+    },
+    {
+      "name": "Spreadsheet003",
+      "type": "Spreadsheet::Sheet",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Extrude039222",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude039223",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Fusion003",
+      "type": "Part::MultiFuse",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch007",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch039",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude039439",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch228",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 1.1102230246251565e-16,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch229",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch230",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sweep003",
+      "type": "Part::Sweep",
+      "disposition": "translated",
+      "reason": "shape-asset: sweep-nonreplay-input",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Sweep003.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Sweep003.Shape.brp",
+        "sha256": "f46666876e32135ef49d7a7cb4fcd4584561ccb1381287da9493eee6037a354d",
+        "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Group284",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Group285",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group286",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143339",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "PathArray011",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray011.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray011.Shape.brp",
+        "sha256": "4a6069bc7f0ecf3988142f3e5aa2ba97e448c9b02957b27c299ccef21e78e0b3",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch234",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143340",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch235",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch236",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "PathArray012",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray012.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray012.Shape.brp",
+        "sha256": "a0f86a8526275078ecce2b41283a3a54d728e279893d95966b5676e527bc7a2f",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch035",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch036",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sweep002",
+      "type": "Part::Sweep",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude039440",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch238",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch239",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143341",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "PathArray013",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray013.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray013.Shape.brp",
+        "sha256": "217ac68c1a61f1ca0aab1bd6fa32cca5259fdc842e259dfb888965c0fb473d90",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "PathArray016",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray016.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray016.Shape.brp",
+        "sha256": "3dcdad219bc639e94c0674f5a396fce504652ddcbf82d23445273bf9328f44c5",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "PathArray017",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray017.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray017.Shape.brp",
+        "sha256": "48660fd504391521092aca1e2565b6df3299f816f1ff30489882ff431d3ae49a",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch240",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Clone2D001",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(1 closed, 0 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Clone2D002",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(0 closed, 1 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Sweep",
+      "type": "Part::Sweep",
+      "disposition": "translated",
+      "reason": "shape-asset: sweep-nonreplay-input",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Sweep.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Sweep.Shape.brp",
+        "sha256": "7c504d29bf7e4bf9b99695a3299cda393d65a7142d058b249930325c495a9c8d",
+        "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Clone2D003",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(1 closed, 0 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Clone2D004",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(0 closed, 1 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Sweep005",
+      "type": "Part::Sweep",
+      "disposition": "translated",
+      "reason": "shape-asset: sweep-nonreplay-input",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Sweep005.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Sweep005.Shape.brp",
+        "sha256": "f52236cf4021ef779fb42a5337f4a0f054f93139025daed0f3959f8b06a65021",
+        "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "PathArray022",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray022.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray022.Shape.brp",
+        "sha256": "6c18a5cd7b7c799d787a06643b653ef5a9c56359dead1585bc2b10274efd5960",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "PathArray024",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray024.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray024.Shape.brp",
+        "sha256": "1c444e13b9845fa19136e5e777b3010667734c1c93b5d6e530849c39e810419e",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "PathArray025",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray025.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray025.Shape.brp",
+        "sha256": "473e6610369c60c1e7761cca21f03bb24fd831e46fbe4ea7bbdd24b9c25d0a27",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Clone2D005",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(1 closed, 0 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Extrude084143342",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "PathArray029",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray029.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray029.Shape.brp",
+        "sha256": "594bc9c77509dfe21723db54dfbd456a1ee688538873fadb9ecc0f3bb95616db",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Clone2D006",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(1 closed, 0 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Extrude084143343",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "PathArray031",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray031.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray031.Shape.brp",
+        "sha256": "920a9ff259b4327c37501ca036c07b65ab535e2f500dc70b6053d078016129b3",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "PathArray032",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray032.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray032.Shape.brp",
+        "sha256": "58dd275eedfa3bd5344aff1a256b776176cd78617e1a5b1a1ba6c72ed4e6a21f",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Clone2D008",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(1 closed, 0 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Extrude084143347",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143348",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143349",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Fusion005",
+      "type": "Part::MultiFuse",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch251",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch252",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Clone2D009",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(1 closed, 0 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Extrude084143350",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143351",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143352",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Fusion006",
+      "type": "Part::MultiFuse",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch253",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch254",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "PathArray037",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray037.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray037.Shape.brp",
+        "sha256": "33a51a831294f5a0330a338f62f29f3878ae9f458ea8ea8ffe2063d157b9c19a",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Group287",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "PathArray038",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray038.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray038.Shape.brp",
+        "sha256": "a37f20a60ed03d89f03177c46c75cd9bfff82fe2222544653fa2cec7c02639b7",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Group288",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group289",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group290",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group291",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Sketch255",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch256",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 2
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143353",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Compound",
+      "type": "Part::Compound",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Compound001",
+      "type": "Part::Compound",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143354",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143355",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Loft",
+      "type": "Part::Loft",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Loft001",
+      "type": "Part::Loft",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Loft002",
+      "type": "Part::Loft",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Loft003",
+      "type": "Part::Loft",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch257",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 2.5579538487363607e-13,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch258",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 5.684341886080802e-14,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch259",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 2
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch260",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 5.115907697472721e-13,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch261",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 5.684341886080802e-14,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch262",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch263",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch264",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch265",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch266",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 5.684341886080802e-14,
+          "loopCount": 2
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Group292",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Group248",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Group249",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group250",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group251",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group252",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Text_document002",
+      "type": "App::TextDocument",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Text_document003",
+      "type": "App::TextDocument",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "PathArray039",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray039.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray039.Shape.brp",
+        "sha256": "dbf073dcbcfa58e8b4c6d51e683d658fe316c70ce4f4be1d66ca6b7d7e2e8cad",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch267",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch268",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Group",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "translated",
+      "reason": "group-container",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Group293",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group294",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Clone2D010",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(0 closed, 1 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Clone2D011",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(1 closed, 0 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Sweep006",
+      "type": "Part::Sweep",
+      "disposition": "translated",
+      "reason": "shape-asset: sweep-nonreplay-input",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Sweep006.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Sweep006.Shape.brp",
+        "sha256": "1c4197950579eddf85dd372f4edc9ddf2727106a49a617006f8c6e344cd09c02",
+        "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch248",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Group296",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group297",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group298",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Clone2D014",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(1 closed, 0 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Extrude084143356",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143357",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143358",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Fusion007",
+      "type": "Part::MultiFuse",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch269",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch270",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch271",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Group299",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Extrude084143359",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch272",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 1.1102230246251565e-16,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Group300",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group301",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Extrude",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Clone2D",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(1 closed, 0 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Extrude084143360",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cut",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "shape-asset: cut-over-frozen-sweep",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Cut.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Cut.Shape.brp",
+        "sha256": "40a613231e1a01581de57af00302df4a1de4bee93aa2727b9e20e2240b91701e",
+        "l1Attempt": "Part::Cut has no structural parameterisation path in this converter (reason: shape-asset: cut-over-frozen-sweep)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch1245",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1246",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Compound004",
+      "type": "Part::Compound",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "PathArray041",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray041.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray041.Shape.brp",
+        "sha256": "f66729476398724acef54b73134d9e4bcc4eda6c41b6309c9f99e9e2bab57289",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Clone2D015",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(1 closed, 0 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Extrude084143361",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143362",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143363",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Fusion008",
+      "type": "Part::MultiFuse",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1248",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1249",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Compound005",
+      "type": "Part::Compound",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "PathArray043",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray043.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray043.Shape.brp",
+        "sha256": "17b22236cb677afd0f3b222d912dfca7d68bfbd046e4afb9f167a8ec842e9c3c",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Clone2D016",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(1 closed, 0 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Clone2D017",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(0 closed, 1 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Sweep008",
+      "type": "Part::Sweep",
+      "disposition": "translated",
+      "reason": "shape-asset: sweep-nonreplay-input",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Sweep008.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Sweep008.Shape.brp",
+        "sha256": "6799d46b20502f402c0d819108612931a5bcba5121f0b4724f9a9c61d375b9a1",
+        "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Compound006",
+      "type": "Part::Compound",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "PathArray045",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray045.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray045.Shape.brp",
+        "sha256": "798a143a62d3a6b78cd6be1daa4711e9f688bce5b21f5bb60439117b7a970810",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Clone2D018",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(1 closed, 0 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    },
+    {
+      "name": "Extrude084143364",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Chamfer007",
+      "type": "Part::Chamfer",
+      "disposition": "translated",
+      "reason": "shape-asset: chamfer-non-partdesign-base:Part::Cut fallback",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Chamfer007.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Chamfer007.Shape.brp",
+        "sha256": "a866b4884e6659966472aeb48a5dfa823ca43b1239826343cc68e3a76834fe1d",
+        "l1Attempt": "Part::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-non-partdesign-base:Part::Cut fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Chamfer008",
+      "type": "Part::Chamfer",
+      "disposition": "translated",
+      "reason": "shape-asset: chamfer-non-partdesign-base:Part::Extrusion fallback",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Chamfer008.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Chamfer008.Shape.brp",
+        "sha256": "ead4957541f683765530ef25a6ba274909bc6fd2ebc21451a53962fadbc64964",
+        "l1Attempt": "Part::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-non-partdesign-base:Part::Extrusion fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Compound012014007",
+      "type": "Part::Compound",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cut048043",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cut048044",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cut048045",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cut048046",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cut048050",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cylinder",
+      "type": "Part::Cylinder",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Cylinder009",
+      "type": "Part::Cylinder",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143366",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143330",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143331",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143333",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143334",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143335",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Extrude084143336",
+      "type": "Part::Extrusion",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Fillet007",
+      "type": "Part::Fillet",
+      "disposition": "translated",
+      "reason": "shape-asset: fillet-non-partdesign-base:Part::Sweep fallback",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Fillet007.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Fillet007.Shape.brp",
+        "sha256": "df75304034e3d8c55db125aab7aaf6bfcf25890f68558733e3865717b0893be6",
+        "l1Attempt": "Part::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-non-partdesign-base:Part::Sweep fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Fillet008",
+      "type": "Part::Fillet",
+      "disposition": "translated",
+      "reason": "shape-asset: fillet-non-partdesign-base:Part::Extrusion fallback",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Fillet008.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Fillet008.Shape.brp",
+        "sha256": "dd2555bb71208ebed4aa5f7eb1e970bdc647004097fc9285fbed1730c5c381f5",
+        "l1Attempt": "Part::Fillet has no structural parameterisation path in this converter (reason: shape-asset: fillet-non-partdesign-base:Part::Extrusion fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Fusion015",
+      "type": "Part::MultiFuse",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Fusion016",
+      "type": "Part::MultiFuse",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Fusion017",
+      "type": "Part::MultiFuse",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Fusion018",
+      "type": "Part::MultiFuse",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "PathArray048",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray048.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray048.Shape.brp",
+        "sha256": "b52a8ba9e09c1724ff5acf05f46ae285658004ad92111bd112ca17580304d3bd",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "PathArray049",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray049.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray049.Shape.brp",
+        "sha256": "20c2412f7546952d74edb0674af32dafcad16a1b2c6a755557199627b86bc7c2",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "PathArray050",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray050.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray050.Shape.brp",
+        "sha256": "953b6d597feda1749e2a2090c1b717e29190f32e24de4333df8a1f487dfbcf1c",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "PathArray014",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PathArray014.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PathArray014.Shape.brp",
+        "sha256": "51f533dd6473a8216ae86713f96255f268f126019862298007f288d6a8347633",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Revolve",
+      "type": "Part::Revolution",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Revolve010",
+      "type": "Part::Revolution",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Revolve011",
+      "type": "Part::Revolution",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1218",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 7.105427357601002e-15,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1220",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1221",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1235",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1236",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 7.105427357601002e-15,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1237",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 2
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1238",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 2
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1239",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1240",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 0
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1241",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 2
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1242",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sphere025",
+      "type": "Part::Sphere",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sphere026",
+      "type": "Part::Sphere",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sphere027",
+      "type": "Part::Sphere",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sphere028",
+      "type": "Part::Sphere",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sweep014",
+      "type": "Part::Sweep",
+      "disposition": "translated",
+      "reason": "shape-asset: sweep-nonreplay-input",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Sweep014.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Sweep014.Shape.brp",
+        "sha256": "5e44cc60b57b609054dc8ab54fa3aee707c3347a953fce55be7ed96be63ba65d",
+        "l1Attempt": "Part::Sweep has no structural parameterisation path in this converter (reason: shape-asset: sweep-nonreplay-input)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch1250",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1219",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 7.105427357601002e-15,
+          "loopCount": 2
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "VarSet",
+      "type": "App::VarSet",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Sketch246",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch247",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Sketch1247",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Clone",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Clone.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Clone.Shape.brp",
+        "sha256": "0386e597a5e624dd64a81b3d87403ffee3e168b0dadeab99375f18e03c68e504",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Clone001",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Clone001.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Clone001.Shape.brp",
+        "sha256": "b80b16ac2bae3f3e39d912ef89817ee64a21b46764265c9c5f5258dc64179e8a",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Clone002",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Clone002.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Clone002.Shape.brp",
+        "sha256": "2ec05b5dbf58baa73bc5c9feecdfea76914f9dd0098a325c8766225d31677af0",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Material047",
+      "type": "App::MaterialObjectPython",
+      "disposition": "python-baked",
+      "reason": "python-opaque",
+      "artifacts": []
+    },
+    {
+      "name": "Material048",
+      "type": "App::MaterialObjectPython",
+      "disposition": "python-baked",
+      "reason": "python-opaque",
+      "artifacts": []
+    },
+    {
+      "name": "Material049",
+      "type": "App::MaterialObjectPython",
+      "disposition": "python-baked",
+      "reason": "python-opaque",
+      "artifacts": []
+    },
+    {
+      "name": "Material050",
+      "type": "App::MaterialObjectPython",
+      "disposition": "python-baked",
+      "reason": "python-opaque",
+      "artifacts": []
+    },
+    {
+      "name": "Material051",
+      "type": "App::MaterialObjectPython",
+      "disposition": "python-baked",
+      "reason": "python-opaque",
+      "artifacts": []
+    },
+    {
+      "name": "Material052",
+      "type": "App::MaterialObjectPython",
+      "disposition": "python-baked",
+      "reason": "python-opaque",
+      "artifacts": []
+    },
+    {
+      "name": "Material053",
+      "type": "App::MaterialObjectPython",
+      "disposition": "python-baked",
+      "reason": "python-opaque",
+      "artifacts": []
+    },
+    {
+      "name": "Group302",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Group303",
+      "type": "App::DocumentObjectGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Material054",
+      "type": "App::MaterialObjectPython",
+      "disposition": "python-baked",
+      "reason": "python-opaque",
+      "artifacts": []
+    },
+    {
+      "name": "Shape2DView",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(3 closed, 15 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    }
+  ],
+  "params": [
+    {
+      "name": "p_Base_dimensions_B_Height",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Base_dimensions_B_Height"
+    },
+    {
+      "name": "p_Base_dimensions_B_Length",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Base_dimensions_B_Length"
+    },
+    {
+      "name": "p_Base_dimensions_B_Width",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Base_dimensions_B_Width"
+    },
+    {
+      "name": "p_Bottom_panel_B_Thickness",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Bottom_panel_B_Thickness"
+    },
+    {
+      "name": "p_Drain_B_Position_width",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Drain_B_Position_width"
+    },
+    {
+      "name": "p_Drawers_B_Number_side_drawers",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Drawers_B_Number_side_drawers"
+    },
+    {
+      "name": "p_Drawers_B_Number_superior_units",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Drawers_B_Number_superior_units"
+    },
+    {
+      "name": "p_Drawers_B_Number_vertical_drawers",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Drawers_B_Number_vertical_drawers"
+    },
+    {
+      "name": "p_Front_panels_B_Gap_between_panels",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Front_panels_B_Gap_between_panels"
+    },
+    {
+      "name": "p_Front_panels_B_Inferior_panels_height",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Front_panels_B_Inferior_panels_height"
+    },
+    {
+      "name": "p_Front_panels_B_Number_horizontal_units",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Front_panels_B_Number_horizontal_units"
+    },
+    {
+      "name": "p_Front_panels_B_Retreat",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Front_panels_B_Retreat"
+    },
+    {
+      "name": "p_Front_panels_B_Superior_additional_height",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Front_panels_B_Superior_additional_height"
+    },
+    {
+      "name": "p_Front_panels_B_Thickness",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Front_panels_B_Thickness"
+    },
+    {
+      "name": "p_Handles_B_Angle_inferior_panels",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Handles_B_Angle_inferior_panels"
+    },
+    {
+      "name": "p_Handles_B_Angle_superior_panels_drawers",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Handles_B_Angle_superior_panels_drawers"
+    },
+    {
+      "name": "p_Handles_B_Position_horizontal",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Handles_B_Position_horizontal"
+    },
+    {
+      "name": "p_Handles_B_Position_vertical_inferior_handles",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Handles_B_Position_vertical_inferior_handles"
+    },
+    {
+      "name": "p_Handles_B_Position_vertical_side_drawers",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Handles_B_Position_vertical_side_drawers"
+    },
+    {
+      "name": "p_Handles_B_Position_vertical_superior_handles",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Handles_B_Position_vertical_superior_handles"
+    },
+    {
+      "name": "p_Internal_panels_B_Distance_between_horizontal_panels",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Internal_panels_B_Distance_between_horizontal_panels"
+    },
+    {
+      "name": "p_Internal_panels_B_Distance_between_vertical_panels",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Internal_panels_B_Distance_between_vertical_panels"
+    },
+    {
+      "name": "p_Internal_panels_B_Number_horizontal_units",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Internal_panels_B_Number_horizontal_units"
+    },
+    {
+      "name": "p_Internal_panels_B_Number_vertical_units",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Internal_panels_B_Number_vertical_units"
+    },
+    {
+      "name": "p_Internal_panels_B_Position_horizontal_panels_height",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Internal_panels_B_Position_horizontal_panels_height"
+    },
+    {
+      "name": "p_Internal_panels_B_Position_vertical_panels_height",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Internal_panels_B_Position_vertical_panels_height"
+    },
+    {
+      "name": "p_Internal_panels_B_Position_vertical_panels_width",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Internal_panels_B_Position_vertical_panels_width"
+    },
+    {
+      "name": "p_Internal_panels_B_Thickness",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Internal_panels_B_Thickness"
+    },
+    {
+      "name": "p_Internal_panels_B_Vertical_panels_height",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Internal_panels_B_Vertical_panels_height"
+    },
+    {
+      "name": "p_Rear_panel_B_Thickness",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Rear_panel_B_Thickness"
+    },
+    {
+      "name": "p_Side_panels_B_Thickness",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Side_panels_B_Thickness"
+    },
+    {
+      "name": "p_Sink_B_Distance_between_sinks",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Sink_B_Distance_between_sinks"
+    },
+    {
+      "name": "p_Sink_B_Number_units",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Sink_B_Number_units"
+    },
+    {
+      "name": "p_Sink_B_Position_length",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Sink_B_Position_length"
+    },
+    {
+      "name": "p_Sink_B_Position_width",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Sink_B_Position_width"
+    },
+    {
+      "name": "p_Tap_B_Position_width",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Tap_B_Position_width"
+    },
+    {
+      "name": "p_Toe_kick_B_Height",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Toe_kick_B_Height"
+    },
+    {
+      "name": "p_Toe_kick_B_Retreat",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Toe_kick_B_Retreat"
+    },
+    {
+      "name": "p_Toe_kick_B_Thickness",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Toe_kick_B_Thickness"
+    },
+    {
+      "name": "p_Top_edges_B_Height",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Top_edges_B_Height"
+    },
+    {
+      "name": "p_Top_edges_B_Thickness",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Top_edges_B_Thickness"
+    },
+    {
+      "name": "p_Top_panel_B_Thickness",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Top_panel_B_Thickness"
+    },
+    {
+      "name": "p_Top_rear_finish_B_Height",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Top_rear_finish_B_Height"
+    },
+    {
+      "name": "p_Top_rear_finish_B_Thickness",
+      "source": "App::VarSet.Property:01-Prop_Bathroom_cabinet_sink_configurations_#_.Top_rear_finish_B_Thickness"
+    },
+    {
+      "name": "p_Sketch022_Length",
+      "source": "Sketcher::SketchObject.Constraint:Sketch022.Length"
+    },
+    {
+      "name": "p_Sketch022_Width",
+      "source": "Sketcher::SketchObject.Constraint:Sketch022.Width"
+    },
+    {
+      "name": "p_Sketch029_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch029.Thickness"
+    },
+    {
+      "name": "p_Sketch029_Height",
+      "source": "Sketcher::SketchObject.Constraint:Sketch029.Height"
+    },
+    {
+      "name": "p_Sketch030_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch030.Thickness"
+    },
+    {
+      "name": "p_Sketch030_Length",
+      "source": "Sketcher::SketchObject.Constraint:Sketch030.Length"
+    },
+    {
+      "name": "p_Sketch031_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch031.Thickness"
+    },
+    {
+      "name": "p_Sketch033_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch033.Thickness"
+    },
+    {
+      "name": "p_Sketch037_Length",
+      "source": "Sketcher::SketchObject.Constraint:Sketch037.Length"
+    },
+    {
+      "name": "p_Sketch007_Radius",
+      "source": "Sketcher::SketchObject.Constraint:Sketch007.Radius"
+    },
+    {
+      "name": "p_Sketch039_Radius",
+      "source": "Sketcher::SketchObject.Constraint:Sketch039.Radius"
+    },
+    {
+      "name": "p_Sketch228_Width",
+      "source": "Sketcher::SketchObject.Constraint:Sketch228.Width"
+    },
+    {
+      "name": "p_Sketch229_Width",
+      "source": "Sketcher::SketchObject.Constraint:Sketch229.Width"
+    },
+    {
+      "name": "p_Sketch229_Length",
+      "source": "Sketcher::SketchObject.Constraint:Sketch229.Length"
+    },
+    {
+      "name": "p_Sketch230_Diameter",
+      "source": "Sketcher::SketchObject.Constraint:Sketch230.Diameter"
+    },
+    {
+      "name": "p_Sketch235_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch235.Thickness"
+    },
+    {
+      "name": "p_Sketch236_Length",
+      "source": "Sketcher::SketchObject.Constraint:Sketch236.Length"
+    },
+    {
+      "name": "p_Sketch035_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch035.Thickness"
+    },
+    {
+      "name": "p_Sketch035_Height",
+      "source": "Sketcher::SketchObject.Constraint:Sketch035.Height"
+    },
+    {
+      "name": "p_Sketch238_Height",
+      "source": "Sketcher::SketchObject.Constraint:Sketch238.Height"
+    },
+    {
+      "name": "p_Sketch239_Height",
+      "source": "Sketcher::SketchObject.Constraint:Sketch239.Height"
+    },
+    {
+      "name": "p_Sketch240_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch240.Thickness"
+    },
+    {
+      "name": "p_Sketch240_Length",
+      "source": "Sketcher::SketchObject.Constraint:Sketch240.Length"
+    },
+    {
+      "name": "p_Sketch251_Radius",
+      "source": "Sketcher::SketchObject.Constraint:Sketch251.Radius"
+    },
+    {
+      "name": "p_Sketch252_Radius",
+      "source": "Sketcher::SketchObject.Constraint:Sketch252.Radius"
+    },
+    {
+      "name": "p_Sketch253_Radius",
+      "source": "Sketcher::SketchObject.Constraint:Sketch253.Radius"
+    },
+    {
+      "name": "p_Sketch254_Radius",
+      "source": "Sketcher::SketchObject.Constraint:Sketch254.Radius"
+    },
+    {
+      "name": "p_Sketch256_Thickness_2",
+      "source": "Sketcher::SketchObject.Constraint:Sketch256.Thickness_2"
+    },
+    {
+      "name": "p_Sketch256_Thickness_1",
+      "source": "Sketcher::SketchObject.Constraint:Sketch256.Thickness_1"
+    },
+    {
+      "name": "p_Sketch257_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch257.Thickness"
+    },
+    {
+      "name": "p_Sketch257_Distance_between_arcs",
+      "source": "Sketcher::SketchObject.Constraint:Sketch257.Distance_between_arcs"
+    },
+    {
+      "name": "p_Sketch258_Distance_between_arcs",
+      "source": "Sketcher::SketchObject.Constraint:Sketch258.Distance_between_arcs"
+    },
+    {
+      "name": "p_Sketch258_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch258.Thickness"
+    },
+    {
+      "name": "p_Sketch259_Width",
+      "source": "Sketcher::SketchObject.Constraint:Sketch259.Width"
+    },
+    {
+      "name": "p_Sketch259_Height",
+      "source": "Sketcher::SketchObject.Constraint:Sketch259.Height"
+    },
+    {
+      "name": "p_Sketch259_Height_from_floor",
+      "source": "Sketcher::SketchObject.Constraint:Sketch259.Height_from_floor"
+    },
+    {
+      "name": "p_Sketch260_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch260.Thickness"
+    },
+    {
+      "name": "p_Sketch260_Distance_between_arcs",
+      "source": "Sketcher::SketchObject.Constraint:Sketch260.Distance_between_arcs"
+    },
+    {
+      "name": "p_Sketch261_Distance_between_arcs",
+      "source": "Sketcher::SketchObject.Constraint:Sketch261.Distance_between_arcs"
+    },
+    {
+      "name": "p_Sketch261_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch261.Thickness"
+    },
+    {
+      "name": "p_Sketch262_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch262.Thickness"
+    },
+    {
+      "name": "p_Sketch262_Distance_between_arcs",
+      "source": "Sketcher::SketchObject.Constraint:Sketch262.Distance_between_arcs"
+    },
+    {
+      "name": "p_Sketch263_Distance_between_arcs",
+      "source": "Sketcher::SketchObject.Constraint:Sketch263.Distance_between_arcs"
+    },
+    {
+      "name": "p_Sketch263_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch263.Thickness"
+    },
+    {
+      "name": "p_Sketch264_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch264.Thickness"
+    },
+    {
+      "name": "p_Sketch264_Distance_between_arcs",
+      "source": "Sketcher::SketchObject.Constraint:Sketch264.Distance_between_arcs"
+    },
+    {
+      "name": "p_Sketch265_Distance_between_arcs",
+      "source": "Sketcher::SketchObject.Constraint:Sketch265.Distance_between_arcs"
+    },
+    {
+      "name": "p_Sketch265_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch265.Thickness"
+    },
+    {
+      "name": "p_Sketch266_Height",
+      "source": "Sketcher::SketchObject.Constraint:Sketch266.Height"
+    },
+    {
+      "name": "p_Sketch267_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch267.Thickness"
+    },
+    {
+      "name": "p_Sketch267_Length",
+      "source": "Sketcher::SketchObject.Constraint:Sketch267.Length"
+    },
+    {
+      "name": "p_Sketch268_Length",
+      "source": "Sketcher::SketchObject.Constraint:Sketch268.Length"
+    },
+    {
+      "name": "p_Sketch269_Radius",
+      "source": "Sketcher::SketchObject.Constraint:Sketch269.Radius"
+    },
+    {
+      "name": "p_Sketch270_Radius",
+      "source": "Sketcher::SketchObject.Constraint:Sketch270.Radius"
+    },
+    {
+      "name": "p_Sketch_Thickness",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.Thickness"
+    },
+    {
+      "name": "p_Sketch_Height",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.Height"
+    },
+    {
+      "name": "p_Sketch1245_Lenght",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1245.Lenght"
+    },
+    {
+      "name": "p_Sketch1246_Length",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1246.Length"
+    },
+    {
+      "name": "p_Sketch1248_Radius",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1248.Radius"
+    },
+    {
+      "name": "p_Sketch1249_Radius",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1249.Radius"
+    },
+    {
+      "name": "p_Sketch1221_Radius_fillet",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1221.Radius_fillet"
+    },
+    {
+      "name": "p_Sketch1221_Height",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1221.Height"
+    },
+    {
+      "name": "p_Sketch1221_Width",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1221.Width"
+    },
+    {
+      "name": "p_Sketch1235_Length",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1235.Length"
+    },
+    {
+      "name": "p_Sketch1236_Distance_between_arcs",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1236.Distance_between_arcs"
+    },
+    {
+      "name": "p_Sketch1236_Radius_internal",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1236.Radius_internal"
+    },
+    {
+      "name": "p_Sketch1236_Radius_external",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1236.Radius_external"
+    },
+    {
+      "name": "p_Sketch1237_Diameter",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1237.Diameter"
+    },
+    {
+      "name": "p_Sketch1237_Distance_between_centers",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1237.Distance_between_centers"
+    },
+    {
+      "name": "p_Sketch1238_Diameter",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1238.Diameter"
+    },
+    {
+      "name": "p_Sketch1238_Distance_between_centers",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1238.Distance_between_centers"
+    },
+    {
+      "name": "p_Sketch1239_Width_01",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1239.Width_01"
+    },
+    {
+      "name": "p_Sketch1239_Width_02",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1239.Width_02"
+    },
+    {
+      "name": "p_Sketch1240_Height",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1240.Height"
+    },
+    {
+      "name": "p_Sketch1240_Length",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1240.Length"
+    },
+    {
+      "name": "p_Sketch1241_Diameter_internal",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1241.Diameter_internal"
+    },
+    {
+      "name": "p_Sketch1241_Diameter_external",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1241.Diameter_external"
+    },
+    {
+      "name": "p_Sketch1219_Distance_between_arcs",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1219.Distance_between_arcs"
+    },
+    {
+      "name": "p_Sketch1219_Radius_internal",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1219.Radius_internal"
+    },
+    {
+      "name": "p_Sketch1219_Radius_external",
+      "source": "Sketcher::SketchObject.Constraint:Sketch1219.Radius_external"
+    }
+  ]
+}

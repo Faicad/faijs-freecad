@@ -1,0 +1,82 @@
+BeginElementMap v1
+49 PostfixCount 21
+Edge
+Face
+Vertex
+;:U;SWP;:Ha75:7,E
+;:U2;SWP;:Ha75:8,E
+;:U2;SWP;:Ha76:8,E
+;:U4;SWP;:Ha76:8,E
+;:U;SWP;:Ha76:7,V
+;:U;SWP;:Ha76:7,V;:L;SWP;:Ha76:18,F
+;:U2;SWP;:Ha76:8,V
+;:U;SWP;:Ha76:7,V;:L;SWP;:Ha76:18,F;:L;SWP;:Ha76:2a,F
+;:G3#3e;SWP;:Ha75:b,F
+;:G4#41;SWP;:Ha75:b,F
+;:G5#42;SWP;:Ha75:b,F
+;:G;SWP;:Ha76:7,E
+;:G2;SWP;:Ha76:8,E
+;:G3#43;SWP;:Ha76:b,F
+;:G3#44;SWP;:Ha76:b,F
+;:G2;SWP;:Ha75:8,E
+;:G3;SWP;:Ha75:8,E
+;:G;SWP;:Ha75:7,E
+
+MapCount 1
+
+ElementMap 1 49 3
+
+Edge
+
+ChildCount 0
+
+NameCount 18
+0
+$#53.15 0
+$#4f.f 0
+$#50.10 0
+$#34d:449.4.b.b.39.40 0
+$#50.f 0
+$#53.13 0
+$#34e:449.4.b.b.39.40 0
+$#51.10 0
+$#34e:449.5.b.b.39.40 0
+$#51.f 0
+$#53.14 0
+$#34f:449.4.b.b.39.40 0
+$#52.f 0
+$#350.6.b.40 0
+$#350.7.b.40 0
+$#351.6.b.40 0
+$#351.7.b.40 0
+
+Face
+
+ChildCount 0
+
+NameCount 8
+0
+$#40:449.c.b.b.39 0
+$#40:449.d.b.b.39.41 0
+$#40:449.e.b.b.39.42 0
+$#50.11.b.40.43 0
+$#51.12.b.40.44 0
+$#352.9 0
+$#357.b 0
+
+Vertex
+
+ChildCount 0
+
+NameCount 9
+0
+$#352.8 0
+$#353.8 0
+$#353.a 0
+$#354.8 0
+$#355.8 0
+$#355.a 0
+$#356.8 0
+$#357.8 0
+
+EndMap

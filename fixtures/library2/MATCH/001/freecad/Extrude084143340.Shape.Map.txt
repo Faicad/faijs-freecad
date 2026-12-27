@@ -1,0 +1,67 @@
+BeginElementMap v1
+28 PostfixCount 12
+Edge
+Face
+Vertex
+;SKT;:Ha22,E
+;SKT;:Ha22,E;:G;XTR;:Ha22:7,F
+;SKT;:Ha22,E;:G;XTR;:Ha22:7,F;:U;XTR;:Ha22:7,E
+;SKT;:Ha22,E;:G;XTR;:Ha22:7,F;:U;XTR;:Ha22:7,E;:U2;XTR;:Ha22:8,V
+;SKT;:Ha22,E;:G;XTR;:Ha22:7,F;:U;XTR;:Ha22:7,E;:U;XTR;:Ha22:7,V
+;SKT;:Ha22,E;FAC;:Ha22:4,F
+;SKT;:Ha22,E;FAC;:Ha22:4,F;:G0;XTR;:Ha22:8,F
+;SKT;:Ha22,V
+;SKT;:Ha22,V;:G;XTR;:Ha22:7,E
+
+MapCount 1
+
+ElementMap 1 28 3
+
+Edge
+
+ChildCount 0
+
+NameCount 13
+0
+;g1102v1.c 0
+;g1102v2.c 0
+;g1102.4 0
+;g1102.6 0
+;g1103v2.c 0
+;g1103.4 0
+;g1103.6 0
+;g1104v2.c 0
+;g1104.4 0
+;g1104.6 0
+;g1105.4 0
+;g1105.6 0
+
+Face
+
+ChildCount 0
+
+NameCount 7
+0
+;g1102.5 0
+;g1103.5 0
+;g1104.5 0
+;g1105.5 0
+;g1102.9 0
+;g1102.a 0
+
+Vertex
+
+ChildCount 0
+
+NameCount 9
+0
+;g1102v1.b ;g1105v2.b 0
+;g1102.8 0
+;g1102v2.b ;g1103v1.b 0
+;g1102.7 0
+;g1103v2.b ;g1104v1.b 0
+;g1103.7 0
+;g1104v2.b ;g1105v1.b 0
+;g1104.7 0
+
+EndMap

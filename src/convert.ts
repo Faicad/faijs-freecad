@@ -989,6 +989,19 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     const prePlacedAssets = new Set<string>();
     for (const obj of doc.value.objects) {
       if (!shapeCarriers.has(obj.name)) continue;
+      // 011 (Arch BuildingPart, App::GeometryPython, 2026-12-27): this scripted
+      // object's saved Shape is the compound of its members ALREADY in world
+      // coordinates (each child placed), while the object's own Placement is
+      // NOT baked into Shape — truth reads `o.Shape` directly, so the saved
+      // `.brp` IS the truth shape (bbox/area equal truth exactly). The `.brp`
+      // header has no top-level Location (transform is baked per face), so
+      // `brpEmbeddedLocation` returns null and the M8.3 `cad.place` re-applied
+      // BuildingPart's rotation a second time (size rel 0.016/0.293/0.130).
+      // Static type rule: App::GeometryPython Shape is authoritative as saved.
+      if (isWorldFrameShapeObject(obj.type)) {
+        prePlacedAssets.add(obj.name);
+        continue;
+      }
       const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file']
         ?? obj.properties.get('SubShape')?.children[0]?.attributes['file'];
       if (!shapeFile) continue;
@@ -1252,3 +1265,17 @@ export type { SketchVerdict } from '@faicad/faijs/sketch';
 export { resolveExternalGeometry } from './external-geo.js';
 export type { ExternalGeoResult, ExternalLink } from './external-geo.js';
 export { isWhitelisted } from './feature-translate.js';
+
+/**
+ * 011 (2026-12-27): object types whose saved Shape `.brp` IS the world-frame
+ * shape read by truth (`o.Shape`), even though the `.brp` header carries no
+ * top-level Location equal to the object's Placement. Arch BuildingPart
+ * (`App::GeometryPython`) builds its Shape as the compound of its placed
+ * members while its own Placement is NOT baked into Shape and NOT reflected by
+ * a header Location — re-applying it via M8.3 `cad.place` rotated the compound
+ * a second time (size rel 0.016/0.293/0.130). Treat as pre-placed: never place
+ * the imported asset again.
+ */
+export function isWorldFrameShapeObject(type: string): boolean {
+  return type === 'App::GeometryPython';
+}

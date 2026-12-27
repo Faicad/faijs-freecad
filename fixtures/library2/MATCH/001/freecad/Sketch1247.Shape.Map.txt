@@ -1,0 +1,33 @@
+BeginElementMap v1
+218 PostfixCount 3
+Edge
+Vertex
+;SKT
+
+MapCount 1
+
+ElementMap 1 218 2
+
+Edge
+
+ChildCount 0
+
+NameCount 5
+0
+;g1339.3 0
+;g1333.3 0
+;g1338.3 0
+;g1332.3 0
+
+Vertex
+
+ChildCount 0
+
+NameCount 5
+0
+;g1332v1.3 ;g1338v2.3 ;g1339v1.3 0
+;g1333v2.3 ;g1339v2.3 0
+;g1338v1.3 ;g1333v1.3 0
+;g1332v2.3 0
+
+EndMap

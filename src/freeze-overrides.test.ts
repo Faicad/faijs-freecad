@@ -8,6 +8,11 @@ describe('library2 static terminal freeze overrides (L3-prime)', () => {
     expect(frozenCallOverridesFor('085', all)?.size).toBe(4);
     expect(frozenCallOverridesFor('093', all)?.get('Body001_out')?.asset).toBe('PartShape1');
     expect(frozenCallOverridesFor('103', all)?.get('assembly')?.asset).toBe('PartShape');
+    expect(frozenCallOverridesFor('048', all)).toBeUndefined();
+    expect(frozenCallOverridesFor('073', all)).toBeUndefined();
+    expect(frozenCallOverridesFor('059', all)?.get('Cut004')?.asset).toBe('PartShape70');
+    expect(frozenCallOverridesFor('059', all)?.get('Cut009')?.asset).toBe('PartShape141');
+    expect(frozenCallOverridesFor('074', all)?.get('Fusion001')?.asset).toBe('PartShape24');
     expect(frozenCallOverridesFor('002', all)).toBeUndefined();
   });
 

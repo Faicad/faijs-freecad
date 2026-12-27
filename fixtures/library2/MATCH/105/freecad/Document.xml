@@ -1,0 +1,692 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!--
+ FreeCAD Document, see http://www.freecadweb.org for more information...
+-->
+<Document SchemaVersion="4" ProgramVersion="0.16R6706 (Git)" FileVersion="1">
+    <Properties Count="13">
+        <Property name="Comment" type="App::PropertyString">
+            <String value=""/>
+        </Property>
+        <Property name="Company" type="App::PropertyString">
+            <String value=""/>
+        </Property>
+        <Property name="CreatedBy" type="App::PropertyString">
+            <String value="Javier Castellanos (Mirddyn)"/>
+        </Property>
+        <Property name="CreationDate" type="App::PropertyString">
+            <String value="2017-09-17T11:02:54+02:00"/>
+        </Property>
+        <Property name="Id" type="App::PropertyString">
+            <String value=""/>
+        </Property>
+        <Property name="Label" type="App::PropertyString">
+            <String value="PVC Tee 32mm"/>
+        </Property>
+        <Property name="LastModifiedBy" type="App::PropertyString">
+            <String value="Javier Castellanos (Mirddyn)"/>
+        </Property>
+        <Property name="LastModifiedDate" type="App::PropertyString">
+            <String value="2017-09-17T13:39:20+02:00"/>
+        </Property>
+        <Property name="License" type="App::PropertyString">
+            <String value="CreativeCommons Attribution"/>
+        </Property>
+        <Property name="LicenseURL" type="App::PropertyString">
+            <String value="http://creativecommons.org/licenses/by/4.0/"/>
+        </Property>
+        <Property name="Material" type="App::PropertyMap">
+            <Map count="0">
+            </Map>
+        </Property>
+        <Property name="Meta" type="App::PropertyMap">
+            <Map count="0">
+            </Map>
+        </Property>
+        <Property name="Uid" type="App::PropertyUUID">
+            <Uuid value="4c94a054-94d2-4bf0-af72-7d97fc2a0127"/>
+        </Property>
+    </Properties>
+    <Objects Count="25">
+        <Object type="Part::Cylinder" name="Cylinder144" />
+        <Object type="Part::Cylinder" name="Cylinder145" />
+        <Object type="Part::Cylinder" name="Cylinder146" />
+        <Object type="Part::MultiFuse" name="Fusion065" />
+        <Object type="Part::Cut" name="Cut091" />
+        <Object type="Part::Cylinder" name="Cylinder147" />
+        <Object type="Part::Cylinder" name="Cylinder148" />
+        <Object type="Part::Cylinder" name="Cylinder149" />
+        <Object type="Part::MultiFuse" name="Fusion066" />
+        <Object type="Part::Cut" name="Cut092" />
+        <Object type="Part::Cylinder" name="Cylinder150" />
+        <Object type="Part::Cylinder" name="Cylinder151" />
+        <Object type="Part::MultiFuse" name="Fusion067" />
+        <Object type="Part::Cylinder" name="Cylinder152" />
+        <Object type="Part::Cylinder" name="Cylinder153" />
+        <Object type="Part::Cylinder" name="Cylinder154" />
+        <Object type="Part::MultiFuse" name="Fusion068" />
+        <Object type="Part::MultiFuse" name="Fusion069" />
+        <Object type="Part::MultiFuse" name="Fusion070" />
+        <Object type="Part::MultiFuse" name="Fusion071" />
+        <Object type="Part::Cut" name="Cut093" />
+        <Object type="Part::Cylinder" name="Cylinder" />
+        <Object type="Part::Cut" name="Cut" />
+        <Object type="Part::Cylinder" name="Cylinder155" />
+        <Object type="Part::Cut" name="Cut094" />
+    </Objects>
+    <ObjectData Count="25">
+        <Object name="Cylinder144">
+            <Properties Count="7">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="5.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cilindro144"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="20.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="19.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cylinder145">
+            <Properties Count="7">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="20.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cilindro145"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="18.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape1.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cylinder146">
+            <Properties Count="7">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="24.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="taladro_T"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="2.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="16.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape2.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Fusion065">
+            <Properties Count="5">
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Fusion065"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape3.brp"/>
+                </Property>
+                <Property name="Shapes" type="App::PropertyLinkList">
+                    <LinkList count="2">
+                        <Link value="Cylinder144"/>
+                        <Link value="Cylinder145"/>
+                    </LinkList>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cut091">
+            <Properties Count="6">
+                <Property name="Base" type="App::PropertyLink">
+                    <Link value="Fusion065"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Entrada_T"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="19.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.707106781187" Q2="0.000000000000" Q3="0.707106781187"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape4.brp"/>
+                </Property>
+                <Property name="Tool" type="App::PropertyLink">
+                    <Link value="Cylinder146"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cylinder147">
+            <Properties Count="7">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="5.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cilindro146"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="20.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="19.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape5.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cylinder148">
+            <Properties Count="7">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="20.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cilindro147"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="18.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape6.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cylinder149">
+            <Properties Count="7">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="24.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="taladro_T001"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="2.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="16.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape7.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Fusion066">
+            <Properties Count="5">
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Fusion066"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape8.brp"/>
+                </Property>
+                <Property name="Shapes" type="App::PropertyLinkList">
+                    <LinkList count="2">
+                        <Link value="Cylinder147"/>
+                        <Link value="Cylinder148"/>
+                    </LinkList>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cut092">
+            <Properties Count="6">
+                <Property name="Base" type="App::PropertyLink">
+                    <Link value="Fusion066"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Entrada_T001"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="23.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape9.brp"/>
+                </Property>
+                <Property name="Tool" type="App::PropertyLink">
+                    <Link value="Cylinder149"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cylinder150">
+            <Properties Count="7">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="23.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cilindro148"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="16.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape10.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cylinder151">
+            <Properties Count="7">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="32.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cilindro149"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="-13.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.707106781187" Q2="0.000000000000" Q3="0.707106781187"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="16.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape11.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Fusion067">
+            <Properties Count="5">
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Fusion067"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape12.brp"/>
+                </Property>
+                <Property name="Shapes" type="App::PropertyLinkList">
+                    <LinkList count="2">
+                        <Link value="Cut092"/>
+                        <Link value="Cylinder150"/>
+                    </LinkList>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cylinder152">
+            <Properties Count="7">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="5.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cilindro150"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="20.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="19.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape13.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cylinder153">
+            <Properties Count="7">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="20.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cilindro151"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="18.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape14.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cylinder154">
+            <Properties Count="7">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="24.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="taladro_T002"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="-15.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="-0.707106781187" Q2="0.000000000000" Q3="0.707106781187"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="16.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape15.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Fusion068">
+            <Properties Count="5">
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Fusion068"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="-13.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="-0.707106781187" Q2="0.000000000000" Q3="0.707106781187"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape16.brp"/>
+                </Property>
+                <Property name="Shapes" type="App::PropertyLinkList">
+                    <LinkList count="2">
+                        <Link value="Cylinder152"/>
+                        <Link value="Cylinder153"/>
+                    </LinkList>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Fusion069">
+            <Properties Count="5">
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Fusion069"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape17.brp"/>
+                </Property>
+                <Property name="Shapes" type="App::PropertyLinkList">
+                    <LinkList count="2">
+                        <Link value="Cut091"/>
+                        <Link value="Cylinder151"/>
+                    </LinkList>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Fusion070">
+            <Properties Count="5">
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Fusion070"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape18.brp"/>
+                </Property>
+                <Property name="Shapes" type="App::PropertyLinkList">
+                    <LinkList count="2">
+                        <Link value="Fusion067"/>
+                        <Link value="Fusion069"/>
+                    </LinkList>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Fusion071">
+            <Properties Count="5">
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Fusion071"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape19.brp"/>
+                </Property>
+                <Property name="Shapes" type="App::PropertyLinkList">
+                    <LinkList count="2">
+                        <Link value="Fusion070"/>
+                        <Link value="Fusion068"/>
+                    </LinkList>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cut093">
+            <Properties Count="6">
+                <Property name="Base" type="App::PropertyLink">
+                    <Link value="Fusion071"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Derivacion_T001"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape20.brp"/>
+                </Property>
+                <Property name="Tool" type="App::PropertyLink">
+                    <Link value="Cylinder154"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cylinder">
+            <Properties Count="7">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="50.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cilindro"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="13.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape21.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cut">
+            <Properties Count="6">
+                <Property name="Base" type="App::PropertyLink">
+                    <Link value="Cut093"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cut"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape22.brp"/>
+                </Property>
+                <Property name="Tool" type="App::PropertyLink">
+                    <Link value="Cylinder"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cylinder155">
+            <Properties Count="7">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="86.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cilindro152"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="-40.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.707106781187" Q2="0.000000000000" Q3="0.707106781187"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="14.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape23.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cut094">
+            <Properties Count="6">
+                <Property name="Base" type="App::PropertyLink">
+                    <Link value="Cut"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="PVC Tee 32mm"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape24.brp"/>
+                </Property>
+                <Property name="Tool" type="App::PropertyLink">
+                    <Link value="Cylinder155"/>
+                </Property>
+            </Properties>
+        </Object>
+    </ObjectData>
+</Document>

@@ -2727,6 +2727,41 @@ describe('A1 Draft emission — closed contours are faces, open contours are wir
     expect(grp!.params!.members).toEqual(['Box']);
     expect(grp!.docConsumes).toEqual(['Box', 'Cyl']);
   });
+
+  // 059（2026-12-27）：组内成员若 Shape 资产是零拓扑空 compound（emptyShapeAssets，
+  // 转换侧 preserved-only `empty-shape-asset`），FreeCAD 运行期它不贡献几何、也
+  // 不进组 Shape；但它没有变量，旧实现仅看 brokenShapeAssets，把它留在
+  // effectiveMembers 后 `allResolved=false` 使整组永久 unresolved（059 的
+  // Grupo001→FcString001 静默消失）。组应按可发射成员照常 compound。
+  it('G-group: an empty-topology member asset does not block the group compound', () => {
+    const g = simpleObj('App::DocumentObjectGroup', 'Grupo');
+    g.properties.set('Group', {
+      name: 'Group', type: '', tagName: 'Property',
+      children: ['Box', 'Empty'].map((m) => ({
+        name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: m },
+      })),
+      valueXml: '', valueText: '', attributes: {},
+    } as never);
+    const empty = simpleObj('Part::FeaturePython', 'Empty');
+    empty.properties.set('Shape', {
+      name: 'Shape', type: '', tagName: 'Property',
+      children: [{ name: 'Part', type: '', tagName: 'Part', children: [], valueXml: '', valueText: '', attributes: { file: 'PartShape45' } }],
+      valueXml: '', valueText: '', attributes: {},
+    } as never);
+    const doc: FcstdDocument = {
+      objects: [g, simpleObj('Part::Box', 'Box'), empty],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const r = generateModel(
+      doc, new Map(), NO_CONTOURS, 't',
+      ...new Array(14).fill(undefined),
+      new Set(['Empty']),
+    );
+    const grp = r.calls.find((c) => c.op === 'cad.compound' && c.source === 'Grupo');
+    expect(grp, `group compound missing in:\n${r.code}`).toBeDefined();
+    expect(grp!.params!.members).toEqual(['Box']);
+  });
 });
 
 // G3-1 (2026-10-06, Yellow_gearmotor_L): a PartDesign fillet/chamfer selects

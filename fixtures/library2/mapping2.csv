@@ -1,16 +1,16 @@
 ﻿new_name,source_relative_path,coverage_reason,file_size_bytes,match_type
-001.FCStd,Architectural Parts\Bathroom\Bathroom_cabinet_sink.FCStd,category-coverage,1043469,NEAR
+001.FCStd,Architectural Parts\Bathroom\Bathroom_cabinet_sink.FCStd,category-coverage,1043469,MATCH
 002.FCStd,Architectural Parts\Beams\Profile HEA.FCStd,category-coverage,183210,MATCH
 003.FCStd,Architectural Parts\Bedroom\Beds.FCStd,category-coverage,137635,MATCH
 004.FCStd,Architectural Parts\Building Construction\Slab adjustable scaffolder.FCStd,category-coverage,205307,MATCH
 005.FCStd,Architectural Parts\Doors_Windows\Doors_windows_module_01.FCStd,category-coverage,2355136,MATCH
 006.FCStd,Architectural Parts\Electric equipment\Air conditionning.FCStd,category-coverage,98269,MATCH
-007.FCStd,Architectural Parts\Garden\Fountain.FCStd,category-coverage,4986525,MISMATCH
-008.FCStd,Architectural Parts\Kitchen\Kitchen_cabinet_superior.FCStd,category-coverage,424028,NEAR
+007.FCStd,Architectural Parts\Garden\Fountain.FCStd,category-coverage,4986525,MATCH
+008.FCStd,Architectural Parts\Kitchen\Kitchen_cabinet_superior.FCStd,category-coverage,424028,MATCH
 009.FCStd,Architectural Parts\Living room\Rectangular_tables.FCStd,category-coverage,100264,MATCH
 010.FCStd,Architectural Parts\Roof\steel-sheets-2000mm.fcstd,category-coverage,54034,MATCH
-011.FCStd,Architectural Parts\Solar\SolarTubes.FCStd,has_geometry_python,45664,MISMATCH
-012.FCStd,Architectural Parts\Symbols\People symbols\Man06.FCStd,category-coverage,21702,NEAR
+011.FCStd,Architectural Parts\Solar\SolarTubes.FCStd,has_geometry_python,45664,MATCH
+012.FCStd,Architectural Parts\Symbols\People symbols\Man06.FCStd,category-coverage,21702,MATCH
 013.FCStd,Architectural Parts\Wikihouse\Mallet.FCStd,category-coverage,23230,MATCH
 014.FCStd,Computing\Webcam\Webcam support\soporte webcam.FCStd,category-coverage,558454,MATCH
 015.FCStd,DummiesAndSculptures\Mannequin_mp\Mannequin_mp-dummy-1850mm-sitting-000.FCStd,has_coordinate_system,4195299,MATCH
@@ -33,7 +33,7 @@
 032.FCStd,Electronics Parts\Buzzers\Buzzer.FCStd,category-coverage,51678,MATCH
 033.FCStd,Electronics Parts\Capacitors\MKT_3steps.FCStd,category-coverage,19126,MATCH
 034.FCStd,Electronics Parts\Crystals\xtal-through-hole.fcstd,category-coverage,56258,MATCH
-035.FCStd,Electronics Parts\Diodes\SMD\SOD-323.fcstd,category-coverage,64560,NEAR
+035.FCStd,Electronics Parts\Diodes\SMD\SOD-323.fcstd,category-coverage,64560,MATCH
 036.FCStd,Electronics Parts\Displays\Display 7 segmentos\Archivos\Display 7 segmentos.FCStd,has_offset,151789,MATCH
 037.FCStd,Electronics Parts\Fans\Support Fan CoolMaster 70mmx70mm.FCStd,category-coverage,135421,MATCH
 038.FCStd,Electronics Parts\Fiducials\Fiducial-1.fcstd,category-coverage,9263,MATCH
@@ -46,7 +46,7 @@
 045.FCStd,Electronics Parts\Miscellaneous\DaggerPod.FCStd,category-coverage,10319,MATCH
 046.FCStd,Electronics Parts\Motors\Stepper\NEMA\Nema-17_Mount_Bracket\Nema-17_Mount_Bracket.fcstd,has_wedge,67472,MATCH
 047.FCStd,Electronics Parts\Motors\Stepper\NEMA\Old\NEMA-23_Stepper_Motor.fcstd,has_drawing,58817,MATCH
-048.FCStd,Electronics Parts\Op Amps\LMV358\LMV358IDGKR.FCStd,category-coverage,425289,NEAR
+048.FCStd,Electronics Parts\Op Amps\LMV358\LMV358IDGKR.FCStd,category-coverage,425289,MATCH
 049.FCStd,Electronics Parts\Optical\Reflective sensor\Component_IR.FCStd,category-coverage,12135,MATCH
 050.FCStd,Electronics Parts\Photoresistor\Photoresistor.FCStd,category-coverage,49149,MATCH
 051.FCStd,Electronics Parts\Resistors\R_Array_4x0603.fcstd,has_plane_primitive,110519,MATCH
@@ -55,7 +55,7 @@
 054.FCStd,Electronics Parts\Semiconductors\DO41_4steps.FCStd,category-coverage,8861,MATCH
 055.FCStd,Electronics Parts\Sockets\DIP\DIP 28.FCStd,category-coverage,137205,MATCH
 056.FCStd,Electronics Parts\Switch\THT\slide-sw-spdt.fcstd,category-coverage,78657,MATCH
-057.FCStd,Electronics Parts\Transistors\TO-92-2.fcstd,category-coverage,35159,NEAR
+057.FCStd,Electronics Parts\Transistors\TO-92-2.fcstd,category-coverage,35159,MATCH
 058.FCStd,Electronics Parts\Ultrasonic Sensors\MaxSonar\MB1010\MaxSonar-MB1010.fcstd,category-coverage,34642,MATCH
 059.FCStd,Generic objects\Button_Proudly_made_by_a_Maker.fcstd,category-coverage,16499244,MISMATCH
 060.FCStd,Generic objects\Googly_eyes\Googly_eyes.FCStd,has_additive_ellipsoid,151115,MATCH
@@ -63,23 +63,23 @@
 062.FCStd,Generic objects\KeyChains\FreeCADpart\Terminal.fcstd,category-coverage,91791,MATCH
 063.FCStd,Generic objects\LEGO Doll\Lego basic Doll.FCStd,category-coverage,367418,MATCH
 064.FCStd,Generic objects\SelfieCAT\SelfieCAT.FCStd,category-coverage,213232,MATCH
-065.FCStd,Generic objects\Shopping Handle\Shopping Handle x2 x3.FCStd,category-coverage,551513,NEAR
+065.FCStd,Generic objects\Shopping Handle\Shopping Handle x2 x3.FCStd,category-coverage,551513,MATCH
 066.FCStd,Generic objects\beer_bottle.FCStd,category-coverage,178331,MATCH
-067.FCStd,Generic objects\cup.FCStd,category-coverage,553509,MISMATCH
+067.FCStd,Generic objects\cup.FCStd,category-coverage,553509,MATCH
 068.FCStd,Generic objects\euro-coin.fcstd,category-coverage,2987255,MATCH
 069.FCStd,Generic objects\key-model-1.fcstd,category-coverage,108646,MATCH
 070.FCStd,Generic objects\key-ring-18_9-mm.fcstd,category-coverage,22129,MATCH
 071.FCStd,Generic objects\lac-can-600ml.fcstd,category-coverage,564760,MATCH
 072.FCStd,Generic objects\lego_brick.fcstd,category-coverage,26965,MATCH
 073.FCStd,Generic objects\oven-aluminum-plate.fcstd,category-coverage,722399,MISMATCH
-074.FCStd,Generic objects\plastic_bottle.FCStd,category-coverage,974512,MISMATCH
+074.FCStd,Generic objects\plastic_bottle.FCStd,category-coverage,974512,MATCH
 075.FCStd,Generic objects\plastic_part_PcBox.fcstd,category-coverage,52097,MATCH
 076.FCStd,Generic objects\raspberry-vesa-support.fcstd,category-coverage,2955461,MATCH
 077.FCStd,Generic objects\soft-drink-can.fcstd,category-coverage,110228,MATCH
 078.FCStd,HVAC\Ducts\Circular\Duct_linear_circular_complete.FCStd,has_draw_proj_group, has_draw_rich_anno,MATCH
 079.FCStd,HVAC\Ducts\Flex\Duct_flex_complete.FCStd,has_perpendicular_constraint,464591,MATCH
 080.FCStd,HVAC\Pipes\Round_pipe_reduction.FCStd,category-coverage,40506,MATCH
-081.FCStd,Hydraulics\Pump\Vertical Pump\vertical Pump.FCStd,category-coverage,757095,NEAR
+081.FCStd,Hydraulics\Pump\Vertical Pump\vertical Pump.FCStd,category-coverage,757095,MATCH
 082.FCStd,Industrial Design\Coffee Capsules\Dolce_Gusto_type_capsule.fcstd,category-coverage,31391,MATCH
 083.FCStd,Industrial Design\Coffee Tables\IKEA_Lack_550_550_450.FCStd,category-coverage,10970,MATCH
 084.FCStd,Industrial Design\Connectors\Ironsmith Parts\Footer_Type_U_L70.fcstd,category-coverage,20369,MATCH
@@ -87,7 +87,7 @@
 086.FCStd,Industrial Design\Jewelry\Diamond\Diamond.FCStd,category-coverage,195514,MATCH
 087.FCStd,Industrial Design\Locks\cabinet_lock_40x42mm.fcstd,category-coverage,25912,MATCH
 088.FCStd,Industrial Design\Tables\GenericTable_1x2m.FCStd,category-coverage,41200,MATCH
-089.FCStd,Logistics\Shipping Containers\20_Feet_ISO_Container\20ft-container.FCStd,has_draw_view_dimension,3482491,MISMATCH
+089.FCStd,Logistics\Shipping Containers\20_Feet_ISO_Container\20ft-container.FCStd,has_draw_view_dimension,3482491,MATCH
 090.FCStd,Mechanical Parts\4-wire thread\Trapezoidal_nut_cross-section.fcstd,category-coverage,53860,MATCH
 091.FCStd,Mechanical Parts\Automotive\CrankShaft.FCStd,category-coverage,2577998,MATCH
 092.FCStd,Mechanical Parts\Carpentry iron profile\Perfil_R_5853.FCStd,category-coverage,13293,MATCH
@@ -100,10 +100,10 @@
 099.FCStd,Medical Parts\Hygiene Hand Antimicrobial\Hygiene Hand Antimicrobial.FCStd,category-coverage,19025,MATCH
 100.FCStd,Medical Parts\Pressure Bag\PressureBag ResistenciaTeam.FCStd,category-coverage,31339,MATCH
 101.FCStd,Medical Parts\Surgical mask strap\Surgical mask strap.FCStd,category-coverage,171963,MATCH
-102.FCStd,Pipes and tubes\Generic siphon.FCStd,category-coverage,45539,NEAR
+102.FCStd,Pipes and tubes\Generic siphon.FCStd,category-coverage,45539,MATCH
 103.FCStd,Pipes and tubes\Generic siphoned box.FCStd,category-coverage,727563,MATCH
 104.FCStd,Pipes and tubes\PVC 90d Elbow 32mm.FCStd,category-coverage,48125,MATCH
-105.FCStd,Pipes and tubes\PVC Tee 32mm.FCStd,category-coverage,75988,NEAR
+105.FCStd,Pipes and tubes\PVC Tee 32mm.FCStd,category-coverage,75988,MATCH
 106.FCStd,Pipes and tubes\Water tank 500L flat.FCStd,category-coverage,41516,MATCH
 107.FCStd,Robots\Quadruped robot\Spider robot\01 FCStd\quad_robot_coxa_right.FCStd,category-coverage,8182,MATCH
 108.FCStd,Robots\Quadruped robot\Spider robot\01 FCStd\quad_robot_furmer.FCStd,category-coverage,8181,MATCH

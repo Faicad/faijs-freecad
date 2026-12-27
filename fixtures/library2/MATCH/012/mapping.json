@@ -1,0 +1,14 @@
+{
+  "objects": [
+    {
+      "name": "Face009",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "brep-rebuilt:face",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt"
+    }
+  ]
+}

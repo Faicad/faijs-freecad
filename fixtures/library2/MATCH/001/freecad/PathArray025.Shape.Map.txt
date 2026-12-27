@@ -1,0 +1,161 @@
+BeginElementMap v1
+57 PostfixCount 12
+Edge
+Face
+Vertex
+;SKT;:Hbd5,E
+;SKT;:Hbd5,E;:G;XTR;:Hbd5:7,F
+;SKT;:Hbd5,E;:G;XTR;:Hbd5:7,F;:U;XTR;:Hbd5:7,E
+;SKT;:Hbd5,E;:G;XTR;:Hbd5:7,F;:U;XTR;:Hbd5:7,E;:U2;XTR;:Hbd5:8,V
+;SKT;:Hbd5,E;:G;XTR;:Hbd5:7,F;:U;XTR;:Hbd5:7,E;:U;XTR;:Hbd5:7,V
+;SKT;:Hbd5,E;FAC;:Hbd5:4,F
+;SKT;:Hbd5,E;FAC;:Hbd5:4,F;:G0;XTR;:Hbd5:8,F
+;SKT;:Hbd5,V
+;SKT;:Hbd5,V;:G;XTR;:Hbd5:7,E
+
+MapCount 2
+
+ElementMap 1 58 3
+
+Edge
+
+ChildCount 0
+
+NameCount 46
+0
+;g1243v1.c 0
+;g1237v1.c 0
+;g1243.4 0
+;g1243.6 0
+;g1237v2.c 0
+;g1237.4 0
+;g1237.6 0
+;g1244v1.c 0
+;g1244.4 0
+;g1244.6 0
+;g1238v2.c 0
+;g1238.4 0
+;g1238.6 0
+;g1245v1.c 0
+;g1245.4 0
+;g1245.6 0
+;g1239v2.c 0
+;g1239.4 0
+;g1239.6 0
+;g1249v1.c 0
+;g1249.4 0
+;g1249.6 0
+;g1240v2.c 0
+;g1240.4 0
+;g1240.6 0
+;g1250v1.c 0
+;g1250.4 0
+;g1250.6 0
+;g1241v2.c 0
+;g1241.4 0
+;g1241.6 0
+;g1248v2.c 0
+;g1248.4 0
+;g1248.6 0
+;g1246v1.c 0
+;g1246.4 0
+;g1246.6 0
+;g1247v2.c 0
+;g1247.4 0
+;g1247.6 0
+;g1242v2.c 0
+;g1242.4 0
+;g1242.6 0
+;g1252.4 0
+;g1252.6 0
+
+Face
+
+ChildCount 0
+
+NameCount 18
+0
+;g1243.5 0
+;g1237.5 0
+;g1244.5 0
+;g1238.5 0
+;g1245.5 0
+;g1239.5 0
+;g1249.5 0
+;g1240.5 0
+;g1250.5 0
+;g1241.5 0
+;g1248.5 0
+;g1246.5 0
+;g1247.5 0
+;g1242.5 0
+;g1252.5 0
+;g1237.9 0
+;g1237.a 0
+
+Vertex
+
+ChildCount 0
+
+NameCount 31
+0
+;g1243v1.b ;g1252v1.b 0
+;g1243.8 0
+;g1237v1.b ;g1243v2.b 0
+;g1237.8 0
+;g1237v2.b ;g1244v2.b 0
+;g1237.7 0
+;g1244v1.b ;g1238v1.b 0
+;g1238.8 0
+;g1238v2.b ;g1245v2.b 0
+;g1238.7 0
+;g1245v1.b ;g1239v1.b 0
+;g1239.8 0
+;g1239v2.b ;g1249v2.b 0
+;g1239.7 0
+;g1249v1.b ;g1240v1.b 0
+;g1240.8 0
+;g1240v2.b ;g1250v2.b 0
+;g1240.7 0
+;g1250v1.b ;g1241v1.b 0
+;g1241.8 0
+;g1241v2.b ;g1248v1.b 0
+;g1241.7 0
+;g1248v2.b ;g1246v2.b 0
+;g1246.7 0
+;g1246v1.b ;g1247v1.b 0
+;g1246.8 0
+;g1247v2.b ;g1242v1.b 0
+;g1242.8 0
+;g1242v2.b ;g1252v2.b 0
+;g1242.7 0
+
+EndMap
+
+ElementMap 2 57 3
+
+Edge
+
+ChildCount 2
+1 0 45 0 1 ;:Hbd4,E;:H:8,E;:Ha8c:f,E;:H:19,E 0
+1 45 45 0 1 ;:C1;:Hbd4:4,E;:H:e,E;:Ha8c:15,E;:H:20,E 0
+
+NameCount 0
+
+Face
+
+ChildCount 2
+1 0 17 0 1 ;:Hbd4,F;:H:8,F;:Ha8c:f,F;:H:19,F 0
+1 17 17 0 1 ;:C1;:Hbd4:4,F;:H:e,F;:Ha8c:15,F;:H:20,F 0
+
+NameCount 0
+
+Vertex
+
+ChildCount 2
+1 0 30 0 1 ;:Hbd4,V;:H:8,V;:Ha8c:f,V;:H:19,V 0
+1 30 30 0 1 ;:C1;:Hbd4:4,V;:H:e,V;:Ha8c:15,V;:H:20,V 0
+
+NameCount 0
+
+EndMap

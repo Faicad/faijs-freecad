@@ -1,0 +1,1941 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!--
+ FreeCAD Document, see https://www.freecadweb.org for more information...
+-->
+<Document SchemaVersion="4" ProgramVersion="0.19R23578 (Git)" FileVersion="1">
+    <Properties Count="15" TransientCount="3">
+        <_Property name="FileName" type="App::PropertyString" status="50331649"/>
+        <_Property name="Tip" type="App::PropertyLink" status="33554433"/>
+        <_Property name="TransientDir" type="App::PropertyString" status="50331649"/>
+        <Property name="Comment" type="App::PropertyString">
+            <String value=""/>
+        </Property>
+        <Property name="Company" type="App::PropertyString">
+            <String value=""/>
+        </Property>
+        <Property name="CreatedBy" type="App::PropertyString" status="1">
+            <String value="Andrew Atkinson"/>
+        </Property>
+        <Property name="CreationDate" type="App::PropertyString" status="16777217">
+            <String value="2020-11-14T07:39:21Z"/>
+        </Property>
+        <Property name="Id" type="App::PropertyString">
+            <String value=""/>
+        </Property>
+        <Property name="Label" type="App::PropertyString" status="1">
+            <String value="SolarTube"/>
+        </Property>
+        <Property name="LastModifiedBy" type="App::PropertyString" status="1">
+            <String value="Andrew Atkinson"/>
+        </Property>
+        <Property name="LastModifiedDate" type="App::PropertyString" status="16777217">
+            <String value="2021-01-06T12:37:49Z"/>
+        </Property>
+        <Property name="License" type="App::PropertyString" status="1">
+            <String value="Creative Commons Attribution-ShareAlike"/>
+        </Property>
+        <Property name="LicenseURL" type="App::PropertyString" status="1">
+            <String value="http://creativecommons.org/licenses/by-sa/4.0/"/>
+        </Property>
+        <Property name="Material" type="App::PropertyMap" status="1">
+            <Map count="0">
+            </Map>
+        </Property>
+        <Property name="Meta" type="App::PropertyMap" status="1">
+            <Map count="0">
+            </Map>
+        </Property>
+        <Property name="ShowHidden" type="App::PropertyBool" status="1">
+            <Bool value="false"/>
+        </Property>
+        <Property name="TipName" type="App::PropertyString" status="83886080">
+            <String value=""/>
+        </Property>
+        <Property name="Uid" type="App::PropertyUUID" status="16777217">
+            <Uuid value="0b39a5a0-76e8-442f-b25d-cab47fa8cf33"/>
+        </Property>
+    </Properties>
+    <Objects Count="13" Dependencies="1">
+        <ObjectDeps Name="Sphere" Count="0"/>
+        <ObjectDeps Name="Cylinder" Count="0"/>
+        <ObjectDeps Name="Fusion" Count="2">
+            <Dep Name="Sphere"/>
+            <Dep Name="Cylinder"/>
+        </ObjectDeps>
+        <ObjectDeps Name="Box" Count="6">
+            <Dep Name="Sphere"/>
+            <Dep Name="Cylinder"/>
+            <Dep Name="Array"/>
+            <Dep Name="Sphere"/>
+            <Dep Name="Cylinder"/>
+            <Dep Name="Array"/>
+        </ObjectDeps>
+        <ObjectDeps Name="Component" Count="1">
+            <Dep Name="Fusion"/>
+        </ObjectDeps>
+        <ObjectDeps Name="Array" Count="3">
+            <Dep Name="Component"/>
+            <Dep Name="Cylinder"/>
+            <Dep Name="Cylinder"/>
+        </ObjectDeps>
+        <ObjectDeps Name="Box001" Count="6">
+            <Dep Name="Sphere"/>
+            <Dep Name="Cylinder"/>
+            <Dep Name="Array"/>
+            <Dep Name="Sphere"/>
+            <Dep Name="Cylinder"/>
+            <Dep Name="Array"/>
+        </ObjectDeps>
+        <ObjectDeps Name="Component001" Count="1">
+            <Dep Name="Box"/>
+        </ObjectDeps>
+        <ObjectDeps Name="Component002" Count="1">
+            <Dep Name="Box001"/>
+        </ObjectDeps>
+        <ObjectDeps Name="Component003" Count="2">
+            <Dep Name="Array"/>
+            <Dep Name="Material"/>
+        </ObjectDeps>
+        <ObjectDeps Name="BuildingPart" Count="4">
+            <Dep Name="Component001"/>
+            <Dep Name="Component002"/>
+            <Dep Name="Component003"/>
+            <Dep Name="MaterialContainer"/>
+        </ObjectDeps>
+        <ObjectDeps Name="Material" Count="0"/>
+        <ObjectDeps Name="MaterialContainer" Count="1">
+            <Dep Name="Material"/>
+        </ObjectDeps>
+        <Object type="Part::Sphere" name="Sphere" id="925" />
+        <Object type="Part::Cylinder" name="Cylinder" id="926" />
+        <Object type="Part::MultiFuse" name="Fusion" id="927" />
+        <Object type="Part::Box" name="Box" id="928" />
+        <Object type="Part::FeaturePython" name="Component" id="929" />
+        <Object type="Part::FeaturePython" name="Array" id="931" />
+        <Object type="Part::Box" name="Box001" id="932" />
+        <Object type="Part::FeaturePython" name="Component001" id="936" />
+        <Object type="Part::FeaturePython" name="Component002" id="937" />
+        <Object type="Part::FeaturePython" name="Component003" id="941" />
+        <Object type="App::GeometryPython" name="BuildingPart" id="942" />
+        <Object type="App::MaterialObjectPython" name="Material" id="943" />
+        <Object type="App::DocumentObjectGroupPython" name="MaterialContainer" id="944" />
+    </Objects>
+    <ObjectData Count="13">
+        <Object name="Sphere" Extensions="True">
+            <Extensions Count="1">
+                <Extension type="Part::AttachExtension" name="AttachExtension">
+                </Extension>
+            </Extensions>
+            <Properties Count="16" TransientCount="0">
+                <Property name="Angle1" type="App::PropertyAngle">
+                    <Float value="-90.0000000000000000"/>
+                </Property>
+                <Property name="Angle2" type="App::PropertyAngle">
+                    <Float value="90.0000000000000000"/>
+                </Property>
+                <Property name="Angle3" type="App::PropertyAngle">
+                    <Float value="360.0000000000000000"/>
+                </Property>
+                <Property name="AttacherType" type="App::PropertyString" status="8">
+                    <String value="Attacher::AttachEngine3D"/>
+                </Property>
+                <Property name="AttachmentOffset" type="App::PropertyPlacement" status="8">
+                    <PropertyPlacement Px="0.0000000000000000" Py="0.0000000000000000" Pz="0.0000000000000000" Q0="0.0000000000000000" Q1="0.0000000000000000" Q2="0.0000000000000000" Q3="1.0000000000000000" A="0.0000000000000000" Ox="0.0000000000000000" Oy="0.0000000000000000" Oz="1.0000000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine" status="67108864">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Label" type="App::PropertyString" status="134217728">
+                    <String value="Sphere"/>
+                </Property>
+                <Property name="Label2" type="App::PropertyString" status="67108992">
+                    <String value=""/>
+                </Property>
+                <Property name="MapMode" type="App::PropertyEnumeration">
+                    <Integer value="0"/>
+                </Property>
+                <Property name="MapPathParameter" type="App::PropertyFloat" status="8">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="MapReversed" type="App::PropertyBool" status="8">
+                    <Bool value="false"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement" status="8388608">
+                    <PropertyPlacement Px="0.0000000000000000" Py="0.0000000000000000" Pz="0.0000000000000000" Q0="0.0000000000000000" Q1="0.0000000000000000" Q2="0.0000000000000000" Q3="1.0000000000000000" A="0.0000000000000000" Ox="0.0000000000000000" Oy="0.0000000000000000" Oz="1.0000000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="35.0000000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape.brp"/>
+                </Property>
+                <Property name="Support" type="App::PropertyLinkSubList">
+                    <LinkSubList count="0">
+                    </LinkSubList>
+                </Property>
+                <Property name="Visibility" type="App::PropertyBool" status="648">
+                    <Bool value="false"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cylinder" Extensions="True">
+            <Extensions Count="1">
+                <Extension type="Part::AttachExtension" name="AttachExtension">
+                </Extension>
+            </Extensions>
+            <Properties Count="15" TransientCount="0">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="360.0000000000000000"/>
+                </Property>
+                <Property name="AttacherType" type="App::PropertyString" status="8">
+                    <String value="Attacher::AttachEngine3D"/>
+                </Property>
+                <Property name="AttachmentOffset" type="App::PropertyPlacement" status="8">
+                    <PropertyPlacement Px="0.0000000000000000" Py="0.0000000000000000" Pz="0.0000000000000000" Q0="0.0000000000000000" Q1="0.0000000000000000" Q2="0.0000000000000000" Q3="1.0000000000000000" A="0.0000000000000000" Ox="0.0000000000000000" Oy="0.0000000000000000" Oz="1.0000000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine" status="67108864">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="1800.0000000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString" status="134217728">
+                    <String value="Cylinder"/>
+                </Property>
+                <Property name="Label2" type="App::PropertyString" status="67108992">
+                    <String value=""/>
+                </Property>
+                <Property name="MapMode" type="App::PropertyEnumeration">
+                    <Integer value="0"/>
+                </Property>
+                <Property name="MapPathParameter" type="App::PropertyFloat" status="8">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="MapReversed" type="App::PropertyBool" status="8">
+                    <Bool value="false"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement" status="8388608">
+                    <PropertyPlacement Px="0.0000000000000000" Py="0.0000000000000000" Pz="0.0000000000000000" Q0="0.0000000000000000" Q1="0.0000000000000000" Q2="0.0000000000000000" Q3="1.0000000000000000" A="0.0000000000000000" Ox="0.0000000000000000" Oy="0.0000000000000000" Oz="1.0000000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="35.0000000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape1.brp"/>
+                </Property>
+                <Property name="Support" type="App::PropertyLinkSubList">
+                    <LinkSubList count="0">
+                    </LinkSubList>
+                </Property>
+                <Property name="Visibility" type="App::PropertyBool" status="648">
+                    <Bool value="false"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Fusion">
+            <Properties Count="8" TransientCount="1">
+                <_Property name="History" type="Part::PropertyShapeHistory" status="234881024"/>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine" status="67108864">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Label" type="App::PropertyString" status="134217728">
+                    <String value="Fusion"/>
+                </Property>
+                <Property name="Label2" type="App::PropertyString" status="67108992">
+                    <String value=""/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement" status="8388608">
+                    <PropertyPlacement Px="0.0000000000000000" Py="0.0000000000000000" Pz="0.0000000000000000" Q0="0.0000000000000000" Q1="0.0000000000000000" Q2="0.0000000000000000" Q3="1.0000000000000000" A="0.0000000000000000" Ox="0.0000000000000000" Oy="0.0000000000000000" Oz="1.0000000000000000"/>
+                </Property>
+                <Property name="Refine" type="App::PropertyBool">
+                    <Bool value="true"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape2.brp"/>
+                </Property>
+                <Property name="Shapes" type="App::PropertyLinkList">
+                    <LinkList count="2">
+                        <Link value="Sphere"/>
+                        <Link value="Cylinder"/>
+                    </LinkList>
+                </Property>
+                <Property name="Visibility" type="App::PropertyBool" status="648">
+                    <Bool value="false"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Box" Extensions="True">
+            <Extensions Count="1">
+                <Extension type="Part::AttachExtension" name="AttachExtension">
+                </Extension>
+            </Extensions>
+            <Properties Count="15" TransientCount="0">
+                <Property name="AttacherType" type="App::PropertyString" status="8">
+                    <String value="Attacher::AttachEngine3D"/>
+                </Property>
+                <Property name="AttachmentOffset" type="App::PropertyPlacement" status="8">
+                    <PropertyPlacement Px="0.0000000000000000" Py="0.0000000000000000" Pz="0.0000000000000000" Q0="0.0000000000000000" Q1="0.0000000000000000" Q2="0.0000000000000000" Q3="1.0000000000000000" A="0.0000000000000000" Ox="0.0000000000000000" Oy="0.0000000000000000" Oz="1.0000000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine" status="67108864">
+                    <ExpressionEngine count="5">
+                        <Expression path="Length" expression="Width * &lt;&lt;Array&gt;&gt;.NumberX"/>
+                        <Expression path=".Placement.Base.x" expression="-Width / 2"/>
+                        <Expression path=".Placement.Base.y" expression="-Width / 2"/>
+                        <Expression path=".Placement.Base.z" expression="&lt;&lt;Cylinder&gt;&gt;.Height"/>
+                        <Expression path="Width" expression="&lt;&lt;Sphere&gt;&gt;.Radius * 4"/>
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="200.0000000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString" status="134217728">
+                    <String value="Cube"/>
+                </Property>
+                <Property name="Label2" type="App::PropertyString" status="67108992">
+                    <String value=""/>
+                </Property>
+                <Property name="Length" type="App::PropertyLength">
+                    <Float value="1120.0000000000000000"/>
+                </Property>
+                <Property name="MapMode" type="App::PropertyEnumeration">
+                    <Integer value="0"/>
+                </Property>
+                <Property name="MapPathParameter" type="App::PropertyFloat" status="8">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="MapReversed" type="App::PropertyBool" status="8">
+                    <Bool value="false"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement" status="8388608">
+                    <PropertyPlacement Px="-70.0000000000000000" Py="-70.0000000000000000" Pz="1800.0000000000000000" Q0="0.0000000000000000" Q1="0.0000000000000000" Q2="0.0000000000000000" Q3="1.0000000000000000" A="0.0000000000000000" Ox="0.0000000000000000" Oy="0.0000000000000000" Oz="1.0000000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape3.brp"/>
+                </Property>
+                <Property name="Support" type="App::PropertyLinkSubList">
+                    <LinkSubList count="0">
+                    </LinkSubList>
+                </Property>
+                <Property name="Visibility" type="App::PropertyBool" status="648">
+                    <Bool value="false"/>
+                </Property>
+                <Property name="Width" type="App::PropertyLength">
+                    <Float value="140.0000000000000000"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Component">
+            <Properties Count="28" TransientCount="0">
+                <Property name="Additions" type="App::PropertyLinkList" group="Component" doc="Other shapes that are appended to this object" attr="0" ro="0" hide="0" status="2097152">
+                    <LinkList count="0">
+                    </LinkList>
+                </Property>
+                <Property name="Axis" type="App::PropertyLink" group="Component" doc="An optional axis or axis system on which this object should be duplicated" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="Base" type="App::PropertyLink" group="Component" doc="The base object this component is built upon" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value="Fusion"/>
+                </Property>
+                <Property name="CloneOf" type="App::PropertyLink" group="Component" doc="The object this component is cloning" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="Description" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine" status="67108864">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="GlobalId" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="HiRes" type="App::PropertyLink" group="Component" doc="An optional higher-resolution mesh or shape for this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="HorizontalArea" type="App::PropertyArea" group="Component" doc="The area of the projection of this object onto the XY plane" attr="0" ro="0" hide="0" status="2097156">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="IfcData" type="App::PropertyMap" group="IFC" doc="IFC data" attr="0" ro="0" hide="0" status="2097152">
+                    <Map count="2">
+                        <Item key="attributes" value="{&quot;GlobalId&quot;: {&quot;name&quot;: &quot;GlobalId&quot;, &quot;type&quot;: &quot;IfcGloballyUniqueId&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;Description&quot;: {&quot;name&quot;: &quot;Description&quot;, &quot;type&quot;: &quot;IfcText&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;ObjectType&quot;: {&quot;name&quot;: &quot;ObjectType&quot;, &quot;type&quot;: &quot;IfcLabel&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;Tag&quot;: {&quot;name&quot;: &quot;Tag&quot;, &quot;type&quot;: &quot;IfcIdentifier&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;PredefinedType&quot;: {&quot;name&quot;: &quot;PredefinedType&quot;, &quot;type&quot;: &quot;IfcActuatorTypeEnum&quot;, &quot;is_enum&quot;: true, &quot;enum_values&quot;: [&quot;ELECTRICACTUATOR&quot;, &quot;HANDOPERATEDACTUATOR&quot;, &quot;HYDRAULICACTUATOR&quot;, &quot;PNEUMATICACTUATOR&quot;, &quot;THERMOSTATICACTUATOR&quot;, &quot;USERDEFINED&quot;, &quot;NOTDEFINED&quot;], &quot;value&quot;: &quot;ELECTRICACTUATOR&quot;}}"/>
+                        <Item key="complex_attributes" value="{&quot;OwnerHistory&quot;: {}, &quot;IsNestedBy&quot;: {}, &quot;IsDecomposedBy&quot;: {}, &quot;IsDefinedBy&quot;: {}, &quot;ObjectPlacement&quot;: {}, &quot;Representation&quot;: {}}"/>
+                    </Map>
+                </Property>
+                <Property name="IfcProperties" type="App::PropertyMap" group="IFC" doc="IFC properties of this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Map count="0">
+                    </Map>
+                </Property>
+                <Property name="IfcType" type="App::PropertyEnumeration" group="IFC" doc="The type of this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Integer value="0" CustomEnum="true"/>
+                    <CustomEnumList count="173">
+                        <Enum value="Actuator"/>
+                        <Enum value="Air Terminal"/>
+                        <Enum value="Air Terminal Box"/>
+                        <Enum value="Air To Air Heat Recovery"/>
+                        <Enum value="Alarm"/>
+                        <Enum value="Annotation"/>
+                        <Enum value="Audio Visual Appliance"/>
+                        <Enum value="Beam"/>
+                        <Enum value="Beam Standard Case"/>
+                        <Enum value="Boiler"/>
+                        <Enum value="Building"/>
+                        <Enum value="Building Element"/>
+                        <Enum value="Building Element Part"/>
+                        <Enum value="Building Element Proxy"/>
+                        <Enum value="Building Storey"/>
+                        <Enum value="Burner"/>
+                        <Enum value="Cable Carrier Fitting"/>
+                        <Enum value="Cable Carrier Segment"/>
+                        <Enum value="Cable Fitting"/>
+                        <Enum value="Cable Segment"/>
+                        <Enum value="Chiller"/>
+                        <Enum value="Chimney"/>
+                        <Enum value="Civil Element"/>
+                        <Enum value="Coil"/>
+                        <Enum value="Column"/>
+                        <Enum value="Column Standard Case"/>
+                        <Enum value="Communications Appliance"/>
+                        <Enum value="Compressor"/>
+                        <Enum value="Condenser"/>
+                        <Enum value="Controller"/>
+                        <Enum value="Cooled Beam"/>
+                        <Enum value="Cooling Tower"/>
+                        <Enum value="Covering"/>
+                        <Enum value="Curtain Wall"/>
+                        <Enum value="Damper"/>
+                        <Enum value="Discrete Accessory"/>
+                        <Enum value="Distribution Chamber Element"/>
+                        <Enum value="Distribution Control Element"/>
+                        <Enum value="Distribution Element"/>
+                        <Enum value="Distribution Flow Element"/>
+                        <Enum value="Distribution Port"/>
+                        <Enum value="Door"/>
+                        <Enum value="Door Standard Case"/>
+                        <Enum value="Duct Fitting"/>
+                        <Enum value="Duct Segment"/>
+                        <Enum value="Duct Silencer"/>
+                        <Enum value="Electric Appliance"/>
+                        <Enum value="Electric Distribution Board"/>
+                        <Enum value="Electric Flow Storage Device"/>
+                        <Enum value="Electric Generator"/>
+                        <Enum value="Electric Motor"/>
+                        <Enum value="Electric Time Control"/>
+                        <Enum value="Element"/>
+                        <Enum value="Element Assembly"/>
+                        <Enum value="Element Component"/>
+                        <Enum value="Energy Conversion Device"/>
+                        <Enum value="Engine"/>
+                        <Enum value="Evaporative Cooler"/>
+                        <Enum value="Evaporator"/>
+                        <Enum value="External Spatial Element"/>
+                        <Enum value="External Spatial Structure Element"/>
+                        <Enum value="Fan"/>
+                        <Enum value="Fastener"/>
+                        <Enum value="Feature Element"/>
+                        <Enum value="Feature Element Addition"/>
+                        <Enum value="Feature Element Subtraction"/>
+                        <Enum value="Filter"/>
+                        <Enum value="Fire Suppression Terminal"/>
+                        <Enum value="Flow Controller"/>
+                        <Enum value="Flow Fitting"/>
+                        <Enum value="Flow Instrument"/>
+                        <Enum value="Flow Meter"/>
+                        <Enum value="Flow Moving Device"/>
+                        <Enum value="Flow Segment"/>
+                        <Enum value="Flow Storage Device"/>
+                        <Enum value="Flow Terminal"/>
+                        <Enum value="Flow Treatment Device"/>
+                        <Enum value="Footing"/>
+                        <Enum value="Furnishing Element"/>
+                        <Enum value="Furniture"/>
+                        <Enum value="Geographic Element"/>
+                        <Enum value="Grid"/>
+                        <Enum value="Heat Exchanger"/>
+                        <Enum value="Humidifier"/>
+                        <Enum value="Interceptor"/>
+                        <Enum value="Junction Box"/>
+                        <Enum value="Lamp"/>
+                        <Enum value="Light Fixture"/>
+                        <Enum value="Mechanical Fastener"/>
+                        <Enum value="Medical Device"/>
+                        <Enum value="Member"/>
+                        <Enum value="Member Standard Case"/>
+                        <Enum value="Motor Connection"/>
+                        <Enum value="Opening Element"/>
+                        <Enum value="Opening Standard Case"/>
+                        <Enum value="Outlet"/>
+                        <Enum value="Pile"/>
+                        <Enum value="Pipe Fitting"/>
+                        <Enum value="Pipe Segment"/>
+                        <Enum value="Plate"/>
+                        <Enum value="Plate Standard Case"/>
+                        <Enum value="Port"/>
+                        <Enum value="Projection Element"/>
+                        <Enum value="Protective Device"/>
+                        <Enum value="Protective Device Tripping Unit"/>
+                        <Enum value="Proxy"/>
+                        <Enum value="Pump"/>
+                        <Enum value="Railing"/>
+                        <Enum value="Ramp"/>
+                        <Enum value="Ramp Flight"/>
+                        <Enum value="Reinforcing Bar"/>
+                        <Enum value="Reinforcing Element"/>
+                        <Enum value="Reinforcing Mesh"/>
+                        <Enum value="Roof"/>
+                        <Enum value="Sanitary Terminal"/>
+                        <Enum value="Sensor"/>
+                        <Enum value="Shading Device"/>
+                        <Enum value="Site"/>
+                        <Enum value="Slab"/>
+                        <Enum value="Slab Elemented Case"/>
+                        <Enum value="Slab Standard Case"/>
+                        <Enum value="Solar Device"/>
+                        <Enum value="Space"/>
+                        <Enum value="Space Heater"/>
+                        <Enum value="Spatial Element"/>
+                        <Enum value="Spatial Structure Element"/>
+                        <Enum value="Spatial Zone"/>
+                        <Enum value="Stack Terminal"/>
+                        <Enum value="Stair"/>
+                        <Enum value="Stair Flight"/>
+                        <Enum value="Structural Action"/>
+                        <Enum value="Structural Activity"/>
+                        <Enum value="Structural Connection"/>
+                        <Enum value="Structural Curve Action"/>
+                        <Enum value="Structural Curve Connection"/>
+                        <Enum value="Structural Curve Member"/>
+                        <Enum value="Structural Curve Member Varying"/>
+                        <Enum value="Structural Curve Reaction"/>
+                        <Enum value="Structural Item"/>
+                        <Enum value="Structural Linear Action"/>
+                        <Enum value="Structural Member"/>
+                        <Enum value="Structural Planar Action"/>
+                        <Enum value="Structural Point Action"/>
+                        <Enum value="Structural Point Connection"/>
+                        <Enum value="Structural Point Reaction"/>
+                        <Enum value="Structural Reaction"/>
+                        <Enum value="Structural Surface Action"/>
+                        <Enum value="Structural Surface Connection"/>
+                        <Enum value="Structural Surface Member"/>
+                        <Enum value="Structural Surface Member Varying"/>
+                        <Enum value="Structural Surface Reaction"/>
+                        <Enum value="Surface Feature"/>
+                        <Enum value="Switching Device"/>
+                        <Enum value="System Furniture Element"/>
+                        <Enum value="Tank"/>
+                        <Enum value="Tendon"/>
+                        <Enum value="Tendon Anchor"/>
+                        <Enum value="Transformer"/>
+                        <Enum value="Transport Element"/>
+                        <Enum value="Tube Bundle"/>
+                        <Enum value="Unitary Control Element"/>
+                        <Enum value="Unitary Equipment"/>
+                        <Enum value="Valve"/>
+                        <Enum value="Vibration Isolator"/>
+                        <Enum value="Virtual Element"/>
+                        <Enum value="Voiding Feature"/>
+                        <Enum value="Wall"/>
+                        <Enum value="Wall Elemented Case"/>
+                        <Enum value="Wall Standard Case"/>
+                        <Enum value="Waste Terminal"/>
+                        <Enum value="Window"/>
+                        <Enum value="Window Standard Case"/>
+                        <Enum value="Undefined"/>
+                    </CustomEnumList>
+                </Property>
+                <Property name="Label" type="App::PropertyString" status="134217728">
+                    <String value="Tube"/>
+                </Property>
+                <Property name="Label2" type="App::PropertyString" status="67108992">
+                    <String value=""/>
+                </Property>
+                <Property name="Material" type="App::PropertyLink" group="Component" doc="A material for this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="MoveBase" type="App::PropertyBool" group="Component" doc="Specifies if moving this object moves its base instead" attr="0" ro="0" hide="0" status="2097152">
+                    <Bool value="true"/>
+                </Property>
+                <Property name="MoveWithHost" type="App::PropertyBool" group="Component" doc="Specifies if this object must move together when its host is moved" attr="0" ro="0" hide="0" status="2097152">
+                    <Bool value="true"/>
+                </Property>
+                <Property name="ObjectType" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="PerimeterLength" type="App::PropertyLength" group="Component" doc="The perimeter length of the horizontal area" attr="0" ro="0" hide="0" status="2097156">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement" status="8388608">
+                    <PropertyPlacement Px="0.0000000000000000" Py="0.0000000000000000" Pz="0.0000000000000000" Q0="0.0000000000000000" Q1="0.0000000000000000" Q2="0.0000000000000000" Q3="1.0000000000000000" A="0.0000000000000000" Ox="0.0000000000000000" Oy="0.0000000000000000" Oz="1.0000000000000000"/>
+                </Property>
+                <Property name="PredefinedType" type="App::PropertyEnumeration" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <Integer value="0" CustomEnum="true"/>
+                    <CustomEnumList count="7">
+                        <Enum value="ELECTRICACTUATOR"/>
+                        <Enum value="HANDOPERATEDACTUATOR"/>
+                        <Enum value="HYDRAULICACTUATOR"/>
+                        <Enum value="PNEUMATICACTUATOR"/>
+                        <Enum value="THERMOSTATICACTUATOR"/>
+                        <Enum value="USERDEFINED"/>
+                        <Enum value="NOTDEFINED"/>
+                    </CustomEnumList>
+                </Property>
+                <Property name="Proxy" type="App::PropertyPythonObject">
+                    <Python value="IkNvbXBvbmVudCI=" encoded="yes" module="ArchComponent" class="Component"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape4.brp"/>
+                </Property>
+                <Property name="StandardCode" type="App::PropertyString" group="Component" doc="An optional standard (OmniClass, etc...) code for this component" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="Subtractions" type="App::PropertyLinkList" group="Component" doc="Other shapes that are subtracted from this object" attr="0" ro="0" hide="0" status="2097152">
+                    <LinkList count="0">
+                    </LinkList>
+                </Property>
+                <Property name="Tag" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="VerticalArea" type="App::PropertyArea" group="Component" doc="The area of all vertical faces of this object" attr="0" ro="0" hide="0" status="2097156">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="Visibility" type="App::PropertyBool" status="649">
+                    <Bool value="false"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Array">
+            <Properties Count="26" TransientCount="0">
+                <Property name="Angle" type="App::PropertyAngle" group="Polar array" doc="Angle to cover with copies" attr="0" ro="0" hide="0" status="2097160">
+                    <Float value="360.0000000000000000"/>
+                </Property>
+                <Property name="ArrayType" type="App::PropertyEnumeration" group="Objects" doc="The type of array to create.&#10;- Ortho: places the copies in the direction of the global X, Y, Z axes.&#10;- Polar: places the copies along a circular arc, up to a specified angle, and with certain orientation defined by a center and an axis.&#10;- Circular: places the copies in concentric circular layers around the base object." attr="0" ro="0" hide="0" status="2097152">
+                    <Integer value="0" CustomEnum="true"/>
+                    <CustomEnumList count="3">
+                        <Enum value="ortho"/>
+                        <Enum value="polar"/>
+                        <Enum value="circular"/>
+                    </CustomEnumList>
+                </Property>
+                <Property name="Axis" type="App::PropertyVector" group="Polar/circular array" doc="The axis direction around which the elements in a polar or a circular array will be created" attr="0" ro="0" hide="0" status="2097160">
+                    <PropertyVector valueX="0.0000000000000000" valueY="0.0000000000000000" valueZ="1.0000000000000000"/>
+                </Property>
+                <Property name="AxisReference" type="App::PropertyLinkGlobal" group="Objects" doc="The axis object that overrides the value of &apos;Axis&apos; and &apos;Center&apos;, for example, a datum line.&#10;Its placement, position and rotation, will be used when creating polar and circular arrays.&#10;Leave this property empty to be able to set &apos;Axis&apos; and &apos;Center&apos; manually." attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="Base" type="App::PropertyLink" group="Objects" doc="The base object that will be duplicated" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value="Component"/>
+                </Property>
+                <Property name="Center" type="App::PropertyVectorDistance" group="Polar/circular array" doc="Center point for polar and circular arrays.&#10;The &apos;Axis&apos; passes through this point." attr="0" ro="0" hide="0" status="2097160">
+                    <PropertyVector valueX="0.0000000000000000" valueY="0.0000000000000000" valueZ="0.0000000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine" status="67108864">
+                    <ExpressionEngine count="1">
+                        <Expression path=".IntervalX.x" expression="&lt;&lt;Cylinder&gt;&gt;.Radius * 4"/>
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Fuse" type="App::PropertyBool" group="Objects" doc="Specifies if the copies should be fused together if they touch each other (slower)" attr="0" ro="0" hide="0" status="2097152">
+                    <Bool value="false"/>
+                </Property>
+                <Property name="IntervalAxis" type="App::PropertyVectorDistance" group="Polar array" doc="Distance and orientation of intervals in &apos;Axis&apos; direction" attr="0" ro="0" hide="0" status="2097160">
+                    <PropertyVector valueX="0.0000000000000000" valueY="0.0000000000000000" valueZ="0.0000000000000000"/>
+                </Property>
+                <Property name="IntervalX" type="App::PropertyVectorDistance" group="Orthogonal array" doc="Distance and orientation of intervals in X direction" attr="0" ro="0" hide="0" status="2097152">
+                    <PropertyVector valueX="140.0000000000000000" valueY="0.0000000000000000" valueZ="0.0000000000000000"/>
+                </Property>
+                <Property name="IntervalY" type="App::PropertyVectorDistance" group="Orthogonal array" doc="Distance and orientation of intervals in Y direction" attr="0" ro="0" hide="0" status="2097152">
+                    <PropertyVector valueX="0.0000000000000000" valueY="1.0000000000000000" valueZ="0.0000000000000000"/>
+                </Property>
+                <Property name="IntervalZ" type="App::PropertyVectorDistance" group="Orthogonal array" doc="Distance and orientation of intervals in Z direction" attr="0" ro="0" hide="0" status="2097152">
+                    <PropertyVector valueX="0.0000000000000000" valueY="0.0000000000000000" valueZ="50.0000000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString" status="134217728">
+                    <String value="Array"/>
+                </Property>
+                <Property name="Label2" type="App::PropertyString" status="67108992">
+                    <String value=""/>
+                </Property>
+                <Property name="NumberCircles" type="App::PropertyInteger" group="Circular array" doc="Number of circular layers. The &apos;Base&apos; object counts as one layer." attr="0" ro="0" hide="0" status="2097160">
+                    <Integer value="3"/>
+                </Property>
+                <Property name="NumberPolar" type="App::PropertyInteger" group="Polar array" doc="Number of copies in the polar direction" attr="0" ro="0" hide="0" status="2097160">
+                    <Integer value="5"/>
+                </Property>
+                <Property name="NumberX" type="App::PropertyInteger" group="Orthogonal array" doc="Number of copies in X direction" attr="0" ro="0" hide="0" status="2097152">
+                    <Integer value="8"/>
+                </Property>
+                <Property name="NumberY" type="App::PropertyInteger" group="Orthogonal array" doc="Number of copies in Y direction" attr="0" ro="0" hide="0" status="2097152">
+                    <Integer value="1"/>
+                </Property>
+                <Property name="NumberZ" type="App::PropertyInteger" group="Orthogonal array" doc="Number of copies in Z direction" attr="0" ro="0" hide="0" status="2097152">
+                    <Integer value="1"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement" status="8388608">
+                    <PropertyPlacement Px="0.0000000000000000" Py="0.0000000000000000" Pz="0.0000000000000000" Q0="0.0000000000000000" Q1="0.0000000000000000" Q2="0.0000000000000000" Q3="1.0000000000000000" A="0.0000000000000000" Ox="0.0000000000000000" Oy="0.0000000000000000" Oz="1.0000000000000000"/>
+                </Property>
+                <Property name="Proxy" type="App::PropertyPythonObject">
+                    <Python value="eyJ1c2VfbGluayI6IGZhbHNlLCAiVHlwZSI6ICJBcnJheSJ9" encoded="yes" module="draftobjects.array" class="Array"/>
+                </Property>
+                <Property name="RadialDistance" type="App::PropertyDistance" group="Circular array" doc="Distance between circular layers" attr="0" ro="0" hide="0" status="2097160">
+                    <Float value="50.0000000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape5.brp"/>
+                </Property>
+                <Property name="Symmetry" type="App::PropertyInteger" group="Circular array" doc="A parameter that determines how many symmetry planes  the circular array will have." attr="0" ro="0" hide="0" status="2097160">
+                    <Integer value="1"/>
+                </Property>
+                <Property name="TangentialDistance" type="App::PropertyDistance" group="Circular array" doc="Distance between copies in the same circular layer" attr="0" ro="0" hide="0" status="2097160">
+                    <Float value="25.0000000000000000"/>
+                </Property>
+                <Property name="Visibility" type="App::PropertyBool" status="648">
+                    <Bool value="false"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Box001" Extensions="True">
+            <Extensions Count="1">
+                <Extension type="Part::AttachExtension" name="AttachExtension">
+                </Extension>
+            </Extensions>
+            <Properties Count="15" TransientCount="0">
+                <Property name="AttacherType" type="App::PropertyString" status="8">
+                    <String value="Attacher::AttachEngine3D"/>
+                </Property>
+                <Property name="AttachmentOffset" type="App::PropertyPlacement" status="8">
+                    <PropertyPlacement Px="0.0000000000000000" Py="0.0000000000000000" Pz="0.0000000000000000" Q0="0.0000000000000000" Q1="0.0000000000000000" Q2="0.0000000000000000" Q3="1.0000000000000000" A="0.0000000000000000" Ox="0.0000000000000000" Oy="0.0000000000000000" Oz="1.0000000000000000"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine" status="67108864">
+                    <ExpressionEngine count="4">
+                        <Expression path=".Placement.Base.z" expression="&lt;&lt;Cylinder&gt;&gt;.Height / 4"/>
+                        <Expression path="Length" expression="Width * 2 * &lt;&lt;Array&gt;&gt;.NumberX"/>
+                        <Expression path=".Placement.Base.x" expression="-Width"/>
+                        <Expression path="Width" expression="&lt;&lt;Sphere&gt;&gt;.Radius * 2"/>
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="70.0000000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString" status="134217728">
+                    <String value="TubeSupport"/>
+                </Property>
+                <Property name="Label2" type="App::PropertyString" status="67108992">
+                    <String value=""/>
+                </Property>
+                <Property name="Length" type="App::PropertyLength">
+                    <Float value="1120.0000000000000000"/>
+                </Property>
+                <Property name="MapMode" type="App::PropertyEnumeration">
+                    <Integer value="0"/>
+                </Property>
+                <Property name="MapPathParameter" type="App::PropertyFloat" status="8">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="MapReversed" type="App::PropertyBool" status="8">
+                    <Bool value="false"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement" status="8388608">
+                    <PropertyPlacement Px="-70.0000000000000000" Py="0.0000000000000000" Pz="450.0000000000000000" Q0="0.0000000000000000" Q1="0.0000000000000000" Q2="0.0000000000000000" Q3="1.0000000000000000" A="0.0000000000000000" Ox="0.0000000000000000" Oy="0.0000000000000000" Oz="1.0000000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape6.brp"/>
+                </Property>
+                <Property name="Support" type="App::PropertyLinkSubList">
+                    <LinkSubList count="0">
+                    </LinkSubList>
+                </Property>
+                <Property name="Visibility" type="App::PropertyBool" status="648">
+                    <Bool value="false"/>
+                </Property>
+                <Property name="Width" type="App::PropertyLength">
+                    <Float value="70.0000000000000000"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Component001">
+            <Properties Count="28" TransientCount="0">
+                <Property name="Additions" type="App::PropertyLinkList" group="Component" doc="Other shapes that are appended to this object" attr="0" ro="0" hide="0" status="2097152">
+                    <LinkList count="0">
+                    </LinkList>
+                </Property>
+                <Property name="Axis" type="App::PropertyLink" group="Component" doc="An optional axis or axis system on which this object should be duplicated" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="Base" type="App::PropertyLink" group="Component" doc="The base object this component is built upon" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value="Box"/>
+                </Property>
+                <Property name="CloneOf" type="App::PropertyLink" group="Component" doc="The object this component is cloning" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="Description" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine" status="67108864">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="GlobalId" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="HiRes" type="App::PropertyLink" group="Component" doc="An optional higher-resolution mesh or shape for this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="HorizontalArea" type="App::PropertyArea" group="Component" doc="The area of the projection of this object onto the XY plane" attr="0" ro="0" hide="0" status="2097156">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="IfcData" type="App::PropertyMap" group="IFC" doc="IFC data" attr="0" ro="0" hide="0" status="2097152">
+                    <Map count="2">
+                        <Item key="attributes" value="{&quot;GlobalId&quot;: {&quot;name&quot;: &quot;GlobalId&quot;, &quot;type&quot;: &quot;IfcGloballyUniqueId&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;Description&quot;: {&quot;name&quot;: &quot;Description&quot;, &quot;type&quot;: &quot;IfcText&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;ObjectType&quot;: {&quot;name&quot;: &quot;ObjectType&quot;, &quot;type&quot;: &quot;IfcLabel&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;Tag&quot;: {&quot;name&quot;: &quot;Tag&quot;, &quot;type&quot;: &quot;IfcIdentifier&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;PredefinedType&quot;: {&quot;name&quot;: &quot;PredefinedType&quot;, &quot;type&quot;: &quot;IfcActuatorTypeEnum&quot;, &quot;is_enum&quot;: true, &quot;enum_values&quot;: [&quot;ELECTRICACTUATOR&quot;, &quot;HANDOPERATEDACTUATOR&quot;, &quot;HYDRAULICACTUATOR&quot;, &quot;PNEUMATICACTUATOR&quot;, &quot;THERMOSTATICACTUATOR&quot;, &quot;USERDEFINED&quot;, &quot;NOTDEFINED&quot;], &quot;value&quot;: &quot;NOTDEFINED&quot;}}"/>
+                        <Item key="complex_attributes" value="{&quot;OwnerHistory&quot;: {}, &quot;IsNestedBy&quot;: {}, &quot;IsDecomposedBy&quot;: {}, &quot;IsDefinedBy&quot;: {}, &quot;ObjectPlacement&quot;: {}, &quot;Representation&quot;: {}}"/>
+                    </Map>
+                </Property>
+                <Property name="IfcProperties" type="App::PropertyMap" group="IFC" doc="IFC properties of this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Map count="0">
+                    </Map>
+                </Property>
+                <Property name="IfcType" type="App::PropertyEnumeration" group="IFC" doc="The type of this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Integer value="0" CustomEnum="true"/>
+                    <CustomEnumList count="173">
+                        <Enum value="Actuator"/>
+                        <Enum value="Air Terminal"/>
+                        <Enum value="Air Terminal Box"/>
+                        <Enum value="Air To Air Heat Recovery"/>
+                        <Enum value="Alarm"/>
+                        <Enum value="Annotation"/>
+                        <Enum value="Audio Visual Appliance"/>
+                        <Enum value="Beam"/>
+                        <Enum value="Beam Standard Case"/>
+                        <Enum value="Boiler"/>
+                        <Enum value="Building"/>
+                        <Enum value="Building Element"/>
+                        <Enum value="Building Element Part"/>
+                        <Enum value="Building Element Proxy"/>
+                        <Enum value="Building Storey"/>
+                        <Enum value="Burner"/>
+                        <Enum value="Cable Carrier Fitting"/>
+                        <Enum value="Cable Carrier Segment"/>
+                        <Enum value="Cable Fitting"/>
+                        <Enum value="Cable Segment"/>
+                        <Enum value="Chiller"/>
+                        <Enum value="Chimney"/>
+                        <Enum value="Civil Element"/>
+                        <Enum value="Coil"/>
+                        <Enum value="Column"/>
+                        <Enum value="Column Standard Case"/>
+                        <Enum value="Communications Appliance"/>
+                        <Enum value="Compressor"/>
+                        <Enum value="Condenser"/>
+                        <Enum value="Controller"/>
+                        <Enum value="Cooled Beam"/>
+                        <Enum value="Cooling Tower"/>
+                        <Enum value="Covering"/>
+                        <Enum value="Curtain Wall"/>
+                        <Enum value="Damper"/>
+                        <Enum value="Discrete Accessory"/>
+                        <Enum value="Distribution Chamber Element"/>
+                        <Enum value="Distribution Control Element"/>
+                        <Enum value="Distribution Element"/>
+                        <Enum value="Distribution Flow Element"/>
+                        <Enum value="Distribution Port"/>
+                        <Enum value="Door"/>
+                        <Enum value="Door Standard Case"/>
+                        <Enum value="Duct Fitting"/>
+                        <Enum value="Duct Segment"/>
+                        <Enum value="Duct Silencer"/>
+                        <Enum value="Electric Appliance"/>
+                        <Enum value="Electric Distribution Board"/>
+                        <Enum value="Electric Flow Storage Device"/>
+                        <Enum value="Electric Generator"/>
+                        <Enum value="Electric Motor"/>
+                        <Enum value="Electric Time Control"/>
+                        <Enum value="Element"/>
+                        <Enum value="Element Assembly"/>
+                        <Enum value="Element Component"/>
+                        <Enum value="Energy Conversion Device"/>
+                        <Enum value="Engine"/>
+                        <Enum value="Evaporative Cooler"/>
+                        <Enum value="Evaporator"/>
+                        <Enum value="External Spatial Element"/>
+                        <Enum value="External Spatial Structure Element"/>
+                        <Enum value="Fan"/>
+                        <Enum value="Fastener"/>
+                        <Enum value="Feature Element"/>
+                        <Enum value="Feature Element Addition"/>
+                        <Enum value="Feature Element Subtraction"/>
+                        <Enum value="Filter"/>
+                        <Enum value="Fire Suppression Terminal"/>
+                        <Enum value="Flow Controller"/>
+                        <Enum value="Flow Fitting"/>
+                        <Enum value="Flow Instrument"/>
+                        <Enum value="Flow Meter"/>
+                        <Enum value="Flow Moving Device"/>
+                        <Enum value="Flow Segment"/>
+                        <Enum value="Flow Storage Device"/>
+                        <Enum value="Flow Terminal"/>
+                        <Enum value="Flow Treatment Device"/>
+                        <Enum value="Footing"/>
+                        <Enum value="Furnishing Element"/>
+                        <Enum value="Furniture"/>
+                        <Enum value="Geographic Element"/>
+                        <Enum value="Grid"/>
+                        <Enum value="Heat Exchanger"/>
+                        <Enum value="Humidifier"/>
+                        <Enum value="Interceptor"/>
+                        <Enum value="Junction Box"/>
+                        <Enum value="Lamp"/>
+                        <Enum value="Light Fixture"/>
+                        <Enum value="Mechanical Fastener"/>
+                        <Enum value="Medical Device"/>
+                        <Enum value="Member"/>
+                        <Enum value="Member Standard Case"/>
+                        <Enum value="Motor Connection"/>
+                        <Enum value="Opening Element"/>
+                        <Enum value="Opening Standard Case"/>
+                        <Enum value="Outlet"/>
+                        <Enum value="Pile"/>
+                        <Enum value="Pipe Fitting"/>
+                        <Enum value="Pipe Segment"/>
+                        <Enum value="Plate"/>
+                        <Enum value="Plate Standard Case"/>
+                        <Enum value="Port"/>
+                        <Enum value="Projection Element"/>
+                        <Enum value="Protective Device"/>
+                        <Enum value="Protective Device Tripping Unit"/>
+                        <Enum value="Proxy"/>
+                        <Enum value="Pump"/>
+                        <Enum value="Railing"/>
+                        <Enum value="Ramp"/>
+                        <Enum value="Ramp Flight"/>
+                        <Enum value="Reinforcing Bar"/>
+                        <Enum value="Reinforcing Element"/>
+                        <Enum value="Reinforcing Mesh"/>
+                        <Enum value="Roof"/>
+                        <Enum value="Sanitary Terminal"/>
+                        <Enum value="Sensor"/>
+                        <Enum value="Shading Device"/>
+                        <Enum value="Site"/>
+                        <Enum value="Slab"/>
+                        <Enum value="Slab Elemented Case"/>
+                        <Enum value="Slab Standard Case"/>
+                        <Enum value="Solar Device"/>
+                        <Enum value="Space"/>
+                        <Enum value="Space Heater"/>
+                        <Enum value="Spatial Element"/>
+                        <Enum value="Spatial Structure Element"/>
+                        <Enum value="Spatial Zone"/>
+                        <Enum value="Stack Terminal"/>
+                        <Enum value="Stair"/>
+                        <Enum value="Stair Flight"/>
+                        <Enum value="Structural Action"/>
+                        <Enum value="Structural Activity"/>
+                        <Enum value="Structural Connection"/>
+                        <Enum value="Structural Curve Action"/>
+                        <Enum value="Structural Curve Connection"/>
+                        <Enum value="Structural Curve Member"/>
+                        <Enum value="Structural Curve Member Varying"/>
+                        <Enum value="Structural Curve Reaction"/>
+                        <Enum value="Structural Item"/>
+                        <Enum value="Structural Linear Action"/>
+                        <Enum value="Structural Member"/>
+                        <Enum value="Structural Planar Action"/>
+                        <Enum value="Structural Point Action"/>
+                        <Enum value="Structural Point Connection"/>
+                        <Enum value="Structural Point Reaction"/>
+                        <Enum value="Structural Reaction"/>
+                        <Enum value="Structural Surface Action"/>
+                        <Enum value="Structural Surface Connection"/>
+                        <Enum value="Structural Surface Member"/>
+                        <Enum value="Structural Surface Member Varying"/>
+                        <Enum value="Structural Surface Reaction"/>
+                        <Enum value="Surface Feature"/>
+                        <Enum value="Switching Device"/>
+                        <Enum value="System Furniture Element"/>
+                        <Enum value="Tank"/>
+                        <Enum value="Tendon"/>
+                        <Enum value="Tendon Anchor"/>
+                        <Enum value="Transformer"/>
+                        <Enum value="Transport Element"/>
+                        <Enum value="Tube Bundle"/>
+                        <Enum value="Unitary Control Element"/>
+                        <Enum value="Unitary Equipment"/>
+                        <Enum value="Valve"/>
+                        <Enum value="Vibration Isolator"/>
+                        <Enum value="Virtual Element"/>
+                        <Enum value="Voiding Feature"/>
+                        <Enum value="Wall"/>
+                        <Enum value="Wall Elemented Case"/>
+                        <Enum value="Wall Standard Case"/>
+                        <Enum value="Waste Terminal"/>
+                        <Enum value="Window"/>
+                        <Enum value="Window Standard Case"/>
+                        <Enum value="Undefined"/>
+                    </CustomEnumList>
+                </Property>
+                <Property name="Label" type="App::PropertyString" status="134217728">
+                    <String value="Manifold"/>
+                </Property>
+                <Property name="Label2" type="App::PropertyString" status="67108992">
+                    <String value=""/>
+                </Property>
+                <Property name="Material" type="App::PropertyLink" group="Component" doc="A material for this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="MoveBase" type="App::PropertyBool" group="Component" doc="Specifies if moving this object moves its base instead" attr="0" ro="0" hide="0" status="2097152">
+                    <Bool value="true"/>
+                </Property>
+                <Property name="MoveWithHost" type="App::PropertyBool" group="Component" doc="Specifies if this object must move together when its host is moved" attr="0" ro="0" hide="0" status="2097152">
+                    <Bool value="true"/>
+                </Property>
+                <Property name="ObjectType" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="PerimeterLength" type="App::PropertyLength" group="Component" doc="The perimeter length of the horizontal area" attr="0" ro="0" hide="0" status="2097156">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement" status="8388608">
+                    <PropertyPlacement Px="-52.2424928659179812" Py="-613.8297077563888706" Pz="1694.1911969476350350" Q0="0.1537848207935510" Q1="0.0050214892886619" Q2="-0.0000000000000001" Q3="0.9880916017955113" A="0.3089609494927601" Ox="0.9994673265752168" Oy="0.0326353046345358" Oz="-0.0000000000000007"/>
+                </Property>
+                <Property name="PredefinedType" type="App::PropertyEnumeration" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <Integer value="6" CustomEnum="true"/>
+                    <CustomEnumList count="7">
+                        <Enum value="ELECTRICACTUATOR"/>
+                        <Enum value="HANDOPERATEDACTUATOR"/>
+                        <Enum value="HYDRAULICACTUATOR"/>
+                        <Enum value="PNEUMATICACTUATOR"/>
+                        <Enum value="THERMOSTATICACTUATOR"/>
+                        <Enum value="USERDEFINED"/>
+                        <Enum value="NOTDEFINED"/>
+                    </CustomEnumList>
+                </Property>
+                <Property name="Proxy" type="App::PropertyPythonObject">
+                    <Python value="IkNvbXBvbmVudCI=" encoded="yes" module="ArchComponent" class="Component"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape7.brp"/>
+                </Property>
+                <Property name="StandardCode" type="App::PropertyString" group="Component" doc="An optional standard (OmniClass, etc...) code for this component" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="Subtractions" type="App::PropertyLinkList" group="Component" doc="Other shapes that are subtracted from this object" attr="0" ro="0" hide="0" status="2097152">
+                    <LinkList count="0">
+                    </LinkList>
+                </Property>
+                <Property name="Tag" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="VerticalArea" type="App::PropertyArea" group="Component" doc="The area of all vertical faces of this object" attr="0" ro="0" hide="0" status="2097156">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="Visibility" type="App::PropertyBool" status="648">
+                    <Bool value="true"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Component002">
+            <Properties Count="28" TransientCount="0">
+                <Property name="Additions" type="App::PropertyLinkList" group="Component" doc="Other shapes that are appended to this object" attr="0" ro="0" hide="0" status="2097152">
+                    <LinkList count="0">
+                    </LinkList>
+                </Property>
+                <Property name="Axis" type="App::PropertyLink" group="Component" doc="An optional axis or axis system on which this object should be duplicated" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="Base" type="App::PropertyLink" group="Component" doc="The base object this component is built upon" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value="Box001"/>
+                </Property>
+                <Property name="CloneOf" type="App::PropertyLink" group="Component" doc="The object this component is cloning" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="Description" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine" status="67108864">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="GlobalId" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="HiRes" type="App::PropertyLink" group="Component" doc="An optional higher-resolution mesh or shape for this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="HorizontalArea" type="App::PropertyArea" group="Component" doc="The area of the projection of this object onto the XY plane" attr="0" ro="0" hide="0" status="2097156">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="IfcData" type="App::PropertyMap" group="IFC" doc="IFC data" attr="0" ro="0" hide="0" status="2097152">
+                    <Map count="2">
+                        <Item key="attributes" value="{&quot;GlobalId&quot;: {&quot;name&quot;: &quot;GlobalId&quot;, &quot;type&quot;: &quot;IfcGloballyUniqueId&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;Description&quot;: {&quot;name&quot;: &quot;Description&quot;, &quot;type&quot;: &quot;IfcText&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;ObjectType&quot;: {&quot;name&quot;: &quot;ObjectType&quot;, &quot;type&quot;: &quot;IfcLabel&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;Tag&quot;: {&quot;name&quot;: &quot;Tag&quot;, &quot;type&quot;: &quot;IfcIdentifier&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;PredefinedType&quot;: {&quot;name&quot;: &quot;PredefinedType&quot;, &quot;type&quot;: &quot;IfcActuatorTypeEnum&quot;, &quot;is_enum&quot;: true, &quot;enum_values&quot;: [&quot;ELECTRICACTUATOR&quot;, &quot;HANDOPERATEDACTUATOR&quot;, &quot;HYDRAULICACTUATOR&quot;, &quot;PNEUMATICACTUATOR&quot;, &quot;THERMOSTATICACTUATOR&quot;, &quot;USERDEFINED&quot;, &quot;NOTDEFINED&quot;], &quot;value&quot;: &quot;NOTDEFINED&quot;}}"/>
+                        <Item key="complex_attributes" value="{&quot;OwnerHistory&quot;: {}, &quot;IsNestedBy&quot;: {}, &quot;IsDecomposedBy&quot;: {}, &quot;IsDefinedBy&quot;: {}, &quot;ObjectPlacement&quot;: {}, &quot;Representation&quot;: {}}"/>
+                    </Map>
+                </Property>
+                <Property name="IfcProperties" type="App::PropertyMap" group="IFC" doc="IFC properties of this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Map count="0">
+                    </Map>
+                </Property>
+                <Property name="IfcType" type="App::PropertyEnumeration" group="IFC" doc="The type of this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Integer value="0" CustomEnum="true"/>
+                    <CustomEnumList count="173">
+                        <Enum value="Actuator"/>
+                        <Enum value="Air Terminal"/>
+                        <Enum value="Air Terminal Box"/>
+                        <Enum value="Air To Air Heat Recovery"/>
+                        <Enum value="Alarm"/>
+                        <Enum value="Annotation"/>
+                        <Enum value="Audio Visual Appliance"/>
+                        <Enum value="Beam"/>
+                        <Enum value="Beam Standard Case"/>
+                        <Enum value="Boiler"/>
+                        <Enum value="Building"/>
+                        <Enum value="Building Element"/>
+                        <Enum value="Building Element Part"/>
+                        <Enum value="Building Element Proxy"/>
+                        <Enum value="Building Storey"/>
+                        <Enum value="Burner"/>
+                        <Enum value="Cable Carrier Fitting"/>
+                        <Enum value="Cable Carrier Segment"/>
+                        <Enum value="Cable Fitting"/>
+                        <Enum value="Cable Segment"/>
+                        <Enum value="Chiller"/>
+                        <Enum value="Chimney"/>
+                        <Enum value="Civil Element"/>
+                        <Enum value="Coil"/>
+                        <Enum value="Column"/>
+                        <Enum value="Column Standard Case"/>
+                        <Enum value="Communications Appliance"/>
+                        <Enum value="Compressor"/>
+                        <Enum value="Condenser"/>
+                        <Enum value="Controller"/>
+                        <Enum value="Cooled Beam"/>
+                        <Enum value="Cooling Tower"/>
+                        <Enum value="Covering"/>
+                        <Enum value="Curtain Wall"/>
+                        <Enum value="Damper"/>
+                        <Enum value="Discrete Accessory"/>
+                        <Enum value="Distribution Chamber Element"/>
+                        <Enum value="Distribution Control Element"/>
+                        <Enum value="Distribution Element"/>
+                        <Enum value="Distribution Flow Element"/>
+                        <Enum value="Distribution Port"/>
+                        <Enum value="Door"/>
+                        <Enum value="Door Standard Case"/>
+                        <Enum value="Duct Fitting"/>
+                        <Enum value="Duct Segment"/>
+                        <Enum value="Duct Silencer"/>
+                        <Enum value="Electric Appliance"/>
+                        <Enum value="Electric Distribution Board"/>
+                        <Enum value="Electric Flow Storage Device"/>
+                        <Enum value="Electric Generator"/>
+                        <Enum value="Electric Motor"/>
+                        <Enum value="Electric Time Control"/>
+                        <Enum value="Element"/>
+                        <Enum value="Element Assembly"/>
+                        <Enum value="Element Component"/>
+                        <Enum value="Energy Conversion Device"/>
+                        <Enum value="Engine"/>
+                        <Enum value="Evaporative Cooler"/>
+                        <Enum value="Evaporator"/>
+                        <Enum value="External Spatial Element"/>
+                        <Enum value="External Spatial Structure Element"/>
+                        <Enum value="Fan"/>
+                        <Enum value="Fastener"/>
+                        <Enum value="Feature Element"/>
+                        <Enum value="Feature Element Addition"/>
+                        <Enum value="Feature Element Subtraction"/>
+                        <Enum value="Filter"/>
+                        <Enum value="Fire Suppression Terminal"/>
+                        <Enum value="Flow Controller"/>
+                        <Enum value="Flow Fitting"/>
+                        <Enum value="Flow Instrument"/>
+                        <Enum value="Flow Meter"/>
+                        <Enum value="Flow Moving Device"/>
+                        <Enum value="Flow Segment"/>
+                        <Enum value="Flow Storage Device"/>
+                        <Enum value="Flow Terminal"/>
+                        <Enum value="Flow Treatment Device"/>
+                        <Enum value="Footing"/>
+                        <Enum value="Furnishing Element"/>
+                        <Enum value="Furniture"/>
+                        <Enum value="Geographic Element"/>
+                        <Enum value="Grid"/>
+                        <Enum value="Heat Exchanger"/>
+                        <Enum value="Humidifier"/>
+                        <Enum value="Interceptor"/>
+                        <Enum value="Junction Box"/>
+                        <Enum value="Lamp"/>
+                        <Enum value="Light Fixture"/>
+                        <Enum value="Mechanical Fastener"/>
+                        <Enum value="Medical Device"/>
+                        <Enum value="Member"/>
+                        <Enum value="Member Standard Case"/>
+                        <Enum value="Motor Connection"/>
+                        <Enum value="Opening Element"/>
+                        <Enum value="Opening Standard Case"/>
+                        <Enum value="Outlet"/>
+                        <Enum value="Pile"/>
+                        <Enum value="Pipe Fitting"/>
+                        <Enum value="Pipe Segment"/>
+                        <Enum value="Plate"/>
+                        <Enum value="Plate Standard Case"/>
+                        <Enum value="Port"/>
+                        <Enum value="Projection Element"/>
+                        <Enum value="Protective Device"/>
+                        <Enum value="Protective Device Tripping Unit"/>
+                        <Enum value="Proxy"/>
+                        <Enum value="Pump"/>
+                        <Enum value="Railing"/>
+                        <Enum value="Ramp"/>
+                        <Enum value="Ramp Flight"/>
+                        <Enum value="Reinforcing Bar"/>
+                        <Enum value="Reinforcing Element"/>
+                        <Enum value="Reinforcing Mesh"/>
+                        <Enum value="Roof"/>
+                        <Enum value="Sanitary Terminal"/>
+                        <Enum value="Sensor"/>
+                        <Enum value="Shading Device"/>
+                        <Enum value="Site"/>
+                        <Enum value="Slab"/>
+                        <Enum value="Slab Elemented Case"/>
+                        <Enum value="Slab Standard Case"/>
+                        <Enum value="Solar Device"/>
+                        <Enum value="Space"/>
+                        <Enum value="Space Heater"/>
+                        <Enum value="Spatial Element"/>
+                        <Enum value="Spatial Structure Element"/>
+                        <Enum value="Spatial Zone"/>
+                        <Enum value="Stack Terminal"/>
+                        <Enum value="Stair"/>
+                        <Enum value="Stair Flight"/>
+                        <Enum value="Structural Action"/>
+                        <Enum value="Structural Activity"/>
+                        <Enum value="Structural Connection"/>
+                        <Enum value="Structural Curve Action"/>
+                        <Enum value="Structural Curve Connection"/>
+                        <Enum value="Structural Curve Member"/>
+                        <Enum value="Structural Curve Member Varying"/>
+                        <Enum value="Structural Curve Reaction"/>
+                        <Enum value="Structural Item"/>
+                        <Enum value="Structural Linear Action"/>
+                        <Enum value="Structural Member"/>
+                        <Enum value="Structural Planar Action"/>
+                        <Enum value="Structural Point Action"/>
+                        <Enum value="Structural Point Connection"/>
+                        <Enum value="Structural Point Reaction"/>
+                        <Enum value="Structural Reaction"/>
+                        <Enum value="Structural Surface Action"/>
+                        <Enum value="Structural Surface Connection"/>
+                        <Enum value="Structural Surface Member"/>
+                        <Enum value="Structural Surface Member Varying"/>
+                        <Enum value="Structural Surface Reaction"/>
+                        <Enum value="Surface Feature"/>
+                        <Enum value="Switching Device"/>
+                        <Enum value="System Furniture Element"/>
+                        <Enum value="Tank"/>
+                        <Enum value="Tendon"/>
+                        <Enum value="Tendon Anchor"/>
+                        <Enum value="Transformer"/>
+                        <Enum value="Transport Element"/>
+                        <Enum value="Tube Bundle"/>
+                        <Enum value="Unitary Control Element"/>
+                        <Enum value="Unitary Equipment"/>
+                        <Enum value="Valve"/>
+                        <Enum value="Vibration Isolator"/>
+                        <Enum value="Virtual Element"/>
+                        <Enum value="Voiding Feature"/>
+                        <Enum value="Wall"/>
+                        <Enum value="Wall Elemented Case"/>
+                        <Enum value="Wall Standard Case"/>
+                        <Enum value="Waste Terminal"/>
+                        <Enum value="Window"/>
+                        <Enum value="Window Standard Case"/>
+                        <Enum value="Undefined"/>
+                    </CustomEnumList>
+                </Property>
+                <Property name="Label" type="App::PropertyString" status="134217728">
+                    <String value="Support"/>
+                </Property>
+                <Property name="Label2" type="App::PropertyString" status="67108992">
+                    <String value=""/>
+                </Property>
+                <Property name="Material" type="App::PropertyLink" group="Component" doc="A material for this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="MoveBase" type="App::PropertyBool" group="Component" doc="Specifies if moving this object moves its base instead" attr="0" ro="0" hide="0" status="2097152">
+                    <Bool value="true"/>
+                </Property>
+                <Property name="MoveWithHost" type="App::PropertyBool" group="Component" doc="Specifies if this object must move together when its host is moved" attr="0" ro="0" hide="0" status="2097152">
+                    <Bool value="true"/>
+                </Property>
+                <Property name="ObjectType" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="PerimeterLength" type="App::PropertyLength" group="Component" doc="The perimeter length of the horizontal area" attr="0" ro="0" hide="0" status="2097156">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement" status="8388608">
+                    <PropertyPlacement Px="-65.5309475951754195" Py="-136.8662529550141187" Pz="429.3871489801859980" Q0="0.1537848207935510" Q1="0.0050214892886619" Q2="-0.0000000000000001" Q3="0.9880916017955113" A="0.3089609494927601" Ox="0.9994673265752168" Oy="0.0326353046345358" Oz="-0.0000000000000007"/>
+                </Property>
+                <Property name="PredefinedType" type="App::PropertyEnumeration" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <Integer value="6" CustomEnum="true"/>
+                    <CustomEnumList count="7">
+                        <Enum value="ELECTRICACTUATOR"/>
+                        <Enum value="HANDOPERATEDACTUATOR"/>
+                        <Enum value="HYDRAULICACTUATOR"/>
+                        <Enum value="PNEUMATICACTUATOR"/>
+                        <Enum value="THERMOSTATICACTUATOR"/>
+                        <Enum value="USERDEFINED"/>
+                        <Enum value="NOTDEFINED"/>
+                    </CustomEnumList>
+                </Property>
+                <Property name="Proxy" type="App::PropertyPythonObject">
+                    <Python value="IkNvbXBvbmVudCI=" encoded="yes" module="ArchComponent" class="Component"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape8.brp"/>
+                </Property>
+                <Property name="StandardCode" type="App::PropertyString" group="Component" doc="An optional standard (OmniClass, etc...) code for this component" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="Subtractions" type="App::PropertyLinkList" group="Component" doc="Other shapes that are subtracted from this object" attr="0" ro="0" hide="0" status="2097152">
+                    <LinkList count="0">
+                    </LinkList>
+                </Property>
+                <Property name="Tag" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="VerticalArea" type="App::PropertyArea" group="Component" doc="The area of all vertical faces of this object" attr="0" ro="0" hide="0" status="2097156">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="Visibility" type="App::PropertyBool" status="648">
+                    <Bool value="true"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Component003">
+            <Properties Count="27" TransientCount="0">
+                <Property name="Additions" type="App::PropertyLinkList" group="Component" doc="Other shapes that are appended to this object" attr="0" ro="0" hide="0" status="2097152">
+                    <LinkList count="0">
+                    </LinkList>
+                </Property>
+                <Property name="Axis" type="App::PropertyLink" group="Component" doc="An optional axis or axis system on which this object should be duplicated" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="Base" type="App::PropertyLink" group="Component" doc="The base object this component is built upon" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value="Array"/>
+                </Property>
+                <Property name="CloneOf" type="App::PropertyLink" group="Component" doc="The object this component is cloning" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="Description" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine" status="67108864">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="GlobalId" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="HiRes" type="App::PropertyLink" group="Component" doc="An optional higher-resolution mesh or shape for this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value=""/>
+                </Property>
+                <Property name="HorizontalArea" type="App::PropertyArea" group="Component" doc="The area of the projection of this object onto the XY plane" attr="0" ro="0" hide="0" status="2097156">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="IfcData" type="App::PropertyMap" group="IFC" doc="IFC data" attr="0" ro="0" hide="0" status="2097152">
+                    <Map count="2">
+                        <Item key="attributes" value="{&quot;GlobalId&quot;: {&quot;name&quot;: &quot;GlobalId&quot;, &quot;type&quot;: &quot;IfcGloballyUniqueId&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;Description&quot;: {&quot;name&quot;: &quot;Description&quot;, &quot;type&quot;: &quot;IfcText&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;ObjectType&quot;: {&quot;name&quot;: &quot;ObjectType&quot;, &quot;type&quot;: &quot;IfcLabel&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;Tag&quot;: {&quot;name&quot;: &quot;Tag&quot;, &quot;type&quot;: &quot;IfcIdentifier&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;PredefinedType&quot;: {&quot;name&quot;: &quot;PredefinedType&quot;, &quot;type&quot;: &quot;IfcActuatorTypeEnum&quot;, &quot;is_enum&quot;: true, &quot;enum_values&quot;: [&quot;ELECTRICACTUATOR&quot;, &quot;HANDOPERATEDACTUATOR&quot;, &quot;HYDRAULICACTUATOR&quot;, &quot;PNEUMATICACTUATOR&quot;, &quot;THERMOSTATICACTUATOR&quot;, &quot;USERDEFINED&quot;, &quot;NOTDEFINED&quot;], &quot;value&quot;: &quot;ELECTRICACTUATOR&quot;}}"/>
+                        <Item key="complex_attributes" value="{&quot;OwnerHistory&quot;: {}, &quot;IsNestedBy&quot;: {}, &quot;IsDecomposedBy&quot;: {}, &quot;IsDefinedBy&quot;: {}, &quot;ObjectPlacement&quot;: {}, &quot;Representation&quot;: {}}"/>
+                    </Map>
+                </Property>
+                <Property name="IfcProperties" type="App::PropertyMap" group="IFC" doc="IFC properties of this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Map count="0">
+                    </Map>
+                </Property>
+                <Property name="IfcType" type="App::PropertyEnumeration" group="IFC" doc="The type of this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Integer value="11" CustomEnum="true"/>
+                    <CustomEnumList count="173">
+                        <Enum value="Actuator"/>
+                        <Enum value="Air Terminal"/>
+                        <Enum value="Air Terminal Box"/>
+                        <Enum value="Air To Air Heat Recovery"/>
+                        <Enum value="Alarm"/>
+                        <Enum value="Annotation"/>
+                        <Enum value="Audio Visual Appliance"/>
+                        <Enum value="Beam"/>
+                        <Enum value="Beam Standard Case"/>
+                        <Enum value="Boiler"/>
+                        <Enum value="Building"/>
+                        <Enum value="Building Element"/>
+                        <Enum value="Building Element Part"/>
+                        <Enum value="Building Element Proxy"/>
+                        <Enum value="Building Storey"/>
+                        <Enum value="Burner"/>
+                        <Enum value="Cable Carrier Fitting"/>
+                        <Enum value="Cable Carrier Segment"/>
+                        <Enum value="Cable Fitting"/>
+                        <Enum value="Cable Segment"/>
+                        <Enum value="Chiller"/>
+                        <Enum value="Chimney"/>
+                        <Enum value="Civil Element"/>
+                        <Enum value="Coil"/>
+                        <Enum value="Column"/>
+                        <Enum value="Column Standard Case"/>
+                        <Enum value="Communications Appliance"/>
+                        <Enum value="Compressor"/>
+                        <Enum value="Condenser"/>
+                        <Enum value="Controller"/>
+                        <Enum value="Cooled Beam"/>
+                        <Enum value="Cooling Tower"/>
+                        <Enum value="Covering"/>
+                        <Enum value="Curtain Wall"/>
+                        <Enum value="Damper"/>
+                        <Enum value="Discrete Accessory"/>
+                        <Enum value="Distribution Chamber Element"/>
+                        <Enum value="Distribution Control Element"/>
+                        <Enum value="Distribution Element"/>
+                        <Enum value="Distribution Flow Element"/>
+                        <Enum value="Distribution Port"/>
+                        <Enum value="Door"/>
+                        <Enum value="Door Standard Case"/>
+                        <Enum value="Duct Fitting"/>
+                        <Enum value="Duct Segment"/>
+                        <Enum value="Duct Silencer"/>
+                        <Enum value="Electric Appliance"/>
+                        <Enum value="Electric Distribution Board"/>
+                        <Enum value="Electric Flow Storage Device"/>
+                        <Enum value="Electric Generator"/>
+                        <Enum value="Electric Motor"/>
+                        <Enum value="Electric Time Control"/>
+                        <Enum value="Element"/>
+                        <Enum value="Element Assembly"/>
+                        <Enum value="Element Component"/>
+                        <Enum value="Energy Conversion Device"/>
+                        <Enum value="Engine"/>
+                        <Enum value="Evaporative Cooler"/>
+                        <Enum value="Evaporator"/>
+                        <Enum value="External Spatial Element"/>
+                        <Enum value="External Spatial Structure Element"/>
+                        <Enum value="Fan"/>
+                        <Enum value="Fastener"/>
+                        <Enum value="Feature Element"/>
+                        <Enum value="Feature Element Addition"/>
+                        <Enum value="Feature Element Subtraction"/>
+                        <Enum value="Filter"/>
+                        <Enum value="Fire Suppression Terminal"/>
+                        <Enum value="Flow Controller"/>
+                        <Enum value="Flow Fitting"/>
+                        <Enum value="Flow Instrument"/>
+                        <Enum value="Flow Meter"/>
+                        <Enum value="Flow Moving Device"/>
+                        <Enum value="Flow Segment"/>
+                        <Enum value="Flow Storage Device"/>
+                        <Enum value="Flow Terminal"/>
+                        <Enum value="Flow Treatment Device"/>
+                        <Enum value="Footing"/>
+                        <Enum value="Furnishing Element"/>
+                        <Enum value="Furniture"/>
+                        <Enum value="Geographic Element"/>
+                        <Enum value="Grid"/>
+                        <Enum value="Heat Exchanger"/>
+                        <Enum value="Humidifier"/>
+                        <Enum value="Interceptor"/>
+                        <Enum value="Junction Box"/>
+                        <Enum value="Lamp"/>
+                        <Enum value="Light Fixture"/>
+                        <Enum value="Mechanical Fastener"/>
+                        <Enum value="Medical Device"/>
+                        <Enum value="Member"/>
+                        <Enum value="Member Standard Case"/>
+                        <Enum value="Motor Connection"/>
+                        <Enum value="Opening Element"/>
+                        <Enum value="Opening Standard Case"/>
+                        <Enum value="Outlet"/>
+                        <Enum value="Pile"/>
+                        <Enum value="Pipe Fitting"/>
+                        <Enum value="Pipe Segment"/>
+                        <Enum value="Plate"/>
+                        <Enum value="Plate Standard Case"/>
+                        <Enum value="Port"/>
+                        <Enum value="Projection Element"/>
+                        <Enum value="Protective Device"/>
+                        <Enum value="Protective Device Tripping Unit"/>
+                        <Enum value="Proxy"/>
+                        <Enum value="Pump"/>
+                        <Enum value="Railing"/>
+                        <Enum value="Ramp"/>
+                        <Enum value="Ramp Flight"/>
+                        <Enum value="Reinforcing Bar"/>
+                        <Enum value="Reinforcing Element"/>
+                        <Enum value="Reinforcing Mesh"/>
+                        <Enum value="Roof"/>
+                        <Enum value="Sanitary Terminal"/>
+                        <Enum value="Sensor"/>
+                        <Enum value="Shading Device"/>
+                        <Enum value="Site"/>
+                        <Enum value="Slab"/>
+                        <Enum value="Slab Elemented Case"/>
+                        <Enum value="Slab Standard Case"/>
+                        <Enum value="Solar Device"/>
+                        <Enum value="Space"/>
+                        <Enum value="Space Heater"/>
+                        <Enum value="Spatial Element"/>
+                        <Enum value="Spatial Structure Element"/>
+                        <Enum value="Spatial Zone"/>
+                        <Enum value="Stack Terminal"/>
+                        <Enum value="Stair"/>
+                        <Enum value="Stair Flight"/>
+                        <Enum value="Structural Action"/>
+                        <Enum value="Structural Activity"/>
+                        <Enum value="Structural Connection"/>
+                        <Enum value="Structural Curve Action"/>
+                        <Enum value="Structural Curve Connection"/>
+                        <Enum value="Structural Curve Member"/>
+                        <Enum value="Structural Curve Member Varying"/>
+                        <Enum value="Structural Curve Reaction"/>
+                        <Enum value="Structural Item"/>
+                        <Enum value="Structural Linear Action"/>
+                        <Enum value="Structural Member"/>
+                        <Enum value="Structural Planar Action"/>
+                        <Enum value="Structural Point Action"/>
+                        <Enum value="Structural Point Connection"/>
+                        <Enum value="Structural Point Reaction"/>
+                        <Enum value="Structural Reaction"/>
+                        <Enum value="Structural Surface Action"/>
+                        <Enum value="Structural Surface Connection"/>
+                        <Enum value="Structural Surface Member"/>
+                        <Enum value="Structural Surface Member Varying"/>
+                        <Enum value="Structural Surface Reaction"/>
+                        <Enum value="Surface Feature"/>
+                        <Enum value="Switching Device"/>
+                        <Enum value="System Furniture Element"/>
+                        <Enum value="Tank"/>
+                        <Enum value="Tendon"/>
+                        <Enum value="Tendon Anchor"/>
+                        <Enum value="Transformer"/>
+                        <Enum value="Transport Element"/>
+                        <Enum value="Tube Bundle"/>
+                        <Enum value="Unitary Control Element"/>
+                        <Enum value="Unitary Equipment"/>
+                        <Enum value="Valve"/>
+                        <Enum value="Vibration Isolator"/>
+                        <Enum value="Virtual Element"/>
+                        <Enum value="Voiding Feature"/>
+                        <Enum value="Wall"/>
+                        <Enum value="Wall Elemented Case"/>
+                        <Enum value="Wall Standard Case"/>
+                        <Enum value="Waste Terminal"/>
+                        <Enum value="Window"/>
+                        <Enum value="Window Standard Case"/>
+                        <Enum value="Undefined"/>
+                    </CustomEnumList>
+                </Property>
+                <Property name="Label" type="App::PropertyString" status="134217728">
+                    <String value="Tubes"/>
+                </Property>
+                <Property name="Label2" type="App::PropertyString" status="67108992">
+                    <String value=""/>
+                </Property>
+                <Property name="Material" type="App::PropertyLink" group="Component" doc="A material for this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Link value="Material"/>
+                </Property>
+                <Property name="MoveBase" type="App::PropertyBool" group="Component" doc="Specifies if moving this object moves its base instead" attr="0" ro="0" hide="0" status="2097152">
+                    <Bool value="true"/>
+                </Property>
+                <Property name="MoveWithHost" type="App::PropertyBool" group="Component" doc="Specifies if this object must move together when its host is moved" attr="0" ro="0" hide="0" status="2097152">
+                    <Bool value="true"/>
+                </Property>
+                <Property name="ObjectType" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="PerimeterLength" type="App::PropertyLength" group="Component" doc="The perimeter length of the horizontal area" attr="0" ro="0" hide="0" status="2097156">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement" status="8388608">
+                    <PropertyPlacement Px="0.0000000000000000" Py="0.0000000000000000" Pz="0.0000000000000000" Q0="0.1537848207935510" Q1="0.0050214892886619" Q2="-0.0000000000000001" Q3="0.9880916017955113" A="0.3089609494927601" Ox="0.9994673265752168" Oy="0.0326353046345358" Oz="-0.0000000000000007"/>
+                </Property>
+                <Property name="Proxy" type="App::PropertyPythonObject">
+                    <Python value="IkNvbXBvbmVudCI=" encoded="yes" module="ArchComponent" class="Component"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape9.brp"/>
+                </Property>
+                <Property name="StandardCode" type="App::PropertyString" group="Component" doc="An optional standard (OmniClass, etc...) code for this component" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="Subtractions" type="App::PropertyLinkList" group="Component" doc="Other shapes that are subtracted from this object" attr="0" ro="0" hide="0" status="2097152">
+                    <LinkList count="0">
+                    </LinkList>
+                </Property>
+                <Property name="Tag" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="VerticalArea" type="App::PropertyArea" group="Component" doc="The area of all vertical faces of this object" attr="0" ro="0" hide="0" status="2097156">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="Visibility" type="App::PropertyBool" status="648">
+                    <Bool value="true"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="BuildingPart" Extensions="True">
+            <Extensions Count="1">
+                <Extension type="App::GroupExtensionPython" name="GroupExtensionPython">
+                </Extension>
+            </Extensions>
+            <Properties Count="22" TransientCount="1">
+                <_Property name="_GroupTouched" type="App::PropertyBool" status="100663296"/>
+                <Property name="Area" type="App::PropertyArea" group="BuildingPart" doc="The computed floor area of this floor" attr="0" ro="0" hide="0" status="2097152">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="Description" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine" status="67108864">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="ExtensionProxy" type="App::PropertyPythonObject">
+                    <Python value="bnVsbA==" encoded="yes" module="ArchBuildingPart" class="BuildingPart"/>
+                </Property>
+                <Property name="GlobalId" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="Group" type="App::PropertyLinkList">
+                    <LinkList count="4">
+                        <Link value="Component001"/>
+                        <Link value="Component002"/>
+                        <Link value="Component003"/>
+                        <Link value="MaterialContainer"/>
+                    </LinkList>
+                </Property>
+                <Property name="Height" type="App::PropertyLength" group="BuildingPart" doc="The height of this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="HeightPropagate" type="App::PropertyBool" group="Children" doc="If true, the height value propagates to contained objects" attr="0" ro="0" hide="0" status="2097152">
+                    <Bool value="true"/>
+                </Property>
+                <Property name="IfcData" type="App::PropertyMap" group="IFC" doc="IFC data" attr="0" ro="0" hide="0" status="2097152">
+                    <Map count="2">
+                        <Item key="attributes" value="{&quot;GlobalId&quot;: {&quot;name&quot;: &quot;GlobalId&quot;, &quot;type&quot;: &quot;IfcGloballyUniqueId&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;Description&quot;: {&quot;name&quot;: &quot;Description&quot;, &quot;type&quot;: &quot;IfcText&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;ObjectType&quot;: {&quot;name&quot;: &quot;ObjectType&quot;, &quot;type&quot;: &quot;IfcLabel&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;Tag&quot;: {&quot;name&quot;: &quot;Tag&quot;, &quot;type&quot;: &quot;IfcIdentifier&quot;, &quot;is_enum&quot;: false, &quot;enum_values&quot;: []}, &quot;PredefinedType&quot;: {&quot;name&quot;: &quot;PredefinedType&quot;, &quot;type&quot;: &quot;IfcBuildingElementProxyTypeEnum&quot;, &quot;is_enum&quot;: true, &quot;enum_values&quot;: [&quot;COMPLEX&quot;, &quot;ELEMENT&quot;, &quot;PARTIAL&quot;, &quot;PROVISIONFORVOID&quot;, &quot;USERDEFINED&quot;, &quot;NOTDEFINED&quot;], &quot;value&quot;: &quot;COMPLEX&quot;}}"/>
+                        <Item key="complex_attributes" value="{&quot;OwnerHistory&quot;: {}, &quot;IsNestedBy&quot;: {}, &quot;IsDecomposedBy&quot;: {}, &quot;IsDefinedBy&quot;: {}, &quot;ObjectPlacement&quot;: {}, &quot;Representation&quot;: {}}"/>
+                    </Map>
+                </Property>
+                <Property name="IfcProperties" type="App::PropertyMap" group="IFC" doc="IFC properties of this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Map count="0">
+                    </Map>
+                </Property>
+                <Property name="IfcType" type="App::PropertyEnumeration" group="IFC" doc="The type of this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Integer value="172" CustomEnum="true"/>
+                    <CustomEnumList count="173">
+                        <Enum value="Actuator"/>
+                        <Enum value="Air Terminal"/>
+                        <Enum value="Air Terminal Box"/>
+                        <Enum value="Air To Air Heat Recovery"/>
+                        <Enum value="Alarm"/>
+                        <Enum value="Annotation"/>
+                        <Enum value="Audio Visual Appliance"/>
+                        <Enum value="Beam"/>
+                        <Enum value="Beam Standard Case"/>
+                        <Enum value="Boiler"/>
+                        <Enum value="Building"/>
+                        <Enum value="Building Element"/>
+                        <Enum value="Building Element Part"/>
+                        <Enum value="Building Element Proxy"/>
+                        <Enum value="Building Storey"/>
+                        <Enum value="Burner"/>
+                        <Enum value="Cable Carrier Fitting"/>
+                        <Enum value="Cable Carrier Segment"/>
+                        <Enum value="Cable Fitting"/>
+                        <Enum value="Cable Segment"/>
+                        <Enum value="Chiller"/>
+                        <Enum value="Chimney"/>
+                        <Enum value="Civil Element"/>
+                        <Enum value="Coil"/>
+                        <Enum value="Column"/>
+                        <Enum value="Column Standard Case"/>
+                        <Enum value="Communications Appliance"/>
+                        <Enum value="Compressor"/>
+                        <Enum value="Condenser"/>
+                        <Enum value="Controller"/>
+                        <Enum value="Cooled Beam"/>
+                        <Enum value="Cooling Tower"/>
+                        <Enum value="Covering"/>
+                        <Enum value="Curtain Wall"/>
+                        <Enum value="Damper"/>
+                        <Enum value="Discrete Accessory"/>
+                        <Enum value="Distribution Chamber Element"/>
+                        <Enum value="Distribution Control Element"/>
+                        <Enum value="Distribution Element"/>
+                        <Enum value="Distribution Flow Element"/>
+                        <Enum value="Distribution Port"/>
+                        <Enum value="Door"/>
+                        <Enum value="Door Standard Case"/>
+                        <Enum value="Duct Fitting"/>
+                        <Enum value="Duct Segment"/>
+                        <Enum value="Duct Silencer"/>
+                        <Enum value="Electric Appliance"/>
+                        <Enum value="Electric Distribution Board"/>
+                        <Enum value="Electric Flow Storage Device"/>
+                        <Enum value="Electric Generator"/>
+                        <Enum value="Electric Motor"/>
+                        <Enum value="Electric Time Control"/>
+                        <Enum value="Element"/>
+                        <Enum value="Element Assembly"/>
+                        <Enum value="Element Component"/>
+                        <Enum value="Energy Conversion Device"/>
+                        <Enum value="Engine"/>
+                        <Enum value="Evaporative Cooler"/>
+                        <Enum value="Evaporator"/>
+                        <Enum value="External Spatial Element"/>
+                        <Enum value="External Spatial Structure Element"/>
+                        <Enum value="Fan"/>
+                        <Enum value="Fastener"/>
+                        <Enum value="Feature Element"/>
+                        <Enum value="Feature Element Addition"/>
+                        <Enum value="Feature Element Subtraction"/>
+                        <Enum value="Filter"/>
+                        <Enum value="Fire Suppression Terminal"/>
+                        <Enum value="Flow Controller"/>
+                        <Enum value="Flow Fitting"/>
+                        <Enum value="Flow Instrument"/>
+                        <Enum value="Flow Meter"/>
+                        <Enum value="Flow Moving Device"/>
+                        <Enum value="Flow Segment"/>
+                        <Enum value="Flow Storage Device"/>
+                        <Enum value="Flow Terminal"/>
+                        <Enum value="Flow Treatment Device"/>
+                        <Enum value="Footing"/>
+                        <Enum value="Furnishing Element"/>
+                        <Enum value="Furniture"/>
+                        <Enum value="Geographic Element"/>
+                        <Enum value="Grid"/>
+                        <Enum value="Heat Exchanger"/>
+                        <Enum value="Humidifier"/>
+                        <Enum value="Interceptor"/>
+                        <Enum value="Junction Box"/>
+                        <Enum value="Lamp"/>
+                        <Enum value="Light Fixture"/>
+                        <Enum value="Mechanical Fastener"/>
+                        <Enum value="Medical Device"/>
+                        <Enum value="Member"/>
+                        <Enum value="Member Standard Case"/>
+                        <Enum value="Motor Connection"/>
+                        <Enum value="Opening Element"/>
+                        <Enum value="Opening Standard Case"/>
+                        <Enum value="Outlet"/>
+                        <Enum value="Pile"/>
+                        <Enum value="Pipe Fitting"/>
+                        <Enum value="Pipe Segment"/>
+                        <Enum value="Plate"/>
+                        <Enum value="Plate Standard Case"/>
+                        <Enum value="Port"/>
+                        <Enum value="Projection Element"/>
+                        <Enum value="Protective Device"/>
+                        <Enum value="Protective Device Tripping Unit"/>
+                        <Enum value="Proxy"/>
+                        <Enum value="Pump"/>
+                        <Enum value="Railing"/>
+                        <Enum value="Ramp"/>
+                        <Enum value="Ramp Flight"/>
+                        <Enum value="Reinforcing Bar"/>
+                        <Enum value="Reinforcing Element"/>
+                        <Enum value="Reinforcing Mesh"/>
+                        <Enum value="Roof"/>
+                        <Enum value="Sanitary Terminal"/>
+                        <Enum value="Sensor"/>
+                        <Enum value="Shading Device"/>
+                        <Enum value="Site"/>
+                        <Enum value="Slab"/>
+                        <Enum value="Slab Elemented Case"/>
+                        <Enum value="Slab Standard Case"/>
+                        <Enum value="Solar Device"/>
+                        <Enum value="Space"/>
+                        <Enum value="Space Heater"/>
+                        <Enum value="Spatial Element"/>
+                        <Enum value="Spatial Structure Element"/>
+                        <Enum value="Spatial Zone"/>
+                        <Enum value="Stack Terminal"/>
+                        <Enum value="Stair"/>
+                        <Enum value="Stair Flight"/>
+                        <Enum value="Structural Action"/>
+                        <Enum value="Structural Activity"/>
+                        <Enum value="Structural Connection"/>
+                        <Enum value="Structural Curve Action"/>
+                        <Enum value="Structural Curve Connection"/>
+                        <Enum value="Structural Curve Member"/>
+                        <Enum value="Structural Curve Member Varying"/>
+                        <Enum value="Structural Curve Reaction"/>
+                        <Enum value="Structural Item"/>
+                        <Enum value="Structural Linear Action"/>
+                        <Enum value="Structural Member"/>
+                        <Enum value="Structural Planar Action"/>
+                        <Enum value="Structural Point Action"/>
+                        <Enum value="Structural Point Connection"/>
+                        <Enum value="Structural Point Reaction"/>
+                        <Enum value="Structural Reaction"/>
+                        <Enum value="Structural Surface Action"/>
+                        <Enum value="Structural Surface Connection"/>
+                        <Enum value="Structural Surface Member"/>
+                        <Enum value="Structural Surface Member Varying"/>
+                        <Enum value="Structural Surface Reaction"/>
+                        <Enum value="Surface Feature"/>
+                        <Enum value="Switching Device"/>
+                        <Enum value="System Furniture Element"/>
+                        <Enum value="Tank"/>
+                        <Enum value="Tendon"/>
+                        <Enum value="Tendon Anchor"/>
+                        <Enum value="Transformer"/>
+                        <Enum value="Transport Element"/>
+                        <Enum value="Tube Bundle"/>
+                        <Enum value="Unitary Control Element"/>
+                        <Enum value="Unitary Equipment"/>
+                        <Enum value="Valve"/>
+                        <Enum value="Vibration Isolator"/>
+                        <Enum value="Virtual Element"/>
+                        <Enum value="Voiding Feature"/>
+                        <Enum value="Wall"/>
+                        <Enum value="Wall Elemented Case"/>
+                        <Enum value="Wall Standard Case"/>
+                        <Enum value="Waste Terminal"/>
+                        <Enum value="Window"/>
+                        <Enum value="Window Standard Case"/>
+                        <Enum value="Undefined"/>
+                    </CustomEnumList>
+                </Property>
+                <Property name="Label" type="App::PropertyString" status="134217728">
+                    <String value="SolarTubeArray"/>
+                </Property>
+                <Property name="Label2" type="App::PropertyString" status="67108992">
+                    <String value=""/>
+                </Property>
+                <Property name="LevelOffset" type="App::PropertyLength" group="BuildingPart" doc="The level of the (0,0,0) point of this level" attr="0" ro="0" hide="0" status="2097152">
+                    <Float value="0.0000000000000000"/>
+                </Property>
+                <Property name="ObjectType" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement" status="8388608">
+                    <PropertyPlacement Px="0.0000000000000000" Py="0.0000000000000000" Pz="0.0000000000000000" Q0="0.1538462899391902" Q1="0.0025110820431484" Q2="0.0161254636241267" Q3="0.9879600108110784" A="0.3106667318403010" Ox="0.9944207022625873" Oy="0.0162309534391347" Oz="0.1042306243962860"/>
+                </Property>
+                <Property name="PredefinedType" type="App::PropertyEnumeration" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <Integer value="0" CustomEnum="true"/>
+                    <CustomEnumList count="6">
+                        <Enum value="COMPLEX"/>
+                        <Enum value="ELEMENT"/>
+                        <Enum value="PARTIAL"/>
+                        <Enum value="PROVISIONFORVOID"/>
+                        <Enum value="USERDEFINED"/>
+                        <Enum value="NOTDEFINED"/>
+                    </CustomEnumList>
+                </Property>
+                <Property name="Proxy" type="App::PropertyPythonObject">
+                    <Python value="bnVsbA==" encoded="yes" module="ArchBuildingPart" class="BuildingPart"/>
+                </Property>
+                <Property name="SavedInventor" type="App::PropertyFileIncluded" group="BuildingPart" doc="This property stores an inventor representation for this object" attr="0" ro="0" hide="0" status="2097160">
+                    <FileIncluded file=""/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape" group="BuildingPart" doc="The shape of this object" attr="0" ro="0" hide="0" status="2097152">
+                    <Part file="PartShape10.brp"/>
+                </Property>
+                <Property name="Tag" type="App::PropertyString" group="IFC Attributes" doc="Description of IFC attributes are not yet implemented" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="Visibility" type="App::PropertyBool" status="648">
+                    <Bool value="true"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Material">
+            <Properties Count="12" TransientCount="0">
+                <Property name="Color" type="App::PropertyColor" group="Material" doc="The color of this material" attr="0" ro="0" hide="0" status="2097152">
+                    <PropertyColor value="32512"/>
+                </Property>
+                <Property name="Description" type="App::PropertyString" group="Material" doc="A description for this material" attr="0" ro="0" hide="0" status="2097152">
+                    <String value="Generic soda-lime glass"/>
+                </Property>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine" status="67108864">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Label" type="App::PropertyString" status="134217728">
+                    <String value="Glass"/>
+                </Property>
+                <Property name="Label2" type="App::PropertyString" status="67108992">
+                    <String value=""/>
+                </Property>
+                <Property name="Material" type="App::PropertyMap">
+                    <Map count="18">
+                        <Item key="AuthorAndLicense" value="Glass-Generic"/>
+                        <Item key="CardName" value="Glass-Generic"/>
+                        <Item key="Color" value="(0.0, 0.3333333333333333, 1.0, 1.0)"/>
+                        <Item key="Density" value="2520 kg/m^3"/>
+                        <Item key="Description" value="Generic soda-lime glass"/>
+                        <Item key="DescriptionDE" value="Normalglas"/>
+                        <Item key="DescriptionPL" value="Szkło sodowe"/>
+                        <Item key="DiffuseColor" value="(0.0, 0.0, 0.49799999594688416)"/>
+                        <Item key="Father" value="Glass"/>
+                        <Item key="Name" value="Glass"/>
+                        <Item key="PoissonRatio" value="0.22"/>
+                        <Item key="ProductURL" value="https://en.wikipedia.org/wiki/Soda-lime_glass"/>
+                        <Item key="SectionColor" value="(0.8, 0.8, 0.8, 1.0)"/>
+                        <Item key="StandardCode" value=""/>
+                        <Item key="ThermalExpansionCoefficient" value="0.000009 m/m/K"/>
+                        <Item key="Transparency" value="80"/>
+                        <Item key="ViewColor" value="(0.0, 0.3333333333333333, 1.0, 1.0)"/>
+                        <Item key="YoungsModulus" value="72000 MPa"/>
+                    </Map>
+                </Property>
+                <Property name="ProductURL" type="App::PropertyString" group="Material" doc="A URL where to find information about this material" attr="0" ro="0" hide="0" status="2097152">
+                    <String value="https://en.wikipedia.org/wiki/Soda-lime_glass"/>
+                </Property>
+                <Property name="Proxy" type="App::PropertyPythonObject">
+                    <Python value="Ik1hdGVyaWFsIg==" encoded="yes" module="ArchMaterial" class="_ArchMaterial"/>
+                </Property>
+                <Property name="SectionColor" type="App::PropertyColor" group="Material" doc="The color of this material when cut" attr="0" ro="0" hide="0" status="2097152">
+                    <PropertyColor value="3435973887"/>
+                </Property>
+                <Property name="StandardCode" type="App::PropertyString" group="Material" doc="A standard code (MasterFormat, OmniClass,...)" attr="0" ro="0" hide="0" status="2097152">
+                    <String value=""/>
+                </Property>
+                <Property name="Transparency" type="App::PropertyPercent" group="Material" doc="The transparency value of this material" attr="0" ro="0" hide="0" status="2097152">
+                    <Integer value="80"/>
+                </Property>
+                <Property name="Visibility" type="App::PropertyBool" status="648">
+                    <Bool value="true"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="MaterialContainer" Extensions="True">
+            <Extensions Count="1">
+                <Extension type="App::GroupExtension" name="GroupExtension">
+                </Extension>
+            </Extensions>
+            <Properties Count="6" TransientCount="1">
+                <_Property name="_GroupTouched" type="App::PropertyBool" status="100663424"/>
+                <Property name="ExpressionEngine" type="App::PropertyExpressionEngine" status="67108864">
+                    <ExpressionEngine count="0">
+                    </ExpressionEngine>
+                </Property>
+                <Property name="Group" type="App::PropertyLinkList">
+                    <LinkList count="1">
+                        <Link value="Material"/>
+                    </LinkList>
+                </Property>
+                <Property name="Label" type="App::PropertyString" status="134217728">
+                    <String value="Materials"/>
+                </Property>
+                <Property name="Label2" type="App::PropertyString" status="67108992">
+                    <String value=""/>
+                </Property>
+                <Property name="Proxy" type="App::PropertyPythonObject">
+                    <Python value="Ik1hdGVyaWFsQ29udGFpbmVyIg==" encoded="yes" module="ArchMaterial" class="_ArchMaterialContainer"/>
+                </Property>
+                <Property name="Visibility" type="App::PropertyBool" status="648">
+                    <Bool value="true"/>
+                </Property>
+            </Properties>
+        </Object>
+    </ObjectData>
+</Document>

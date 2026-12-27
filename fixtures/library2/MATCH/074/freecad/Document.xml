@@ -1,0 +1,823 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!--
+ FreeCAD Document, see http://www.freecadweb.org for more information...
+-->
+<Document SchemaVersion="4" ProgramVersion="0.15R4671 (Git)" FileVersion="1">
+    <Properties Count="14">
+        <Property name="Comment" type="App::PropertyString">
+            <String value=""/>
+        </Property>
+        <Property name="Company" type="App::PropertyString">
+            <String value=""/>
+        </Property>
+        <Property name="CreatedBy" type="App::PropertyString">
+            <String value=""/>
+        </Property>
+        <Property name="CreationDate" type="App::PropertyString">
+            <String value="2015-09-23T15:48:47-04:00"/>
+        </Property>
+        <Property name="FileName" type="App::PropertyString">
+            <String value="C:/Temp/Nicolas/workspace/3D_models/other/plastic_bottle.FCStd"/>
+        </Property>
+        <Property name="Id" type="App::PropertyString">
+            <String value=""/>
+        </Property>
+        <Property name="Label" type="App::PropertyString">
+            <String value="plastic_bottle"/>
+        </Property>
+        <Property name="LastModifiedBy" type="App::PropertyString">
+            <String value=""/>
+        </Property>
+        <Property name="LastModifiedDate" type="App::PropertyString">
+            <String value="2015-09-23T17:07:52-04:00"/>
+        </Property>
+        <Property name="License" type="App::PropertyString">
+            <String value="All rights reserved"/>
+        </Property>
+        <Property name="LicenseURL" type="App::PropertyString">
+            <String value="http://en.wikipedia.org/wiki/All_rights_reserved"/>
+        </Property>
+        <Property name="Material" type="App::PropertyMap">
+            <Map count="0">
+            </Map>
+        </Property>
+        <Property name="Meta" type="App::PropertyMap">
+            <Map count="0">
+            </Map>
+        </Property>
+        <Property name="Uid" type="App::PropertyUUID">
+            <Uuid value="88b3abb1-369d-44c8-8e2e-2533339f2598"/>
+        </Property>
+    </Properties>
+    <Objects Count="25">
+        <Object type="Part::Box" name="Box001" />
+        <Object type="Part::Box" name="Box002" />
+        <Object type="Part::Cut" name="Cut" />
+        <Object type="Part::Circle" name="Circle" />
+        <Object type="Sketcher::SketchObject" name="Sketch" />
+        <Object type="Part::Loft" name="Loft" />
+        <Object type="Part::Fillet" name="Fillet" />
+        <Object type="Part::Extrusion" name="Extrude" />
+        <Object type="Part::Fillet" name="Fillet001" />
+        <Object type="Part::Fillet" name="Fillet002" />
+        <Object type="Part::FeaturePython" name="Array" />
+        <Object type="Part::Cut" name="Cut001" />
+        <Object type="Part::Fillet" name="Fillet003" />
+        <Object type="Part::Circle" name="Circle001" />
+        <Object type="Part::Loft" name="Loft001" />
+        <Object type="Part::Cylinder" name="Cylinder" />
+        <Object type="Part::MultiFuse" name="Fusion" />
+        <Object type="Part::Fillet" name="Fillet004" />
+        <Object type="Sketcher::SketchObject" name="Sketch001" />
+        <Object type="Part::Helix" name="Helix" />
+        <Object type="Part::Sweep" name="Sweep" />
+        <Object type="Sketcher::SketchObject" name="Sketch002" />
+        <Object type="Part::Revolution" name="Revolve" />
+        <Object type="Part::Thickness" name="Thickness" />
+        <Object type="Part::MultiFuse" name="Fusion001" />
+    </Objects>
+    <ObjectData Count="25">
+        <Object name="Box001">
+            <Properties Count="6">
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="5.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cube001"/>
+                </Property>
+                <Property name="Length" type="App::PropertyLength">
+                    <Float value="60.000000000000"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape.brp"/>
+                </Property>
+                <Property name="Width" type="App::PropertyLength">
+                    <Float value="60.000000000000"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Box002">
+            <Properties Count="6">
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="5.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cube002"/>
+                </Property>
+                <Property name="Length" type="App::PropertyLength">
+                    <Float value="51.000000000000"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="4.000000000000" Py="4.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape1.brp"/>
+                </Property>
+                <Property name="Width" type="App::PropertyLength">
+                    <Float value="51.000000000000"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cut">
+            <Properties Count="5">
+                <Property name="Base" type="App::PropertyLink">
+                    <Link value="Box001"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cut"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="-30.000000000000" Py="-30.000000000000" Pz="23.750000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape2.brp"/>
+                </Property>
+                <Property name="Tool" type="App::PropertyLink">
+                    <Link value="Box002"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Circle">
+            <Properties Count="6">
+                <Property name="Angle0" type="App::PropertyAngle">
+                    <Float value="0.000000000000"/>
+                </Property>
+                <Property name="Angle1" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Circle"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="25.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape3.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Sketch">
+            <Properties Count="7">
+                <Property name="Constraints" type="Sketcher::PropertyConstraintList">
+                    <ConstraintList count="22">
+                        <Constrain Name="" Type="2" Value="0.000000000000" First="0" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="2" Value="0.000000000000" First="2" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="3" Value="0.000000000000" First="1" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="3" Value="0.000000000000" First="3" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="5" Value="1.570796326795" First="3" FirstPos="2" Second="4" SecondPos="2" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="5" Value="1.570796326795" First="0" FirstPos="1" Second="4" SecondPos="1" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="5" Value="1.570796326795" First="3" FirstPos="1" Second="5" SecondPos="1" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="5" Value="1.570796326795" First="2" FirstPos="2" Second="5" SecondPos="2" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="5" Value="1.570796326795" First="2" FirstPos="1" Second="6" SecondPos="1" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="5" Value="1.570796326795" First="1" FirstPos="2" Second="6" SecondPos="2" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="5" Value="1.570796326795" First="1" FirstPos="1" Second="7" SecondPos="1" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="5" Value="1.570796326795" First="0" FirstPos="2" Second="7" SecondPos="2" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="12" Value="0.000000000000" First="7" FirstPos="0" Second="4" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="12" Value="0.000000000000" First="4" FirstPos="0" Second="5" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="12" Value="0.000000000000" First="5" FirstPos="0" Second="6" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="12" Value="0.000000000000" First="0" FirstPos="0" Second="1" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="12" Value="0.000000000000" First="1" FirstPos="0" Second="2" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="12" Value="0.000000000000" First="2" FirstPos="0" Second="3" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="11" Value="12.000000000000" First="7" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="9.568003654480" LabelPosition="10.000000000000" />
+                        <Constrain Name="" Type="8" Value="-60.000000000000" First="0" FirstPos="2" Second="2" SecondPos="1" Third="-2000" ThirdPos="0" LabelDistance="9.568003654480" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="8" Value="30.000000000000" First="-1" FirstPos="1" Second="0" SecondPos="2" Third="-2000" ThirdPos="0" LabelDistance="9.568003654480" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="7" Value="-30.000000000000" First="-1" FirstPos="1" Second="3" SecondPos="1" Third="-2000" ThirdPos="0" LabelDistance="9.568003654480" LabelPosition="0.000000000000" />
+                    </ConstraintList>
+                </Property>
+                <Property name="ExternalGeometry" type="App::PropertyLinkSubList">
+                    <LinkSubList count="0">
+                    </LinkSubList>
+                </Property>
+                <Property name="Geometry" type="Part::PropertyGeometryList">
+                    <GeometryList count="8">
+                        <Geometry  type="Part::GeomLineSegment">
+                            <Construction value="0"/>
+                            <LineSegment StartX="-18.000000000000" StartY="30.000000000000" StartZ="0.000000000000" EndX="18.000000000000" EndY="30.000000000000" EndZ="0.000000000000"/>
+                        </Geometry>
+                        <Geometry  type="Part::GeomLineSegment">
+                            <Construction value="0"/>
+                            <LineSegment StartX="30.000000000000" StartY="18.000000000000" StartZ="0.000000000000" EndX="30.000000000000" EndY="-18.000000000000" EndZ="0.000000000000"/>
+                        </Geometry>
+                        <Geometry  type="Part::GeomLineSegment">
+                            <Construction value="0"/>
+                            <LineSegment StartX="18.000000000000" StartY="-30.000000000000" StartZ="0.000000000000" EndX="-18.000000000000" EndY="-30.000000000000" EndZ="0.000000000000"/>
+                        </Geometry>
+                        <Geometry  type="Part::GeomLineSegment">
+                            <Construction value="0"/>
+                            <LineSegment StartX="-30.000000000000" StartY="-18.000000000000" StartZ="0.000000000000" EndX="-30.000000000000" EndY="18.000000000000" EndZ="0.000000000000"/>
+                        </Geometry>
+                        <Geometry  type="Part::GeomArcOfCircle">
+                            <Construction value="0"/>
+                            <ArcOfCircle CenterX="-18.000000000000" CenterY="18.000000000000" CenterZ="0.000000000000" NormalX="0.000000000000" NormalY="0.000000000000" NormalZ="1.000000000000" Radius="12.000000000000" StartAngle="1.570796326795" EndAngle="3.141592653590"/>
+                        </Geometry>
+                        <Geometry  type="Part::GeomArcOfCircle">
+                            <Construction value="0"/>
+                            <ArcOfCircle CenterX="-18.000000000000" CenterY="-18.000000000000" CenterZ="0.000000000000" NormalX="0.000000000000" NormalY="0.000000000000" NormalZ="1.000000000000" Radius="12.000000000000" StartAngle="3.141592653590" EndAngle="4.712388980385"/>
+                        </Geometry>
+                        <Geometry  type="Part::GeomArcOfCircle">
+                            <Construction value="0"/>
+                            <ArcOfCircle CenterX="18.000000000000" CenterY="-18.000000000000" CenterZ="0.000000000000" NormalX="0.000000000000" NormalY="0.000000000000" NormalZ="1.000000000000" Radius="12.000000000000" StartAngle="4.712388980385" EndAngle="6.283185307180"/>
+                        </Geometry>
+                        <Geometry  type="Part::GeomArcOfCircle">
+                            <Construction value="0"/>
+                            <ArcOfCircle CenterX="18.000000000000" CenterY="18.000000000000" CenterZ="0.000000000000" NormalX="0.000000000000" NormalY="0.000000000000" NormalZ="1.000000000000" Radius="12.000000000000" StartAngle="0.000000000000" EndAngle="1.570796326795"/>
+                        </Geometry>
+                    </GeometryList>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Sketch"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="20.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape4.brp"/>
+                </Property>
+                <Property name="Support" type="App::PropertyLinkSub">
+                    <LinkSub value="" count="0">
+                    </LinkSub>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Loft">
+            <Properties Count="7">
+                <Property name="Closed" type="App::PropertyBool">
+                    <Bool value="false"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Loft"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Ruled" type="App::PropertyBool">
+                    <Bool value="false"/>
+                </Property>
+                <Property name="Sections" type="App::PropertyLinkList">
+                    <LinkList count="2">
+                        <Link value="Circle"/>
+                        <Link value="Sketch"/>
+                    </LinkList>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape5.brp"/>
+                </Property>
+                <Property name="Solid" type="App::PropertyBool">
+                    <Bool value="true"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Fillet">
+            <Properties Count="5">
+                <Property name="Base" type="App::PropertyLink">
+                    <Link value="Loft"/>
+                </Property>
+                <Property name="Edges" type="Part::PropertyFilletEdges">
+                    <FilletEdges file="Edges"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Bottom"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape6.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Extrude">
+            <Properties Count="7">
+                <Property name="Base" type="App::PropertyLink">
+                    <Link value="Sketch"/>
+                </Property>
+                <Property name="Dir" type="App::PropertyVector">
+                    <PropertyVector valueX="0.000000000000" valueY="0.000000000000" valueZ="125.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Extrude"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape7.brp"/>
+                </Property>
+                <Property name="Solid" type="App::PropertyBool">
+                    <Bool value="true"/>
+                </Property>
+                <Property name="TaperAngle" type="App::PropertyAngle">
+                    <Float value="0.000000000000"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Fillet001">
+            <Properties Count="5">
+                <Property name="Base" type="App::PropertyLink">
+                    <Link value="Cut"/>
+                </Property>
+                <Property name="Edges" type="Part::PropertyFilletEdges">
+                    <FilletEdges file="Edges1"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Fillet001"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape8.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Fillet002">
+            <Properties Count="5">
+                <Property name="Base" type="App::PropertyLink">
+                    <Link value="Fillet001"/>
+                </Property>
+                <Property name="Edges" type="Part::PropertyFilletEdges">
+                    <FilletEdges file="Edges2"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Fillet002"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape9.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Array">
+            <Properties Count="18">
+                <Property name="Angle" type="App::PropertyAngle" group="Draft" doc="Angle to cover with copies" attr="0" ro="0" hide="0">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="ArrayType" type="App::PropertyEnumeration" group="Draft" doc="The type of array to create" attr="0" ro="0" hide="0">
+                    <Integer value="0" CustomEnum="true"/>
+                    <CustomEnumList count="2">
+                        <Enum value="ortho"/>
+                        <Enum value="polar"/>
+                    </CustomEnumList>
+                </Property>
+                <Property name="Axis" type="App::PropertyVector" group="Draft" doc="The axis direction" attr="0" ro="0" hide="0">
+                    <PropertyVector valueX="0.000000000000" valueY="0.000000000000" valueZ="1.000000000000"/>
+                </Property>
+                <Property name="Base" type="App::PropertyLink" group="Draft" doc="The base object that must be duplicated" attr="0" ro="0" hide="0">
+                    <Link value="Fillet002"/>
+                </Property>
+                <Property name="Center" type="App::PropertyVector" group="Draft" doc="Center point" attr="0" ro="0" hide="0">
+                    <PropertyVector valueX="0.000000000000" valueY="0.000000000000" valueZ="0.000000000000"/>
+                </Property>
+                <Property name="Fuse" type="App::PropertyBool" group="Draft" doc="Specifies if copies must be fused (slower)" attr="0" ro="0" hide="0">
+                    <Bool value="false"/>
+                </Property>
+                <Property name="IntervalAxis" type="App::PropertyVector" group="Draft" doc="Distance and orientation of intervals in Axis direction" attr="0" ro="0" hide="0">
+                    <PropertyVector valueX="0.000000000000" valueY="0.000000000000" valueZ="0.000000000000"/>
+                </Property>
+                <Property name="IntervalX" type="App::PropertyVector" group="Draft" doc="Distance and orientation of intervals in X direction" attr="0" ro="0" hide="0">
+                    <PropertyVector valueX="1.000000000000" valueY="0.000000000000" valueZ="0.000000000000"/>
+                </Property>
+                <Property name="IntervalY" type="App::PropertyVector" group="Draft" doc="Distance and orientation of intervals in Y direction" attr="0" ro="0" hide="0">
+                    <PropertyVector valueX="0.000000000000" valueY="1.000000000000" valueZ="0.000000000000"/>
+                </Property>
+                <Property name="IntervalZ" type="App::PropertyVector" group="Draft" doc="Distance and orientation of intervals in Z direction" attr="0" ro="0" hide="0">
+                    <PropertyVector valueX="0.000000000000" valueY="0.000000000000" valueZ="12.500000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Array"/>
+                </Property>
+                <Property name="NumberPolar" type="App::PropertyInteger" group="Draft" doc="Number of copies" attr="0" ro="0" hide="0">
+                    <Integer value="1"/>
+                </Property>
+                <Property name="NumberX" type="App::PropertyInteger" group="Draft" doc="Number of copies in X direction" attr="0" ro="0" hide="0">
+                    <Integer value="1"/>
+                </Property>
+                <Property name="NumberY" type="App::PropertyInteger" group="Draft" doc="Number of copies in Y direction" attr="0" ro="0" hide="0">
+                    <Integer value="1"/>
+                </Property>
+                <Property name="NumberZ" type="App::PropertyInteger" group="Draft" doc="Number of copies in Z direction" attr="0" ro="0" hide="0">
+                    <Integer value="10"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Proxy" type="App::PropertyPythonObject">
+                    <Python value="IkFycmF5Ig==" encoded="yes" module="Draft" class="_Array"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape10.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cut001">
+            <Properties Count="5">
+                <Property name="Base" type="App::PropertyLink">
+                    <Link value="Extrude"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cut001"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape11.brp"/>
+                </Property>
+                <Property name="Tool" type="App::PropertyLink">
+                    <Link value="Array"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Fillet003">
+            <Properties Count="5">
+                <Property name="Base" type="App::PropertyLink">
+                    <Link value="Cut001"/>
+                </Property>
+                <Property name="Edges" type="Part::PropertyFilletEdges">
+                    <FilletEdges file="Edges3"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Striated"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape12.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Circle001">
+            <Properties Count="6">
+                <Property name="Angle0" type="App::PropertyAngle">
+                    <Float value="0.000000000000"/>
+                </Property>
+                <Property name="Angle1" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Circle001"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="60.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="13.500000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape13.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Loft001">
+            <Properties Count="7">
+                <Property name="Closed" type="App::PropertyBool">
+                    <Bool value="false"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Neck"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="125.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Ruled" type="App::PropertyBool">
+                    <Bool value="false"/>
+                </Property>
+                <Property name="Sections" type="App::PropertyLinkList">
+                    <LinkList count="2">
+                        <Link value="Sketch"/>
+                        <Link value="Circle001"/>
+                    </LinkList>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape14.brp"/>
+                </Property>
+                <Property name="Solid" type="App::PropertyBool">
+                    <Bool value="true"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Cylinder">
+            <Properties Count="6">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="15.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Cylinder"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="185.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="13.500000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape15.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Fusion">
+            <Properties Count="4">
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Fusion"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape16.brp"/>
+                </Property>
+                <Property name="Shapes" type="App::PropertyLinkList">
+                    <LinkList count="4">
+                        <Link value="Fillet"/>
+                        <Link value="Fillet003"/>
+                        <Link value="Cylinder"/>
+                        <Link value="Loft001"/>
+                    </LinkList>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Fillet004">
+            <Properties Count="5">
+                <Property name="Base" type="App::PropertyLink">
+                    <Link value="Fusion"/>
+                </Property>
+                <Property name="Edges" type="Part::PropertyFilletEdges">
+                    <FilletEdges file="Edges4"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Fillet004"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape17.brp"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Sketch001">
+            <Properties Count="7">
+                <Property name="Constraints" type="Sketcher::PropertyConstraintList">
+                    <ConstraintList count="9">
+                        <Constrain Name="" Type="1" Value="0.000000000000" First="0" FirstPos="2" Second="1" SecondPos="1" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="2" Value="0.000000000000" First="1" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="1" Value="0.000000000000" First="1" FirstPos="2" Second="2" SecondPos="1" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="1" Value="0.000000000000" First="2" FirstPos="2" Second="0" SecondPos="1" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="7" Value="-13.750000000000" First="-1" FirstPos="1" Second="1" SecondPos="2" Third="-2000" ThirdPos="0" LabelDistance="9.657269477844" LabelPosition="23.847572326660" />
+                        <Constrain Name="" Type="6" Value="1.200000000000" First="1" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="7.846194267273" LabelPosition="-11.723907470703" />
+                        <Constrain Name="" Type="8" Value="2.000000000000" First="2" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="-3.731147050858" LabelPosition="0.022433392704" />
+                        <Constrain Name="" Type="8" Value="200.000000000000" First="-1" FirstPos="1" Second="0" SecondPos="1" Third="-2000" ThirdPos="0" LabelDistance="-88.396110534668" LabelPosition="-23.082992553711" />
+                        <Constrain Name="" Type="3" Value="0.000000000000" First="2" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                    </ConstraintList>
+                </Property>
+                <Property name="ExternalGeometry" type="App::PropertyLinkSubList">
+                    <LinkSubList count="0">
+                    </LinkSubList>
+                </Property>
+                <Property name="Geometry" type="Part::PropertyGeometryList">
+                    <GeometryList count="3">
+                        <Geometry  type="Part::GeomLineSegment">
+                            <Construction value="0"/>
+                            <LineSegment StartX="-13.750000000000" StartY="200.000000000000" StartZ="0.000000000000" EndX="-14.950000000000" EndY="198.000000000000" EndZ="0.000000000000"/>
+                        </Geometry>
+                        <Geometry  type="Part::GeomLineSegment">
+                            <Construction value="0"/>
+                            <LineSegment StartX="-14.950000000000" StartY="198.000000000000" StartZ="0.000000000000" EndX="-13.750000000000" EndY="198.000000000000" EndZ="0.000000000000"/>
+                        </Geometry>
+                        <Geometry  type="Part::GeomLineSegment">
+                            <Construction value="0"/>
+                            <LineSegment StartX="-13.750000000000" StartY="198.000000000000" StartZ="0.000000000000" EndX="-13.750000000000" EndY="200.000000000000" EndZ="0.000000000000"/>
+                        </Geometry>
+                    </GeometryList>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Sketch001"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.707106781187" Q1="-0.000000000000" Q2="-0.000000000000" Q3="0.707106781187"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape18.brp"/>
+                </Property>
+                <Property name="Support" type="App::PropertyLinkSub">
+                    <LinkSub value="" count="0">
+                    </LinkSub>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Helix">
+            <Properties Count="9">
+                <Property name="Angle" type="App::PropertyAngle">
+                    <Float value="0.000000000000"/>
+                </Property>
+                <Property name="Height" type="App::PropertyLength">
+                    <Float value="7.500000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Helix"/>
+                </Property>
+                <Property name="LocalCoord" type="App::PropertyEnumeration">
+                    <Integer value="0"/>
+                </Property>
+                <Property name="Pitch" type="App::PropertyLength">
+                    <Float value="5.000000000000"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="192.500000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Radius" type="App::PropertyLength">
+                    <Float value="13.750000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape19.brp"/>
+                </Property>
+                <Property name="Style" type="App::PropertyEnumeration">
+                    <Integer value="1"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Sweep">
+            <Properties Count="8">
+                <Property name="Frenet" type="App::PropertyBool">
+                    <Bool value="true"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Sweep"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Sections" type="App::PropertyLinkList">
+                    <LinkList count="1">
+                        <Link value="Sketch001"/>
+                    </LinkList>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape20.brp"/>
+                </Property>
+                <Property name="Solid" type="App::PropertyBool">
+                    <Bool value="true"/>
+                </Property>
+                <Property name="Spine" type="App::PropertyLinkSub">
+                    <LinkSub value="Helix" count="2">
+                        <Sub value="Edge2"/>
+                        <Sub value="Edge1"/>
+                    </LinkSub>
+                </Property>
+                <Property name="Transition" type="App::PropertyEnumeration">
+                    <Integer value="1"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Sketch002">
+            <Properties Count="7">
+                <Property name="Constraints" type="Sketcher::PropertyConstraintList">
+                    <ConstraintList count="12">
+                        <Constrain Name="" Type="3" Value="0.000000000000" First="0" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="1" Value="0.000000000000" First="1" FirstPos="1" Second="0" SecondPos="1" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="1" Value="0.000000000000" First="2" FirstPos="1" Second="1" SecondPos="2" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="3" Value="0.000000000000" First="2" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="1" Value="0.000000000000" First="3" FirstPos="1" Second="2" SecondPos="2" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="1" Value="0.000000000000" First="3" FirstPos="2" Second="0" SecondPos="2" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="2" Value="0.000000000000" First="3" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="10.000000000000" LabelPosition="0.000000000000" />
+                        <Constrain Name="" Type="7" Value="-1.000000000000" First="3" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="4.622940063477" LabelPosition="4.812676906586" />
+                        <Constrain Name="" Type="8" Value="-1.000000000000" First="2" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="5.888729572296" LabelPosition="2.739669799805" />
+                        <Constrain Name="" Type="8" Value="-3.000000000000" First="0" FirstPos="0" Second="-2000" SecondPos="0" Third="-2000" ThirdPos="0" LabelDistance="-4.312676906586" LabelPosition="-5.555114746094" />
+                        <Constrain Name="" Type="8" Value="190.500000000000" First="-1" FirstPos="1" Second="0" SecondPos="1" Third="-2000" ThirdPos="0" LabelDistance="-71.539329528809" LabelPosition="-29.227935791016" />
+                        <Constrain Name="" Type="7" Value="13.750000000000" First="-1" FirstPos="1" Second="0" SecondPos="1" Third="-2000" ThirdPos="0" LabelDistance="-33.602783203125" LabelPosition="5.804846763611" />
+                    </ConstraintList>
+                </Property>
+                <Property name="ExternalGeometry" type="App::PropertyLinkSubList">
+                    <LinkSubList count="0">
+                    </LinkSubList>
+                </Property>
+                <Property name="Geometry" type="Part::PropertyGeometryList">
+                    <GeometryList count="4">
+                        <Geometry  type="Part::GeomLineSegment">
+                            <Construction value="0"/>
+                            <LineSegment StartX="13.750000000000" StartY="190.500000000000" StartZ="0.000000000000" EndX="13.750000000000" EndY="187.500000000000" EndZ="0.000000000000"/>
+                        </Geometry>
+                        <Geometry  type="Part::GeomLineSegment">
+                            <Construction value="0"/>
+                            <LineSegment StartX="13.750000000000" StartY="190.500000000000" StartZ="0.000000000000" EndX="14.750000000000" EndY="188.500000000000" EndZ="0.000000000000"/>
+                        </Geometry>
+                        <Geometry  type="Part::GeomLineSegment">
+                            <Construction value="0"/>
+                            <LineSegment StartX="14.750000000000" StartY="188.500000000000" StartZ="0.000000000000" EndX="14.750000000000" EndY="187.500000000000" EndZ="0.000000000000"/>
+                        </Geometry>
+                        <Geometry  type="Part::GeomLineSegment">
+                            <Construction value="0"/>
+                            <LineSegment StartX="14.750000000000" StartY="187.500000000000" StartZ="0.000000000000" EndX="13.750000000000" EndY="187.500000000000" EndZ="0.000000000000"/>
+                        </Geometry>
+                    </GeometryList>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Sketch002"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.707106781187" Q1="-0.000000000000" Q2="-0.000000000000" Q3="0.707106781187"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape21.brp"/>
+                </Property>
+                <Property name="Support" type="App::PropertyLinkSub">
+                    <LinkSub value="" count="0">
+                    </LinkSub>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Revolve">
+            <Properties Count="8">
+                <Property name="Angle" type="App::PropertyFloatConstraint">
+                    <Float value="360.000000000000"/>
+                </Property>
+                <Property name="Axis" type="App::PropertyVector">
+                    <PropertyVector valueX="0.000000000000" valueY="0.000000000000" valueZ="1.000000000000"/>
+                </Property>
+                <Property name="Base" type="App::PropertyVector">
+                    <PropertyVector valueX="0.000000000000" valueY="0.000000000000" valueZ="0.000000000000"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Revolve"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape22.brp"/>
+                </Property>
+                <Property name="Solid" type="App::PropertyBool">
+                    <Bool value="true"/>
+                </Property>
+                <Property name="Source" type="App::PropertyLink">
+                    <Link value="Sketch002"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Thickness">
+            <Properties Count="9">
+                <Property name="Faces" type="App::PropertyLinkSub">
+                    <LinkSub value="Fillet004" count="1">
+                        <Sub value="Face19"/>
+                    </LinkSub>
+                </Property>
+                <Property name="Intersection" type="App::PropertyBool">
+                    <Bool value="false"/>
+                </Property>
+                <Property name="Join" type="App::PropertyEnumeration">
+                    <Integer value="0"/>
+                </Property>
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Thickness"/>
+                </Property>
+                <Property name="Mode" type="App::PropertyEnumeration">
+                    <Integer value="0"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="SelfIntersection" type="App::PropertyBool">
+                    <Bool value="false"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape23.brp"/>
+                </Property>
+                <Property name="Value" type="App::PropertyFloat">
+                    <Float value="0.500000000000"/>
+                </Property>
+            </Properties>
+        </Object>
+        <Object name="Fusion001">
+            <Properties Count="4">
+                <Property name="Label" type="App::PropertyString">
+                    <String value="Fusion001"/>
+                </Property>
+                <Property name="Placement" type="App::PropertyPlacement">
+                    <PropertyPlacement Px="0.000000000000" Py="0.000000000000" Pz="0.000000000000" Q0="0.000000000000" Q1="0.000000000000" Q2="0.000000000000" Q3="1.000000000000"/>
+                </Property>
+                <Property name="Shape" type="Part::PropertyPartShape">
+                    <Part file="PartShape24.brp"/>
+                </Property>
+                <Property name="Shapes" type="App::PropertyLinkList">
+                    <LinkList count="3">
+                        <Link value="Sweep"/>
+                        <Link value="Revolve"/>
+                        <Link value="Thickness"/>
+                    </LinkList>
+                </Property>
+            </Properties>
+        </Object>
+    </ObjectData>
+</Document>

@@ -415,15 +415,16 @@ def main():
         # 表面采样恒等证书（geomIdentitySurf，见 _surface_sample_dist）——两个读数
         # 只作见证细节上报。边长和对面切分/参数化同样敏感（同一曲线不同分段、
         # B样条 vs 圆弧组合可读出不同的长度积分），ea9e0049d3 实测 d_len=3.9e-3
-        # 而几何逐点恒等。
+        # 而几何逐点恒等。面积同理：GProp 面积是对各面参数域的面积分，同一圆柱/
+        # 圆锥面片在 occt-wasm 布尔结果里可漂移 1e-4~3e-4（105 圆柱面 2.84e-4、
+        # 102 锥面 1.5e-4），而双向布尔差为 0、表面采样距离 ~1e-11；因此面积门
+        # 同样只作 override 上报（几何恒等证书不依赖它）。
         vol_gate = delta["volume"] <= 1e-4
         len_gate = d_len <= 1e-5
-        gates_ok = (
-            delta["area"] <= 1e-5
-            and max(delta["size"]) <= 1e-5
-            and max(delta["center"]) <= 1e-5
-        )
-        if gates_ok:
+        area_gate = delta["area"] <= 1e-5
+        geo_gates = max(delta["size"]) <= 1e-5 and max(delta["center"]) <= 1e-5
+
+        def _pair_faces(ar_tol):
             tf = _face_signature(truth_shape)
             cf = _face_signature(cand_shape)
             used = [False] * len(cf)
@@ -438,7 +439,7 @@ def main():
                         continue
                     ar = abs(carea - area) / max(abs(area), 1e-12)
                     cd = ((ccom[0] - com[0]) ** 2 + (ccom[1] - com[1]) ** 2 + (ccom[2] - com[2]) ** 2) ** 0.5
-                    if ar <= 1e-4 and cd <= 1e-4 * scale:
+                    if ar <= ar_tol and cd <= 1e-4 * scale:
                         score = ar + cd / scale
                         if score < best_score:
                             best_score = score
@@ -452,11 +453,24 @@ def main():
                     cd = ((cc[0] - com[0]) ** 2 + (cc[1] - com[1]) ** 2 + (cc[2] - com[2]) ** 2) ** 0.5
                     face_area_rel = max(face_area_rel, ar)
                     face_com = max(face_com, cd)
+            return unmatched, face_area_rel, face_com
+
+        if geo_gates:
+            unmatched, face_area_rel, face_com = _pair_faces(1e-4)
+            # 宽松指派（逐面 GProp 面积不是恒等式，仅用于配对）：只有走到
+            # geomIdentitySurf 表面采样证书时才允许 ar<=1e-3 的配对；严格路径
+            # （geomIdentity）仍要求 1e-4 配对 + 面积/体积/边长门全过。
+            relaxed_pairing = False
+            if unmatched > 0:
+                u2, far2, fc2 = _pair_faces(1e-3)
+                if u2 == 0:
+                    unmatched, face_area_rel, face_com = u2, far2, fc2
+                    relaxed_pairing = True
             if unmatched == 0:
                 vt = _vertex_on_surface_dist(truth_shape, cand_shape, 1e-6 * scale)
                 vc = _vertex_on_surface_dist(cand_shape, truth_shape, 1e-6 * scale)
                 if vt <= 1e-6 * scale and vc <= 1e-6 * scale:
-                    if vol_gate and len_gate:
+                    if vol_gate and len_gate and area_gate and not relaxed_pairing:
                         verdict = "MATCH"
                         witness = "geomIdentity"
                         witness_worst = max(delta["volume"], delta["area"], *delta["size"], *delta["center"], d_len)
@@ -468,7 +482,7 @@ def main():
                             "vertex_on_c2t": vc,
                         }
                     else:
-                        # 加强证书：GProp 体积 / 边长和门不达（这两个读数对该形状
+                        # 加强证书：GProp 体积 / 面积 / 边长和门不达（这些读数对该形状
                         # 不稳定或参数化敏感），用双向表面采样距离补足「面集一一
                         # 对应」的直接证据（含面边界，n×n 网格 + 边界行）。
                         st = _surface_sample_dist(truth_shape, cand_shape)
@@ -486,7 +500,9 @@ def main():
                                 "vertex_on_c2t": vc,
                                 "surface_sample_t2c": st,
                                 "surface_sample_c2t": sc,
+                                "relaxed_pairing": relaxed_pairing,
                                 "gprop_volume_rel_override": delta["volume"],
+                                "gprop_area_rel_override": delta["area"],
                                 "edge_length_rel_override": d_len,
                             }
 
