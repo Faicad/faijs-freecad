@@ -1,0 +1,52 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.faijs",
+      "label": "091"
+    },
+    {
+      "id": "Body",
+      "entry": "model/Body.faijs",
+      "label": "Body"
+    },
+    {
+      "id": "Body001",
+      "entry": "model/Body001.faijs",
+      "label": "Body001"
+    },
+    {
+      "id": "Body002",
+      "entry": "model/Body002.faijs",
+      "label": "Body002"
+    },
+    {
+      "id": "Body003",
+      "entry": "model/Body003.faijs",
+      "label": "Body003"
+    },
+    {
+      "id": "Body004",
+      "entry": "model/Body004.faijs",
+      "label": "Body004"
+    },
+    {
+      "id": "Body005",
+      "entry": "model/Body005.faijs",
+      "label": "Body005"
+    },
+    {
+      "id": "Body006",
+      "entry": "model/Body006.faijs",
+      "label": "Body006"
+    }
+  ],
+  "source": {
+    "file": "091.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  },
+  "modelKind": "solid"
+}
