@@ -53,6 +53,19 @@ function branchChordEnds(g: SketchGeom): [{ x: number; y: number }, { x: number;
   }
 }
 
+/** markBranchChordsConstruction 的判定结果（供下游决定是否需要融合补偿）。 */
+interface BranchChordDecision {
+  geoms: SketchGeom[];
+  /** 被剔除的「分叉弦」数量（0 ⇒ 无需剔除） */
+  dropped: number;
+  /**
+   * 存在分叉弦候选、但整组剔除会破坏外边界拓扑而**全部保留**（805633：
+   * 两条长弦是外框骨架，剔掉轮廓断成两截 ⇒ 挤出缺料）。此时挤出会产生
+   * 共面贴合的多 solid compound，需要消费侧立即 union 融合。
+   */
+  kept: boolean;
+}
+
 /**
  * 040 / 042（2026-12-27）：FreeCAD 的 Sketch.Shape/Pad 轮廓图对有分叉的
  * 非构造直弦采用「外边界优先」——端点度数为 3 的内部弦（040 正方形对角线、
@@ -60,8 +73,14 @@ function branchChordEnds(g: SketchGeom): [{ x: number; y: number }, { x: number;
  * 把一个实心体切成两个/三个相贴实心体（体积完全一致但 solids/area 偏大）。
  * 这里按纯静态拓扑判据把这些「两端都是分叉点」的直弦标为 construction：
  * 索引不变（约束引用继续有效），只把它们从轮廓池排除，与真值一致。
+ *
+ * 安全判据（2026-12-27，bench 805633 复案）：仅当**整组**候选弦移除后
+ * 「连通分量数不变且无奇数度顶点」才可剔除。040（正方形+对角线）/
+ * 042（共享边）满足；805633 的两条长弦不满足（外框桥 ⇒ 移除后 1 分量变
+ * 2、出现悬挂奇点）——它们是外边界的一部分，剔掉会让轮廓断裂、挤出缺料
+ * （实测少 5477.95 mm³）。此时整组保留，由挤出后的融合链收口。
  */
-function markBranchChordsConstruction(geoms: SketchGeom[]): SketchGeom[] {
+export function markBranchChordsConstruction(geoms: SketchGeom[]): BranchChordDecision {
   const tol = 1e-6;
   const segs = geoms
     .filter((g) => !g.construction && g.kind !== 'point' && g.kind !== 'circle')
@@ -82,8 +101,60 @@ function markBranchChordsConstruction(geoms: SketchGeom[]): SketchGeom[] {
     if (Math.hypot(a.x - b.x, a.y - b.y) <= tol) continue;
     if (nearCount(a, s.g) >= 2 && nearCount(b, s.g) >= 2) chords.add(s.g);
   }
-  if (chords.size === 0) return geoms;
-  return geoms.map((g) => (chords.has(g) ? { ...g, construction: true } as SketchGeom : g));
+  if (chords.size === 0) return { geoms, dropped: 0, kept: false };
+  // 点等价（容差内同一点）：线性量化为整数 id，供 stats 建图。
+  const uniq: { x: number; y: number }[] = [];
+  const indexOf = (p: { x: number; y: number }): number => {
+    for (let i = 0; i < uniq.length; i++) {
+      if (Math.abs(uniq[i].x - p.x) <= tol && Math.abs(uniq[i].y - p.y) <= tol) return i;
+    }
+    uniq.push(p);
+    return uniq.length - 1;
+  };
+  // GOTCHA：点等价（uniq/indexOf，容差去重）与「保留边连通分量」是两件事。
+  // 共用一个并查集会把整张图缩成一个点（comps 恒 1）——必须各自独立。
+  const stats = (drop: Set<SketchGeom>): { comps: number; odd: number } => {
+    // 先收集保留边（同时把所有端点预热进 uniq），再按最终规模建并查集——
+    // 否则 p 会短于 indexOf 返回的 id，find 越界退化成「全图一个点」。
+    const edges: [number, number][] = [];
+    for (const s of segs) {
+      if (!s.ends || drop.has(s.g)) continue;
+      edges.push([indexOf(s.ends[0]), indexOf(s.ends[1])]);
+    }
+    const p: number[] = [];
+    for (let i = 0; i < uniq.length; i++) p.push(i);
+    const find = (i: number): number => {
+      while (p[i] !== i) { p[i] = p[p[i]]; i = p[i]; }
+      return i;
+    };
+    for (const [a, b] of edges) {
+      const ra = find(a), rb = find(b);
+      if (ra !== rb) p[ra] = rb;
+    }
+    const deg = new Map<number, number>();
+    const live = new Set<number>();
+    for (const [a, b] of edges) {
+      const ra = find(a), rb = find(b);
+      deg.set(ra, (deg.get(ra) ?? 0) + 1);
+      deg.set(rb, (deg.get(rb) ?? 0) + 1);
+      live.add(ra);
+      live.add(rb);
+    }
+    const roots = new Set<number>();
+    for (const r of live) roots.add(find(r));
+    let odd = 0;
+    for (const d of deg.values()) if (d % 2 === 1) odd++;
+    return { comps: roots.size, odd };
+  };
+  const before = stats(new Set());
+  const after = stats(chords);
+  const safe = after.comps === before.comps && after.odd === 0;
+  if (!safe) return { geoms, dropped: 0, kept: true };
+  return {
+    geoms: geoms.map((g) => (chords.has(g) ? { ...g, construction: true } as SketchGeom : g)),
+    dropped: chords.size,
+    kept: false,
+  };
 }
 
 /**
@@ -372,6 +443,10 @@ export function generateModel(
   // not sketchInputs: keying on sketchInputs alone let a fallback sketch's
   // profile get placed twice (frame at emission + M8.3 re-orientation).
   const frameCarriers = new Set<string>();
+  // 分叉弦「整组保留」的草图变量（markBranchChordsConstruction.kept）：其
+  // cad.extrude 产物是共面贴合的多 solid compound，必须在消费前融合成单
+  // solid，否则后续布尔会把碎片切散（bench 805633 终态 8 solids）。
+  const keptBranchSketchVars = new Set<string>();
 
   // Kahn topological sort; objects with unbuilt deps fall back to insertion
   // order iteration until progress stalls (remaining are baked with reason).
@@ -612,10 +687,9 @@ export function generateModel(
         // 集合不变、索引不变；样条端点 start/end 互换后，引用该样条端点的约束
         // 同步交换 start↔end（qq 2026-12-22：不换会让求解器把邻边接到错端，
         // 仍报 E_PROFILE_OPEN）。详见 sketch-loop-topology.ts。
-        const oriented = orientSplinesAndConstraints(
-          markBranchChordsConstruction(inputs.geoms),
-          inputs.constraints,
-        );
+        const chordDecision = markBranchChordsConstruction(inputs.geoms);
+        if (chordDecision.kept) keptBranchSketchVars.add(v);
+        const oriented = orientSplinesAndConstraints(chordDecision.geoms, inputs.constraints);
         const { geoms: emitGeoms, constraints: emitConstraints } =
           declareRadianDimensions(oriented.geoms, oriented.constraints);
         const sketchCall: CadCall = {
@@ -1939,6 +2013,16 @@ export function generateModel(
     if (!c.docConsumes || c.docConsumes.length === 0) continue;
     c.docConsumes = [...new Set(c.docConsumes.map((d) => variables.get(d) ?? d))];
   }
+  // 分叉弦「整组保留」的草图（markBranchChordsConstruction.kept）：其挤出
+  // 产物是共面贴合的多 solid compound，标记 fuseChildren，lower/lowerBody
+  // 会在挤出后立即把子 solid union 成单 solid（FC Body AllowMultiSolid=false
+  // 语义），避免后续布尔把碎片切散（bench 805633 终态 8 solids）。必须在这
+  // 里做——两个分支的 lower/lowerBody 都在此之后才生成 code/files。
+  for (const c of calls) {
+    if (c.op === 'cad.extrude' && typeof c.inputs[0] === 'string' && keptBranchSketchVars.has(c.inputs[0])) {
+      c.fuseChildren = true;
+    }
+  }
   const files: GenResult['files'] = [];
   let code: string;
   let rootVar: string | undefined;
@@ -3010,6 +3094,40 @@ export function generateModel(
   return { calls, objects: results, code, files, rootVar };
 }
 
+/**
+ * 分叉弦保留草图（CadCall.fuseChildren）的挤出渲染：原始产物写进
+ * `<out>__raw`，再追加一条平坦的子-solid union 链，最终 `<out>` 绑定到融合
+ * 结果。单 solid 时链退化为恒等别名（零副作用）；非 solid 成员（shell/face
+ * 碎屑）直接丢弃，与 Body 终端融合同口径。DSL 无控制流 ⇒ K=32 上限的平坦
+ * 三元累加（超出部分不合并，属极端 pattern 兜底）。
+ */
+function pushFusedExtrudeLines(lines: string[], call: CadCall, id: string): void {
+  const K = 32;
+  const raw = `${call.out}__raw`;
+  const arr = `${call.out}__fc_members`;
+  const mem = (i: number) => `${call.out}__fc_m${i}`;
+  const acc = (i: number) => `${call.out}__fc_f${i}`;
+  const ori = (i: number) => `${call.out}__fc_o${i}`;
+  lines.push(`let ${raw} = ${renderCadCall(call)}; // ${id} ${call.source} (raw)`);
+  lines.push('// fuse children: branch-chord sketch extrude -> single fused solid');
+  lines.push(`let ${arr} = cad.childShapes(${raw});`);
+  lines.push(`let ${mem(0)} = ${arr}[0];`);
+  lines.push(
+    `let ${ori(0)} = cad.isCompound(${raw}) ? (${mem(0)} !== undefined ? (cad.isSolid(${mem(0)}) ? ${mem(0)} : undefined) : undefined) : undefined;`,
+  );
+  lines.push(`let ${acc(0)} = ${ori(0)} !== undefined ? ${ori(0)} : ${raw};`);
+  for (let i = 1; i < K; i++) {
+    lines.push(`let ${mem(i)} = ${arr}[${i}];`);
+    lines.push(
+      `let ${ori(i)} = cad.isCompound(${raw}) ? (${mem(i)} !== undefined ? (cad.isSolid(${mem(i)}) ? ${mem(i)} : undefined) : undefined) : undefined;`,
+    );
+    lines.push(
+      `let ${acc(i)} = ${ori(i)} !== undefined ? cad.union(${acc(i - 1)}, ${ori(i)}) : ${acc(i - 1)};`,
+    );
+  }
+  lines.push(`let ${call.out} = ${acc(K - 1)}; // ${id} ${call.source} (fused)`);
+}
+
 /** M10.3 — lower one Body's calls; the last entry is the terminal alias
  * `<Body>_out` (plain JS assignment — faijs has no identity op).
  *
@@ -3122,6 +3240,10 @@ function lowerBody(
       continue;
     }
     const id = `s${lines.length - idBase - plines.length}`;
+    if (call.fuseChildren) {
+      pushFusedExtrudeLines(lines, call, id);
+      continue;
+    }
     lines.push(`let ${call.out} = ${renderCadCall(call)}; // ${id} ${call.source}`);
   }
   return lines.join('\n') + '\n';
@@ -3426,6 +3548,10 @@ function lower(
       }
     }
     const id = `s${lines.length - 2 - plines.length}`; // statement id sN
+    if (call.fuseChildren) {
+      pushFusedExtrudeLines(lines, call, id);
+      continue;
+    }
     lines.push(`let ${call.out} = ${renderCadCall(call)}; // ${id} ${call.source}`);
   }
   // final shape: union of root calls that nobody consumes; faijs scripts

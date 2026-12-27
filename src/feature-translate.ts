@@ -173,6 +173,15 @@ export interface CadCall {
    */
   cloneMembers?: boolean;
   /**
+   * 分叉弦保留草图的挤出产物是共面贴合的多 solid compound（FC Body
+   * AllowMultiSolid=false 会融合成单实体，faijs extrude 逐面出实体后留
+   * 下相贴碎片）。置位后 lowerBody 在渲染该调用时把产物写进 `<out>__raw`
+   * 并追加一条扁平子-solid union 链，最终把 `<out>` 绑定到融合结果；单
+   * solid 时链退化为恒等别名（零副作用）。见 codegen.ts
+   * markBranchChordsConstruction 的 kept 分支（bench 805633）。
+   */
+  fuseChildren?: boolean;
+  /**
    * 容器成员是否构成「消费」（055 Digital_caliper，2026-12-23）。
    *
    * `cad.compound({ members })` 的成员天然出现在 `inputsOf()` 里，而 main 的
