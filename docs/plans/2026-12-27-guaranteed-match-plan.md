@@ -11,6 +11,7 @@
 
 - **P0 已完成（2026-12-27）**：`scripts/fcstd-truth-worker.py` / `p1-truth-pipeline.ts` 输出 TruthContract v2（`contractVersion=2`、固定 `freecadVersion`、`rootPolicy=open-no-recompute`、`sourceSha256`、逐根 `sourceShapeMember/shapeSha256/placement/composite/brp`）；`scripts/candidate-root-brep.ts` 在发布同一 faijs/occt-wasm 运行时导出候选逐根 BREP；`scripts/parity-judge-fc.py` 增加 v2 同核逐根判据（无 witness 升级、`measurementAnomaly` 仅诊断、根集合/类型/字节恒等）；`scripts/p1-parity-judge.ts` 默认 `--contract v2`，`--contract v1` 仅历史复现。样本 `bench/freecad-0280cda4fc_reference_target.FCStd` 端到端 `MATCH`（逐根 `Body`）。
 - **P1-0/P1-3 基线已落（2026-12-27）**：`scripts/extract-freecad-semantics.mjs` 从固定 FreeCAD commit `b4b2966d4e253cecccc043e09d382908648ae472` 正向抽取 14 条语义锚点与 `App/PartDesign/Part/Sketcher` 属性/枚举矩阵到 `docs/spec/freecad-semantics/`；`src/freecad-semantics.ts` 登记 sourceRef；`src/freecad-semantics.test.ts` 在无 FreeCAD 环境校验基线与 MapMode 枚举顺序。P1-2 resolver 逐条重写与 P1-4 迁移仍待推进。
+- **P3-1 通用证书门模块已落（2026-12-27，部分完成）**：新增 `src/equivalence-gate.ts`（发布转换器运行时，faijs/occt-wasm 同内核现场比较，不调用 FreeCAD）：导入源对象保存态 `.brp` 文本 + 执行候选源码，输出 `EquivalenceCertificate`（含 `sourceBrepSha256`、真值/候选测量、delta、拓扑计数、跨内核敏感面检测、exact 快路径与 `ok/reason`）；失败返回静态 FAIL 证书供转换期降级 L3′，不抛运行期异常。默认 `GATE_TOLERANCE=1e-8`，B-spline/NURBS 等敏感面默认拒绝参数化。`src/equivalence-gate.test.ts` 覆盖同盒 PASS、尺寸差 FAIL、候选执行失败、源 BREP 不可读、解析圆柱 PASS。**待推进**：P3-2 接入 `convert.ts` 的 codegen 发射链与 L3′ 自动降级、P3-3 清退 `freeze-overrides`、P3-4 指标/静态断言。
 
 ---
 
