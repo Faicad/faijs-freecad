@@ -1,0 +1,62 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.faijs",
+      "label": "017"
+    },
+    {
+      "id": "Body019",
+      "entry": "model/Body019.faijs",
+      "label": "Body019"
+    },
+    {
+      "id": "Body020",
+      "entry": "model/Body020.faijs",
+      "label": "Body020"
+    },
+    {
+      "id": "Body021",
+      "entry": "model/Body021.faijs",
+      "label": "Body021"
+    },
+    {
+      "id": "Body025",
+      "entry": "model/Body025.faijs",
+      "label": "Body025"
+    },
+    {
+      "id": "Body026",
+      "entry": "model/Body026.faijs",
+      "label": "Body026"
+    },
+    {
+      "id": "Body027",
+      "entry": "model/Body027.faijs",
+      "label": "Body027"
+    },
+    {
+      "id": "Body031",
+      "entry": "model/Body031.faijs",
+      "label": "Body031"
+    },
+    {
+      "id": "Body032",
+      "entry": "model/Body032.faijs",
+      "label": "Body032"
+    },
+    {
+      "id": "Body033",
+      "entry": "model/Body033.faijs",
+      "label": "Body033"
+    }
+  ],
+  "source": {
+    "file": "017.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  },
+  "modelKind": "solid"
+}

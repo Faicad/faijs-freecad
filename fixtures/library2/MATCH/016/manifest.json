@@ -1,0 +1,92 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.faijs",
+      "label": "016"
+    },
+    {
+      "id": "Body019",
+      "entry": "model/Body019.faijs",
+      "label": "Body019"
+    },
+    {
+      "id": "Body020",
+      "entry": "model/Body020.faijs",
+      "label": "Body020"
+    },
+    {
+      "id": "Body021",
+      "entry": "model/Body021.faijs",
+      "label": "Body021"
+    },
+    {
+      "id": "Body022",
+      "entry": "model/Body022.faijs",
+      "label": "Body022"
+    },
+    {
+      "id": "Body023",
+      "entry": "model/Body023.faijs",
+      "label": "Body023"
+    },
+    {
+      "id": "Body024",
+      "entry": "model/Body024.faijs",
+      "label": "Body024"
+    },
+    {
+      "id": "Body025",
+      "entry": "model/Body025.faijs",
+      "label": "Body025"
+    },
+    {
+      "id": "Body026",
+      "entry": "model/Body026.faijs",
+      "label": "Body026"
+    },
+    {
+      "id": "Body027",
+      "entry": "model/Body027.faijs",
+      "label": "Body027"
+    },
+    {
+      "id": "Body028",
+      "entry": "model/Body028.faijs",
+      "label": "Body028"
+    },
+    {
+      "id": "Body029",
+      "entry": "model/Body029.faijs",
+      "label": "Body029"
+    },
+    {
+      "id": "Body030",
+      "entry": "model/Body030.faijs",
+      "label": "Body030"
+    },
+    {
+      "id": "Body031",
+      "entry": "model/Body031.faijs",
+      "label": "Body031"
+    },
+    {
+      "id": "Body032",
+      "entry": "model/Body032.faijs",
+      "label": "Body032"
+    },
+    {
+      "id": "Body033",
+      "entry": "model/Body033.faijs",
+      "label": "Body033"
+    }
+  ],
+  "source": {
+    "file": "016.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  },
+  "modelKind": "solid"
+}
