@@ -12,6 +12,14 @@
  * `App::PropertyPlacementSub`-style properties.
  */
 import type { FcstdObject } from './document.js';
+import { FREECAD_SEMANTIC_RULES } from './freecad-semantics.js';
+
+/** Source-first：composePlacement 的乘法顺序锚定 FreeCAD GeoFeature.cpp:343。 */
+export const PLACEMENT_SOURCE_REFS = [
+  FREECAD_SEMANTIC_RULES['doc.global-placement'].sourceRef,
+  FREECAD_SEMANTIC_RULES['doc.group-placement'].sourceRef,
+  FREECAD_SEMANTIC_RULES['doc.group-global-entry'].sourceRef,
+] as const;
 
 /**
  * A placement: translation plus rotation quaternion (x, y, z, w).

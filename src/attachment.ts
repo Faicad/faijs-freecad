@@ -33,7 +33,13 @@
  *   orientation comes from their own Placement property like any object.
  */
 import type { FcstdObject, FcstdProperty } from './document.js';
+import { FREECAD_SEMANTIC_RULES } from './freecad-semantics.js';
 import { placementOf, placementOfProp, type Placement } from './placement.js';
+
+export const ATTACHMENT_SOURCE_REFS = [
+  FREECAD_SEMANTIC_RULES['part.attach-calculate'].sourceRef,
+  FREECAD_SEMANTIC_RULES['part.attach-map-modes'].sourceRef,
+] as const;
 
 /** eMapMode values from FreeCAD Attacher.h (subset the corpus uses). */
 export const ATTACH_MAP_MODE = {

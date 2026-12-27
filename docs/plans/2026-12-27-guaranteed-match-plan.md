@@ -7,6 +7,11 @@
 - 政策与前提引用：`AGENTS.md`、`docs/plans/2026-12-18-full-fcstd-conversion-plan.md` §11、`docs/plans/2026-12-24-full-parametric-investigation-plan.md` 文首政策基准
 - **原始约束（最高优先级）**：最终交付的 FCStd ↔ faijs 双向转换程序必须能**脱离 FreeCAD 独立运行**；开发/CI 阶段可以调用 FreeCAD 及其源码作为 oracle、探针和 golden 生成器，但发布物（`dist/`、CLI、运行期依赖）不得调用、安装或读取 FreeCAD。本文所有涉及 FreeCAD 的验收/真值步骤均属于开发/CI 辅助，不属于发布运行期。
 
+### 实施记录（滚动）
+
+- **P0 已完成（2026-12-27）**：`scripts/fcstd-truth-worker.py` / `p1-truth-pipeline.ts` 输出 TruthContract v2（`contractVersion=2`、固定 `freecadVersion`、`rootPolicy=open-no-recompute`、`sourceSha256`、逐根 `sourceShapeMember/shapeSha256/placement/composite/brp`）；`scripts/candidate-root-brep.ts` 在发布同一 faijs/occt-wasm 运行时导出候选逐根 BREP；`scripts/parity-judge-fc.py` 增加 v2 同核逐根判据（无 witness 升级、`measurementAnomaly` 仅诊断、根集合/类型/字节恒等）；`scripts/p1-parity-judge.ts` 默认 `--contract v2`，`--contract v1` 仅历史复现。样本 `bench/freecad-0280cda4fc_reference_target.FCStd` 端到端 `MATCH`（逐根 `Body`）。
+- **P1-0/P1-3 基线已落（2026-12-27）**：`scripts/extract-freecad-semantics.mjs` 从固定 FreeCAD commit `b4b2966d4e253cecccc043e09d382908648ae472` 正向抽取 14 条语义锚点与 `App/PartDesign/Part/Sketcher` 属性/枚举矩阵到 `docs/spec/freecad-semantics/`；`src/freecad-semantics.ts` 登记 sourceRef；`src/freecad-semantics.test.ts` 在无 FreeCAD 环境校验基线与 MapMode 枚举顺序。P1-2 resolver 逐条重写与 P1-4 迁移仍待推进。
+
 ---
 
 ## 0. 摘要

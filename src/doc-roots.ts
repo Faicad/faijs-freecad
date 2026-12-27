@@ -31,7 +31,14 @@
  */
 import type { FcstdDocument } from './document.js';
 import { collectLinkValues } from './feature-translate.js';
+import { FREECAD_SEMANTIC_RULES } from './freecad-semantics.js';
 import { isDrawingStructural, isFemStructural } from './structural-types.js';
+
+/** 文档根/消费图规则的 FreeCAD 源码锚点（P1-0 Source-first 登记）。 */
+export const DOC_ROOT_SOURCE_REFS = [
+  FREECAD_SEMANTIC_RULES['doc.global-placement'].sourceRef,
+  FREECAD_SEMANTIC_RULES['pd.body-execute'].sourceRef,
+] as const;
 
 /**
  * 不构成消费边的对象类型（与 truth `pick_roots` 的 PURE_CONTAINER_TYPES /
