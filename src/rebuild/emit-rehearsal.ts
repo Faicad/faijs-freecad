@@ -53,13 +53,49 @@ import type {
   StepUnionRebuild,
 } from './brep-analytic.js';
 import type { DraftArcSegment, DraftSegment } from '../draft-draw.js';
+import {
+  certifyEmission,
+  GATE_TOLERANCE,
+  type EquivalenceCertificate,
+} from '../equivalence-gate.js';
 
 /** Geometric matching tolerance (the G2 emit rehearsal's CHAIN_TOL). */
 const CHAIN_TOL = 1e-6;
 /** Constructive verification tolerance (relative, vol + COM). */
 const REL_TOL = 1e-6;
 
-export type RehearsalOutcome = { ok: true } | { ok: false; reason: string };
+export interface RehearsalGateOptions {
+  /** 源对象保存态 `.brp` 文本；提供时追加 P3 同核等价证书门（1e-8）。 */
+  sourceBrepText?: string;
+  translatorVersion?: string;
+}
+
+export type RehearsalOutcome =
+  | { ok: true; certificate?: EquivalenceCertificate }
+  | { ok: false; reason: string; certificate?: EquivalenceCertificate };
+
+/** P3: run the same-kernel equivalence gate against the source `.brp`, if supplied. */
+async function gateFinalChain(
+  src: string,
+  opts?: RehearsalGateOptions,
+): Promise<RehearsalOutcome> {
+  if (!opts?.sourceBrepText) return { ok: true };
+  const certificate = await certifyEmission({
+    sourceBrepText: opts.sourceBrepText,
+    candidateSource: src,
+    tolerance: GATE_TOLERANCE,
+    channel: 'solid',
+    translatorVersion: opts.translatorVersion,
+  });
+  if (!certificate.ok) {
+    return {
+      ok: false,
+      reason: `equivalence-gate:${certificate.reason ?? 'failed'}`,
+      certificate,
+    };
+  }
+  return { ok: true, certificate };
+}
 
 // ---- source rendering (the landed emission's exact semantics) -----------------------
 
@@ -400,7 +436,10 @@ function synthesizeSelector(body: ExecOutcome, group: StackedChamferGroup): Sele
  * is synthesized on the body the previous groups' chamfers produce, then
  * the full chain runs once for the constructive gate.
  */
-export async function rehearseStackedChamferPrism(plan: StackedChamferPrismRebuild): Promise<RehearsalOutcome> {
+export async function rehearseStackedChamferPrism(
+  plan: StackedChamferPrismRebuild,
+  opts?: RehearsalGateOptions,
+): Promise<RehearsalOutcome> {
   await initOcctWasm();
   for (let k = 0; k < plan.groups.length; k++) {
     const group = plan.groups[k]!;
@@ -412,7 +451,8 @@ export async function rehearseStackedChamferPrism(plan: StackedChamferPrismRebui
     group.selector = sel.selector;
   }
   // the full chain through a real CadRuntime, constructive vol+COM gate
-  const r = await runChainSource(renderChainSource(plan, plan.groups.length, 'final'));
+  const finalSrc = renderChainSource(plan, plan.groups.length, 'final');
+  const r = await runChainSource(finalSrc);
   if (r.failed) return { ok: false, reason: r.failed };
   const volOk = Math.abs(r.vol! - plan.targetVol) <= REL_TOL * Math.max(1, Math.abs(plan.targetVol));
   if (!volOk) return { ok: false, reason: `chain-vol-mismatch: ${r.vol!.toPrecision(8)} vs ${plan.targetVol.toPrecision(8)}` };
@@ -427,7 +467,7 @@ export async function rehearseStackedChamferPrism(plan: StackedChamferPrismRebui
       reason: `chain-com-mismatch: (${r.com!.x.toPrecision(8)},${r.com!.y.toPrecision(8)},${r.com!.z.toPrecision(8)})`,
     };
   }
-  return { ok: true };
+  return gateFinalChain(finalSrc, opts);
 }
 
 // ---- P2-R4 T-C: the turned-nut (revolve∩prism) rehearsal gate ------------------------
@@ -472,9 +512,13 @@ function renderTurnedNutSource(plan: TurnedNutRebuild, tag: string): string {
  * Failure means the plan must NOT emit (convert records
  * `emit-chain-unsupported:<reason>`).
  */
-export async function rehearseTurnedNut(plan: TurnedNutRebuild): Promise<RehearsalOutcome> {
+export async function rehearseTurnedNut(
+  plan: TurnedNutRebuild,
+  opts?: RehearsalGateOptions,
+): Promise<RehearsalOutcome> {
   await initOcctWasm();
-  const r = await runChainSource(renderTurnedNutSource(plan, 'final'));
+  const finalSrc = renderTurnedNutSource(plan, 'final');
+  const r = await runChainSource(finalSrc);
   if (r.failed) return { ok: false, reason: r.failed };
   const volOk = Math.abs(r.vol! - plan.targetVol) <= REL_TOL * Math.max(1, Math.abs(plan.targetVol));
   if (!volOk) return { ok: false, reason: `chain-vol-mismatch: ${r.vol!.toPrecision(8)} vs ${plan.targetVol.toPrecision(8)}` };
@@ -489,7 +533,7 @@ export async function rehearseTurnedNut(plan: TurnedNutRebuild): Promise<Rehears
       reason: `chain-com-mismatch: (${r.com!.x.toPrecision(8)},${r.com!.y.toPrecision(8)},${r.com!.z.toPrecision(8)})`,
     };
   }
-  return { ok: true };
+  return gateFinalChain(finalSrc, opts);
 }
 
 // ---- P2-R4 T-B1: the step-union (4-piece prism union) rehearsal gate -----------------
@@ -528,9 +572,13 @@ function renderStepUnionSource(plan: StepUnionRebuild, tag: string): string {
  * gate the probe's G1+G2 passed). Failure means the plan must NOT emit
  * (convert records `emit-chain-unsupported:<reason>`).
  */
-export async function rehearseStepUnion(plan: StepUnionRebuild): Promise<RehearsalOutcome> {
+export async function rehearseStepUnion(
+  plan: StepUnionRebuild,
+  opts?: RehearsalGateOptions,
+): Promise<RehearsalOutcome> {
   await initOcctWasm();
-  const r = await runChainSource(renderStepUnionSource(plan, 'final'));
+  const finalSrc = renderStepUnionSource(plan, 'final');
+  const r = await runChainSource(finalSrc);
   if (r.failed) return { ok: false, reason: r.failed };
   const volOk = Math.abs(r.vol! - plan.targetVol) <= REL_TOL * Math.max(1, Math.abs(plan.targetVol));
   if (!volOk) return { ok: false, reason: `chain-vol-mismatch: ${r.vol!.toPrecision(8)} vs ${plan.targetVol.toPrecision(8)}` };
@@ -545,5 +593,5 @@ export async function rehearseStepUnion(plan: StepUnionRebuild): Promise<Rehears
       reason: `chain-com-mismatch: (${r.com!.x.toPrecision(8)},${r.com!.y.toPrecision(8)},${r.com!.z.toPrecision(8)})`,
     };
   }
-  return { ok: true };
+  return gateFinalChain(finalSrc, opts);
 }

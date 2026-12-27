@@ -111,4 +111,19 @@ describe('P2-R4 T-C emit rehearsal — real CadRuntime, constructive vol/COM 1e-
     },
     120_000,
   );
+
+  it(
+    'P3 gate: wrong source .brp yields a FAIL equivalence certificate and gate reason',
+    async () => {
+      const plan = turnedOf('solid-turned-hex-nut-45.brp');
+      const r = await rehearseTurnedNut(plan, { sourceBrepText: brp('solid-turned-hex-nut-15.brp') });
+      expect(r.ok).toBe(false);
+      if (r.ok) return;
+      expect(r.reason).toMatch(/^equivalence-gate:/);
+      expect(r.certificate?.ok).toBe(false);
+      expect(r.certificate?.reason).toContain('solid-delta-exceeds-tolerance');
+      expect(r.certificate?.sourceBrepSha256).toMatch(/^[0-9a-f]{64}$/);
+    },
+    120_000,
+  );
 });

@@ -60,6 +60,7 @@ import { effectivePlacement } from './attachment.js';
 import { buildFaiZip } from './build-fai-zip.js';
 import { annotateParametricLevels, checkParametricPurity } from './parametric-purity.js';
 import { brepAssetLooksLoadable, brepAssetHasSolid, makeProvenance, L3_PRIME_LEVEL } from './l3-prime.js';
+import type { EquivalenceCertificate } from './equivalence-gate.js';
 import { isOk } from '@faicad/faijs/api/result';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { writeZipEntries } from '@faicad/faijs/io';
@@ -753,6 +754,9 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // gap reason. Every verdict is therefore decided before any code is emitted
   // (iron rule); the translator stays synchronous by reading this map.
   const partFeatureRebuilds = new Map<string, PartFeatureRebuild>();
+  // P3: source .brp text + conversion-time equivalence certificates for L2 chains.
+  const partFeatureBrpText = new Map<string, string>();
+  const gateCertificates = new Map<string, EquivalenceCertificate>();
   const negativeSolidAssets = new Set<string>();
   // P2-R3 Tier H: Part::MultiCommon joins the analytic-rebuild targets — its
   // frozen boolean result is just another shape carrier (the HJC_040 Insert
@@ -768,6 +772,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       if (!shapeFile) continue;
       const brpText = memberText(unpacked.value, shapeFile);
       if (!brpText) continue;
+      partFeatureBrpText.set(obj.name, brpText);
       const r = analyzePartFeatureBrp(kernel, brpText);
       partFeatureRebuilds.set(obj.name, r);
       if (r.tier === 'gap') {
@@ -794,6 +799,19 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     // — an unproven chain never ships, and a failed compound member gaps the
     // compound (members only ever ship complete).
     for (const [name, rebuild] of partFeatureRebuilds) {
+      // P3 gate needs one source shape for one candidate chain; compound plans
+      // aggregate several members and are handled by their own per-root path.
+      const gateOpts = rebuild.tier === 'compound'
+        ? undefined
+        : { sourceBrepText: partFeatureBrpText.get(name) };
+      const recordOutcome = (outcome: Awaited<ReturnType<typeof rehearseStackedChamferPrism>>): boolean => {
+        if (outcome.certificate && !gateCertificates.has(name)) gateCertificates.set(name, outcome.certificate);
+        if (!outcome.ok) {
+          partFeatureRebuilds.set(name, { tier: 'gap', reason: `emit-chain-unsupported:${outcome.reason}` });
+          return true;
+        }
+        return false;
+      };
       const stackedMembers: StackedChamferPrismRebuild[] =
         rebuild.tier === 'stacked-chamfer-prism' ? [rebuild]
           : rebuild.tier === 'compound'
@@ -802,11 +820,8 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
               )
             : [];
       for (const plan of stackedMembers) {
-        const outcome = await rehearseStackedChamferPrism(plan);
-        if (!outcome.ok) {
-          partFeatureRebuilds.set(name, { tier: 'gap', reason: `emit-chain-unsupported:${outcome.reason}` });
-          break;
-        }
+        const outcome = await rehearseStackedChamferPrism(plan, gateOpts);
+        if (recordOutcome(outcome)) break;
       }
       // P2-R4 T-C (plan §3.2): every turned-nut plan — single or a compound
       // member — goes through the same convert-time emit rehearsal (the
@@ -822,11 +837,8 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
               )
             : [];
       for (const plan of turnedMembers) {
-        const outcome = await rehearseTurnedNut(plan);
-        if (!outcome.ok) {
-          partFeatureRebuilds.set(name, { tier: 'gap', reason: `emit-chain-unsupported:${outcome.reason}` });
-          break;
-        }
+        const outcome = await rehearseTurnedNut(plan, gateOpts);
+        if (recordOutcome(outcome)) break;
       }
       // P2-R4 T-B1 (plan §3.3): every step-union plan — single or a compound
       // member — goes through the same convert-time emit rehearsal (the
@@ -843,11 +855,8 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
               )
             : [];
       for (const plan of stepUnionMembers) {
-        const outcome = await rehearseStepUnion(plan);
-        if (!outcome.ok) {
-          partFeatureRebuilds.set(name, { tier: 'gap', reason: `emit-chain-unsupported:${outcome.reason}` });
-          break;
-        }
+        const outcome = await rehearseStepUnion(plan, gateOpts);
+        if (recordOutcome(outcome)) break;
       }
     }
   }
@@ -1197,6 +1206,35 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
     if (!entry.artifacts.includes(member)) entry.artifacts.push(member);
     entry.provenance = makeProvenance(member, sourceBytes!, entry.reason, entry.type);
     entry.parametricLevel = L3_PRIME_LEVEL;
+  }
+
+  // P3: attach conversion-time equivalence certificates to the ledger.
+  // Passing L2 chains keep parametricLevel (native/rebuilt) and gain
+  // `equivalence`; gate-failed chains were statically rewritten to L3′ above,
+  // so their provenance records the gate outcome and metrics.
+  for (const [name, cert] of gateCertificates) {
+    const entry = mapping.objects.find((e) => e.name === name);
+    if (!entry) continue;
+    if (cert.ok) {
+      entry.equivalence = cert;
+    } else if (entry.provenance) {
+      entry.provenance.gateOutcome = cert.reason?.startsWith('cross-kernel-sensitive')
+        ? 'cross-kernel-sensitive'
+        : 'gate-fail';
+      const maxOf = (v: number[] | null | undefined): number | null =>
+        v && v.length > 0 ? Math.max(...v.map((x) => Math.abs(x))) : null;
+      entry.provenance.gateMetrics = {
+        reason: cert.reason,
+        dVol: cert.delta?.volume ?? null,
+        dArea: cert.delta?.area,
+        dBBox: maxOf(cert.delta?.size),
+        dCOM: maxOf(cert.delta?.center),
+        solidsEqual: cert.truth !== null && cert.candidate !== null
+          && cert.truth.counts.solids === cert.candidate.counts.solids,
+        topologyEqual: cert.topologyEqual,
+        crossKernelSensitive: cert.sensitive.crossKernelSensitive,
+      };
+    }
   }
 
   const purityViolations = checkParametricPurity({
