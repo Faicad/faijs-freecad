@@ -38,6 +38,7 @@ import { checkProductViability, countBrepTopology, countSolidsInBrep, type Model
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { bodyFeatureNames } from './codegen.js';
 import { detectStaleBodyShapes } from './body-stale-shape.js';
+import { frozenCallOverridesFor } from './freeze-overrides.js';
 import { hasConstraintClosedLoop, selfClosedSplineContours } from './sketch-loop-topology.js';
 import { extractContours, solveSketch, toFreeCadGeoms, maxPointDistance } from '@faicad/faijs/sketch';
 import type { Contour } from '@faicad/faijs/sketch';
@@ -1063,6 +1064,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       nullShapeFiles,
       multiSolidShapeAssets,
       singleSolidBodyNames,
+      frozenCallOverridesFor(baseName, (m) => unpacked.value.members.has(m)),
     );
   } catch (e) {
     return fail(`codegen failed: ${(e as Error).message}`);

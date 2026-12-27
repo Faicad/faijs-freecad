@@ -395,6 +395,10 @@ export function generateModel(
    *  终端需把布尔链遗留的多 solid compound 逐一 union 回单 solid（运行时
    *  `isCompound` 守卫；单 solid 时整段退化为恒等别名）。 */
   singleSolidBodyNames?: ReadonlySet<string>,
+  /** 跨内核 parity 实证的静态终端冻结覆盖（src/freeze-overrides.ts）：
+   *  按发射变量名把选定 call 改为 L3′ `cad.import_brep`，保留 inputs 的
+   *  消费关系以免上游变成多余 root。 */
+  frozenCallOverrides?: ReadonlyMap<string, { asset: string; source: string }>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -2027,6 +2031,23 @@ export function generateModel(
       c.fuseChildren = true;
     }
   }
+  // 静态终端冻结（L3′）：保留原 call 的 inputs / docConsumes 消费关系，只替换
+  // op 与 params —— 否则上游语句会变成未消费 root，重复进入终端 compound。
+  if (frozenCallOverrides && frozenCallOverrides.size > 0) {
+    for (let i = 0; i < calls.length; i++) {
+      const call = calls[i]!;
+      const ov = frozenCallOverrides.get(call.out);
+      if (!ov) continue;
+      calls[i] = {
+        ...call,
+        op: 'cad.import_brep',
+        source: ov.source,
+        params: { asset: ov.asset },
+        literals: [],
+        noPositionalArgs: true, // 保留 inputs 消费关系，但不渲染成位置实参
+      };
+    }
+  }
   const files: GenResult['files'] = [];
   let code: string;
   let rootVar: string | undefined;
@@ -2295,11 +2316,26 @@ export function generateModel(
         if (!consumedByOpAt.has(head)) consumedByOpAt.set(head, new Set());
         consumedByOpAt.get(head)!.add(b);
       }
+      // 静态终端冻结：覆盖 Body 终端别名时，直接把终端改为 L3′ `cad.import_brep`
+      // （保留 inputs 消费关系），并跳过 8056 的单 solid 终端融合逻辑。
+      const termOverride = frozenCallOverrides?.get(termName);
+      let skipSingleSolidFusion = false;
+      const terminalCall: CadCall = termOverride
+        ? {
+          out: termName, op: 'cad.import_brep', source: termOverride.source,
+          inputs: [termInput], params: { asset: termOverride.asset },
+          noPositionalArgs: true,
+        }
+        : { out: termName, op: 'identity', source: b, inputs: [termInput], params: {} };
+      if (termOverride) {
+        skipSingleSolidFusion = true;
+        calls.push(terminalCall); // L3′ 认证登记需要该 call 出现在 calls 账本中
+      }
       const withTerminal = [
         ...bodyCalls,
         ...staleBodyCalls,
         ...bodyPlaceCalls,
-        { out: termName, op: 'identity', source: b, inputs: [termInput], params: {} } as CadCall,
+        terminalCall,
       ];
       {
         // qq 2026-12-22: static dead-call elimination inside a Body module.
@@ -2429,7 +2465,7 @@ export function generateModel(
           b,
           params,
           [...bodyImports].flatMap(([owner, vars]) => [...vars].map((v) => ({ v, owner }))),
-          singleSolidBodyNames?.has(b) ?? false,
+          !skipSingleSolidFusion && (singleSolidBodyNames?.has(b) ?? false),
         ),
         body: b,
       });
