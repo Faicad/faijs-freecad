@@ -8,6 +8,7 @@
  * conversion must produce so that nothing is lost silently (V3).
  */
 import type { FcstdObject } from './document.js';
+import type { EquivalenceCertificate } from './equivalence-gate.js';
 
 /**
  * Per-object fidelity ledger. Every `<ObjectData>` object must have exactly one
@@ -63,6 +64,27 @@ export interface ObjectMappingEntry {
    * 时出现；四元组缺一即视为**未认证**，门禁按 `gap` 拒绝。
    */
   provenance?: L3PrimeProvenance;
+  /**
+   * P3 转换期等价证书（发布转换器运行时现场生成，见 `src/equivalence-gate.ts`）。
+   * 仅当该对象保留了参数化发射（native/rebuilt）并通过门时写入；L3′ 对象的
+   * 降级原因记在 provenance.gateOutcome / gateMetrics。
+   */
+  equivalence?: EquivalenceCertificate;
+}
+
+/** P3 证书门结果分类（写入 L3′ provenance，供 Q 改进队列分组）。 */
+export type GateOutcome = 'exact' | 'passed' | 'gate-fail' | 'cross-kernel-sensitive' | 'no-candidate';
+
+/** P3 证书门摘要指标（与 EquivalenceCertificate 对应，写入 L3′ provenance）。 */
+export interface GateMetricsSummary {
+  reason?: string;
+  dVol?: number | null;
+  dArea?: number;
+  dBBox?: number | null;
+  dCOM?: number | null;
+  solidsEqual?: boolean;
+  topologyEqual?: boolean;
+  crossKernelSensitive?: boolean;
 }
 
 /**
@@ -81,6 +103,12 @@ export interface L3PrimeProvenance {
   l1Attempt: string;
   l2Attempt: string;
   apiChecked: string;
+  /** P2/P3：源档 Shape 成员名（FCStd ZIP 成员，如 `PartShape42.brp`）。 */
+  sourceShapeMember?: string;
+  /** P3：证书门结论分类（旧登记缺省时按 `no-candidate` 兼容）。 */
+  gateOutcome?: GateOutcome;
+  /** P3：证书门失败/敏感类摘要（仅诊断，不参与准入）。 */
+  gateMetrics?: GateMetricsSummary;
 }
 
 /** One lifted leaf parameter, recorded so a UI can list what it may re-drive (C4). */
