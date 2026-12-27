@@ -3,7 +3,7 @@
  * M4.3 booleans, M4.6 Pad/Pocket).
  */
 import { describe, it, expect } from 'vitest';
-import { translateObject, isWhitelisted, placementPos, isJsExpr, type CadCall } from './feature-translate.js';
+import { translateObject, isWhitelisted, placementPos, isJsExpr, prepareContoursForEmission, type CadCall } from './feature-translate.js';
 import type { FcstdObject, FcstdProperty } from './document.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
 import { arcSegment, lineSegment, type DraftContour } from './draft-draw.js';
@@ -3755,16 +3755,59 @@ describe('library 036: dressup entries in pattern Originals cut their AddSubShap
     });
     const pats = v.calls.filter((c) => c.op === 'cad.circularPattern');
     expect(pats).toHaveLength(2);
+    // Pad015 不是 BaseFeature（BaseFeature=Chamfer004）→ occ 份全量。
     expect(pats[0]!.inputs).toEqual(['Pad015']);
-    // Chamfer004 是 BaseFeature（自发原件）：恒等副本由基体携带，faijs 的
-    // circularPattern 含 k=0 恒等份会多融一个 tool，故先 place 预置 +step、
-    // 取 occ-1 份（078 Body009 实证）。几何等价：恒等 chamfer 刀体在基体里
-    // 已切除，少切一份是 no-op。
-    expect(pats[1]!.inputs).toEqual(['PolarPattern007__phase1']);
+    expect(pats[0]!.literals![1]).toBe(6);
+    // Chamfer004 虽与 BaseFeature 同名，但它是 dressup 原件：FC 语义是把它
+    // 的 AddSubShape **全部 occ 份**随阵列变换后切除，绝不按自发原件补 occ−1
+    // （036 实测少切一份 = +0.376337mm³）。故无 place 预置、count=occ。
+    expect(pats[1]!.inputs).toEqual(['PolarPattern007__dstool1']);
+    expect(pats[1]!.literals![1]).toBe(6);
+    expect(v.calls.some((c) => c.op === 'cad.place')).toBe(false);
     const subs = v.calls.filter((c) => c.op === 'cad.subtract');
     expect(subs).toHaveLength(1);
     expect(v.calls[v.calls.length - 1]).toMatchObject({ out: 'PolarPattern007', op: 'cad.subtract' });
+    // 阵列减性折叠布尔与 pocket-prism 同口径：显式 fuzzyValue=1e-6（消共盖零体积
+    // 搭边，见 PATTERN_CUT_FUZZY），并仍强制 clearance=0。
+    expect(v.calls[v.calls.length - 1]!.params).toMatchObject({ clearance: 0, fuzzyValue: 1e-6 });
     expect(v.calls.some((c) => (c.inputs as readonly string[]).includes('Chamfer004'))).toBe(false);
+  });
+
+  // bench 37e718eb2a（2026-12-27）：PolarPattern 的 BaseFeature 就是一个**减性**
+  // 原件（Pocket）时，旧版按自发原件跳过 k=0。但基体里那份切除并未生效——链上
+  // 随后的加性原件把 k=0 副本 fuse 回去重填了空腔：候选−真值布尔差恰为一个
+  // 刀体（386,520.49，bbox 与原刀一致），worst 0.033 vs v18 纯参数化产物的
+  // 5.4e-9。故 self-skip 只对加性原件成立（基体的 fuse 已含其 k=0，恒等可省）。
+  it('subtractive self original is NOT identity-skipped (bench 37e718eb2a)', () => {
+    const pocket = obj('PartDesign::Pocket', 'Pocket076', []);
+    const pp = obj('PartDesign::PolarPattern', 'PolarPattern', [
+      linkProp('BaseFeature', 'Pocket076'),
+      linkListProp('Originals', ['Pocket076']),
+      prop('Axis', { name: 'LinkSub', attrs: { value: 'Z_Axis' } }),
+      prop('Angle', { name: 'Float', attrs: { value: '360' } }),
+      prop('Occurrences', { name: 'Integer', attrs: { value: '4' } }),
+    ]);
+    const v = translateObject(
+      pp,
+      (dep) => (dep === 'Pocket076' ? 'Pocket076' : undefined),
+      [pocket, pp],
+      undefined, // shapeCarriers
+      undefined, // brokenShapeAssets
+      undefined, // filletEdgesData
+      undefined, // mirrorPlanes
+      undefined, // edgeRemaps
+      undefined, // frameCarrierSketchNames
+      undefined, // partFeatureRebuilds
+      (key) => (key === 'Pocket076_cut' ? 'Pocket076_cut' : undefined), // lookupVar
+    );
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    const pats = v.calls.filter((c) => c.op === 'cad.circularPattern');
+    expect(pats).toHaveLength(1);
+    expect(pats[0]!.inputs).toEqual(['Pocket076_cut']);
+    expect(pats[0]!.literals![1]).toBe(4); // count=occ，不跳恒等副本
+    expect(v.calls.some((c) => c.op === 'cad.place')).toBe(false);
+    expect(v.calls[v.calls.length - 1]).toMatchObject({ out: 'PolarPattern', op: 'cad.subtract' });
   });
 
   it('all-dressup Originals become a subtract-only pattern instead of a gap', () => {
@@ -3847,5 +3890,34 @@ describe('S5 扇叶: 松散 PolarPattern 排除恒等原件（FreeCAD 重算口�
       expect(v.calls.some((c) => c.op === 'cad.circularPattern')).toBe(false);
       expect(v.calls[v.calls.length - 1]).toMatchObject({ out: 'PolarPattern', op: 'cad.union' });
     }
+  });
+});
+
+describe('prepareContoursForEmission — near-zero coordinate snap', () => {
+  // faijs 0.54 `geometry2d/curve2d.ts addCurveToBBox` 只检查非负轴极值角；
+  // 端点上 ~1e-15 的残渣让整圆拆出的半圆弧参数区间落入负半轴，−π/2（底部）
+  // 极值被漏检 → 外轮廓 bbox 缩水 → organiseBlueprints 把内孔判到外轮廓之外
+  // （孔环变材料岛）。发射边界把 |v|≤1e-9 的分量吸附为 +0 即规避该缺陷。
+  const epsA = -4.532431118118384e-15;
+  const epsB = -3.1086244689504383e-15;
+
+  it('snaps sub-tolerance components to +0, leaves real-scale residue alone, never mutates input', () => {
+    const contour = {
+      closed: false,
+      segments: [
+        { kind: 'line', x1: -8, y1: 0, x2: 8, y2: epsA },
+        { kind: 'centerStartEndArc', cx: 0, cy: epsB, x1: 8, y1: epsB, x2: -8, y2: epsA, direction: 'ccw' as const },
+        { kind: 'line', x1: -8, y1: 0, x2: 8, y2: 1e-6 },
+      ],
+    };
+    const before = JSON.stringify(contour);
+    const out = prepareContoursForEmission([contour]);
+    const segs = out[0]!.segments as Record<string, unknown>[];
+    // junction unification first pulls neighbours onto each other's endpoints;
+    // the snap then zeroes every residue that unification preserved.
+    expect(segs[0]).toMatchObject({ y1: 0, y2: 0 });
+    expect(segs[1]).toMatchObject({ cx: 0, cy: 0, x1: 8, y1: 0, x2: -8, y2: 0 });
+    expect(segs[2]!.y2).toBe(1e-6); // 1e-6 是真实尺度残渣，不得吸附
+    expect(JSON.stringify(contour)).toBe(before);
   });
 });

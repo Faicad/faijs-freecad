@@ -1,81 +1,147 @@
-# library 036：Transformed Originals 中的 dressup 按 AddSubShape 切除
+# library 036：dressup 原件按 AddSubShape 切除 + 阵列减性布尔共盖搭边
 
-日期：2026-12-25　样本：`fixtures/library/036.FCStd`（电机/减速器装配，56 solids）
+日期：2026-12-25（2026-12-27 复判更新）
+样本：`fixtures/library/036.FCStd`（电机/减速器装配，56 solids）
 真值：`out/library-truth/steps/0030-4ac8245d.step`
+候选：`out/_reconv-036d/steps/036.step`（当前代码全链转换 + cliRun）
 
-## 1. 现象
+## 1. 结论摘要
 
-036 在 2026-12-22 修复 Body010 的 A5 `cad.profile`+世界系旋转轴后（见
-`2026-12-22-library-036-revolve-axis-frame.md`），已能跑通，但 parity 仍 MISMATCH：
-候选 STEP 逐 solid 对比中 #16/#17（Body018/Link002 同形件）与 #20（Body012）各比
-真值大 **2.258mm³**，另 #50 大 1.1767、#25 大 0.0118，总体差 +7.9647。
+036 的转换器侧缺陷有两条，均已修复：
 
-## 2. 根因
+1. **dressup 原件少切**（提交 de8b187）：`PolarPattern` 的 `Originals` 混入
+   Chamfer/Fillet 时，转换器按「自发原件」误判，只补 occ−1 份。修复后三个
+   `+2.258mm³` 的系统偏差全部消除。
+2. **阵列减性布尔共盖搭边**（本次）：极/环阵列的减性折叠布尔没带 fuzzyValue，
+   刀体远端盖与基体面精确共面时留下**零体积搭边**——单个 solid 面积
+   `+74.2827mm²`（1044.1008 → 1118.3835）、faces +1，而体积几乎不变。补
+   `fuzzyValue: 1e-6` 后逐位消除。
 
-`PolarPattern007`（Body012）与 `PolarPattern009`（Body018）的 `Originals` 列表为
-`[Pad015, Chamfer004]` / `[Pad021, Chamfer006]`——**混入 dressup（PartDesign::Chamfer）**。
-FC 重建对这类条目取该 dressup 的 `AddSubShape`（被倒角移除的材料片）随阵列变换后
-**从累积体切除**，而不是跳过、也不是把 dressup 结果 fuse 回去。
+复判：**verdict 由 MISMATCH（worst 1.3088e-3）提升到 NEAR（worst 2.2891e-5）**，
+solids 56 = 56，`sum|dArea|` 由 74.568 降到 0.2853（相对 5.0e-6）。
 
-逐份实测（FreeCAD，体积 mm³）：
+**MATCH 未达成，且 Converter 侧不可达**：唯一实质残差是 Body023（Fillet001 冻结件）
+的 `+1.17676mm³`，占总量残差 1.1905 的 98.8%。该偏差是**跨内核 / 跨序列化 GProp**
+噪声（详见 §5），不是转换语义缺陷；量级超过 1e-5 容差（需 |dv| ≤ 0.52mm³）。
+
+## 2. 判定口径
+
+`scripts/parity-judge-fc.py`（FreeCAD 1.1.4 执行，`FAIJS_VBBOX=1`）在 solid 通道比较
+的是**总量**不变量：`worst = max(|dV|/V, |dA|/A, |dSize_i|/scale, |dCenter_i|/scale)`，
+MATCH 要求 `worst ≤ 1e-5` 且 solids 数相等。所以「单个 solid 面积差 74mm² 但总量占比
+1.3e-3」足以把整件压成 MISMATCH——必须逐 solid 配对看，不能只看总量。
+
+## 3. 缺陷一：dressup 原件被当自发原件（已修，de8b187）
+
+`PolarPattern007`（Body012）/`PolarPattern009`（Body018）的 `Originals` 列表为
+`[Pad015, Chamfer004]` / `[Pad021, Chamfer006]`——混入 dressup（PartDesign::Chamfer）。
+FC 重建对这类条目取 dressup 的 `AddSubShape`（被倒角移除的材料片）随阵列变换后
+**从累积体切除**；而 `emitPolarPatternCalls` 的恒等副本排除判据
+`o.name === baseName` 在 dressup 名字恰好等于 BaseFeature（dressup 就是链尖）时
+把它误判成自发原件，只补 occ−1 份 ⇒ 每处少切一份 AddSubShape。
+
+实测（FreeCAD）：`base = Chamfer004.Shape = 785.251494`，每份
+`Chamfer004.AddSubShape = 0.376337`，`base ∪ 6×Pad015 − 6×AddSubShape =
+971.86537`，与 FC 保存态 `971.865371` 逐位吻合。
+
+修法：`planPatternOriginals` 对 dressup 条目读 `AddSubShape` 序列化文件并发射
+`cad.import_brep` 预置刀体（缺失则显式 gap）；三处 pattern 发射的 `self` 判据统一
+加 `!o.dressup`。回归见 `src/feature-translate.test.ts` describe
+「library 036: dressup entries in pattern Originals cut their AddSubShape」。
+
+## 4. 缺陷二：阵列减性布尔共盖零体积搭边（已修）
+
+逐 solid 配对（按体积+bbox 贪心匹配，56/56 全配上）显示：修复前
+`sum|dA| = 74.568mm²`，其中 **truth#44 → cand#49 一处就占 +74.2827mm²**
+（面积 1044.1008 → 1118.3835，+7.1%），而该 solid 体积只差 `+0.00002mm³`——
+典型的「多一张零体积面」，不是切少了。
+
+定位到 `Body010` 的 `PolarPattern006`（`Revolution004 − Pocket011 → 11 份阵列切`）：
+
+- 刀体是 `Sketch031` 的定长拉伸（`length: 2, normal: [0,-4e-16,-1]`），占
+  z ∈ [47.7, 49.7]；
+- `Revolution004` 在 z = 47.7 处有一条水平面（Sketch030 的 `y=47.7` 线段旋转而成）；
+- 即**刀体远端盖与基体面精确共面**，而该条减性布尔只发了 `{ clearance: 0 }`，
+  没有 fuzzyValue。
+
+扫描 fuzzy（其余不变，`measure:true` 读 `PolarPattern006`）：
+
+| fuzzyValue | 面积 | faces | 体积 |
+|---|---|---|---|
+| 0 / 1e-7 | 1118.383475 | 104 | 593.487070 |
+| **1e-6** | **1044.100766** | **103** | 593.487023 |
+| 1e-5 / 1e-4 / 1e-3 | 1044.100766 | 103 | 593.487023 |
+
+阈值恰在 1e-6，与既有 `POCKET_PRISM_FUZZY` 的可行区间一致（该常量就是为 pocket
+棱柱「刀体与基体共面/近共面」确立的）。因此**复用同一取值**，不另立阈值：
+
+```ts
+const PATTERN_CUT_FUZZY = POCKET_PRISM_FUZZY; // = 1e-6
+// emitPatternCalls / emitPolarPatternCalls / emitCircularPatternChunked
+params: o.additive ? {} : pdCutParams({ fuzzyValue: PATTERN_CUT_FUZZY }),
+```
+
+三处覆盖 LinearPattern（走 `emitPatternCalls`）、PolarPattern（自发原件分支与
+分块环形分支）。加性原件仍是 `{}`（union 不受影响）。
+
+## 5. 残余 #54（Body023）：跨内核 / 跨序列化 GProp，Converter 侧不可修
+
+Body023 链头折叠为 `cad.import_brep(PartShape250)`（Fillet001 的结果，56 面含圆角
+曲面），其后若干 Pocket 后单 solid 输出。逐 solid 配对中它是唯一的大项：
 
 | 量 | 值 |
 |---|---|
-| Pad015（6 份阵列原件） | 37.699112 ×6 |
-| base = Chamfer004.Shape | 785.251494 |
-| Chamfer004.AddSubShape（每份） | 0.376337 ×6 = 2.258019 |
-| `base ∪ 6×Pad015`（不减 dressup） | 974.12339 |
-| 再切 `6×AddSubShape` | **971.86537** |
-| FC PolarPattern007 保存态 | **971.865371**（逐位吻合） |
+| truth#45 体积 → cand#50 体积 | 5252.1949 → 5253.3716（**+1.17676**） |
+| 其余 55 个 solid 合计 dV | ≈ +0.0138 |
+| 总量残差 | +1.1905（相对 2.289e-5，NEAR 但 > 1e-5） |
 
-即修复前候选少切这 2.258mm³。把 dressup 当加性 fuse 或跳过都实测不符（差分
-+2.258）；唯一正确口径是按 AddSubShape 减性切除。
+同一条 `PartShape250.brp`（FC 序列化的 Fillet001.Shape）交给两个内核：
 
-## 3. 修复（提交 de8b187）
-
-`src/feature-translate.ts`：
-
-- 新增 `PATTERN_DRESSUP_ORIGINAL_TYPES = {PartDesign::Chamfer, PartDesign::Fillet}`；
-- `planPatternOriginals` 对该类型条目读取对象 `AddSubShape` 序列化文件名：
-  - 缺失 → 显式 gap `dressup-addsub-shape-missing:<名>`；
-  - 同一原件重复出现 → gap `dressup-original-duplicated:<名>`（L3′ 一对象一份资产）；
-  - 正常 → prelude 发射 `cad.import_brep`（asset=AddSubShape 文件），toolVar
-    `<模式>__dstool<N>`、`additive:false`；
-- `emitPatternCalls`/`emitCircularPatternChunked` 既有末条
-  `op: additive ? union : subtract` 直接获得减性语义。
-
-回归（`src/feature-translate.test.ts`，describe 「library 036: dressup entries in
-pattern Originals cut their AddSubShape」）3 例全绿：cut 语义（import 资产 + 2 条
-circularPattern + 1 条 subtract + 末条 subtract）、全 dressup 原件成减性阵列、
-无序列化 AddSubShape 的显式 gap。
-
-## 4. 复判（`out/_tmp-036-fix2/036.step`，parity-judge-fc.py）
-
-- verdict **NEAR**，worst **2.289e-5（相对）**，solids 56 = 56；
-- 体积 52008.1951 → 52009.3856（绝对差 1.1905，相对 2.29e-5），bbox/质心偏差 ~1e-9；
-- 与修复前（+7.9647 绝对）相比偏差缩小约 6.7 倍，三个 +2.258 全部消除。
-
-逐 root 残差（FC 读双方 STEP 的同内核口径）：
-
-| root | 差 | 说明 |
+| 读取方 | 体积 (mm³) | 面积 (mm²) |
 |---|---|---|
-| #50 Body023 | +1.1767 | 见下 |
-| #25 | +0.0118 | bbox yMin −8.503 vs −8.5002，轮廓噪声级 |
-| #47/#48/#52/#53（各 1.12） | +0.0008×2 | 跨内核读数噪声 |
+| FreeCAD `Part.read(brp)` | **6122.582649** | 6641.687796 |
+| occt-wasm `import_brep(text)` | **6116.404161** | 6640.736061 |
 
-## 5. 残余 #50 归因：跨内核 BREP 往返噪声（非转换语义）
+**同一份字节、同一拓扑（1 solid / 56 faces），解析体积差 6.178mm³（1.0e-3 相对）**
+——这不是序列化损失，是两个 OCCT 实现对同一几何的解析积分差异。
 
-Body023 链头折叠为 `cad.import_brep(PartShape250)`（Fillet001 结果，含圆角曲面）。
-诊断：
+更能说明问题的是 FreeCAD **自身**的 STEP 写出偏置：
 
-- FreeCAD 直读 `PartShape250.brp`：6122.5826mm³；
-- faijs(occt-wasm) 导入 → 写 STEP → FreeCAD 回读：6113.3899mm³（差 9.19）。
+| 路径 | Fillet001 体积 |
+|---|---|
+| FC 内存形状 | 6122.582649 |
+| FC `exportStep` → 再 `Part.read` | **6112.317493**（−10.265） |
 
-即 occt-wasm 与 FC OCCT 对含 fillet 曲面的 BREP 重写存在 mm³ 级系统微差，该差异经
-后续布尔切削后收敛为 #50 的 +1.1767（相对 2.2e-4）。参数化重建同一路径仍经
-occt-wasm 写出，无法在转换器侧消除；`#50` 不属转换语义缺陷。
+即真值生成路径（`fcstd-truth-worker` 用 FC `exportStep`）自己就对该 fillet 件带入
+cm³ 级偏移。Body023 同样：FC 内存 saved 5262.543893 / recompute 5262.577199，
+而真值 STEP 回读只有 **5252.194887**（−10.349）。occt-wasm 侧写出偏置不同
+（其内存链 5256.648 → 候选 STEP 回读 5253.3716，偏置 −3.28）。三者叠加，最终
+残差收敛到 +1.1768。
 
-## 6. 结论
+旁证：`MeshPart.meshFromShape`（LinearDeflection=0.02）对 FC 读到的 brp 与
+FC 写出的 STEP **都**给出 ≈6114.41——三角化后两内核一致，唯有解析 GProp 积分
+不一致，属病态积分核噪声。
 
-036 转换完成：可运行、solids 一致、整体相对偏差 2.29e-5（NEAR，远优于 1e-3
-阈值）。唯一残余为引擎级跨内核噪声（fillet 曲面 BREP 往返），转换器侧已无可修项。
+结论：即使布尔语义完全正确，`worst` 也被这一项锁死在 ≥ 2.26e-5，**MATCH 不可达**。
+要么 faijs 内核（occt-wasm）GProp/读写与 FC OCCT 对齐，要么真值改用 BREP 口径
+（本件 `out/library-truth` 下只有 STEP，无 BRP 可比）。
+
+## 6. 被否决 / 未被采用的方案
+
+- **cap-shift（δ=0.5，刀体远端盖外移、长度 +δ）**：能把面积残差降到 5.0e-6
+  （实测同 `out/_tmp-036-mkcap.mjs`），但刀体切深被加大 δ——当草图平面之外仍有材料
+  时会**过切**，语义有风险；且对 MATCH 无贡献（#54 仍超限）。仅记录，不落地。
+- **`glue: 1`**：反而更糟（该 solid 体积 593.487 → 479.696、面积 1118.383 →
+  1855.743），弃用。
+- **`unify` / unifySameDomain**：对搭边无效（`out/_tmp-036-mkunify*.mjs`）。
+- **顺序切割（逐实例）与 occ=12（含恒等份）**：与基线逐位相同（worst
+  0.0013088083477、faces 3385），排除「批量/恒等份」假设。
+- **BREP 口径复判**：语料缺 truth BRP，无法执行；且估算表明即便换成 BREP 也
+  消不掉这 6.18mm³ 的内核差。
+
+## 7. 交付状态
+
+- 代码：`src/feature-translate.ts`（dressup 判据 + `PATTERN_CUT_FUZZY` + 三处发射）、
+  `src/feature-translate.test.ts`（dressup 回归 + pattern cut params 断言）。
+- 036 复判：NEAR，worst 2.2891e-5，solids 56=56，`sum|dA|` 0.2853（相对 5.0e-6）。
+- 遗留：仅 Body023 跨内核 GProp 一项，转换器侧无可修项，已定性归档。

@@ -32,8 +32,17 @@ const DEG_TO_RAD = Math.PI / 180;
  * RECOVERED —— 出口体检放过了「有面无体」的结果。同一算式独立执行却给出另一（仍错）体积，即
  * 结果依赖上下文。显式 `{ fuzzyValue: 1e-6 }` 后实测得到精确几何（016 最终 solid 体积 =
  * 真值 17738.815…）。faijs 侧 bug 已上报，转换器侧先加稳定化保证交付正确。
+ *
+ * 同一取值也用于**极/环阵列的减性折叠布尔**（036 Body010 PolarPattern006）：
+ * 阵列刀体（定长 Pocket 的拉伸棱柱）远端盖与基体面精确共面时，无 fuzzy 的 BOP
+ * 会留下零体积搭边（面积 +74.28mm²、faces +1，体积几乎不变）。实测 fuzzy
+ * ≥ 1e-6 逐位消除（1044.100766 = 真值 1044.1008），1e-7 仍留——与 pocket-prism
+ * 的可行区间一致，故共用本常量而非另立阈值。
  */
 const POCKET_PRISM_FUZZY = 1e-6;
+
+/** 极/环阵列减性折叠布尔的 BOP Fuzzy：与 pocket-prism 同口径（见上）。 */
+const PATTERN_CUT_FUZZY = POCKET_PRISM_FUZZY;
 
 /**
  * Pocket ThroughAll **双向**哨兵刀体（Midplane / 两端异号）的 BOP Fuzzy（mm），
@@ -333,10 +342,50 @@ export function prepareContoursForEmission<T extends SegmentedContour>(contours:
   return contours.map((c) => ({
     ...c,
     segments: unifyContourJunctions(
-      c.segments.flatMap((s) => lowerContourArc(s)).map(normalizeArcEndpoints),
+      c.segments
+        .flatMap((s) => lowerContourArc(s))
+        .map(normalizeArcEndpoints)
+        .map(snapContourSegmentZeros),
       c.closed === true,
     ),
   }) as T);
+}
+
+/**
+ * 坐标近零吸附：|v| ≤ {@link COORD_ZERO_TOL} 的分量一律写成 +0。
+ *
+ * 2026-12-26（library 092/093）：faijs 0.54 的 `geometry2d/curve2d.ts`
+ * `addCurveToBBox` 对圆弧只检查**非负**轴极值角（k·π/2，必要时 +2π），
+ * 而 `centerStartEndArc` 的 2D 放置会把整圆拆成两条半圆弧、参数区间由
+ * `atan2(端点−圆心)` 决定——端点上 1e-15 量级的残渣（FC 双精度里
+ * sin(π)≈1.2e-16 经半径放大即 ~1e-15）足以让区间落在负半轴
+ * （如 [−π, 0]），于是 **−π/2（底部极值）被漏检**，外轮廓 bbox 的
+ * yMin 从 −r 缩到 ≈0。随后的 `organiseBlueprints` 包含性判定
+ * （`Blueprint.isInside` 先做 `containsBoxPoint`）就把内孔轮廓判到
+ * 外轮廓之外：孔环被当成独立材料岛挤出——实测 092 的 Part__Feature082
+ * （同心双圆 r8/r4.2 拉伸 1.8）内孔变成独立圆柱，候选 139 solids vs 真值
+ * 138、净体积 +2×π·4.2²·1.8（=+199.50）。吸附后 262.1596 单 solid，逐位对齐真值。
+ *
+ * 触发幅度与残渣大小无关（1e-16…1e-3 全部复现），本质是**离散的符号
+ * 判定**，故阈值只需覆盖转换链上的双精度残渣；1e-9 比任何真实几何
+ * 特征小 6 个数量级以上，且只影响发射数字（不动源档）。
+ */
+const COORD_ZERO_TOL = 1e-9;
+
+function snapZero(v: number): number {
+  return Math.abs(v) <= COORD_ZERO_TOL ? 0 : v;
+}
+
+/** Snap every near-zero coordinate component of one emitted segment to +0. */
+function snapContourSegmentZeros(s: unknown): unknown {
+  if (!s || typeof s !== 'object') return s;
+  const seg = s as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...seg };
+  for (const key of ['x1', 'y1', 'x2', 'y2', 'cx', 'cy'] as const) {
+    const v = out[key];
+    if (typeof v === 'number' && Number.isFinite(v)) out[key] = snapZero(v);
+  }
+  return out;
 }
 
 /**
@@ -1951,6 +2000,18 @@ interface PatternOriginalPlan {
    * 只属于本特征，不会泄漏成未被消费的 loose root。
    */
   prelude?: CadCall[];
+  /**
+   * dressup 原件（Chamfer/Fillet）标记（2026-12-25，library 036）。
+   *
+   * 这类原件在 FC 里的语义是「把它的 AddSubShape 随阵列变换后**全部 occ 份**
+   * 从累积体切除」，而**不是**自发原件的「基态已含恒等份、只补 occ−1 份」。
+   * 036 实测：PolarPattern007/009 的 BaseFeature 正是 dressup（Chamfer004/
+   * Chamfer006），原件名与 BaseFeature 同名 → `emitPolarPatternCalls` 的
+   * `self = o.name === baseName` 误判为自发原件，只切 occ−1=5 份，比 FC
+   * 保存态少切一份 0.376337mm³（#43/#44/#45 各 +0.376337）。dressup 必须始终
+   * 走非自发口径（count=occ、无相位预置）。
+   */
+  dressup?: boolean;
 }
 
 /**
@@ -2027,7 +2088,7 @@ function planPatternOriginals(
       const toolVar = `${obj.name}__dstool${out.length}`;
       const origObj = docObjects?.find((o) => o.name === name);
       out.push({
-        name, type, additive: false, toolVar,
+        name, type, additive: false, toolVar, dressup: true,
         prelude: addSubShapePrelude(toolVar, obj.name, asset, origObj),
       });
       continue;
@@ -2156,7 +2217,7 @@ function emitPatternCalls(
     const nv = last ? out : `${out}__acc${i}`;
     calls.push({
       out: nv, op: o.additive ? 'cad.union' : 'cad.subtract', source: obj.name,
-      inputs: [acc, inst], params: o.additive ? {} : pdCutParams(),
+      inputs: [acc, inst], params: o.additive ? {} : pdCutParams({ fuzzyValue: PATTERN_CUT_FUZZY }),
     });
     acc = nv;
   });
@@ -2205,7 +2266,13 @@ function emitPolarPatternCalls(
   let acc = baseVar;
   originals.forEach((o, i) => {
     if (o.prelude) calls.push(...o.prelude);
-    const self = baseName !== undefined && o.name === baseName;
+    // dressup 原件（036）绝不能按自发原件处理：它的名字可能正好等于
+    // BaseFeature（dressup 就是链尖），但 FC 语义是切全部 occ 份 AddSubShape。
+    // 同理，**减性**原件也不能跳恒等副本：BaseFeature==原件时基体里并不一定
+    // 已含 k=0 那一份切除（0.51.x 37e718eb2a：跳过 pocket0 后加性原件的 k=0
+    // 副本把空腔填回，worst 0.033 vs v18 的 5.4e-9）。故 self-skip 仅限加性
+    // 原件——基体的 fuse 已含其 k=0，union 恒等可省；减性则必须 occ 份全切。
+    const self = !o.dressup && o.additive && baseName !== undefined && o.name === baseName;
     const startK = self ? 1 : 0;
     const count = self ? Math.max(1, occ - 1) : occ;
     let toolVar = o.toolVar;
@@ -2226,7 +2293,7 @@ function emitPolarPatternCalls(
     const nv = last ? out : `${out}__acc${i}`;
     calls.push({
       out: nv, op: o.additive ? 'cad.union' : 'cad.subtract', source: obj.name,
-      inputs: [acc, inst], params: o.additive ? {} : pdCutParams(),
+      inputs: [acc, inst], params: o.additive ? {} : pdCutParams({ fuzzyValue: PATTERN_CUT_FUZZY }),
     });
     acc = nv;
   });
@@ -2313,7 +2380,7 @@ function emitCircularPatternChunked(
     op: original.additive ? 'cad.union' : 'cad.subtract',
     source: obj.name,
     inputs: [baseVar, inst],
-    params: original.additive ? {} : pdCutParams(),
+    params: original.additive ? {} : pdCutParams({ fuzzyValue: PATTERN_CUT_FUZZY }),
   });
   return calls;
 }
@@ -5011,6 +5078,8 @@ export function translateObject(
         // 大数量整周交叠阵列：一次 fuseAll 会抛 `BOOLEAN_FAILED: fuseAll:
         // unreachable`（063，76 份叶片）。分块融合几何等价，见常量注释。
         const chunkSelf = polBaseLink !== undefined &&
+          !polPlan.originals[0]!.dressup &&
+          polPlan.originals[0]!.additive &&
           polPlan.originals[0]!.name === polBaseLink;
         return {
           kind: 'translated',

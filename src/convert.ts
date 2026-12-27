@@ -34,7 +34,7 @@ import { classifySketch } from '@faicad/faijs/sketch';
 import { resolveExternalGeometry, resolveExternalAlternatives, resolveMirrorPlaneFace, shapeBrpFile } from './external-geo.js';
 import type { ExternalLink } from './external-geo.js';
 import { computeEdgeOrdinalRemap, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
-import { checkProductViability, countBrepTopology, type ModelKind } from './product-viability.js';
+import { checkProductViability, countBrepTopology, countSolidsInBrep, type ModelKind } from './product-viability.js';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { bodyFeatureNames } from './codegen.js';
 import { detectStaleBodyShapes } from './body-stale-shape.js';
@@ -1035,6 +1035,23 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         .filter(([k, v]) => k.endsWith('.brp') && v.length === 0)
         .map(([k]) => k),
     );
+    // bench 8056（2026-12-26）：PartDesign::Body 缺省 `AllowMultiSolid=false`，
+    // FC 每个特征都把结果融合成单一实体（其 `.Shape.brp` 恒为 1 solid）；转换器
+    // 的布尔链却会留下「面贴齐的多 solid compound」（8056：CP7 起 4 solids、
+    // CP9 起 6 solids，体积与真值逐位一致但 solid 计数/内部面多）。终端静态门：
+    // Body 自身保存 Shape 恰 1 solid 且未显式 AllowMultiSolid=true ⇒ codegen 在
+    // 终端别名前把顶层 solids 逐一 union（运行时 `isCompound` 守卫；单 solid
+    // 文档零副作用）。保守口径：BREP 计数无法判定时不发射。
+    const singleSolidBodyNames = new Set<string>();
+    for (const obj of doc.value.objects) {
+      if (obj.type !== 'PartDesign::Body') continue;
+      const allowMulti = obj.properties.get('AllowMultiSolid')?.children[0]?.attributes['value'];
+      if (allowMulti === 'true') continue;
+      const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file'];
+      if (!shapeFile) continue;
+      const nSolids = countSolidsInBrep(memberText(unpacked.value, shapeFile));
+      if (nSolids === 1) singleSolidBodyNames.add(obj.name);
+    }
     gen = generateModel(
       doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
       brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,
@@ -1045,6 +1062,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       detectStaleBodyShapes(doc.value.objects, (f) => memberText(unpacked.value, f)),
       nullShapeFiles,
       multiSolidShapeAssets,
+      singleSolidBodyNames,
     );
   } catch (e) {
     return fail(`codegen failed: ${(e as Error).message}`);

@@ -25,6 +25,8 @@ describe('S5 007: Hole 阵列刀体由 BaseFeature.Shape - Hole.Shape 还原', (
     // cad.boolean(...,'cut',{...}) —— cad.subtract 把 COINCIDENT_EPS 硬编码且
     // 不支持 clearance，薄刀体贴面会被自动外扩 ε 多切一层（Body003 实测）。
     expect(body).toContain('let PolarPattern__tool0 = cad.boolean([PolarPattern__holebase0], [Hole], "cut", { clearance: 0 });');
-    expect(body).toContain('let PolarPattern = cad.boolean([Hole], [PolarPattern__inst0], "cut", { clearance: 0 });');
+    // 036（2026-12-27）：极/环阵列的减性折叠布尔统一带 fuzzyValue=1e-6
+    // （PATTERN_CUT_FUZZY，消刀体共盖时的零体积搭边），仍强制 clearance: 0。
+    expect(body).toContain('let PolarPattern = cad.boolean([Hole], [PolarPattern__inst0], "cut", { fuzzyValue: 0.000001, clearance: 0 });');
   });
 });

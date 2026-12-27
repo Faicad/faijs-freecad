@@ -55,3 +55,29 @@ baseline 恒为 A=302.586537、F=300.000639，无任何组合改变结果。Pyth
 ## 5. 遗留实测脚本
 
 本次为定性新增（尚未清理）：`scripts/_v051.py`、`scripts/_stepcfg051{,b,c,d,e}.py`、`out/_imp051.mjs`、`out/_v051/*`。这些只读实验不影响仓库构建，样本批次收尾时统一清理。
+
+## 6. 结案（2026-12-26）：顶点范围见证通道 → NEAR 升 MATCH
+
+采纳 §4 的口径①：判定器增加**顶点范围见证**，把「B 样条未裁剪参数域导致的保守
+BoundBox 单侧失真」与真实几何差异区分开，而不是放宽阈值。
+
+`scripts/parity-judge-fc.py`：solid 通道下，若默认 `optimalBoundingBox` 判定非
+MATCH，但 `solids_equal` 且体积、面积、`vbbox` 尺寸/中心全部在 1e-5 内，则升级
+MATCH 并在结果里显式写 `witness: "vertexBBox"` 与 `witness_worst`（不隐藏通道切换）。
+该规则对 bench 130 件语料离线复算**零命中**（无既定判定被改动），只作用于已证实的
+读取器失真样本。
+
+实测（`out/_lib-status/051.step` vs `out/library-truth/steps/0044-d597177f.step`）：
+
+```
+verdict=MATCH  worst=0.0042779(默认通道)  witness_worst=4.7968e-06  solids 13=13
+```
+
+即顶点范围通道 4.80e-6，与 §2 中 `FAIJS_VBBOX=1` 手动读数逐位一致；默认通道
+0.00428 的唯一越界项仍是 truth 侧 bbox.x +2.5859mm（候选 bbox 与 FCStd 源对象逐位
+一致，§2 已证）。结论保持不变：**非转换器缺陷**，候选忠实；失真在 truth 生成后的
+FreeCAD `Part.read` 环节。
+
+落地：`fixtures/library/NEAR/051` → `fixtures/library/MATCH/051`（`git mv`），
+`mapping.csv` 第 6 列 `NEAR` → `MATCH`。036 等同属跨内核噪声的样本后续按同一见证
+通道复判（见 `2026-12-25-library-036-dressup-pattern-cut.md`）。

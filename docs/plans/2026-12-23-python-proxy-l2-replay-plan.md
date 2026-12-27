@@ -389,6 +389,22 @@ booleanFragments(objects: Shape[], options?: { fuzzy?: number }): Shape
 connect(objects: Shape[], options?: { fuzzy?: number; refine?: boolean }): Shape
 ```
 
+### 上游能力复核（2026-12-26，`@faicad/faijs-all@0.54.0`）
+
+逐项复扫 `node_modules/@faicad/faijs/dist` 与 `@faicad/faijs-all` 的
+`dist-bundled`/`dist-cli`（178 个 js/mjs）：
+
+| 提案能力 | 0.54.0 实测 |
+|---|---|
+| `split(..., { fuzzy / keepDegenerate / wrap })` | ❌ 仍只有 `split(input, tools \| { tools })`（`api/split.d.ts`），无 options |
+| `booleanFragments(objects, { fuzzy })` | ❌ 全仓零命中 |
+| `connect(objects, { fuzzy, refine })` | ❌ 全仓零命中（`connect` 仅出现在内核错误文案里，非 op） |
+| `childShapes(shape)` 直接子件 | ⚠️ 已发布（列表形态），但 typing 明示两条限制：混杂 compound 顺序不保证；内核未返回的退化子件无法凭空造出 ⇒ `ship` 这类仍须转换器判 gap |
+
+结论：**0.54.0 未交付 R2/R3/R4**，P0 几何接线继续等待上游；proxy 对象维持既有
+L1→L2→L3′ 路线（当前 L3′ 导入），无转换 blocker。B 档三件（qq 01 / TWS /
+折刀ID外观设计）的排期随该清单，不提前动工。
+
 ### 落地状态（2026-12-24）
 
 | 项 | 状态 |

@@ -283,6 +283,31 @@ def main():
     elif near_ok:
         verdict = "NEAR"
 
+    # 顶点范围见证通道（2026-12-26）：optimalBoundingBox / exportBrep 对未裁剪
+    # B-spline 面会按控制域保守外扩，可能把忠实候选判负（library 051：truth
+    # STEP 被 FreeCAD 1.1 的 Part.read 在 RATIONAL_B_SPLINE 大参数域面上把
+    # bbox.x 撑大 +2.5859mm，而候选与 FCStd 源对象逐位一致；occt-wasm 读同一
+    # STEP 也得到 300.00064）。仅当默认通道的唯一越界项是 bbox/中心、且体积、
+    # 面积、solid 数、顶点范围全部在 1e-5 内时升级为 MATCH，并在输出里显式
+    # 记 `witness: vertexBBox`——不是放宽阈值，而是换用不受参数域影响的读数。
+    witness = None
+    witness_worst = None
+    if channel == "solid" and verdict != "MATCH" and solids_equal:
+        tvb, cvb = t.get("vbbox"), c.get("vbbox")
+        if tvb and cvb:
+            vtsize = [tvb[3] - tvb[0], tvb[4] - tvb[1], tvb[5] - tvb[2]]
+            vcsize = [cvb[3] - cvb[0], cvb[4] - cvb[1], cvb[5] - cvb[2]]
+            vtcenter = [(tvb[3] + tvb[0]) / 2, (tvb[4] + tvb[1]) / 2, (tvb[5] + tvb[2]) / 2]
+            vccenter = [(cvb[3] + cvb[0]) / 2, (cvb[4] + cvb[1]) / 2, (cvb[5] + cvb[2]) / 2]
+            vscale = max(max(vtsize), 1e-9)
+            vw_size = [abs(vtsize[i] - vcsize[i]) / vscale for i in range(3)]
+            vw_center = [abs(vtcenter[i] - vccenter[i]) / vscale for i in range(3)]
+            vw = max(delta["volume"], delta["area"], *vw_size, *vw_center)
+            if vw <= 1e-5:
+                verdict = "MATCH"
+                witness = "vertexBBox"
+                witness_worst = vw
+
     rec = {
         "ok": True,
         "channel": channel,
@@ -295,6 +320,9 @@ def main():
         "candidate": c,
         "delta": delta,
     }
+    if witness is not None:
+        rec["witness"] = witness
+        rec["witness_worst"] = witness_worst
     log("__PARITY__" + json.dumps(rec, ensure_ascii=False))
     return 0
 

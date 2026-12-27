@@ -20,7 +20,11 @@ describe('S5 龙骨扫掠2版: Touched SubtractivePipe 不导入残片', () => {
     const body = dec.decode(members.get('model/BodyBottom.faijs'));
     const main = dec.decode(members.get('model/main.faijs'));
     expect(body).toContain('let Pad = cad.import_brep({ asset: "PartShape9" });');
-    expect(body).toContain('let assembly = Pad;');
+    // 2026-12-27：BodyBottom 保存态 Shape 恰 1 solid 且未开 AllowMultiSolid，终端
+    // 走单实体融合链（bench 8056 机制）而不再是裸别名。Pad 是冻结资产、几何即真值，
+    // 该链在此路径退化为恒等（实测 product 体积与 Pad 逐位一致 1627374.721887815）。
+    expect(body).toContain('// single-solid Body terminal fusion (AllowMultiSolid=false)');
+    expect(body).toContain('let assembly__ss_members = cad.childShapes(Pad);');
     expect(body).not.toContain('SubtractivePipe');
     expect(main).not.toContain('PartShape29');
   });
