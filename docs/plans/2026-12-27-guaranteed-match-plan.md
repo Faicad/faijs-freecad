@@ -22,6 +22,10 @@
   - 复核结论（`FAIJS_DISABLE_FREEZE_OVERRIDES=1` + 新 v2 真值）：**103 = MATCH（2.8e-16）**，gate 自动以 dVol 6.14e-2 判 FAIL 冻结 `Body` 为 L3′，旧覆盖条目已从 `freeze-overrides.ts` 移除（回归测试同步）；**085 = MISMATCH**：候选 27 个对象根 vs 真值 3 个 `Group` 组合根（`extra-candidate-root` ×24 / `missing-candidate-root` ×3），这是 plan P2 的组合根语义/根清单对齐缺口，与旧覆盖无关（开不开覆盖 v2 都 MISMATCH）；060/093/074/059 未做 v2 复核，覆盖暂留。
   - 新增 `src/gate-ledger-e2e.test.ts`：小样本 `fixtures/library/085.FCStd` 固化 `gateSummary.unproven = 0` 与 `certified = targets` 不变量。
 
+- **P0-3 全量 v2 基线（2026-12-28，本轮）**：样本清单 493 件（ixtures/{bench,qq,library,library2}/*.FCStd，plan 中 516 为旧口径）；报告 docs/analysis/2026-12-27-parity-v2-baseline.md。真值 TruthContract v2：493 行，ok 491（qq/Gear Box.FCStd、library2/089.FCStd 240s 超时；out/p0-3/truth/summary.json 记 ok=489 与 jsonl 不一致，待修）。候选（HEAD add82f 代码，P3 fail-closed 门 + P2-3 纯 L3′ 直通）：转换成功 401（81.3%）、运行出根 384（77.9%）；v2 judge 383 对 = MATCH 76 / NEAR 146 / MISMATCH 161，另有 NOT-CONVERTED 92（TIMEOUT 300s ×91、codegen failed ×1）、NOT-RUN 17、NO-TRUTH 1。分桶 MATCH：bench 27/130、library 10/93、library2 6/109、qq 33/161。证书门覆盖 401 件：targets 2864 / certified 642 / fallback 912 / internal 1327 / **unproven 0**。
+  - **NEAR 146 件全部以 bbox 尺寸绝对漂移为主**（worst 1.1e-5–8.7e-4；体积/面积/COM 相对差多在 1e-9 量级），是候选端 optimalBoundingBox/BREP 重序列化测量差，不是几何错误——P2-3 纯 L3′ 直通只覆盖裸 import_brep 根，参数化根仍经 occt-wasm 重建；后续作为 judge 测量口径或候选 BREP 保真专题处理。
+  - **MISMATCH 161 件以根集合不对齐为主**（ootSetEqual=false 136 件：xtra-candidate-root/missing-candidate-root；真正几何实差 24 件 solid + 1 件 surface），即 P2 组合根/根清单语义是下一阶段最大 G 杠杆。
+  - **采集口径说明**：超时件在 10 路并发 + timeout=300s 下采集，且采集期间工作树有另一开发者的未提交改动，因此 library2/ 109 件已在 HEAD add82f 干净 worktree 重跑并入（其余桶在修改前已完成）；建议对 92 件超时与 17 件 converted-but-not-ran 低并发限时复跑一次，区分真实慢/并发争用与运行期失败原因。
 ---
 
 ## 0. 摘要
