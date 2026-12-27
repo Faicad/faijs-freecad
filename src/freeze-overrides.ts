@@ -62,14 +62,10 @@ const FROZEN_CALL_OVERRIDES: Readonly<Record<string, readonly FrozenCallOverride
       reason: 'cross-kernel SubtractivePipe/PolarPattern boolean drift (1.6e-5); freeze Body001 saved Shape',
     },
   ],
-  // 103 Generic siphoned box: PolarPattern 并集 + 中心 Pocket 切除在 faijs
-  // 下丢了切槽面（23 vs 21 faces，体积差 6.5e-2）；冻结 Body 保存 Shape。
-  '103': [
-    {
-      out: 'assembly', asset: 'PartShape', source: 'Body',
-      reason: 'cross-kernel PolarPattern/Pocket boolean drift (23 vs 21 faces); freeze Body saved Shape',
-    },
-  ],
+  // 103 Generic siphoned box: exit entry removed 2026-12-27 (P3-3) — the
+  // conversion-time equivalence gate now detects the PolarPattern/Pocket
+  // drift (dVol 6.14e-2, 23 vs 21 faces) and statically freezes Body to L3′
+  // on its own; v2 parity with the gate fallback: MATCH worst 2.8e-16.
   // 048: no freeze entry — source defect on the truth side. The saved
   // Body001.Shape (PartShape1.brp) is corrupt: isValid False, 2 faces with
   // BoundBox x=1e100, 583 edges, and occt-wasm import throws

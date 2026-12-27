@@ -11,7 +11,7 @@ import { createNodePorts, createFsProjectLoader } from '@faicad/faijs/node';
 import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import { registerOcctBrepEngine } from '@faicad/faijs/brep/engine/adapters/occt';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export interface RootBrepRow {
@@ -19,6 +19,22 @@ export interface RootBrepRow {
   variable: string;
   file: string;
   sha256: string;
+  /**
+   * Pure L3′ pass-through (plan P2-3): the root is a bare
+   * `cad.import_brep({ asset })` with no transform, so the candidate artifact
+   * is the raw source `.brp` member copied byte-for-byte instead of an
+   * occt-wasm re-serialization (which drifts optimalBoundingBox by ~2.5e-4
+   * and turns provably identical shapes into NEAR).
+   */
+  byteExact?: boolean;
+  sourceShapeMember?: string;
+}
+
+export interface PassThroughInfo {
+  /** asset key without `assets/` prefix and `.brp` suffix (as in `cad.import_brep({ asset })`) */
+  asset: string;
+  /** source member name in the FCStd (e.g. `PartShape.brp`) */
+  sourceMember: string;
 }
 
 export interface AggregateBrepRow {
@@ -66,6 +82,11 @@ export async function exportCandidateRootBreps(
   entryKey: string,
   outDir: string,
   stem: string,
+  opts?: {
+    passThrough?: ReadonlyMap<string, PassThroughInfo>;
+    /** all generated sources (entry + modules) for the bare-import check */
+    moduleSources?: readonly string[];
+  },
 ): Promise<CandidateBreps> {
   await registerOcctBrepEngine();
   const ports = {
@@ -85,6 +106,14 @@ export async function exportCandidateRootBreps(
   ]);
   const rootDir = join(outDir, 'roots', stem);
   mkdirSync(rootDir, { recursive: true });
+  const sources = opts?.moduleSources ?? [source];
+  const isBareImport = (variable: string, asset: string): boolean => {
+    const re = new RegExp(
+      `^\\s*let\\s+${variable}\\s*=\\s*cad\\.import_brep\\(\\{\\s*asset:\\s*"${asset}"\\s*\\}\\);?(\\s*//.*)?$`,
+      'm',
+    );
+    return sources.some((s) => re.test(s));
+  };
   const writeVar = (
     variable: string,
     fileBase: string,
@@ -103,8 +132,26 @@ export async function exportCandidateRootBreps(
   const roots: RootBrepRow[] = [];
   const map = rootVariableMap(source, available);
   for (const [name, variable] of map) {
-    const safe = name.replace(/[^A-Za-z0-9_.-]/g, '_');
-    const w = writeVar(variable, `root-${safe}`);
+    // P2-3: pure L3′ bogus-free pass-through — write the raw source member
+    // bytes when the generated statement is a bare import_brep of that asset.
+    const pt = opts?.passThrough?.get(name);
+    if (pt && isBareImport(variable, pt.asset)) {
+      const assetPath = join(projectRoot, 'assets', `${pt.asset}.brp`);
+      if (existsSync(assetPath)) {
+        const raw = readFileSync(assetPath);
+        const fileBase = `root-${name.replace(/[^A-Za-z0-9_.-]/g, '_')}`;
+        const file = `roots/${stem}/${fileBase}.brp`;
+        writeFileSync(join(outDir, file), raw);
+        roots.push({
+          name, variable, file,
+          sha256: createHash('sha256').update(raw).digest('hex'),
+          byteExact: true,
+          sourceShapeMember: pt.sourceMember,
+        });
+        continue;
+      }
+    }
+    const w = writeVar(variable, `root-${name.replace(/[^A-Za-z0-9_.-]/g, '_')}`);
     if (w) roots.push({ name, variable, ...w });
   }
   // 聚合终端（仅作单根 fallback/审计；v2 verdict 仍以逐根为准，并显式标记）。

@@ -19,12 +19,14 @@ import { cliRun, cliCheck } from '@faicad/faijs/node';
 import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
 import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { unzipSync } from 'fflate';
 import {
   exportCandidateRootBreps,
   type AggregateBrepRow,
+  type PassThroughInfo,
   type RootBrepRow,
 } from './candidate-root-brep.ts';
 
@@ -108,7 +110,26 @@ try {
       // STEP 只用于 `--contract v1` 历史复现；v2 的裁决几何是逐根 BREP。
       if (r.ok) {
         try {
-          const breps = await exportCandidateRootBreps(scratch, entry, model.entry, OUT_DIR, stem);
+          // P2-3: L3′ pure pass-through roots hand the judge the raw source
+          // member bytes (no occt-wasm re-serialization).
+          const passThrough = new Map<string, PassThroughInfo>();
+          try {
+            const zf = unzipSync(zipBytes);
+            const mj = zf['mapping.json'] ? JSON.parse(new TextDecoder().decode(zf['mapping.json'])) : null;
+            for (const o of mj?.objects ?? []) {
+              const prov = o?.provenance;
+              if (o?.parametricLevel !== 'L3-prime' || typeof prov?.asset !== 'string') continue;
+              const m = /^assets\/(.+)\.brp$/.exec(prov.asset);
+              if (m) passThrough.set(String(o.name), { asset: m[1]!, sourceMember: `${m[1]}.brp` });
+            }
+          } catch { /* mapping unreadable → no pass-through roots */ }
+          const moduleSources = [readFileSync(entry, 'utf8')];
+          for (const key of loader.listModules()) {
+            moduleSources.push(readFileSync(join(scratch, 'model', key), 'utf8'));
+          }
+          const breps = await exportCandidateRootBreps(scratch, entry, model.entry, OUT_DIR, stem, {
+            passThrough, moduleSources,
+          });
           row.rootBrps = breps.roots;
           row.aggregateBrp = breps.aggregate;
         } catch (e) {

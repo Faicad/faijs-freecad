@@ -41,7 +41,11 @@ const CORPUS = resolve(
   ?? (existsSync('C:/git/F-CAD/FreeCAD-library') ? 'C:/git/F-CAD/FreeCAD-library' : join(repoRoot, '..', 'FreeCAD-library')),
 );
 const OUT = resolve(arg('--out') ?? join(repoRoot, 'out', 'truth'));
-const CONTRACT = arg('--contract') ?? '2';
+const CONTRACT_RAW = arg('--contract') ?? '2';
+// Accept both `2` and `v2` (the plan's usage examples pass `--contract v2`;
+// judge already normalizes these — without this, v2 silently skipped the
+// root-BREP env and produced truth rows with `brp:null`).
+const CONTRACT = CONTRACT_RAW === 'v1' ? '1' : CONTRACT_RAW === 'v2' ? '2' : CONTRACT_RAW;
 const FREECAD = arg('--freecad') ?? 'C:/Program Files/FreeCAD 1.1/bin/freecadcmd.exe';
 const WORKER = join(here, 'fcstd-truth-worker.py');
 const TIMEOUT_MS = Number(arg('--timeout') ?? '120') * 1000;
