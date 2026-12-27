@@ -3148,21 +3148,28 @@ function pushFusedExtrudeLines(lines: string[], call: CadCall, id: string): void
   const mem = (i: number) => `${call.out}__fc_m${i}`;
   const acc = (i: number) => `${call.out}__fc_f${i}`;
   const ori = (i: number) => `${call.out}__fc_o${i}`;
+  // 缺失成员（`arr[i]` 越界为 undefined）用 `?? raw` 兜底成「非 solid 的占位形状」：
+  // isCompound(raw) 为真时 isSolid(raw)=false，orient 结果仍是 undefined；为假时整条
+  // 三元短路成 undefined。这样守卫不再依赖「cad.isSolid(undefined) 返回 false」这类
+  // 旧内核容忍度——faijs 0.54+ 的 BREP/测量守卫会对 undefined 直接抛错，而转换器前端的
+  // hoistNestedCadChains 会把三元分支里的 cad 调用提升成无条件语句（见 frontend.ts）。
+  const g = (i: number) => `(${mem(i)} ?? ${raw})`;
   lines.push(`let ${raw} = ${renderCadCall(call)}; // ${id} ${call.source} (raw)`);
   lines.push('// fuse children: branch-chord sketch extrude -> single fused solid');
   lines.push(`let ${arr} = cad.childShapes(${raw});`);
   lines.push(`let ${mem(0)} = ${arr}[0];`);
   lines.push(
-    `let ${ori(0)} = cad.isCompound(${raw}) ? (${mem(0)} !== undefined ? (cad.isSolid(${mem(0)}) ? ${mem(0)} : undefined) : undefined) : undefined;`,
+    `let ${ori(0)} = cad.isCompound(${raw}) ? (cad.isSolid(${g(0)}) ? ${g(0)} : undefined) : undefined;`,
   );
-  lines.push(`let ${acc(0)} = ${ori(0)} !== undefined ? ${ori(0)} : ${raw};`);
+  lines.push(`let ${acc(0)} = ${ori(0)} ?? ${raw};`);
   for (let i = 1; i < K; i++) {
     lines.push(`let ${mem(i)} = ${arr}[${i}];`);
     lines.push(
-      `let ${ori(i)} = cad.isCompound(${raw}) ? (${mem(i)} !== undefined ? (cad.isSolid(${mem(i)}) ? ${mem(i)} : undefined) : undefined) : undefined;`,
+      `let ${ori(i)} = cad.isCompound(${raw}) ? (cad.isSolid(${g(i)}) ? ${g(i)} : undefined) : undefined;`,
     );
+    // 缺失成员时第二实参退化为累加器自身：union(x, x) 几何恒等，等价于原三元 else 支。
     lines.push(
-      `let ${acc(i)} = ${ori(i)} !== undefined ? cad.union(${acc(i - 1)}, ${ori(i)}) : ${acc(i - 1)};`,
+      `let ${acc(i)} = cad.union(${acc(i - 1)}, ${ori(i)} ?? ${acc(i - 1)});`,
     );
   }
   lines.push(`let ${call.out} = ${acc(K - 1)}; // ${id} ${call.source} (fused)`);
@@ -3250,20 +3257,27 @@ function lowerBody(
       // （shell/face 碎屑）直接丢弃 —— FC truth 的 Body.Shape 不含这些伪影。
       const orient = (v: string) =>
         `(cad.isSolid(${v}) ? (cad.volume(${v}) < 0 ? cad.reverseShape(${v}) : ${v}) : undefined)`;
+      // 缺失成员（`arr[i]` 越界为 undefined）用 `?? term` 兜底：isCompound(term) 为真时
+      // isSolid(term)=false，orient 仍是 undefined；为假时整条三元短路成 undefined。
+      // 目的：不再依赖「cad.isSolid(undefined)===false」的旧内核容忍度——faijs 0.54+
+      // 的守卫会对 undefined 直接抛错，而前端 hoistNestedCadChains 会把三元分支里的
+      // cad 调用提升成无条件语句（见 frontend.ts），守卫必须自身保证实参合法。
+      const g = (i: number) => `(${mem(i)} ?? ${term})`;
       lines.push(`// single-solid Body terminal fusion (AllowMultiSolid=false)`);
       lines.push(`let ${arr} = cad.childShapes(${term});`);
       lines.push(`let ${mem(0)} = ${arr}[0];`);
       lines.push(
-        `let ${ori(0)} = cad.isCompound(${term}) ? (${mem(0)} !== undefined ? ${orient(mem(0))} : undefined) : undefined;`,
+        `let ${ori(0)} = cad.isCompound(${term}) ? ${orient(g(0))} : undefined;`,
       );
-      lines.push(`let ${acc(0)} = ${ori(0)} !== undefined ? ${ori(0)} : ${term};`);
+      lines.push(`let ${acc(0)} = ${ori(0)} ?? ${term};`);
       for (let i = 1; i < K; i++) {
         lines.push(`let ${mem(i)} = ${arr}[${i}];`);
         lines.push(
-          `let ${ori(i)} = cad.isCompound(${term}) ? (${mem(i)} !== undefined ? ${orient(mem(i))} : undefined) : undefined;`,
+          `let ${ori(i)} = cad.isCompound(${term}) ? ${orient(g(i))} : undefined;`,
         );
+        // 缺失成员时第二实参退化为累加器自身：union(x, x) 几何恒等，等价于原三元 else 支。
         lines.push(
-          `let ${acc(i)} = ${ori(i)} !== undefined ? cad.union(${acc(i - 1)}, ${ori(i)}) : ${acc(i - 1)};`,
+          `let ${acc(i)} = cad.union(${acc(i - 1)}, ${ori(i)} ?? ${acc(i - 1)});`,
         );
       }
       const fused = acc(K - 1);
