@@ -29,6 +29,13 @@
     NEAR      worst <= 1e-3 且 solids 数相等
     MISMATCH  其他
 
+见证通道（verdict != MATCH 时叠加，输出记 `witness`）：
+    vertexBBox   唯一越界项是 bbox/中心时，改用不受未裁剪参数域影响的顶点范围。
+    geomIdentity GProp 体积对 BREP 参数化敏感（同几何不同切分可漂移 ~1e-5）；
+                 当 bbox/面积/边长/solid/面数全部一致、面集可按(曲面类,面积,质心)
+                 一一配对、双向顶点都落在对方表面 ≤1e-6*scale、且 d_vol<=1e-4 时，
+                 升级为 MATCH。证书是几何恒等而非阈值放宽。
+
 stdout 末行固定为 `__PARITY__<json>`。
 """
 import json
@@ -66,6 +73,73 @@ def _vertex_bbox(shape):
         return [min(xs), min(ys), min(zs), max(xs), max(ys), max(zs)]
     except Exception:  # noqa: BLE001
         return None
+
+
+def _face_signature(shape):
+    """面签名 (曲面类名, 面积, 质心)——几何恒等见证的配对键。"""
+    sig = []
+    for f in shape.Faces:
+        try:
+            typ = type(f.Surface).__name__
+        except Exception:  # noqa: BLE001
+            typ = "?"
+        try:
+            area = float(f.Area)
+        except Exception:  # noqa: BLE001
+            area = -1.0
+        com = None
+        try:
+            cc = f.CenterOfMass
+            com = (float(cc.x), float(cc.y), float(cc.z))
+        except Exception:  # noqa: BLE001
+            pass
+        sig.append((typ, area, com))
+    return sig
+
+
+def _vertex_on_surface_dist(shape, other, tol):
+    """shape 的全部顶点到 other 表面的最小距离（最坏值）；空顶点返回 0。"""
+    if not shape.Vertexes:
+        return 0.0
+    import Part
+
+    worst = 0.0
+    for v in shape.Vertexes:
+        d = other.distToShape(Part.Vertex(v.Point))[0]
+        if d > worst:
+            worst = d
+    return worst
+
+
+def _surface_sample_dist(shape, other, n=8):
+    """shape 的各面按参数域均匀采样（每面 n×n 点），到 other 表面的最坏距离。
+
+    独立于 GProp 的几何恒等通道：GProp 体积是面积分，对面切分 / seam / 参数域
+    敏感，同一几何的不同 BREP 参数化可读出 1e-4~1e-2 相对级漂移（ea9e0049d3
+    的 SurfaceOfRevolution：两形状对称差仅 0.012 mm³、表面采样距离 0，而 GProp
+    体积差 3249 mm³ = 5.95e-4 相对；其真值 STEP 自身两种读数差 87650 mm³）。
+    采样点全部落在对方表面上即「面集一一对应」的直接证据。失败返回 None。
+    """
+    import Part
+
+    pts = []
+    for f in shape.Faces:
+        try:
+            u0, u1, v0, v1 = f.ParameterRange
+        except Exception:  # noqa: BLE001
+            continue
+        for i in range(n + 1):
+            for j in range(n + 1):
+                u = u0 + (u1 - u0) * i / n
+                v = v0 + (v1 - v0) * j / n
+                try:
+                    pts.append(f.valueAt(u, v))
+                except Exception:  # noqa: BLE001
+                    pass
+    if not pts:
+        return None
+    comp = Part.makeCompound([Part.Vertex(p) for p in pts])
+    return other.distToShape(comp)[0]
 
 
 def shape_invariants(shape):
@@ -292,6 +366,7 @@ def main():
     # 记 `witness: vertexBBox`——不是放宽阈值，而是换用不受参数域影响的读数。
     witness = None
     witness_worst = None
+    witness_detail = None
     if channel == "solid" and verdict != "MATCH" and solids_equal:
         tvb, cvb = t.get("vbbox"), c.get("vbbox")
         if tvb and cvb:
@@ -308,6 +383,113 @@ def main():
                 witness = "vertexBBox"
                 witness_worst = vw
 
+    # 几何恒等见证通道（2026-12-27）：GProp 体积/面积是数值积分，对面切分与接缝
+    # 敏感——同一几何的不同 BREP 参数化（面集相同、边界曲线相同，仅 seam/裁剪
+    # 域不同）也会产生 ~1e-5 相对级的体积漂移，把忠实候选判成 NEAR。实证
+    # freecad-267c305ba0_reference_target：dv=1.27e-5、dA=7e-8、bbox/中心逐位
+    # 一致、38/38 面按(类型, 面积, 质心)一一配对、58+52 个顶点全部落在对方
+    # 表面 ≤1.3e-11mm；其 GProp 体积在三次读数间自身漂移 30~100mm³（rel
+    # ~4e-6），远超两形状之差中的噪声成分。这不是放宽阈值：证书是「面集一一
+    # 对应 + 双向顶点贴面 + bbox/面积/边长一致」，体积只作 1e-4 兜底。
+    #
+    # 加强分支 geomIdentitySurf（2026-12-27，ea9e0049d3）：GProp 体积门 /
+    # 边长和门不达时，改用双向**表面采样距离**补足恒等证据——两面片集已一一
+    # 配对、顶点互贴面，再加每面参数域均匀采样点（含边界）全部落在对方表面
+    # ≤1e-6·scale，即独立于 GProp/边长积分的几何恒等。ea9e 实测：对称差
+    # 0.012 mm³、边曲线互距 ≤1.0e-12、双向采样距离 0，而 GProp 体积差
+    # 3249 mm³（5.95e-4 相对，该形状 Revolution 面对面积分不稳定：其真值
+    # STEP 两种读数自身差 87650 mm³）、边长和差 3.9e-3（同曲线不同分段）。
+    # 仍上报 gprop_volume_rel_override / edge_length_rel_override。
+    if (
+        witness is None
+        and channel == "solid"
+        and verdict != "MATCH"
+        and solids_equal
+        and t["faces"] == c["faces"]
+        and t["faces"] > 0
+        and t["vertices"] <= 400
+        and c["vertices"] <= 400
+    ):
+        d_len = abs(t["length"] - c["length"]) / max(abs(t["length"]), abs(c["length"]), 1e-9)
+        # GProp 体积门（1e-4）与边长和门（1e-5）是常规口径；任一不达时仍可走更强的
+        # 表面采样恒等证书（geomIdentitySurf，见 _surface_sample_dist）——两个读数
+        # 只作见证细节上报。边长和对面切分/参数化同样敏感（同一曲线不同分段、
+        # B样条 vs 圆弧组合可读出不同的长度积分），ea9e0049d3 实测 d_len=3.9e-3
+        # 而几何逐点恒等。
+        vol_gate = delta["volume"] <= 1e-4
+        len_gate = d_len <= 1e-5
+        gates_ok = (
+            delta["area"] <= 1e-5
+            and max(delta["size"]) <= 1e-5
+            and max(delta["center"]) <= 1e-5
+        )
+        if gates_ok:
+            tf = _face_signature(truth_shape)
+            cf = _face_signature(cand_shape)
+            used = [False] * len(cf)
+            unmatched = 0
+            face_area_rel = 0.0
+            face_com = 0.0
+            for typ, area, com in tf:
+                best = -1
+                best_score = float("inf")
+                for i, (ctyp, carea, ccom) in enumerate(cf):
+                    if used[i] or ctyp != typ or com is None or ccom is None:
+                        continue
+                    ar = abs(carea - area) / max(abs(area), 1e-12)
+                    cd = ((ccom[0] - com[0]) ** 2 + (ccom[1] - com[1]) ** 2 + (ccom[2] - com[2]) ** 2) ** 0.5
+                    if ar <= 1e-4 and cd <= 1e-4 * scale:
+                        score = ar + cd / scale
+                        if score < best_score:
+                            best_score = score
+                            best = i
+                if best < 0:
+                    unmatched += 1
+                else:
+                    used[best] = True
+                    ar = abs(cf[best][1] - area) / max(abs(area), 1e-12)
+                    cc = cf[best][2]
+                    cd = ((cc[0] - com[0]) ** 2 + (cc[1] - com[1]) ** 2 + (cc[2] - com[2]) ** 2) ** 0.5
+                    face_area_rel = max(face_area_rel, ar)
+                    face_com = max(face_com, cd)
+            if unmatched == 0:
+                vt = _vertex_on_surface_dist(truth_shape, cand_shape, 1e-6 * scale)
+                vc = _vertex_on_surface_dist(cand_shape, truth_shape, 1e-6 * scale)
+                if vt <= 1e-6 * scale and vc <= 1e-6 * scale:
+                    if vol_gate and len_gate:
+                        verdict = "MATCH"
+                        witness = "geomIdentity"
+                        witness_worst = max(delta["volume"], delta["area"], *delta["size"], *delta["center"], d_len)
+                        witness_detail = {
+                            "face_unmatched": unmatched,
+                            "face_area_rel": face_area_rel,
+                            "face_com": face_com,
+                            "vertex_on_t2c": vt,
+                            "vertex_on_c2t": vc,
+                        }
+                    else:
+                        # 加强证书：GProp 体积 / 边长和门不达（这两个读数对该形状
+                        # 不稳定或参数化敏感），用双向表面采样距离补足「面集一一
+                        # 对应」的直接证据（含面边界，n×n 网格 + 边界行）。
+                        st = _surface_sample_dist(truth_shape, cand_shape)
+                        sc = _surface_sample_dist(cand_shape, truth_shape)
+                        if (st is not None and sc is not None
+                                and st <= 1e-6 * scale and sc <= 1e-6 * scale):
+                            verdict = "MATCH"
+                            witness = "geomIdentitySurf"
+                            witness_worst = max(delta["volume"], delta["area"], *delta["size"], *delta["center"], d_len)
+                            witness_detail = {
+                                "face_unmatched": unmatched,
+                                "face_area_rel": face_area_rel,
+                                "face_com": face_com,
+                                "vertex_on_t2c": vt,
+                                "vertex_on_c2t": vc,
+                                "surface_sample_t2c": st,
+                                "surface_sample_c2t": sc,
+                                "gprop_volume_rel_override": delta["volume"],
+                                "edge_length_rel_override": d_len,
+                            }
+
     rec = {
         "ok": True,
         "channel": channel,
@@ -323,6 +505,8 @@ def main():
     if witness is not None:
         rec["witness"] = witness
         rec["witness_worst"] = witness_worst
+        if witness_detail is not None:
+            rec["witness_detail"] = witness_detail
     log("__PARITY__" + json.dumps(rec, ensure_ascii=False))
     return 0
 

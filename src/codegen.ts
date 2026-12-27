@@ -26,6 +26,7 @@ import type { LeafParam } from './params.js';
 import type { Contour, SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 import { hasConstraintClosedLoop, openChainIsContinuous, orientSplinesAndConstraints } from './sketch-loop-topology.js';
 import { openWireContour } from './sketch-open-wire.js';
+import { compensateFullEllipseAngles } from './sketch-ellipse-frame.js';
 import { type Placement, isIdentityPlacement, invertApplyPlacement, placementOf, placementOfProp, planeBasis, composePlacement, invertPlacement } from './placement.js';
 import { isNonModelingType } from './structural-types.js';
 import type { DraftDrawing } from './draft-draw.js';
@@ -690,8 +691,11 @@ export function generateModel(
         const chordDecision = markBranchChordsConstruction(inputs.geoms);
         if (chordDecision.kept) keptBranchSketchVars.add(v);
         const oriented = orientSplinesAndConstraints(chordDecision.geoms, inputs.constraints);
+        // 整椭圆在倾斜平面上的内核轴向补偿（faijs core lift-on-plane 的已知缺陷
+        // 规避，公式与「core 修复后移除」警示见 sketch-ellipse-frame.ts）。
+        const compensatedGeoms = compensateFullEllipseAngles(oriented.geoms, plane);
         const { geoms: emitGeoms, constraints: emitConstraints } =
-          declareRadianDimensions(oriented.geoms, oriented.constraints);
+          declareRadianDimensions(compensatedGeoms, oriented.constraints);
         const sketchCall: CadCall = {
           out: v, op: 'cad.createSketch', source: name, inputs: [],
           params: {
