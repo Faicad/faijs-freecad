@@ -1,0 +1,146 @@
+{
+  "objects": [
+    {
+      "name": "Body",
+      "type": "PartDesign::Body",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Origin",
+      "type": "App::Origin",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "X_Axis",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Y_Axis",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Z_Axis",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XY_Plane",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XZ_Plane",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "YZ_Plane",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Sketch",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 7.105427357601002e-15,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native"
+    },
+    {
+      "name": "Spreadsheet",
+      "type": "Spreadsheet::Sheet",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Pad",
+      "type": "PartDesign::Pad",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native"
+    }
+  ],
+  "params": [
+    {
+      "name": "p_HEA_h",
+      "source": "Spreadsheet::Sheet.Alias:Sp_HEA.HEA_h"
+    },
+    {
+      "name": "p_HEA_b",
+      "source": "Spreadsheet::Sheet.Alias:Sp_HEA.HEA_b"
+    },
+    {
+      "name": "p_HEA_e",
+      "source": "Spreadsheet::Sheet.Alias:Sp_HEA.HEA_e"
+    },
+    {
+      "name": "p_HEA_e1",
+      "source": "Spreadsheet::Sheet.Alias:Sp_HEA.HEA_e1"
+    },
+    {
+      "name": "p_HEA_r",
+      "source": "Spreadsheet::Sheet.Alias:Sp_HEA.HEA_r"
+    },
+    {
+      "name": "p_Sketch_bb",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.bb"
+    },
+    {
+      "name": "p_Sketch_rr",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.rr"
+    },
+    {
+      "name": "p_Sketch_ee",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.ee"
+    },
+    {
+      "name": "p_Sketch_hh",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.hh"
+    },
+    {
+      "name": "p_Sketch_e1",
+      "source": "Sketcher::SketchObject.Constraint:Sketch.e1"
+    }
+  ]
+}
