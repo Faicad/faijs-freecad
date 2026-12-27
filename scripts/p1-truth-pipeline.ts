@@ -41,6 +41,7 @@ const CORPUS = resolve(
   ?? (existsSync('C:/git/F-CAD/FreeCAD-library') ? 'C:/git/F-CAD/FreeCAD-library' : join(repoRoot, '..', 'FreeCAD-library')),
 );
 const OUT = resolve(arg('--out') ?? join(repoRoot, 'out', 'truth'));
+const CONTRACT = arg('--contract') ?? '2';
 const FREECAD = arg('--freecad') ?? 'C:/Program Files/FreeCAD 1.1/bin/freecadcmd.exe';
 const WORKER = join(here, 'fcstd-truth-worker.py');
 const TIMEOUT_MS = Number(arg('--timeout') ?? '120') * 1000;
@@ -63,20 +64,46 @@ const rels = readFileSync(ONLY, 'utf8')
 
 mkdirSync(OUT, { recursive: true });
 mkdirSync(join(OUT, 'steps'), { recursive: true });
+mkdirSync(join(OUT, 'roots'), { recursive: true });
 
-console.log(`truth pipeline: corpus=${CORPUS} only=${ONLY} (${rels.length} files) out=${OUT} timeout=${TIMEOUT_MS / 1000}s`);
+console.log(`truth pipeline: corpus=${CORPUS} only=${ONLY} (${rels.length} files) out=${OUT} contract=${CONTRACT} timeout=${TIMEOUT_MS / 1000}s`);
 
 const JSONL = join(OUT, 'truth.jsonl');
 const done = new Set<string>();
 if (existsSync(JSONL)) {
   for (const line of readFileSync(JSONL, 'utf8').split('\n')) {
     if (!line.trim()) continue;
-    try { done.add((JSON.parse(line) as { file?: string }).file ?? ''); } catch { /* 半行丢弃 */ }
+    try {
+      const r = JSON.parse(line) as { file?: string; contractVersion?: number; roots?: unknown };
+      // v2 默认：旧 v1 行（无 contractVersion/roots manifest）不能当成已经完成，
+      // 否则重跑只会跳过、永远拿不到逐根 BREP。v1 历史复现才接受旧行。
+      if (CONTRACT === '2' && r.contractVersion !== 2) continue;
+      if (r.file) done.add(r.file);
+    } catch { /* 半行丢弃 */ }
   }
+}
+
+interface RootManifestRec {
+  name: string;
+  type: string;
+  sourceShapeMember?: string | null;
+  shapeSha256?: string | null;
+  placement?: number[] | null;
+  channel?: string;
+  composite?: unknown;
+  inv?: Record<string, unknown>;
+  brp?: string | null;
+  brpOk?: boolean | null;
+  brpError?: string;
 }
 
 interface Rec {
   ok: boolean;
+  contractVersion?: number;
+  freecadVersion?: string;
+  rootPolicy?: string;
+  diagnostic?: boolean;
+  sourceSha256?: string | null;
   /** plan §2.6: 产物类别（solid/surface/sketch2d/annotation/empty），parity 按它选通道 */
   kind?: 'solid' | 'surface' | 'sketch2d' | 'annotation' | 'empty';
   members?: number;
@@ -92,16 +119,25 @@ interface Rec {
   wires?: number;
   edges?: number;
   vertices?: number;
-  roots?: { name: string; type: string }[];
+  roots?: RootManifestRec[];
   step?: { path: string; ok: boolean; error: string };
+  brp?: { path: string; ok: boolean; error: string } | null;
   error?: string;
 }
 
 /** 跑一个 worker 子进程；返回解析出的记录（超时/崩溃 → ok:false）。 */
-function runOne(srcAbs: string, stepAbs: string): Promise<Rec> {
+function runOne(srcAbs: string, stepAbs: string, rootDirAbs: string, rootRel: string): Promise<Rec> {
   return new Promise((res) => {
     const child = spawn(FREECAD, [WORKER], {
-      env: { ...process.env, FAIJS_TRUTH_SRC: srcAbs, FAIJS_TRUTH_OUT: stepAbs },
+      env: {
+        ...process.env,
+        FAIJS_TRUTH_SRC: srcAbs,
+        FAIJS_TRUTH_OUT: stepAbs,
+        ...(CONTRACT === '2' ? {
+          FAIJS_TRUTH_ROOT_DIR: rootDirAbs,
+          FAIJS_TRUTH_ROOT_REL: rootRel,
+        } : {}),
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let out = '';
@@ -141,13 +177,15 @@ async function workerLoop(): Promise<void> {
     if (done.has(rel)) { nSkip++; continue; }
     const srcAbs = join(CORPUS, rel);
     if (!existsSync(srcAbs)) {
-      appendFileSync(JSONL, `${JSON.stringify({ file: rel, ok: false, error: 'missing source' })}\n`);
+      appendFileSync(JSONL, `${JSON.stringify({ file: rel, ok: false, contractVersion: CONTRACT === '2' ? 2 : 1, error: 'missing source' })}\n`);
       nFail++;
       continue;
     }
     const hash = createHash('sha1').update(rel).digest('hex').slice(0, 8);
     const stepAbs = join(OUT, 'steps', `${String(my).padStart(4, '0')}-${hash}.step`);
-    const rec = await runOne(srcAbs, stepAbs);
+    const stepDirRel = `${String(my).padStart(4, '0')}-${hash}`;
+    const rootDirAbs = join(OUT, 'roots', stepDirRel);
+    const rec = await runOne(srcAbs, stepAbs, rootDirAbs, `roots/${stepDirRel}`);
     // 注意顺序：`...rec` 在前，`step` 覆盖在后——rec.step 是 {path,ok,error}
     // 对象，若放在后面会把 basename 字符串盖掉（judge 配对会拿到对象）。
     const row = { file: rel, ...rec, step: rec.step?.ok ? basename(stepAbs) : null };
@@ -168,6 +206,7 @@ writeFileSync(join(OUT, 'summary.json'), `${JSON.stringify({
   resumedSkip: nSkip,
   ok: nOk,
   fail: nFail,
+  contract: CONTRACT,
   jobs: JOBS,
   freecad: FREECAD,
 }, null, 2)}\n`);

@@ -23,11 +23,153 @@
 
 stdout 末行固定为 `__TRUTH__<json>`，驱动只认这个标记，FreeCAD 横幅不会污染解析。
 """
+import hashlib
 import json
 import os
+import re
 import sys
+import tempfile
+import zipfile
 
 import Part
+
+
+CONTRACT_VERSION = 2
+JUDGE_VERSION = "v2"
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    except OSError:
+        return None
+
+
+def freecad_version(App):
+    """FreeCAD/OCCT 版本写进真值 manifest（验收环境钉死版本）。"""
+    try:
+        v = App.Version()
+        if isinstance(v, (list, tuple)):
+            return ".".join(str(x) for x in v[:4])
+        return str(v)
+    except Exception:  # noqa: BLE001
+        return "unknown"
+
+
+def _xml_shape_members(src):
+    """从 FCStd 的 Document.xml 读取每个对象的 `Shape file=` 成员名。
+
+    这是 RootManifest 的 `sourceShapeMember` 字段：它声明根的保存态形状到底
+    落在 ZIP 的哪个 `.brp` 资产里。解析失败（坏档）不抛——由调用方按 null
+    记录并进入 source-gap 审计，不让 truth worker 整件崩掉。
+    """
+    out = {}
+    try:
+        with zipfile.ZipFile(src) as z:
+            if "Document.xml" not in z.namelist():
+                return out
+            raw = z.read("Document.xml")
+        import xml.etree.ElementTree as ET
+
+        root = ET.fromstring(raw)
+        for obj in root.iter("Object"):
+            name = obj.get("name")
+            if not name:
+                continue
+            member = None
+            props = obj.find("Properties")
+            if props is not None:
+                for prop in props.findall("Property"):
+                    if prop.get("name") != "Shape":
+                        continue
+                    part = prop.find("Part")
+                    if part is not None and part.get("file"):
+                        member = part.get("file")
+                        break
+            if member:
+                out[name] = member
+    except Exception:  # noqa: BLE001
+        return out
+    return out
+
+
+def _placement_matrix(obj):
+    try:
+        m = obj.Placement.toMatrix()
+        return [getattr(m, k) for k in (
+            "A11", "A12", "A13", "A14",
+            "A21", "A22", "A23", "A24",
+            "A31", "A32", "A33", "A34",
+            "A41", "A42", "A43", "A44",
+        )]
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _has_nonnull_shape(obj):
+    try:
+        sh = obj.Shape
+        return sh is not None and not sh.isNull()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _composite_info(obj):
+    """组合根的成员/重复度（Group 优先，其次 OutList 中的 Shape 成员）。"""
+    names = []
+    try:
+        group = getattr(obj, "Group", None)
+        if isinstance(group, (list, tuple)):
+            for m in group:
+                if m is obj:
+                    continue
+                if getattr(m, "TypeId", "") in DATUM_TYPES or getattr(m, "TypeId", "") in SKETCH_TYPES:
+                    continue
+                if _has_nonnull_shape(m):
+                    names.append(m.Name)
+    except Exception:  # noqa: BLE001
+        pass
+    if not names:
+        try:
+            for m in getattr(obj, "OutList", []) or []:
+                if m is obj:
+                    continue
+                if getattr(m, "TypeId", "") in DATUM_TYPES or getattr(m, "TypeId", "") in SKETCH_TYPES:
+                    continue
+                if _has_nonnull_shape(m):
+                    names.append(m.Name)
+        except Exception:  # noqa: BLE001
+            pass
+    multiplicity = {}
+    for n in names:
+        multiplicity[n] = multiplicity.get(n, 0) + 1
+    return {"memberNames": names, "multiplicity": multiplicity, "memberTransforms": {}}
+
+
+def _root_kind(inv, sketch_fallback=False):
+    if inv["solids"] > 0:
+        return "solid"
+    if sketch_fallback:
+        return "sketch2d"
+    if inv["faces"] > 0 or inv["shells"] > 0 or inv["wires"] > 0:
+        return "surface"
+    if inv["edges"] > 0 or inv["vertices"] > 0:
+        return "annotation"
+    return "empty"
+
+
+def _export_root_brep(shape, path):
+    """逐根 exportBrep；返回 (ok, error)。FreeCAD 的 exportBrep 往返逐位恒等。"""
+    try:
+        shape.exportBrep(path)
+        ok = exists_nonempty(path)
+        return ok, ("" if ok else "exportBrep returned but file missing/empty")
+    except Exception as e:  # noqa: BLE001
+        return False, f"{type(e).__name__}: {e}"
 
 
 def exists_nonempty(path):
@@ -194,12 +336,13 @@ def drop_cumulative_part_design(entries):
 
     kept = []
     for i, e in enumerate(entries):
-        if not is_pd(e) or e["inv"]["volume"] <= 0:
+        if not is_pd(e) or e["inv"]["volume"] is None or e["inv"]["volume"] <= 0:
             kept.append(e)
             continue
         superseded = False
         for later in entries[i + 1:]:
-            if not is_pd(later) or later["inv"]["volume"] < e["inv"]["volume"] * (1 - 1e-6):
+            if not is_pd(later) or later["inv"]["volume"] is None \
+                    or later["inv"]["volume"] < e["inv"]["volume"] * (1 - 1e-6):
                 continue
             a, b = e["inv"]["bbox"], later["inv"]["bbox"]
             tol = 1e-6 * max(1.0, max(abs(v) for v in b))
@@ -213,9 +356,16 @@ def drop_cumulative_part_design(entries):
     return kept
 
 
-def empty_record(out_step, step_ok=False, step_err="empty document (0 objects)"):
+def empty_record(out_step, step_ok=False, step_err="empty document (0 objects)", *,
+                 freecad_ver="unknown", source_sha=None, root_policy="open-no-recompute",
+                 diagnostic=False, brp=None, roots=None):
     return {
         "ok": True,
+        "contractVersion": CONTRACT_VERSION,
+        "freecadVersion": freecad_ver,
+        "rootPolicy": root_policy,
+        "diagnostic": diagnostic,
+        "sourceSha256": source_sha,
         "kind": "empty",
         "members": 0,
         "volume": None,
@@ -230,8 +380,9 @@ def empty_record(out_step, step_ok=False, step_err="empty document (0 objects)")
         "wires": 0,
         "edges": 0,
         "vertices": 0,
-        "roots": [],
+        "roots": roots or [],
         "step": {"path": out_step, "ok": step_ok, "error": step_err},
+        "brp": brp,
     }
 
 
@@ -239,13 +390,22 @@ def main():
     # GOTCHA：freecadcmd 会把命令行里多余的参数当作「待处理文件」逐个尝试打开，
     # 例如 `worker.py x.FCStd out.step` 里的 out.step 会触发 `Cannot read STEP
     # file`。因此参数走环境变量（驱动直接 spawn，不经 shell，注入无歧义）。
-    import os
     src = os.environ.get("FAIJS_TRUTH_SRC", "")
     out_step = os.environ.get("FAIJS_TRUTH_OUT", "")
     if not src or not out_step:
         log("__TRUTH__" + json.dumps({"ok": False, "error": "need FAIJS_TRUTH_SRC / FAIJS_TRUTH_OUT"}))
         return 2
     import FreeCAD as App
+
+    freecad_ver = freecad_version(App)
+    source_sha = sha256_file(src)
+    diagnostic = os.environ.get("FAIJS_TRUTH_RECOMPUTE") == "1"
+    root_policy = "open-recompute-diagnostic" if diagnostic else "open-no-recompute"
+    root_dir = os.environ.get("FAIJS_TRUTH_ROOT_DIR", "").strip()
+    root_rel = os.environ.get("FAIJS_TRUTH_ROOT_REL", "roots").strip() or "roots"
+    if root_dir:
+        os.makedirs(root_dir, exist_ok=True)
+    shape_members = _xml_shape_members(src)
 
     doc = App.openDocument(src)
     if doc is None:
@@ -255,8 +415,8 @@ def main():
     # 让「重载后草图解算失败」的文档退化——Pocket 从保存的 13302.8 mm³ 缩成
     # 455.1 mm³。FCStd 里保存的 Shape 就是 FreeCAD 打开时的显示口径（与库内
     # 导出 STEP/STL 同源，见长期记忆），因此默认**不做** recompute；确需强制
-    # 重算的场合用 FAIJS_TRUTH_RECOMPUTE=1 显式开启。
-    if os.environ.get("FAIJS_TRUTH_RECOMPUTE") == "1":
+    # 重算的场合用 FAIJS_TRUTH_RECOMPUTE=1 显式开启（仅诊断，不进验收）。
+    if diagnostic:
         try:
             doc.recompute()
         except Exception as e:  # recompute 失败不致命，继续用现有 Shape
@@ -273,7 +433,11 @@ def main():
             step_err = "" if step_ok else "exportStep returned but file missing/empty"
         except Exception as e:
             step_err = f"{type(e).__name__}: {e}"
-        rec = empty_record(out_step, step_ok, step_err)
+        rec = empty_record(
+            out_step, step_ok, step_err,
+            freecad_ver=freecad_ver, source_sha=source_sha,
+            root_policy=root_policy, diagnostic=diagnostic,
+        )
         log("__TRUTH__" + json.dumps(rec, ensure_ascii=False))
         return 0
 
@@ -283,6 +447,7 @@ def main():
         roots = pick_sketch_roots(doc)
         sketch_fallback = len(roots) > 0
     has_container = any(o.TypeId in CONTAINER_TYPES for o in doc.Objects)
+    obj_by_name = {o.Name: o for o in doc.Objects}
     entries = []
     for o in roots:
         inv = shape_invariants(o.Shape)
@@ -296,12 +461,68 @@ def main():
     if not entries:
         # 有对象但没有任何可读形状（例如只含测量/标注对象）：annotation 通道，
         # 不当错误处理；几何计数全 0。
-        rec = empty_record(out_step, False, "no root shapes (annotation-only document)")
-        kinds = [getattr(o, "TypeId", "") for o in doc.Objects]
+        rec = empty_record(
+            out_step, False, "no root shapes (annotation-only document)",
+            freecad_ver=freecad_ver, source_sha=source_sha,
+            root_policy=root_policy, diagnostic=diagnostic,
+        )
         rec["kind"] = "annotation"
-        rec["roots"] = [{"name": o.Name, "type": getattr(o, "TypeId", "")} for o in doc.Objects[:32]]
+        # annotation-only 文档没有可导出几何根：RootManifest roots 留空（保持
+        # 逐根 schema 一致）；原始对象名仅作审计附注。
+        rec["annotationObjects"] = [o.Name for o in doc.Objects[:32]]
+        rec["roots"] = []
         log("__TRUTH__" + json.dumps(rec, ensure_ascii=False))
         return 0
+
+    # 逐根 BRep + RootManifest（TruthContract v2；开发/CI oracle）。
+    # 聚合量仍保留为兼容字段，但 v2 判定先按根配对，禁止只用总和。
+    root_entries = []
+    for idx, e in enumerate(entries):
+        o = obj_by_name.get(e["name"])
+        member = shape_members.get(e["name"])
+        brp_rel = None
+        brp_ok_flag = None
+        brp_err = ""
+        sha = None
+        if o is not None:
+            if root_dir:
+                safe = re.sub(r"[^A-Za-z0-9_.-]", "_", o.Name) or f"root{idx}"
+                fname = f"{idx:02d}-{safe}.brp"
+                p = os.path.join(root_dir, fname)
+                brp_ok_flag, brp_err = _export_root_brep(o.Shape, p)
+                if brp_ok_flag:
+                    brp_rel = f"{root_rel}/{fname}"
+                    sha = sha256_file(p)
+            else:
+                # 未显式给 root_dir 时仍计算逐根 hash（临时文件，不进入 manifest）。
+                with tempfile.TemporaryDirectory(prefix="fcstd-truth-") as td:
+                    p = os.path.join(td, "root.brp")
+                    ok_tmp, err_tmp = _export_root_brep(o.Shape, p)
+                    if ok_tmp:
+                        sha = sha256_file(p)
+                    else:
+                        brp_ok_flag, brp_err = ok_tmp, err_tmp
+        composite = None
+        t = e["type"]
+        if member is None or t in PURE_CONTAINER_TYPES or "Group" in t or "Compound" in t \
+                or "MultiFuse" in t or "MultiCommon" in t or "Link" in t:
+            try:
+                composite = _composite_info(o)
+            except Exception:  # noqa: BLE001
+                composite = {"memberNames": [], "multiplicity": {}, "memberTransforms": {}}
+        root_entries.append({
+            "name": e["name"],
+            "type": e["type"],
+            "sourceShapeMember": member,
+            "shapeSha256": sha,
+            "placement": _placement_matrix(o) if o is not None else None,
+            "channel": _root_kind(e["inv"], sketch_fallback=sketch_fallback),
+            "composite": composite,
+            "inv": e["inv"],
+            "brp": brp_rel,
+            "brpOk": brp_ok_flag,
+            "brpError": brp_err,
+        })
 
     # 复合体聚合（与旧 truth 同口径：体积累加 + 质量加权质心 + 合并 bbox）。
     # 0-solid：volume=None（不可用），不再用有符号体积冒充真值。
@@ -375,6 +596,12 @@ def main():
 
     rec = {
         "ok": True,
+        "contractVersion": CONTRACT_VERSION,
+        "judgeVersion": JUDGE_VERSION,
+        "freecadVersion": freecad_ver,
+        "rootPolicy": root_policy,
+        "diagnostic": diagnostic,
+        "sourceSha256": source_sha,
         "kind": kind,
         "members": len(entries),
         "volume": vol,
@@ -389,7 +616,7 @@ def main():
         "wires": wires,
         "edges": edges,
         "vertices": vertices,
-        "roots": [{"name": e["name"], "type": e["type"], "inv": e["inv"]} for e in entries],
+        "roots": root_entries,
         "step": {"path": out_step, "ok": step_ok, "error": step_err},
         "brp": ({"path": out_brp, "ok": brp_ok, "error": brp_err} if out_brp else None),
     }

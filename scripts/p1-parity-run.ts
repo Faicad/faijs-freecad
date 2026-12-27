@@ -56,7 +56,17 @@ const done = new Set<string>();
 if (existsSync(ROWS)) {
   for (const line of readFileSync(ROWS, 'utf8').split('\n')) {
     if (!line.trim()) continue;
-    try { done.add((JSON.parse(line) as { rel?: string }).rel ?? ''); } catch { /* 半行丢弃 */ }
+    try {
+      const prev = JSON.parse(line) as {
+        rel?: string; converted?: boolean; ran?: boolean;
+        rootBrps?: unknown[]; aggregateBrp?: unknown; rootBrepError?: string;
+      };
+      if (!prev.rel) continue;
+      // P0-2 起候选运行必须落逐根 BREP；旧行（converted+ran 但没有
+      // rootBrps 字段）不能当成完成，否则 v2 判定永远缺候选根。
+      if (prev.converted && prev.ran && !('rootBrps' in prev)) continue;
+      done.add(prev.rel);
+    } catch { /* 半行丢弃 */ }
   }
 }
 
@@ -70,6 +80,9 @@ interface Row {
   runError?: string;
   checkErrors?: string[];
   gaps?: unknown[];
+  rootBrps?: { name: string; variable?: string; file: string; sha256?: string }[];
+  aggregateBrp?: { variable?: string; file: string; sha256?: string } | null;
+  rootBrepError?: string;
 }
 
 function runOne(abs: string, stem: string): Promise<Row> {

@@ -21,6 +21,7 @@ import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { FCSTD_UNPACK_LIMITS } from '../src/unpack.ts';
+import { exportCandidateRootBreps } from './candidate-root-brep.ts';
 import {
   copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync,
 } from 'node:fs';
@@ -38,6 +39,8 @@ const stepDir = join(OUT, 'steps');
 
 const row: Record<string, unknown> = {
   file: basename(src), stem, ok: false, ran: false, steps: [],
+  rootBrps: [],
+  aggregateBrp: null,
 };
 
 try {
@@ -162,6 +165,16 @@ try {
       }
     } catch (e) {
       row.runError = `THREW: ${String((e as Error)?.message ?? e)}`;
+    }
+    // P0-2：逐根 BREP（发布同一 faijs/occt-wasm 运行时现场导出）。
+    if (row.ran) {
+      try {
+        const breps = await exportCandidateRootBreps(prodDir, entry, model.entry, OUT, stem);
+        row.rootBrps = breps.roots;
+        row.aggregateBrp = breps.aggregate;
+      } catch (e) {
+        row.rootBrepError = `THREW: ${String((e as Error)?.message ?? e)}`;
+      }
     }
   }
 } catch (e) {

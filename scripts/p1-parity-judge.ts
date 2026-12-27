@@ -12,8 +12,9 @@
  *   node node_modules/tsx/dist/cli.mjs scripts/p1-parity-judge.ts \
  *     [--truth <dir>] [--run <dir>] [--out <json>] [--jobs N] [--limit N]
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -50,6 +51,14 @@ const VERDICT_RANK: Record<string, number> = { MATCH: 0, NEAR: 1, MISMATCH: 2 };
 const JOBS = Math.max(1, Number(arg('--jobs') ?? '4'));
 const TIMEOUT_MS = Number(arg('--timeout') ?? '120') * 1000;
 const LIMIT = arg('--limit') ? Number(arg('--limit')) : Infinity;
+// plan §4 P0-2：默认走 v2（逐根 BREP + RootManifest 同核判定）；`--contract v1`
+// 只用于历史 STEP 口径复现，验收/新归档必须以 v2 为准。
+const CONTRACT_RAW = arg('--contract') ?? '2';
+const CONTRACT = CONTRACT_RAW === 'v1' ? '1' : CONTRACT_RAW === 'v2' ? '2' : CONTRACT_RAW;
+if (CONTRACT !== '1' && CONTRACT !== '2') {
+  console.error(`unknown --contract: ${CONTRACT_RAW} (expect 1|2)`);
+  process.exit(2);
+}
 
 interface TruthInv {
   volume: number | null;
@@ -64,12 +73,31 @@ interface TruthInv {
   edges: number;
   vertices: number;
 }
+interface TruthRootRow {
+  name: string;
+  type?: string;
+  sourceShapeMember?: string | null;
+  shapeSha256?: string | null;
+  placement?: number[] | null;
+  channel?: string;
+  composite?: unknown;
+  inv?: TruthInv;
+  brp?: string | null;
+  brpOk?: boolean | null;
+  brpError?: string;
+}
 const truthMap = new Map<string, {
   ok: boolean;
   step?: string;
   error?: string;
   kind?: string;
   inv?: TruthInv;
+  contractVersion?: number;
+  freecadVersion?: string;
+  rootPolicy?: string;
+  diagnostic?: boolean;
+  sourceSha256?: string | null;
+  roots?: TruthRootRow[];
 }>();
 {
   const p = join(TRUTH, 'truth.jsonl');
@@ -79,6 +107,8 @@ const truthMap = new Map<string, {
     try {
       const r = JSON.parse(line) as {
         file: string; ok: boolean; step?: string | null; error?: string; kind?: string;
+        contractVersion?: number; freecadVersion?: string; rootPolicy?: string;
+        diagnostic?: boolean; sourceSha256?: string | null; roots?: TruthRootRow[];
       } & TruthInv;
       const inv: TruthInv | undefined = typeof r.area === 'number'
         ? {
@@ -88,11 +118,27 @@ const truthMap = new Map<string, {
             wires: r.wires ?? 0, edges: r.edges ?? 0, vertices: r.vertices ?? 0,
           }
         : undefined;
-      truthMap.set(r.file, { ok: r.ok, step: r.step ?? undefined, error: r.error, kind: r.kind, inv });
+      truthMap.set(r.file, {
+        ok: r.ok, step: r.step ?? undefined, error: r.error, kind: r.kind, inv,
+        contractVersion: r.contractVersion, freecadVersion: r.freecadVersion,
+        rootPolicy: r.rootPolicy, diagnostic: r.diagnostic,
+        sourceSha256: r.sourceSha256, roots: r.roots,
+      });
     } catch { /* 半行丢弃 */ }
   }
 }
 
+interface RunRootBrep {
+  name: string;
+  variable?: string;
+  file: string;
+  sha256?: string;
+}
+interface RunAggregateBrep {
+  variable?: string;
+  file: string;
+  sha256?: string;
+}
 interface RunRow {
   // bench-sweep 的行用 `file`（语料 basename）；p1-parity-run 用 `rel`。
   // 两者都指向 truth.jsonl 的 `file` 键，所以取 `rel ?? file`。
@@ -103,6 +149,10 @@ interface RunRow {
   ran: boolean;
   convertError?: string;
   runError?: string;
+  steps?: string[];
+  rootBrps?: RunRootBrep[];
+  aggregateBrp?: RunAggregateBrep | null;
+  rootBrepError?: string;
 }
 const runRows: RunRow[] = [];
 {
@@ -119,7 +169,11 @@ const done = new Set<string>();
 if (existsSync(OUT)) {
   for (const line of readFileSync(OUT, 'utf8').split('\n')) {
     if (!line.trim()) continue;
-    try { done.add((JSON.parse(line) as { rel?: string }).rel ?? ''); } catch { /* 半行丢弃 */ }
+    try {
+      const prev = JSON.parse(line) as { rel?: string; contractVersion?: number };
+      if (CONTRACT === '2' && prev.contractVersion !== 2) continue;
+      done.add(prev.rel ?? '');
+    } catch { /* 半行丢弃 */ }
   }
 }
 
@@ -254,6 +308,178 @@ function inMemoryVerdict(
   return { verdict, worst };
 }
 
+function judgeV2Input(inputPath: string): Promise<Record<string, unknown>> {
+  return new Promise((res) => {
+    const child = spawn(FREECAD, [JUDGE], {
+      env: { ...process.env, FAIJS_V2_INPUT: inputPath },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let out = '';
+    let err = '';
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      res({ ok: false, verdict: 'TIMEOUT', error: `judge timeout after ${TIMEOUT_MS / 1000}s` });
+    }, TIMEOUT_MS);
+    child.stdout.on('data', (d: Buffer) => { out += d.toString('utf8'); });
+    child.stderr.on('data', (d: Buffer) => { err += d.toString('utf8'); });
+    child.on('error', (e) => {
+      clearTimeout(timer);
+      res({ ok: false, verdict: 'SPAWN-ERROR', error: String(e) });
+    });
+    child.on('close', () => {
+      clearTimeout(timer);
+      const marker = '__PARITY__';
+      for (let i = out.length - 1; i >= 0;) {
+        const nl = out.lastIndexOf('\n', i);
+        const line = out.slice(nl + 1, i + 1).trimEnd();
+        if (line.startsWith(marker)) {
+          try { res(JSON.parse(line.slice(marker.length))); return; } catch { /* 继续往前找 */ }
+        }
+        i = nl - 1;
+        if (nl < 0) break;
+      }
+      res({
+        ok: false,
+        verdict: 'NO-RECORD',
+        contractVersion: 2,
+        error: `judge produced no __PARITY__ record (exit=${child.exitCode}, stderr tail: ${err.slice(-300)})`,
+      });
+    });
+  });
+}
+
+async function runV2(): Promise<void> {
+  interface V2Pair { rel: string; truth: NonNullable<ReturnType<typeof truthMap.get>>; row: RunRow; }
+  const pairs: V2Pair[] = [];
+  let nNoTruth = 0, nNoRun = 0, nNoRoots = 0;
+  for (const row of runRows.slice(0, LIMIT === Infinity ? undefined : LIMIT)) {
+    const rel = row.rel ?? row.file;
+    if (!rel) continue;
+    const t = truthMap.get(rel);
+    if (!t?.ok || t.contractVersion !== 2 || !Array.isArray(t.roots)) { nNoTruth++; continue; }
+    const hasCandRoots = Boolean((row.rootBrps?.length ?? 0) > 0 || row.aggregateBrp);
+    if (!row.converted || !row.ran) { nNoRun++; continue; }
+    if (!hasCandRoots && t.roots.length > 0) { nNoRoots++; continue; }
+    pairs.push({ rel, truth: t, row });
+  }
+  console.log(`[v2] pairs=${pairs.length} 无v2真值=${nNoTruth} 未跑通=${nNoRun} 缺候选根=${nNoRoots}`);
+  const tmp = mkdtempSync(join(tmpdir(), 'parity-v2-'));
+  let cursor = 0;
+  const counts: Record<string, number> = {};
+  let fallbacks = 0;
+  async function workerLoop(): Promise<void> {
+    while (cursor < pairs.length) {
+      const idx = cursor++;
+      const p = pairs[idx]!;
+      if (done.has(p.rel)) continue;
+      const trs = p.truth.roots ?? [];
+      const truthRoots = trs.map((r) => {
+        const brpAbs = r.brp ? join(TRUTH, r.brp) : null;
+        const hasBrp = Boolean(brpAbs && existsSync(brpAbs));
+        return {
+          name: r.name,
+          type: r.type,
+          sourceShapeMember: r.sourceShapeMember ?? null,
+          shapeSha256: r.shapeSha256 ?? null,
+          channel: r.channel,
+          inv: r.inv,
+          brp: hasBrp ? brpAbs : null,
+          ...(hasBrp ? {} : {
+            sourceGap: r.brpError || (r.brp ? 'source-brp-missing' : 'source-shape-member-missing'),
+          }),
+        };
+      });
+      const candByName = new Map<string, RunRootBrep>();
+      for (const cb of p.row.rootBrps ?? []) {
+        const abs = join(RUN, cb.file);
+        if (existsSync(abs)) candByName.set(cb.name, cb);
+      }
+      let fallbackUsed = false;
+      const candidateRoots: Record<string, unknown>[] = [];
+      const used = new Set<string>();
+      for (const tr of truthRoots) {
+        const cb = candByName.get(tr.name);
+        if (cb) {
+          used.add(tr.name);
+          candidateRoots.push({
+            name: tr.name,
+            brp: join(RUN, cb.file),
+            sha256: cb.sha256,
+            variable: cb.variable,
+          });
+          continue;
+        }
+        if (truthRoots.length === 1 && p.row.aggregateBrp && !fallbackUsed) {
+          const aggAbs = join(RUN, p.row.aggregateBrp.file);
+          if (existsSync(aggAbs)) {
+            fallbackUsed = true;
+            candidateRoots.push({
+              name: tr.name,
+              brp: aggAbs,
+              sha256: p.row.aggregateBrp.sha256,
+              variable: p.row.aggregateBrp.variable,
+              source: 'aggregate-fallback',
+            });
+          }
+        }
+      }
+      if (!fallbackUsed) {
+        for (const [name, cb] of candByName) {
+          if (used.has(name)) continue;
+          candidateRoots.push({
+            name,
+            brp: join(RUN, cb.file),
+            sha256: cb.sha256,
+            variable: cb.variable,
+          });
+        }
+      }
+      if (fallbackUsed) fallbacks++;
+      const inputPath = join(tmp, `input-${idx}.json`);
+      writeFileSync(inputPath, `${JSON.stringify({
+        contractVersion: 2,
+        file: p.rel,
+        kind: p.truth.kind,
+        channel: p.truth.kind ?? 'auto',
+        truthRoots,
+        candidateRoots,
+      })}\n`);
+      const rec = await judgeV2Input(inputPath);
+      rmSync(inputPath, { force: true });
+      const outRec: Record<string, unknown> = {
+        rel: p.rel,
+        ...rec,
+        ...(fallbackUsed ? { rootMatchBasis: 'aggregate-fallback' } : {}),
+        truthFreecadVersion: p.truth.freecadVersion,
+        truthPolicy: p.truth.rootPolicy,
+        truthDiagnostic: p.truth.diagnostic,
+      };
+      appendFileSync(OUT, `${JSON.stringify(outRec)}\n`);
+      const v = String(rec.verdict ?? 'UNKNOWN');
+      counts[v] = (counts[v] ?? 0) + 1;
+    }
+  }
+  try {
+    await Promise.all(Array.from({ length: JOBS }, () => workerLoop()));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  const summary = {
+    contractVersion: 2,
+    pairs: pairs.length,
+    noTruth: nNoTruth,
+    noRun: nNoRun,
+    noCandidateRoots: nNoRoots,
+    aggregateFallbacks: fallbacks,
+    verdicts: counts,
+  };
+  writeFileSync(join(resolve(OUT, '..'), 'parity-summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+  console.log(`parity-judge[v2]: ${JSON.stringify(summary)}`);
+}
+
+if (CONTRACT === '2') {
+  await runV2();
+} else {
 const pairs: { rel: string; truthStep: string; candStep: string; channel?: string }[] = [];
 let nNoTruth = 0, nNoRun = 0, nNoStep = 0;
 for (const row of runRows.slice(0, LIMIT === Infinity ? undefined : LIMIT)) {
@@ -335,3 +561,4 @@ const summary = {
 };
 writeFileSync(join(resolve(OUT, '..'), 'parity-summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
 console.log(`parity-judge: ${JSON.stringify(summary)}`);
+}

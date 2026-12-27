@@ -22,6 +22,11 @@ import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import {
+  exportCandidateRootBreps,
+  type AggregateBrepRow,
+  type RootBrepRow,
+} from './candidate-root-brep.ts';
 
 setSketchSolverInitFn(createNodePlanegcsSolver);
 
@@ -39,7 +44,13 @@ const stem = process.argv[3]!;
 const OUT_DIR = process.argv[4]!;
 const abs = /^[A-Za-z]:[\\/]/.test(arg) ? arg : corpusPath(arg);
 
-const row: Record<string, unknown> = { converted: false, ran: false, steps: [] };
+const row: Record<string, unknown> = {
+  converted: false,
+  ran: false,
+  steps: [],
+  rootBrps: [] as RootBrepRow[],
+  aggregateBrp: null as AggregateBrepRow | null,
+};
 try {
   const summary = await convertFcstdFile(abs);
   row.converted = summary.ok;
@@ -93,6 +104,16 @@ try {
         }
         row.ran = (row.steps as string[]).length > 0;
         if (!row.ran) row.runError = 'cliRun ok but wrote no STEP terminal';
+      }
+      // STEP 只用于 `--contract v1` 历史复现；v2 的裁决几何是逐根 BREP。
+      if (r.ok) {
+        try {
+          const breps = await exportCandidateRootBreps(scratch, entry, model.entry, OUT_DIR, stem);
+          row.rootBrps = breps.roots;
+          row.aggregateBrp = breps.aggregate;
+        } catch (e) {
+          row.rootBrepError = `THREW: ${String((e as Error)?.message ?? e)}`;
+        }
       }
     } catch (e) {
       row.runError = `THREW: ${String((e as Error)?.message ?? e)}`;

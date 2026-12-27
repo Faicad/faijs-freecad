@@ -38,8 +38,10 @@
 
 stdout 末行固定为 `__PARITY__<json>`。
 """
+import hashlib
 import json
 import os
+import re
 import sys
 
 
@@ -242,7 +244,364 @@ def load_step(path):
 SURFACE_CHANNELS = {"surface", "sketch2d", "annotation"}
 
 
+def _sha256_json(obj):
+    raw = json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _root_channel(root_entry, doc_channel, t_inv):
+    """逐根通道：根 manifest 显式声明优先；否则按根自身 solid 数选。"""
+    rc = root_entry.get("channel") if isinstance(root_entry, dict) else None
+    if rc in ("solid", "surface", "sketch2d", "annotation", "empty"):
+        return rc
+    if doc_channel in ("solid", "surface", "sketch2d", "annotation", "empty"):
+        return doc_channel
+    return "solid" if t_inv and t_inv.get("solids", 0) > 0 else "surface"
+
+
+def _parse_root_env(value):
+    """解析 FAIJS_TRUTH_ROOT_BRP / FAIJS_CAND_ROOT_BRP：JSON list 或逐行路径。"""
+    raw = (value or "").strip()
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            out = []
+            for i, item in enumerate(parsed):
+                if isinstance(item, str):
+                    out.append({"name": os.path.splitext(os.path.basename(item))[0], "brp": item})
+                elif isinstance(item, dict):
+                    item = dict(item)
+                    if "path" in item and "brp" not in item:
+                        item["brp"] = item.pop("path")
+                    if "name" not in item:
+                        item["name"] = os.path.splitext(os.path.basename(str(item.get("brp", i))))[0]
+                    out.append(item)
+            return out
+    except Exception:  # noqa: BLE001
+        pass
+    out = []
+    for i, line in enumerate(re.split(r"[\r\n]+", raw)):
+        s = line.strip()
+        if s:
+            out.append({"name": os.path.splitext(os.path.basename(s))[0], "brp": s})
+    return out
+
+
+def _read_v2_payload():
+    p = os.environ.get("FAIJS_V2_INPUT", "").strip()
+    if p:
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                return data
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": f"v2 input unreadable: {type(e).__name__}: {e}"}
+    t_env = os.environ.get("FAIJS_TRUTH_ROOT_BRP", "").strip()
+    c_env = os.environ.get("FAIJS_CAND_ROOT_BRP", "").strip()
+    if t_env or c_env:
+        return {
+            "contractVersion": 2,
+            "channel": os.environ.get("FAIJS_CHANNEL", "auto").strip() or "auto",
+            "truthRoots": _parse_root_env(t_env),
+            "candidateRoots": _parse_root_env(c_env),
+        }
+    return None
+
+
+def _compare_invariants_v2(t, c, channel_req, truth_shape=None, cand_shape=None):
+    """TruthContract v2 严格判据：无 witness 升级；仅记录 measurementAnomaly。"""
+    if channel_req in SURFACE_CHANNELS:
+        channel = channel_req
+    elif channel_req == "solid":
+        channel = "solid"
+    elif channel_req == "empty":
+        channel = "empty"
+    else:
+        channel = "solid" if t["solids"] > 0 else "surface"
+
+    if channel == "empty":
+        both_empty = t["solids"] == 0 and c["solids"] == 0 and \
+            all(t.get(k, 0) == 0 for k in ("shells", "faces", "wires", "edges", "vertices")) and \
+            all(c.get(k, 0) == 0 for k in ("shells", "faces", "wires", "edges", "vertices"))
+        return {
+            "ok": True, "channel": "empty",
+            "verdict": "MATCH" if both_empty else "MISMATCH",
+            "worst": 0.0 if both_empty else 1.0,
+            "bbox_source": "none",
+            "solids_equal": both_empty, "counts_equal": both_empty,
+            "truth": t, "candidate": c,
+            "delta": {"volume": 0.0, "area": 0.0, "size": [0.0, 0.0, 0.0], "center": [0.0, 0.0, 0.0]},
+        }
+
+    tb, cb = t["bbox"], c["bbox"]
+    if tb is None or cb is None:
+        # 一侧空几何：solid/surface 都按 MISMATCH；不伪造 bbox。
+        return {
+            "ok": True, "channel": channel, "verdict": "MISMATCH", "worst": 1.0,
+            "bbox_source": "none", "solids_equal": t["solids"] == c["solids"],
+            "counts_equal": False, "truth": t, "candidate": c,
+            "delta": {"volume": 1.0, "area": 1.0, "size": [0.0, 1.0, 1.0], "center": [0.0, 1.0, 1.0]},
+        }
+    tsize = [tb[3] - tb[0], tb[4] - tb[1], tb[5] - tb[2]]
+    csize = [cb[3] - cb[0], cb[4] - cb[1], cb[5] - cb[2]]
+    tcenter = [(tb[3] + tb[0]) / 2, (tb[4] + tb[1]) / 2, (tb[5] + tb[2]) / 2]
+    ccenter = [(cb[3] + cb[0]) / 2, (cb[4] + cb[1]) / 2, (cb[5] + cb[2]) / 2]
+    scale = max(max(tsize), 1e-9)
+    d_area = abs(t["area"] - c["area"]) / max(abs(t["area"]), 1e-9)
+    d_size = [abs(tsize[i] - csize[i]) / scale for i in range(3)]
+    d_center = [abs(tcenter[i] - ccenter[i]) / scale for i in range(3)]
+    counts = ["solids", "shells", "faces", "wires", "edges", "vertices"]
+    counts_equal = all(t[k] == c[k] for k in counts)
+    solids_equal = t["solids"] == c["solids"]
+    bbox_source = "optimalBoundingBox"
+    if channel == "solid":
+        tv = t["volume"] if t["volume"] is not None else 0.0
+        cv = c["volume"] if c["volume"] is not None else 0.0
+        d_vol = abs(tv - cv) / max(abs(tv), 1e-9)
+        worst = max(d_vol, d_area, *d_size, *d_center)
+        delta = {"volume": d_vol, "area": d_area, "size": d_size, "center": d_center}
+        match_ok = worst <= 1e-5 and solids_equal
+        near_ok = worst <= 1e-3 and solids_equal
+    else:
+        t_len = t["length"]
+        c_len = c["length"]
+        d_len = abs(t_len - c_len) / max(abs(t_len), abs(c_len), 1e-9)
+        worst = max(d_area, d_len, *d_size, *d_center)
+        delta = {
+            "volume": None, "area": d_area, "length": d_len,
+            "size": d_size, "center": d_center,
+            "counts": {k: [t[k], c[k]] for k in counts},
+        }
+        if channel == "sketch2d":
+            worst = max(d_len, *d_size, *d_center)
+            delta["area"] = d_area
+            match_ok = worst <= 1e-5
+            near_ok = worst <= 1e-3
+        else:
+            match_ok = worst <= 1e-5 and solids_equal and counts_equal
+            near_ok = worst <= 1e-3 and solids_equal
+
+    verdict = "MATCH" if match_ok else ("NEAR" if near_ok else "MISMATCH")
+    rec = {
+        "ok": True, "channel": channel, "verdict": verdict, "worst": worst,
+        "bbox_source": bbox_source, "solids_equal": solids_equal,
+        "counts_equal": counts_equal, "truth": t, "candidate": c, "delta": delta,
+    }
+
+    # 仅诊断：若 v1 的 witness 会把结果升级，记录 measurementAnomaly；v2 不升级。
+    if verdict != "MATCH":
+        anomalies = []
+        if channel == "solid" and solids_equal and t.get("vbbox") and c.get("vbbox"):
+            tvb, cvb = t["vbbox"], c["vbbox"]
+            vtsize = [tvb[3] - tvb[0], tvb[4] - tvb[1], tvb[5] - tvb[2]]
+            vcsize = [cvb[3] - cvb[0], cvb[4] - cvb[1], cvb[5] - cvb[2]]
+            vtcenter = [(tvb[3] + tvb[0]) / 2, (tvb[4] + tvb[1]) / 2, (tvb[5] + tvb[2]) / 2]
+            vccenter = [(cvb[3] + cvb[0]) / 2, (cvb[4] + cvb[1]) / 2, (cvb[5] + cvb[2]) / 2]
+            vscale = max(max(vtsize), 1e-9)
+            vw = max(
+                delta["volume"], delta["area"],
+                *[abs(vtsize[i] - vcsize[i]) / vscale for i in range(3)],
+                *[abs(vtcenter[i] - vccenter[i]) / vscale for i in range(3)],
+            )
+            if vw <= 1e-5:
+                anomalies.append({"kind": "vertexBBox", "worst": vw})
+        if channel == "solid" and solids_equal and t["faces"] == c["faces"] and t["faces"] > 0 \
+                and truth_shape is not None and cand_shape is not None \
+                and t["vertices"] <= 400 and c["vertices"] <= 400 \
+                and max(delta["size"]) <= 1e-5 and max(delta["center"]) <= 1e-5 \
+                and delta["area"] <= 1e-5 and delta["volume"] <= 1e-4:
+            anomalies.append({"kind": "geomIdentityCandidate", "note": "v2 keeps strict verdict"})
+        if anomalies:
+            rec["measurementAnomaly"] = anomalies
+    return rec
+
+
+def _load_root_shape(entry):
+    path = entry.get("brp") or entry.get("path")
+    if not path:
+        return None, "missing-brp-path"
+    sh = load_step(str(path))
+    if sh is None:
+        return None, f"unreadable-brp: {path}"
+    return sh, None
+
+
+def _run_v2(payload):
+    if payload.get("ok") is False:
+        return {"ok": False, "contractVersion": 2, "judgeVersion": "v2", "error": payload.get("error", "bad input")}
+    truth_roots = payload.get("truthRoots") or payload.get("truth_roots") or []
+    cand_roots = payload.get("candidateRoots") or payload.get("candidate_roots") or []
+    doc_channel = payload.get("channel") or payload.get("kind") or "auto"
+    kind = payload.get("kind")
+    if doc_channel == "auto" and kind:
+        doc_channel = kind
+
+    t_by_name = {str(r.get("name", f"root{i}")): r for i, r in enumerate(truth_roots)}
+    c_by_name = {str(r.get("name", f"root{i}")): r for i, r in enumerate(cand_roots)}
+    names = sorted(set(t_by_name) | set(c_by_name))
+    root_results = []
+    worst_all = 0.0
+    any_near = False
+    any_mismatch = False
+    any_source_gap = False
+    any_match = False
+
+    for name in names:
+        te = t_by_name.get(name)
+        ce = c_by_name.get(name)
+        if te is None:
+            root_results.append({
+                "name": name, "verdict": "MISMATCH", "reason": "extra-candidate-root",
+                "type": ce.get("type") if ce else None,
+            })
+            any_mismatch = True
+            worst_all = max(worst_all, 1.0)
+            continue
+        if ce is None:
+            root_results.append({
+                "name": name, "verdict": "MISMATCH", "reason": "missing-candidate-root",
+                "type": te.get("type"),
+            })
+            any_mismatch = True
+            worst_all = max(worst_all, 1.0)
+            continue
+
+        # 类型必须一致（候选未提供 type 时跳过，但报告 root-type-unchecked）。
+        t_type = te.get("type")
+        c_type = ce.get("type")
+        type_equal = (c_type is None or t_type is None or c_type == t_type)
+
+        t_shape, t_err = _load_root_shape(te)
+        if t_shape is None:
+            # 源档自身无可读几何：唯一合法非 MATCH 类别 source-gap。
+            root_results.append({
+                "name": name, "type": t_type,
+                "verdict": "SOURCE-GAP", "reason": te.get("sourceGap") or t_err,
+                "truth": te.get("inv"),
+            })
+            any_source_gap = True
+            continue
+        t_inv = shape_invariants(t_shape)
+        channel = _root_channel(te, doc_channel, t_inv)
+
+        # 纯 L3′ 根字节恒等：候选引用同一 source member + 同 sha256，直接 MATCH。
+        t_sha = te.get("shapeSha256")
+        c_byte_sha = ce.get("sourceBrpSha256") or ce.get("sha256")
+        byte_exact = bool(
+            ce.get("byteExact") or (
+                t_sha and c_byte_sha and t_sha == c_byte_sha
+                and (not ce.get("sourceShapeMember") or ce.get("sourceShapeMember") == te.get("sourceShapeMember"))
+            )
+        )
+        if byte_exact:
+            root_results.append({
+                "name": name, "type": t_type, "channel": channel,
+                "verdict": "MATCH", "worst": 0.0,
+                "basis": "byte-identical",
+                "typeEqual": type_equal,
+                "truth": t_inv,
+                "candidate": t_inv,
+                "delta": {"volume": 0.0, "area": 0.0, "size": [0, 0, 0], "center": [0, 0, 0]},
+            })
+            any_match = True
+            continue
+
+        c_shape, c_err = _load_root_shape(ce)
+        if c_shape is None:
+            root_results.append({
+                "name": name, "type": t_type, "channel": channel,
+                "verdict": "MISMATCH", "worst": 1.0,
+                "reason": c_err, "typeEqual": type_equal, "truth": t_inv,
+                "candidate": empty_invariants(),
+                "delta": {"volume": 1.0, "area": 1.0, "size": [0, 1, 1], "center": [0, 1, 1]},
+            })
+            any_mismatch = True
+            worst_all = max(worst_all, 1.0)
+            continue
+
+        c_inv = shape_invariants(c_shape)
+        rec = _compare_invariants_v2(t_inv, c_inv, channel, truth_shape=t_shape, cand_shape=c_shape)
+        rec["name"] = name
+        rec["type"] = t_type
+        rec["typeEqual"] = type_equal
+        root_results.append(rec)
+        worst_all = max(worst_all, float(rec.get("worst", 0.0)))
+        if not type_equal:
+            rec["verdict"] = "MISMATCH"
+            rec["reason"] = "root-type-mismatch"
+            any_mismatch = True
+        elif rec.get("verdict") == "MATCH":
+            any_match = True
+        elif rec.get("verdict") == "NEAR":
+            any_near = True
+        else:
+            any_mismatch = True
+
+    root_set_equal = set(t_by_name) == set(c_by_name)
+    if not root_set_equal:
+        any_mismatch = True
+    if any_mismatch:
+        overall = "MISMATCH"
+    elif any_near:
+        overall = "NEAR"
+    elif any_source_gap and not any_match:
+        overall = "SOURCE-GAP"
+    elif not names:
+        # 空文档 / annotation-only（双方都无几何根）：按 empty 通道 MATCH；
+        # 其他类别若双方都没有根却声称有几何，则不能算通过。
+        overall = "MATCH" if (kind in (None, "empty", "annotation")) else "MISMATCH"
+    else:
+        overall = "MATCH"
+
+    truth_digest = _sha256_json([
+        {
+            "name": r.get("name"), "type": r.get("type"),
+            "sourceShapeMember": r.get("sourceShapeMember"),
+            "shapeSha256": r.get("shapeSha256"),
+            "inv": r.get("inv"),
+        }
+        for r in sorted(truth_roots, key=lambda x: str(x.get("name", "")))
+    ])
+    cand_digest = _sha256_json([
+        {
+            "name": r.get("name"), "type": r.get("type"),
+            "sourceShapeMember": r.get("sourceShapeMember"),
+            "sha256": r.get("sha256"),
+            "inv": r.get("inv"),
+        }
+        for r in sorted(cand_roots, key=lambda x: str(x.get("name", "")))
+    ])
+    return {
+        "ok": True,
+        "contractVersion": 2,
+        "judgeVersion": "v2",
+        "file": payload.get("file"),
+        "kind": kind,
+        "channel": doc_channel,
+        "verdict": overall,
+        "worst": worst_all,
+        "rootSetEqual": root_set_equal,
+        "rootDiff": {
+            "missingCandidateRoots": sorted(set(t_by_name) - set(c_by_name)),
+            "extraCandidateRoots": sorted(set(c_by_name) - set(t_by_name)),
+        },
+        "roots": root_results,
+        "truthDigest": truth_digest,
+        "candidateDigest": cand_digest,
+    }
+
+
 def main():
+    # v2 优先：由驱动通过 FAIJS_V2_INPUT 或 TRUTH_ROOT_BRP/CAND_ROOT_BRP 传入；
+    # 没有 v2 输入时保留 v1 单对 STEP/BREP 兼容路径（--contract v1 历史复现）。
+    v2_payload = _read_v2_payload()
+    if v2_payload is not None:
+        rec = _run_v2(v2_payload)
+        log("__PARITY__" + json.dumps(rec, ensure_ascii=False))
+        return 0 if rec.get("ok") else 1
     # 真值优先用 BREP（OCCT 原生格式，roundtrip 逐位一致）；FAIJS_TRUTH_STEP
     # 是默认口径。见 fcstd-truth-worker.py 的 FAIJS_TRUTH_BRP_OUT 注释：FreeCAD
     # 的 exportStep 对含 B-spline/挤出面的实体不是恒等变换，会把正确转换器判负。
