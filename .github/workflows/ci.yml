@@ -95,13 +95,14 @@ jobs:
 
       # Run the suite under the same hard external watchdog as ci.ps1, with
       # stderr zero tolerance (a failing native call leaks "stderr |" lines).
-      # Budget 600s: healthy full-suite runs finish in ~180-240s on these runners,
-      # so the old 300s default killed progressing runs (single heavy files such
-      # as draft-analytic-e2e take >150s). Still a hang guard, just with headroom.
+      # Budget 1800s: the suite has grown to ~620s wall on these runners
+      # (74 files / 838 tests; single heavy files such as draft-analytic-e2e and
+      # p2-3-single-file take >150s), so 600s killed a run that had already
+      # completed all tests (618.18s). Still a hang guard, with real headroom.
       - name: Test (hard watchdog + stderr zero tolerance)
         run: |
           set -o pipefail
-          node scripts/run-tests-with-watchdog.mjs --budget-ms "${FAIJS_TEST_BUDGET_MS:-600000}" -- npm run test 2>&1 | tee vitest-ci.log
+          node scripts/run-tests-with-watchdog.mjs --budget-ms "${FAIJS_TEST_BUDGET_MS:-1800000}" -- npm run test 2>&1 | tee vitest-ci.log
           rc=$?
           # Zero stderr tolerance: any test writing "stderr |" lines fails CI.
           if grep -E '^stderr \|' vitest-ci.log; then
