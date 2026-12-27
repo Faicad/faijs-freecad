@@ -3,7 +3,7 @@ import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { asPartName } from '@faicad/faijs/identity';
-import { certifyEmission, GATE_VERSION, GATE_TOLERANCE } from './equivalence-gate';
+import { certifyEmission, certifyGeneratedProduct, executeGeneratedProduct, GATE_VERSION, GATE_TOLERANCE } from './equivalence-gate';
 
 async function brepTextOf(source: string, varName = 'part0'): Promise<string> {
   await initOcctWasm();
@@ -80,5 +80,44 @@ describe('P3 equivalence gate (conversion-time, same occt-wasm kernel)', () => {
     expect(cert.ok).toBe(true);
     expect(cert.sensitive.crossKernelSensitive).toBe(false);
     expect(cert.truth?.volume).toBeCloseTo(Math.PI * 16 * 12, 6);
+  });
+
+  it('certifyGeneratedProduct certifies root outputs of a generated product (pass + fail)', async () => {
+    const source = await brepTextOf('let part0 = cad.box(10, 20, 30);');
+    const pass = await certifyGeneratedProduct({
+      mainSource: 'let part0 = cad.box(10, 20, 30);',
+      modules: [],
+      sources: [{ name: 'Box', variable: 'part0', sourceBrepText: source }],
+    });
+    expect(pass.runtimeError).toBeUndefined();
+    expect(pass.results[0]?.certificate?.ok).toBe(true);
+    expect(pass.results[0]?.certificate?.channel).toBe('solid');
+
+    const wrongSource = await brepTextOf('let part0 = cad.box(11, 20, 30);');
+    const fail = await certifyGeneratedProduct({
+      mainSource: 'let part0 = cad.box(10, 20, 30);',
+      modules: [],
+      sources: [{ name: 'Box', variable: 'part0', sourceBrepText: wrongSource }],
+    });
+    expect(fail.results[0]?.certificate?.ok).toBe(false);
+    expect(fail.results[0]?.certificate?.reason).toContain('solid-delta-exceeds-tolerance');
+  });
+
+  it('virtual project loader resolves imported modules and virtual assets', async () => {
+    const source = await brepTextOf('let part0 = cad.box(5, 6, 7);');
+    const exec = await executeGeneratedProduct({
+      mainSource: "import { bodyShape } from './Body.faijs';\nlet part0 = bodyShape;",
+      modules: [{ path: 'model/Body.faijs', code: 'let bodyShape = cad.box(5, 6, 7);' }],
+    });
+    expect(exec.failed).toBeUndefined();
+    expect(exec.outputs?.has(asPartName('part0'))).toBe(true);
+
+    const viaAsset = await certifyGeneratedProduct({
+      mainSource: "let part0 = cad.import_brep({ asset: 'PartShape' });",
+      modules: [],
+      assets: { 'assets/PartShape.brp': new TextEncoder().encode(source) },
+      sources: [{ name: 'Box', variable: 'part0', sourceBrepText: source }],
+    });
+    expect(viaAsset.results[0]?.certificate?.ok).toBe(true);
   });
 });

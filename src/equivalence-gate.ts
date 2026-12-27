@@ -15,6 +15,8 @@ import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { asPartName } from '@faicad/faijs/identity';
+import { createNodePorts } from '@faicad/faijs/node';
+import { brepOf } from '@faicad/faijs/shape';
 import type { BrepEngineApi, BrepHandle } from '@faicad/faijs/brep/engine/primitives';
 
 type SubShapeKind = 'solid' | 'shell' | 'face' | 'wire' | 'edge' | 'vertex';
@@ -233,7 +235,246 @@ export async function certifyEmission(input: CertifyEmissionInput): Promise<Equi
   const kernel = candEntry.kernel as unknown as BrepEngineApi;
   const srcHandle = srcEntry.solid as unknown as BrepHandle;
   const candHandle = candEntry.solid as unknown as BrepHandle;
+  return evaluateHandlePair({
+    kernel,
+    srcHandle,
+    candHandle,
+    sourceBrepSha256,
+    tolerance,
+    channel: input.channel,
+    rejectCrossKernelSensitive: input.rejectCrossKernelSensitive,
+    translatorVersion: input.translatorVersion,
+  });
+}
 
+export type VirtualAssets =
+  | ReadonlyMap<string, Uint8Array>
+  | Readonly<Record<string, Uint8Array>>;
+
+export interface ExecuteGeneratedProductInput {
+  mainSource: string;
+  /** Extra modules keyed by POSIX project-relative path (e.g. `model/Body.faijs`). */
+  modules: readonly { path: string; code: string }[];
+  assets?: VirtualAssets;
+  entryKey?: string;
+}
+
+export interface GeneratedProductExecution {
+  failed?: string;
+  outputs?: Map<string, unknown>;
+}
+
+function assetBytes(assets: VirtualAssets | undefined, key: string): Uint8Array | undefined {
+  if (!assets) return undefined;
+  const get = (k: string): Uint8Array | undefined =>
+    assets instanceof Map ? assets.get(k) : (assets as Readonly<Record<string, Uint8Array>>)[k];
+  const candidates = [
+    key,
+    `assets/${key}`,
+    `${key}.brp`,
+    `assets/${key}.brp`,
+    key.replace(/^assets\//, ''),
+    key.split('/').pop() ?? key,
+  ];
+  for (const k of candidates) {
+    const v = get(k);
+    if (v !== undefined) return v;
+  }
+  // match an entry whose basename equals the requested key
+  const wanted = new Set(candidates);
+  const entries: [string, Uint8Array][] = assets instanceof Map
+    ? [...assets.entries()]
+    : Object.entries(assets as Record<string, Uint8Array>);
+  for (const [k, v] of entries) {
+    if (wanted.has(k) || wanted.has(k.split('/').pop() ?? k)) return v;
+  }
+  return undefined;
+}
+
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
+/**
+ * Execute a generated faijs product (main + modules + in-memory assets) on the
+ * published faijs/occt-wasm runtime. Used by the conversion-time root gate.
+ */
+export async function executeGeneratedProduct(
+  input: ExecuteGeneratedProductInput,
+): Promise<GeneratedProductExecution> {
+  try {
+    await initOcctWasm();
+  } catch (e) {
+    return { failed: `kernel-init-failed:${String((e as Error)?.message ?? e)}` };
+  }
+  const entryKey = input.entryKey ?? 'model/main.faijs';
+  const files = new Map<string, string>();
+  files.set(entryKey, input.mainSource);
+  for (const m of input.modules) files.set(m.path.replace(/^\.\//, ''), m.code);
+  const basePorts = createNodePorts();
+  const ports = {
+    ...basePorts,
+    assets: {
+      resolveByKey: async (key: string) => {
+        const bytes = assetBytes(input.assets, key);
+        if (bytes === undefined) throw new Error(`gate virtual asset not found: ${key}`);
+        return { bytes: toArrayBuffer(bytes) };
+      },
+      resolveFile: async () => { throw new Error('gate virtual asset resolver: resolveFile unavailable'); },
+      resolveUrl: async () => { throw new Error('gate virtual asset resolver: resolveUrl unavailable'); },
+    },
+    projectLoader: {
+      listModules: () => [...files.keys()],
+      readSource: async (key: string) => {
+        const code = files.get(key);
+        if (code === undefined) throw new Error(`gate virtual module not found: ${key}`);
+        return code;
+      },
+    },
+  } as unknown as HostPorts;
+  try {
+    const res = await createRuntime(ports).execute(input.mainSource, { entryKey } as never);
+    if (res.failedAt) {
+      return { failed: `runtime-execution-failed:${res.failedAt.callee}: ${res.failedAt.message}` };
+    }
+    return { outputs: res.outputs as Map<string, unknown> };
+  } catch (e) {
+    return { failed: `runtime-execution-failed:${String((e as Error)?.message ?? e)}` };
+  }
+}
+
+export interface GeneratedProductGateSource {
+  /** Source object name (diagnostic only). */
+  name: string;
+  /** Runtime output variable name in the generated product. */
+  variable: string;
+  sourceBrepText: string;
+  channel?: GateChannel;
+}
+
+export interface GeneratedProductGateResult {
+  name: string;
+  variable: string;
+  certificate?: EquivalenceCertificate;
+  error?: string;
+}
+
+export interface CertifyGeneratedProductInput extends ExecuteGeneratedProductInput {
+  sources: readonly GeneratedProductGateSource[];
+  tolerance?: number;
+  rejectCrossKernelSensitive?: boolean;
+  translatorVersion?: string;
+}
+
+/**
+ * Execute the generated product once and produce one equivalence certificate per
+ * requested root output against its source `.brp` text, all on the same
+ * occt-wasm kernel.
+ */
+export async function certifyGeneratedProduct(
+  input: CertifyGeneratedProductInput,
+): Promise<{ runtimeError?: string; results: GeneratedProductGateResult[] }> {
+  const exec = await executeGeneratedProduct(input);
+  if (exec.failed || !exec.outputs) {
+    const runtimeError = exec.failed ?? 'runtime-no-outputs';
+    return {
+      runtimeError,
+      results: input.sources.map((s) => ({ name: s.name, variable: s.variable, error: runtimeError })),
+    };
+  }
+  const tolerance = input.tolerance ?? GATE_TOLERANCE;
+  let kernel: BrepEngineApi;
+  try {
+    kernel = (await initOcctWasm()) as unknown as BrepEngineApi;
+  } catch (e) {
+    const runtimeError = `kernel-init-failed:${String((e as Error)?.message ?? e)}`;
+    return {
+      runtimeError,
+      results: input.sources.map((s) => ({ name: s.name, variable: s.variable, error: runtimeError })),
+    };
+  }
+  const results: GeneratedProductGateResult[] = [];
+  for (const s of input.sources) {
+    const sourceBrepSha256 = sha256(s.sourceBrepText ?? '');
+    const base = {
+      sourceBrepSha256,
+      channel: s.channel ?? 'solid',
+      tolerance,
+      translatorVersion: input.translatorVersion,
+    };
+    const shape = exec.outputs.get(asPartName(s.variable));
+    if (!shape) {
+      results.push({
+        name: s.name,
+        variable: s.variable,
+        certificate: failCertificate(base, `no-output:${s.variable}`),
+        error: `no-output:${s.variable}`,
+      });
+      continue;
+    }
+    const candHandle = brepOf(shape as never) as unknown as BrepHandle | undefined;
+    if (!candHandle) {
+      results.push({
+        name: s.name,
+        variable: s.variable,
+        certificate: failCertificate(base, `candidate-no-brep-handle:${s.variable}`),
+        error: `candidate-no-brep-handle:${s.variable}`,
+      });
+      continue;
+    }
+    let srcHandle: BrepHandle;
+    try {
+      const fromBrep = (kernel as unknown as { fromBREP(data: string): BrepHandle }).fromBREP;
+      if (typeof fromBrep !== 'function') throw new Error('kernel.fromBREP unavailable');
+      srcHandle = fromBrep.call(kernel, s.sourceBrepText);
+    } catch (e) {
+      results.push({
+        name: s.name,
+        variable: s.variable,
+        certificate: failCertificate(base, `source-import-failed:${String((e as Error)?.message ?? e)}`),
+        error: 'source-import-failed',
+      });
+      continue;
+    }
+    try {
+      const certificate = evaluateHandlePair({
+        kernel,
+        srcHandle,
+        candHandle,
+        sourceBrepSha256,
+        tolerance,
+        channel: s.channel,
+        rejectCrossKernelSensitive: input.rejectCrossKernelSensitive,
+        translatorVersion: input.translatorVersion,
+      });
+      results.push({ name: s.name, variable: s.variable, certificate });
+    } finally {
+      try { kernel.release(srcHandle); } catch { /* 源句柄释放失败不影响证书 */ }
+    }
+  }
+  return { results };
+}
+
+interface HandlePairGateInput {
+  kernel: BrepEngineApi;
+  srcHandle: BrepHandle;
+  candHandle: BrepHandle;
+  sourceBrepSha256: string;
+  tolerance: number;
+  channel?: GateChannel;
+  rejectCrossKernelSensitive?: boolean;
+  translatorVersion?: string;
+}
+
+/** Core same-kernel comparison of two BREP handles (source vs candidate). */
+export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCertificate {
+  const { kernel, srcHandle, candHandle, tolerance } = input;
+  const base = {
+    sourceBrepSha256: input.sourceBrepSha256,
+    channel: input.channel ?? 'solid' as GateChannel,
+    tolerance,
+    translatorVersion: input.translatorVersion,
+  };
   let truth: GateMeasurement;
   let candidate: GateMeasurement;
   try {

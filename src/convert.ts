@@ -46,7 +46,7 @@ import { fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs/sketch';
 import type { SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 import { isDraft2DObject, extractDraftDrawing } from './draft-draw.js';
 import type { DraftDrawing } from './draft-draw.js';
-import { generateModel } from './codegen.js';
+import { generateModel, type GenResult } from './codegen.js';
 import { analyzePartFeatureBrp, type AnalyticKernel, type PartFeatureRebuild, type StackedChamferPrismRebuild, type TurnedNutRebuild, type StepUnionRebuild } from './rebuild/brep-analytic.js';
 import { rehearseStackedChamferPrism, rehearseTurnedNut, rehearseStepUnion } from './rebuild/emit-rehearsal.js';
 import { collectLeafParams, sketchConstraintCandidate } from './params.js';
@@ -60,7 +60,8 @@ import { effectivePlacement } from './attachment.js';
 import { buildFaiZip } from './build-fai-zip.js';
 import { annotateParametricLevels, checkParametricPurity } from './parametric-purity.js';
 import { brepAssetLooksLoadable, brepAssetHasSolid, makeProvenance, L3_PRIME_LEVEL } from './l3-prime.js';
-import type { EquivalenceCertificate } from './equivalence-gate.js';
+import { certifyGeneratedProduct, type EquivalenceCertificate } from './equivalence-gate.js';
+import { resolveDocumentRoots } from './doc-roots.js';
 import { isOk } from '@faicad/faijs/api/result';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { writeZipEntries } from '@faicad/faijs/io';
@@ -984,7 +985,10 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     }
   }
 
-  let gen;
+  let gen: GenResult;
+  // P3 root-level gate state (visible after the codegen try block for mapping).
+  const rootGateCerts = new Map<string, EquivalenceCertificate>();
+  const rootGateFailures = new Map<string, EquivalenceCertificate>();
   try {
     // Pre-placed assets: skip cad.place ONLY when the .brp's embedded location
     // EQUALS the Document Placement (Section: embedded z=1500 == doc (0,0,1500)
@@ -1075,7 +1079,11 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       const nSolids = countSolidsInBrep(memberText(unpacked.value, shapeFile));
       if (nSolids === 1) singleSolidBodyNames.add(obj.name);
     }
-    gen = generateModel(
+    const baseFrozen = frozenCallOverridesFor(baseName, (m) => unpacked.value.members.has(m));
+    const rootOverrides = new Map<string, { asset: string; source: string; reason?: string }>(
+      baseFrozen ? [...baseFrozen.entries()].map(([k, v]) => [k, { ...v }]) : [],
+    );
+    const runGenerate = (): GenResult => generateModel(
       doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
       brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,
 mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjects, solidlessShapeAssets, negativeSolidAssets, emptyShapeAssets,
@@ -1086,8 +1094,71 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       nullShapeFiles,
       multiSolidShapeAssets,
       singleSolidBodyNames,
-      frozenCallOverridesFor(baseName, (m) => unpacked.value.members.has(m)),
+      rootOverrides.size > 0 ? rootOverrides : undefined,
     );
+    gen = runGenerate();
+
+    // P3 root-level gate (conversion-time, published faijs/occt-wasm runtime):
+    // execute the generated product once, certify every solid root with a saved
+    // `.brp` against it, and statically rewrite failing roots to L3′ imports,
+    // then regenerate. No FreeCAD call, no runtime try/catch in the product.
+    try {
+      const docRoots = resolveDocumentRoots(doc.value, nullShapeFiles).roots;
+      for (let pass = 0; pass < 4; pass++) {
+        const rootVarMap = generatedRootVariableMap(gen.code);
+        const gateSources: { name: string; variable: string; sourceBrepText: string; object: (typeof doc.value.objects)[number]; shapeFile: string }[] = [];
+        for (const name of docRoots) {
+          const obj = doc.value.objects.find((o) => o.name === name);
+          if (!obj) continue;
+          const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file'];
+          if (!shapeFile) continue;
+          const bytes = unpacked.value.members.get(shapeFile);
+          if (!bytes || !brepAssetLooksLoadable(bytes) || !brepAssetHasSolid(bytes)) continue;
+          const variable = rootVarMap.get(name);
+          if (!variable) continue;
+          const overrideOut = gateOverrideOut(obj, variable, gen);
+          if (!overrideOut || rootOverrides.has(overrideOut)) continue; // already frozen
+          const text = memberText(unpacked.value, shapeFile);
+          if (!text) continue;
+          gateSources.push({ name, variable, sourceBrepText: text, object: obj, shapeFile });
+        }
+        if (gateSources.length === 0) break;
+        const gate = await certifyGeneratedProduct({
+          mainSource: gen.code,
+          modules: gen.files.map((f) => ({ path: f.path, code: f.code })),
+          assets: unpacked.value.members,
+          sources: gateSources.map((s) => ({
+            name: s.name, variable: s.variable, sourceBrepText: s.sourceBrepText, channel: 'solid' as const,
+          })),
+          tolerance: undefined,
+        });
+        if (gate.runtimeError) break; // product execution itself failed: leave existing static verdicts
+        let changed = false;
+        for (const r of gate.results) {
+          const src = gateSources.find((s) => s.name === r.name);
+          if (!src || !r.certificate) continue;
+          if (r.certificate.ok) {
+            rootGateCerts.set(src.name, r.certificate);
+            rootGateFailures.delete(src.name);
+            continue;
+          }
+          if (r.error) continue; // output mapping / handle absent: not a geometry verdict
+          rootGateFailures.set(src.name, r.certificate);
+          rootGateCerts.delete(src.name);
+          const overrideOut = gateOverrideOut(src.object, src.variable, gen);
+          const asset = src.shapeFile.replace(/\.brp$/, '');
+          if (overrideOut && !rootOverrides.has(overrideOut)) {
+            rootOverrides.set(overrideOut, {
+              asset, source: src.name,
+              reason: `equivalence-gate:${r.certificate.reason ?? 'failed'}`,
+            });
+            changed = true;
+          }
+        }
+        if (!changed) break;
+        gen = runGenerate();
+      }
+    } catch { /* gate infrastructure error must not break static conversion */ }
   } catch (e) {
     return fail(`codegen failed: ${(e as Error).message}`);
   }
@@ -1212,30 +1283,35 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
   // Passing L2 chains keep parametricLevel (native/rebuilt) and gain
   // `equivalence`; gate-failed chains were statically rewritten to L3′ above,
   // so their provenance records the gate outcome and metrics.
-  for (const [name, cert] of gateCertificates) {
+  const attachGateCertificate = (name: string, cert: EquivalenceCertificate): void => {
     const entry = mapping.objects.find((e) => e.name === name);
-    if (!entry) continue;
+    if (!entry) return;
     if (cert.ok) {
-      entry.equivalence = cert;
-    } else if (entry.provenance) {
-      entry.provenance.gateOutcome = cert.reason?.startsWith('cross-kernel-sensitive')
-        ? 'cross-kernel-sensitive'
-        : 'gate-fail';
-      const maxOf = (v: number[] | null | undefined): number | null =>
-        v && v.length > 0 ? Math.max(...v.map((x) => Math.abs(x))) : null;
-      entry.provenance.gateMetrics = {
-        reason: cert.reason,
-        dVol: cert.delta?.volume ?? null,
-        dArea: cert.delta?.area,
-        dBBox: maxOf(cert.delta?.size),
-        dCOM: maxOf(cert.delta?.center),
-        solidsEqual: cert.truth !== null && cert.candidate !== null
-          && cert.truth.counts.solids === cert.candidate.counts.solids,
-        topologyEqual: cert.topologyEqual,
-        crossKernelSensitive: cert.sensitive.crossKernelSensitive,
-      };
+      // only parametric objects carry `equivalence`; L3′ provenance is final
+      if (entry.parametricLevel !== L3_PRIME_LEVEL) entry.equivalence = cert;
+      return;
     }
-  }
+    if (!entry.provenance) return;
+    entry.provenance.gateOutcome = cert.reason?.startsWith('cross-kernel-sensitive')
+      ? 'cross-kernel-sensitive'
+      : 'gate-fail';
+    const maxOf = (v: number[] | null | undefined): number | null =>
+      v && v.length > 0 ? Math.max(...v.map((x) => Math.abs(x))) : null;
+    entry.provenance.gateMetrics = {
+      reason: cert.reason,
+      dVol: cert.delta?.volume ?? null,
+      dArea: cert.delta?.area,
+      dBBox: maxOf(cert.delta?.size),
+      dCOM: maxOf(cert.delta?.center),
+      solidsEqual: cert.truth !== null && cert.candidate !== null
+        && cert.truth.counts.solids === cert.candidate.counts.solids,
+      topologyEqual: cert.topologyEqual,
+      crossKernelSensitive: cert.sensitive.crossKernelSensitive,
+    };
+  };
+  for (const [name, cert] of gateCertificates) attachGateCertificate(name, cert);
+  for (const [name, cert] of rootGateCerts) attachGateCertificate(name, cert);
+  for (const [name, cert] of rootGateFailures) attachGateCertificate(name, cert);
 
   const purityViolations = checkParametricPurity({
     calls: gen.calls,
@@ -1316,4 +1392,45 @@ export { isWhitelisted } from './feature-translate.js';
  */
 export function isWorldFrameShapeObject(type: string): boolean {
   return type === 'App::GeometryPython';
+}
+
+/** root object name → runtime variable in generated main source (P3 root gate). */
+function generatedRootVariableMap(mainSource: string): Map<string, string> {
+  const available = new Set<string>();
+  for (const m of mainSource.matchAll(/^let\s+(\w+)\s*=/gm)) available.add(m[1]!);
+  for (const m of mainSource.matchAll(/^import\s*\{([^}]+)\}\s*from\s*['"]/gm)) {
+    for (const s of m[1]!.split(',').map((x) => x.trim()).filter(Boolean)) {
+      available.add(s.split(/\s+as\s+/).pop()!.trim());
+    }
+  }
+  const out = new Map<string, string>();
+  const impRe = /^import\s*\{([^}]+)\}\s*from\s*['"]\.\/([^'"]+)\.faijs['"]/gm;
+  for (let m = impRe.exec(mainSource); m; m = impRe.exec(mainSource)) {
+    const moduleName = m[2]!.replace(/^.*\//, '');
+    const symbols = m[1]!.split(',').map((s) => s.trim()).filter(Boolean);
+    const picked = symbols
+      .map((s) => s.split(/\s+as\s+/).pop()!.trim())
+      .find((s) => available.has(s));
+    if (picked && !out.has(moduleName)) out.set(moduleName, picked);
+  }
+  const lineRe = /^let\s+(\w+)\s*=.*?;\s*\/\/\s*s\d+\s+(.+)$/gm;
+  for (let m = lineRe.exec(mainSource); m; m = lineRe.exec(mainSource)) {
+    const variable = m[1]!;
+    const source = m[2]!.trim().split(/\s+/)[0]!;
+    if (available.has(variable) && !out.has(source)) out.set(source, variable);
+  }
+  return out;
+}
+
+/** codegen override key (`call.out`) for a root that needs static L3′ fallback. */
+function gateOverrideOut(
+  obj: { name: string; type: string },
+  runtimeVariable: string,
+  gen: GenResult,
+): string | undefined {
+  if (obj.type === 'PartDesign::Body') {
+    if (!gen.files.some((f) => f.body === obj.name)) return undefined;
+    return gen.files.length === 1 ? 'assembly' : `${obj.name}_out`;
+  }
+  return runtimeVariable;
 }
