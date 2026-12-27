@@ -61,7 +61,6 @@ import { buildFaiZip } from './build-fai-zip.js';
 import { annotateParametricLevels, checkParametricPurity } from './parametric-purity.js';
 import { brepAssetLooksLoadable, brepAssetHasSolid, makeProvenance, L3_PRIME_LEVEL } from './l3-prime.js';
 import { certifyGeneratedProduct, type EquivalenceCertificate } from './equivalence-gate.js';
-import { resolveDocumentRoots } from './doc-roots.js';
 import { isOk } from '@faicad/faijs/api/result';
 import { readZipEntries } from '@faicad/faijs/io/zip';
 import { writeZipEntries } from '@faicad/faijs/io';
@@ -1108,18 +1107,20 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
     // `.brp` against it, and statically rewrite failing roots to L3′ imports,
     // then regenerate. No FreeCAD call, no runtime try/catch in the product.
     try {
-      const docRoots = resolveDocumentRoots(doc.value, nullShapeFiles).roots;
+      // Object-level gate over every shape-bearing solid object (covers group/
+      // multi-root documents where resolveDocumentRoots leaves only containers
+      // without a `.brp`, e.g. library2/085 Rustic hinge).
+      const byName = new Map(gen.objects.map((o) => [o.name, o]));
       for (let pass = 0; pass < 4; pass++) {
         const rootVarMap = generatedRootVariableMap(gen.code);
         const gateSources: { name: string; variable: string; sourceBrepText: string; object: (typeof doc.value.objects)[number]; shapeFile: string }[] = [];
-        for (const name of docRoots) {
-          const obj = doc.value.objects.find((o) => o.name === name);
-          if (!obj) continue;
+        for (const obj of doc.value.objects) {
+          const name = obj.name;
           const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file'];
           if (!shapeFile) continue;
           const bytes = unpacked.value.members.get(shapeFile);
           if (!bytes || !brepAssetLooksLoadable(bytes) || !brepAssetHasSolid(bytes)) continue;
-          const variable = rootVarMap.get(name);
+          const variable = rootVarMap.get(name) ?? byName.get(name)?.variable;
           if (!variable) continue;
           const overrideOut = gateOverrideOut(obj, variable, gen);
           if (!overrideOut || rootOverrides.has(overrideOut)) continue; // already frozen
