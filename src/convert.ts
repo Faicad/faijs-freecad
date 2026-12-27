@@ -1079,7 +1079,12 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       const nSolids = countSolidsInBrep(memberText(unpacked.value, shapeFile));
       if (nSolids === 1) singleSolidBodyNames.add(obj.name);
     }
-    const baseFrozen = frozenCallOverridesFor(baseName, (m) => unpacked.value.members.has(m));
+    // Migration seam for P3-3: legacy freeze-overrides can be disabled to prove
+    // the conversion-time gate reproduces the same static L3′ verdict on real
+    // recorded mismatch fixtures (085/093/103/060/074/...).
+    const baseFrozen = process.env.FAIJS_DISABLE_FREEZE_OVERRIDES === '1'
+      ? undefined
+      : frozenCallOverridesFor(baseName, (m) => unpacked.value.members.has(m));
     const rootOverrides = new Map<string, { asset: string; source: string; reason?: string }>(
       baseFrozen ? [...baseFrozen.entries()].map(([k, v]) => [k, { ...v }]) : [],
     );
