@@ -62,6 +62,27 @@ try {
   } else {
     const zipBytes = summary.zip instanceof Uint8Array ? summary.zip : new Uint8Array(summary.zip as unknown as ArrayBuffer);
     const { loader, assets, activeModel, manifest: ctrManifest } = openContainer(zipBytes, { caps: FCSTD_ZIP_CAPS });
+    // P3 ledger snapshot + P2-3 pass-through table from the converted zip.
+    const passThrough = new Map<string, PassThroughInfo>();
+    try {
+      const zf = unzipSync(zipBytes);
+      const mj = zf['mapping.json'] ? JSON.parse(new TextDecoder().decode(zf['mapping.json'])) : null;
+      const objs: Array<Record<string, unknown>> = Array.isArray(mj?.objects) ? mj.objects : [];
+      row.gateSummary = mj?.gateSummary ?? null;
+      row.ledger = {
+        total: objs.length,
+        l3Prime: objs.filter((o) => o.parametricLevel === 'L3-prime').length,
+        certified: objs.filter((o) => (o.equivalence as { ok?: boolean } | undefined)?.ok === true).length,
+        native: objs.filter((o) => o.parametricLevel === 'native').length,
+        rebuilt: objs.filter((o) => o.parametricLevel === 'rebuilt').length,
+      };
+      for (const o of objs) {
+        const prov = o.provenance as { asset?: unknown } | undefined;
+        if (o.parametricLevel !== 'L3-prime' || typeof prov?.asset !== 'string') continue;
+        const m = /^assets\/(.+)\.brp$/.exec(prov.asset);
+        if (m) passThrough.set(String(o.name), { asset: m[1]!, sourceMember: `${m[1]}.brp` });
+      }
+    } catch { row.gateSummary = null; }
     const scratch = mkdtempSync(join(tmpdir(), 'rebased-'));
     for (const key of loader.listModules()) {
       const p = join(scratch, 'model', key);
@@ -112,17 +133,6 @@ try {
         try {
           // P2-3: L3′ pure pass-through roots hand the judge the raw source
           // member bytes (no occt-wasm re-serialization).
-          const passThrough = new Map<string, PassThroughInfo>();
-          try {
-            const zf = unzipSync(zipBytes);
-            const mj = zf['mapping.json'] ? JSON.parse(new TextDecoder().decode(zf['mapping.json'])) : null;
-            for (const o of mj?.objects ?? []) {
-              const prov = o?.provenance;
-              if (o?.parametricLevel !== 'L3-prime' || typeof prov?.asset !== 'string') continue;
-              const m = /^assets\/(.+)\.brp$/.exec(prov.asset);
-              if (m) passThrough.set(String(o.name), { asset: m[1]!, sourceMember: `${m[1]}.brp` });
-            }
-          } catch { /* mapping unreadable → no pass-through roots */ }
           const moduleSources = [readFileSync(entry, 'utf8')];
           for (const key of loader.listModules()) {
             moduleSources.push(readFileSync(join(scratch, 'model', key), 'utf8'));
