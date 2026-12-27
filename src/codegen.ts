@@ -34,6 +34,58 @@ import { shapeBrpFile } from './external-geo.js';
 import type { ModelKind } from './product-viability.js';
 import { resolveDocumentRoots } from './doc-roots.js';
 
+function branchChordEnds(g: SketchGeom): [{ x: number; y: number }, { x: number; y: number }] | undefined {
+  switch (g.kind) {
+    case 'line':
+      return [{ x: g.x1, y: g.y1 }, { x: g.x2, y: g.y2 }];
+    case 'arc':
+      return [
+        { x: g.cx + g.r * Math.cos(g.a0), y: g.cy + g.r * Math.sin(g.a0) },
+        { x: g.cx + g.r * Math.cos(g.a1), y: g.cy + g.r * Math.sin(g.a1) },
+      ];
+    case 'bspline': {
+      const first = g.poles[0];
+      const last = g.poles[g.poles.length - 1];
+      return first && last ? [{ x: first.x, y: first.y }, { x: last.x, y: last.y }] : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * 040 / 042（2026-12-27）：FreeCAD 的 Sketch.Shape/Pad 轮廓图对有分叉的
+ * 非构造直弦采用「外边界优先」——端点度数为 3 的内部弦（040 正方形对角线、
+ * 042 Sketch002 共享边）不参与面轮廓；faijs 平面排列会把它们当分面边，
+ * 把一个实心体切成两个/三个相贴实心体（体积完全一致但 solids/area 偏大）。
+ * 这里按纯静态拓扑判据把这些「两端都是分叉点」的直弦标为 construction：
+ * 索引不变（约束引用继续有效），只把它们从轮廓池排除，与真值一致。
+ */
+function markBranchChordsConstruction(geoms: SketchGeom[]): SketchGeom[] {
+  const tol = 1e-6;
+  const segs = geoms
+    .filter((g) => !g.construction && g.kind !== 'point' && g.kind !== 'circle')
+    .map((g) => ({ g, ends: branchChordEnds(g) }));
+  const nearCount = (p: { x: number; y: number }, self: SketchGeom): number => {
+    let n = 0;
+    for (const s of segs) {
+      if (s.g === self || !s.ends) continue;
+      if (Math.abs(s.ends[0].x - p.x) <= tol && Math.abs(s.ends[0].y - p.y) <= tol) n++;
+      else if (Math.abs(s.ends[1].x - p.x) <= tol && Math.abs(s.ends[1].y - p.y) <= tol) n++;
+    }
+    return n;
+  };
+  const chords = new Set<SketchGeom>();
+  for (const s of segs) {
+    if (s.g.kind !== 'line' || !s.ends) continue;
+    const [a, b] = s.ends;
+    if (Math.hypot(a.x - b.x, a.y - b.y) <= tol) continue;
+    if (nearCount(a, s.g) >= 2 && nearCount(b, s.g) >= 2) chords.add(s.g);
+  }
+  if (chords.size === 0) return geoms;
+  return geoms.map((g) => (chords.has(g) ? { ...g, construction: true } as SketchGeom : g));
+}
+
 /**
  * FreeCAD 减法特征（从基体上移除材料）：这些特征必须 `cad.subtract` 进 Body 链，而非
  * `cad.union`。漏判会把被挖掉的材料当独立实体导出——这正是 parity 里 293 个
@@ -263,6 +315,9 @@ export function generateModel(
   staleBodyShapes?: ReadonlyMap<string, string>,
   /** 0 字节 `Shape` `.brp` 文件名（FreeCAD 运行期 Shape=null ⇒ 不消费、不作 root）。 */
   nullShapeFiles?: ReadonlySet<string>,
+  /** 冻结 Shape 含多 solid（CompSolid/多体）的载体：MultiCommon 语义交集无法
+   *  静态交付 compound 操作数分布，须退回冻结资产路径。 */
+  multiSolidShapeAssets?: ReadonlySet<string>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -421,6 +476,15 @@ export function generateModel(
       if (!memberToBody.has(m)) memberToBody.set(m, obj.name);
     }
   }
+  // 051（2026-12-27）：DocumentObjectGroup 的运行期 Shape 会把可见的
+  // Part::Plane 成员（真实矩形面）一并 compound 进来，即使真值根选择把
+  // Part::Plane 本身排除在根之外。只有当它确实是某个组的直接成员时才把
+  // 它翻译成矩形面，避免把普通基准面泄漏成独立根。
+  const groupedMemberNames = new Set<string>();
+  for (const obj of doc.objects) {
+    if (obj.type !== 'App::DocumentObjectGroup') continue;
+    for (const m of groupMemberNames(obj)) groupedMemberNames.add(m);
+  }
   // MultiTransform 的 Transformations 子对象是定义项（自身没有 Originals/
   // BaseFeature），由 MultiTransform 统一消费；不能把它们当独立特征翻译出
   // 一组缺原件的 gap。
@@ -543,7 +607,10 @@ export function generateModel(
         // 集合不变、索引不变；样条端点 start/end 互换后，引用该样条端点的约束
         // 同步交换 start↔end（qq 2026-12-22：不换会让求解器把邻边接到错端，
         // 仍报 E_PROFILE_OPEN）。详见 sketch-loop-topology.ts。
-        const oriented = orientSplinesAndConstraints(inputs.geoms, inputs.constraints);
+        const oriented = orientSplinesAndConstraints(
+          markBranchChordsConstruction(inputs.geoms),
+          inputs.constraints,
+        );
         const { geoms: emitGeoms, constraints: emitConstraints } =
           declareRadianDimensions(oriented.geoms, oriented.constraints);
         const sketchCall: CadCall = {
@@ -841,6 +908,43 @@ export function generateModel(
     // run time (`cad.load` requires a solid; a plane face has none). The
     // predicate is shared with the C4 audit (`structural-types.ts`) so codegen
     // and the disposition ledger can never disagree about what is non-modeling.
+    // 051（2026-12-27）：组内可见的 Part::Plane 会进入 DocumentObjectGroup
+    // 的运行期 Shape（真实矩形面），真值根的 area/faces 都包含它。它本身
+    // 仍不应作为独立根，但作为组成员时必须给出等价面变量，否则父组因
+    // 成员 unresolved 而整条消失（051 Group/Group003 均被记 preserved-only）。
+    if (obj.type === 'Part::Plane' && groupedMemberNames.has(name) && isObjectVisible(obj)) {
+      const length = Number(obj.properties.get('Length')?.children[0]?.attributes['value'] ?? NaN);
+      const width = Number(obj.properties.get('Width')?.children[0]?.attributes['value'] ?? NaN);
+      if (Number.isFinite(length) && length > 0 && Number.isFinite(width) && width > 0) {
+        const pl = placementOf(obj);
+        const { u, v: _v, n } = planeBasis(pl);
+        const contour = {
+          segments: [
+            { kind: 'line' as const, x1: 0, y1: 0, x2: length, y2: 0 },
+            { kind: 'line' as const, x1: length, y1: 0, x2: length, y2: width },
+            { kind: 'line' as const, x1: length, y1: width, x2: 0, y2: width },
+            { kind: 'line' as const, x1: 0, y1: width, x2: 0, y2: 0 },
+          ],
+          closed: true,
+        };
+        const out = emitVar(name);
+        const call: CadCall = {
+          out, op: 'cad.sketchOnPlane', source: name, inputs: [],
+          params: {
+            contours: prepareContoursForEmission([contour]),
+            plane: { origin: [...pl.p], normal: [...n], xAxis: [...u] },
+          },
+        };
+        calls.push(call);
+        variables.set(name, out);
+        results.push({
+          name, type: obj.type, variable: out, calls: [call],
+          disposition: 'translated', reason: 'part-plane-group-member',
+        });
+        continue;
+      }
+    }
+
     if (isNonModelingType(obj.type)) {
       results.push({ name, type: obj.type, calls: [], disposition: 'preserved-only', reason: 'structural' });
       continue;
@@ -878,7 +982,8 @@ export function generateModel(
       placements,
       solidlessShapeAssets,
       negativeSolidAssets,
-      frozenSketchNames);
+      frozenSketchNames,
+      multiSolidShapeAssets);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`
     // 在运行期必然抛 `hasAnyTopology` false（loadBrep 拒绝空资产）。转换期静态
@@ -1601,7 +1706,24 @@ export function generateModel(
         // block group emission (Doors_windows Prop/Prop001… inside Group242).
         if (brokenShapeAssets?.has(name)) return 'none';
         if (carrierTypes.has(o.type)) {
-          if (o.type === 'PartDesign::Body' || o.type === 'App::Link') return 'solid';
+          if (o.type === 'PartDesign::Body') return 'solid';
+          if (o.type === 'App::Link') {
+            // App::Link has no Shape property of its own: its runtime Shape is
+            // the linked object's Shape (or None when the target is a pure
+            // metadata source such as App::VarSet — 005 Group216 links 7 VarSets,
+            // so the group must classify as no-shape and not block Group411).
+            const linked: string[] = [];
+            for (const prop of o.properties.values()) collectLinkValues(prop, linked);
+            const targets = linked.map((n) => byName.get(n)).filter((t) => t !== undefined);
+            if (targets.length === 0) return 'none';
+            let kind: 'solid' | 'sketch' | 'none' = 'none';
+            for (const t of targets) {
+              if (metadataTypes.has(t.type) || t.type === 'App::FeaturePython') continue;
+              if (t.type === 'Sketcher::SketchObject') { kind = 'sketch'; continue; }
+              return 'solid';
+            }
+            return kind;
+          }
           if (stack.has(name)) return 'none';
           stack.add(name);
           let kind: 'solid' | 'sketch' | 'none' = 'none';

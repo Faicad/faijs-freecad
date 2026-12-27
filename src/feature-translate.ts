@@ -36,25 +36,6 @@ const DEG_TO_RAD = Math.PI / 180;
 const POCKET_PRISM_FUZZY = 1e-6;
 
 /**
- * pocket-prism 刀体越过基体端面的余量（mm）。
- *
- * GOTCHA（faijs 0.54.0，016 Part__Feature009）：刀体恰好止于基体端面（与端面
- * 共面）时，faijs 正则化 cut 的零体积预检用裸 `kernel.intersect` 探测公共体积，
- * 会因贴面返回 ~0 而把真实刀体误判为零体积 no-op，静默跳过整刀。沿切削方向越出
- * 端面一小段：越出部分在基体之外，不改变切除结果，却消除了与端面的共面退化。
- */
-const POCKET_PRISM_TOOL_OVERSHOOT = 1e-3;
-
-/** pocket-prism 刀体发射用挤出向量：沿 plan 方向加长 POCKET_PRISM_TOOL_OVERSHOOT。 */
-function pocketPrismToolVector(dir: readonly number[]): [number, number, number] {
-  const d: [number, number, number] = [dir[0]!, dir[1]!, dir[2]!];
-  const len = Math.hypot(d[0], d[1], d[2]);
-  if (!(len > 0)) return d;
-  const s = (len + POCKET_PRISM_TOOL_OVERSHOOT) / len;
-  return [d[0] * s, d[1] * s, d[2] * s];
-}
-
-/**
  * Pocket ThroughAll **双向**哨兵刀体（Midplane / 两端异号）的 BOP Fuzzy（mm），
  * 与定长 Pocket 的 1e-6 分开。
  *
@@ -1973,6 +1954,37 @@ interface PatternOriginalPlan {
 }
 
 /**
+ * 把减性原件的 AddSubShape BRep 载入成可复制的刀体变量。AddSubShape 存的是
+ * 特征局部坐标系里的刀体；原件物体自身带非恒等 Placement 时必须补一次
+ * cad.place（096 SubtractiveHelix：Placement 绕 X 90°，刀体长轴沿 y，不旋正时
+ * 阵列沿错误方向切，PolarPattern001 只切掉 51.6 而非 135 mm³）。
+ */
+function addSubShapePrelude(outVar: string, sourceName: string, asset: string, origObj?: FcstdObject): CadCall[] {
+  const imp: CadCall = {
+    out: outVar, op: 'cad.import_brep', source: sourceName, inputs: [],
+    params: { asset },
+  };
+  if (!origObj) return [imp];
+  const pl = placementOf(origObj);
+  const isIdentity =
+    Math.hypot(pl.p[0], pl.p[1], pl.p[2]) < 1e-12 &&
+    Math.hypot(pl.q[0], pl.q[1], pl.q[2]) < 1e-12 &&
+    Math.abs(Math.abs(pl.q[3]) - 1) < 1e-12;
+  if (isIdentity) return [imp];
+  const rawVar = `${outVar}__raw`;
+  return [
+    { ...imp, out: rawVar },
+    {
+      out: outVar, op: 'cad.place', source: sourceName, inputs: [rawVar],
+      params: {
+        rotation: [...pl.q] as [number, number, number, number],
+        position: [...pl.p] as [number, number, number],
+      },
+    },
+  ];
+}
+
+/**
  * 解析 Transformed 特征的原件表。FreeCAD ≥0.20 把被阵列的特征序列化在
  * `Originals`（PropertyLinkList，可多原件混排加性/减性）；旧文件用单个 `Source`。
  *
@@ -2013,16 +2025,28 @@ function planPatternOriginals(
       }
       const asset = addSubFile.replace(/^.*[/\\]/, '').replace(/\.brp$/i, '');
       const toolVar = `${obj.name}__dstool${out.length}`;
+      const origObj = docObjects?.find((o) => o.name === name);
       out.push({
         name, type, additive: false, toolVar,
-        prelude: [{
-          out: toolVar, op: 'cad.import_brep', source: obj.name, inputs: [],
-          params: { asset },
-        }],
+        prelude: addSubShapePrelude(toolVar, obj.name, asset, origObj),
       });
       continue;
     }
     if (!isSubtractiveFeatureType(type)) {
+      const origObj = docObjects?.find((o) => o.name === name);
+      // 加性原件的阵列语义只复制「原件新增的那块材料」，不是原件累计结果
+      // （025 Pad002：AddShape 是 arm 挤出体 67.0，累计 Shape 还含它之前的
+      // 六孔圆盘 6422.279；整体复制会多出 279.9mm³）。旧文档直接存 AddShape。
+      const addShapeFile = origObj?.properties.get('AddShape')?.children[0]?.attributes['file'];
+      if (addShapeFile) {
+        const asset = addShapeFile.replace(/^.*[/\\]/, '').replace(/\.brp$/i, '');
+        const toolVar = `${obj.name}__addtool${out.length}`;
+        out.push({
+          name, type, additive: true, toolVar,
+          prelude: addSubShapePrelude(toolVar, obj.name, asset, origObj),
+        });
+        continue;
+      }
       const v = inputVar(name);
       if (!v) return { gap: `original-baked-upstream:${name}` };
       out.push({ name, type, additive: true, toolVar: v });
@@ -2070,17 +2094,14 @@ if (type === 'PartDesign::Hole' && !out.some((p) => p.prelude)) {
     continue;
   }
 }
-const addSubFile = docObjects?.find((o) => o.name === name)
-      ?.properties.get('AddSubShape')?.children[0]?.attributes['file'];
+const origObj = docObjects?.find((o) => o.name === name);
+    const addSubFile = origObj?.properties.get('AddSubShape')?.children[0]?.attributes['file'];
     if (addSubFile && !out.some((p) => p.prelude)) {
       const asset = addSubFile.replace(/^.*[/\\]/, '').replace(/\.brp$/i, '');
       const toolVar = `${obj.name}__tool${out.length}`;
       out.push({
         name, type, additive: false, toolVar,
-        prelude: [{
-          out: toolVar, op: 'cad.import_brep', source: obj.name, inputs: [],
-          params: { asset },
-        }],
+        prelude: addSubShapePrelude(toolVar, obj.name, asset, origObj),
       });
       continue;
     }
@@ -2386,6 +2407,9 @@ export function translateObject(
    *  Pad/Pocket/Revolution/Groove/Sweep 等轮廓消费特征遇到它们时应直接回退
    *  自身冻结 Shape，不能把 wire 喂给需要 face/wire 的参数化 op。 */
   frozenSketchNames?: ReadonlySet<string>,
+  /** 冻结 Shape 自身多 solid 的载体：MultiCommon 不能把这种 import 结果当
+   *  单实体/可分布化合物喂给 cad.intersect（实测返回空集），静态退回冻结资产。 */
+  multiSolidShapeAssets?: ReadonlySet<string>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -2449,10 +2473,53 @@ export function translateObject(
     const commonShapes = propLinkList(obj, 'Shapes');
     const commonInputs = commonShapes.map(inputVar);
     if (commonShapes.length >= 2 && !commonInputs.some((i) => i === undefined)) {
-      return {
-        kind: 'translated',
-        calls: [{ out: obj.name, op: 'cad.intersect', source: obj.name, inputs: commonInputs as string[], params: {} }],
-      };
+      // A Part::Compound operand is a container of disjoint solids; the faijs
+      // kernel's intersect does not distribute over a compound (005 Common002/
+      // Common003 returned empty). Static distribution: A ∩ (B1 ∪ B2) =
+      // (A ∩ B1) ∪ (A ∩ B2), emitted as pairwise intersects + union.
+      if (commonShapes.length === 2 && docObjects !== undefined) {
+        const compIdx = commonShapes.findIndex(
+          (n) => docObjects.find((o) => o.name === n)?.type === 'Part::Compound',
+        );
+        if (compIdx >= 0) {
+          const compName = commonShapes[compIdx]!;
+          const compObj = docObjects.find((o) => o.name === compName)!;
+          const members = propLinkList(compObj, 'Links');
+          const memberVars = members.map(inputVar);
+          const otherVar = commonInputs[1 - compIdx];
+          if (members.length >= 2 && !memberVars.some((v) => v === undefined) && otherVar !== undefined) {
+            const partCalls: CadCall[] = [];
+            const partVars: string[] = [];
+            members.forEach((m, i) => {
+              const pv = `${obj.name}__part${i}`;
+              partVars.push(pv);
+              partCalls.push({
+                out: pv, op: 'cad.intersect', source: obj.name,
+                inputs: [otherVar, memberVars[i]!], params: {},
+              });
+              // consumption bookkeeping: the compound itself is consumed via
+              // its expanded members, not as a whole.
+              void m;
+            });
+            const finalCall: CadCall = {
+              out: obj.name, op: 'cad.union', source: obj.name,
+              inputs: partVars, params: {}, docConsumes: [...commonShapes],
+            };
+            return { kind: 'translated', calls: [...partCalls, finalCall] };
+          }
+        }
+      }
+      // 109: Extrude001 的冻结资产是 CompSolid（6 solids），faijs 只能把多体
+      // import 成 compound；intersect 对 compound 操作数不会分布（静默空集）。
+      // 静态识别多 solid 载体，退回 Common 自身冻结 Shape（同真值结果缓存），
+      // 不在运行期试探分布。
+      const multiSolidOperand = commonShapes.some((n) => multiSolidShapeAssets?.has(n) === true);
+      if (!multiSolidOperand) {
+        return {
+          kind: 'translated',
+          calls: [{ out: obj.name, op: 'cad.intersect', source: obj.name, inputs: commonInputs as string[], params: {} }],
+        };
+      }
     }
   }
   if ((obj.type === 'Part::Feature' || obj.type === 'Part::MultiCommon') && shapeCarriers?.has(obj.name)) {
@@ -2582,7 +2649,7 @@ export function translateObject(
               },
               {
                 out: toolVar, op: 'cad.extrude', source: obj.name, inputs: [pkVar],
-                literals: [pocketPrismToolVector(pk.dir)],
+                literals: [[pk.dir[0], pk.dir[1], pk.dir[2]]],
                 params: {},
               },
               {
@@ -3872,6 +3939,31 @@ export function translateObject(
       const profile = profileLink(obj);
       const lenSym = propScalar(obj, 'Length');
       const reversed = propBool(obj, 'Reversed');
+      // Stored `Direction` (when present and parallel to the sketch normal) is
+      // authoritative for which side of the sketch the cut grows toward;
+      // `Reversed` flips it. Default (no Direction property) is the historical
+      // FreeCAD face-sketch convention: Pocket cuts along -normal, Reversed
+      // flips to +normal. (015/016/017 Pocket014-017 store Direction=+normal on
+      // free-standing sketches; ignoring it cut the empty side and left the
+      // body uncut.)
+      let cutDirSign: 1 | -1 = reversed ? 1 : -1;
+      {
+        const pocketDir = propVecXYZ(obj, 'Direction');
+        const profObj = profile ? docObjects?.find((o) => o.name === profile) : undefined;
+        if (pocketDir && profObj) {
+          const skPl = placements?.get(profile!) ?? placementOf(profObj);
+          const skM = quatToMatrix(skPl.q);
+          const n: [number, number, number] = [skM[2]!, skM[5]!, skM[8]!];
+          const dl = Math.hypot(pocketDir[0]!, pocketDir[1]!, pocketDir[2]!);
+          const nl = Math.hypot(n[0]!, n[1]!, n[2]!);
+          const dot = dl > 0 && nl > 0
+            ? (pocketDir[0]! * n[0]! + pocketDir[1]! * n[1]! + pocketDir[2]! * n[2]!) / (dl * nl)
+            : 0;
+          if (Math.abs(Math.abs(dot) - 1) < 1e-5) {
+            cutDirSign = ((dot > 0 ? 1 : -1) * (reversed ? -1 : 1)) as 1 | -1;
+          }
+        }
+      }
       // 同 Pad：FC ≥1.1 走 SideType（弃用的 Midplane 保存时恒 false）。
       const sideMode = sideModeOf(obj);
       const base = propLink(obj, 'BaseFeature');
@@ -4126,7 +4218,7 @@ export function translateObject(
         // ThroughAll 双向贯穿：Length/Length2 均不参与，两个方向都用远深哨兵。
         const pair = ftype === 'ThroughAll'
           ? { a: { value: THROUGH_ALL_DEPTH }, b: { value: -THROUGH_ALL_DEPTH } }
-          : sideReachPairSym(lenSym, propScalar(obj, 'Length2'), effMode, reversed ? 1 : -1);
+          : sideReachPairSym(lenSym, propScalar(obj, 'Length2'), effMode, cutDirSign);
         // C3-D7：与 Pad 同构——L2<0 时跨度整体位于草图面一侧（实测 Pocket norev
         // L=55/L2=-10 → z∈[-55,-10]）。发射「厚度 T + 平移 lo」的刀具体，再减。
         const axis = sketchExtrudeAxis(profile, docObjects, placements, frameCarrierSketchNames);
@@ -4178,7 +4270,7 @@ export function translateObject(
       const depthSym = ftype === 'ThroughAll' ? { value: THROUGH_ALL_DEPTH } : (lenSym ?? { value: 0 });
       // C3: a Length bound to lifted parameters stays symbolic; ThroughAll is a
       // constant by construction, so only the Length branch ever carries `expr`.
-      const signed = emitScalar(reversed ? depthSym : symNeg(depthSym));
+      const signed = emitScalar(cutDirSign > 0 ? depthSym : symNeg(depthSym));
       const cutVar = `${out}_cut`;
       const calls: CadCall[] = [{
         out: cutVar, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, signed]], params: {},
@@ -5309,7 +5401,9 @@ export function translateObject(
         // exact reference. Previously the SketchObject case was excluded.
         (sweepSpineSub !== undefined && sweepSpineSub.subs.length > 0) ||
         sweepProfObj?.type === 'Part::FeaturePython' ||
+        sweepProfObj?.type === 'Part::Part2DObjectPython' ||
         sweepSpineObj?.type === 'Part::FeaturePython' ||
+        sweepSpineObj?.type === 'Part::Part2DObjectPython' ||
         // Sweeping a section along a Part::Helix (threads; Screw M3x12)
         // exercises a kernel path whose volume/section solve drifts from
         // FreeCAD (18.61 vs 36.25 mm3) - take the frozen Shape statically.
@@ -5425,7 +5519,16 @@ export function translateObject(
         }
       }
       if (sections.length < 2) {
-        // Genuinely fewer than two profiles → not a loft, no upstream involvement.
+        // Genuinely fewer than two profiles. A saved Part::Loft shape (old
+        // FreeCAD files that lost their Sections link list, e.g. 030 Nordic
+        // NRF24L01_plus) is still the exact frozen result → L3 shape asset.
+        if (shapeCarriers?.has(obj.name)) {
+          return {
+            kind: 'translated',
+            calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+            reason: 'shape-asset: loft-missing-sections fallback',
+          };
+        }
         return { kind: 'baked', reason: 'loft-missing-sections' };
       }
       const missingIdx = sectionVars.findIndex((v) => v === undefined);

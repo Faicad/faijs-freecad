@@ -678,6 +678,9 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // `cad.import_brep` 在运行期对这种空资产必然抛错（loadBrep 的 hasAnyTopology
   // 守卫），所以转换期静态判为 preserved-only `empty-shape-asset`，不发射。
   const emptyShapeAssets = new Set<string>();
+  // 冻结 Shape 自身是多 solid（CompSolid/多体）的 carrier：faijs 的 intersect
+  // 不会对多体 import 结果自动分布，MultiCommon 不能直接用语义交集（会静默空集）。
+  const multiSolidShapeAssets = new Set<string>();
   for (const obj of doc.value.objects) {
     if (!shapeCarriers.has(obj.name)) continue;
     const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file']
@@ -686,6 +689,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     const bytes = unpacked.value.members.get(shapeFile);
     if (!brepAssetHasSolid(bytes)) solidlessShapeAssets.add(obj.name);
     const topo = countBrepTopology(bytes === undefined ? undefined : new TextDecoder().decode(bytes));
+    if (topo !== undefined && topo.solids > 1) multiSolidShapeAssets.add(obj.name);
     if (topo !== undefined && topo.solids + topo.shells + topo.faces + topo.wires + topo.edges + topo.vertices === 0) {
       emptyShapeAssets.add(obj.name);
     }
@@ -1040,6 +1044,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       doc.value.objects.length === 0 ? 'empty' : sketchOnlyDoc ? 'sketch2d' : undefined,
       detectStaleBodyShapes(doc.value.objects, (f) => memberText(unpacked.value, f)),
       nullShapeFiles,
+      multiSolidShapeAssets,
     );
   } catch (e) {
     return fail(`codegen failed: ${(e as Error).message}`);

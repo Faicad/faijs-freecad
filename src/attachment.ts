@@ -169,6 +169,7 @@ export function resolveAttachment(
   // Sketch on XY_Plane with MapMode=3 saved Placement=Rx90; omitting the
   // mode rotation made effectivePlacement identity and emitted the sketch
   // on XY, so the Z-axis Revolution spun in-plane (zero thickness).
+  const superPlacement = placementOfProp(obj.properties.get('superPlacement'));
   const offset = placementOfProp(obj.properties.get('AttachmentOffset'));
   const modeRotation: Placement | undefined =
     mode === ATTACH_MAP_MODE.OBJECT_XZ
@@ -177,7 +178,12 @@ export function resolveAttachment(
         ? { p: [0, 0, 0], q: [0.5, 0.5, 0.5, 0.5] }
         : undefined;
   const baseFrame = modeRotation ? compose(supportPlacement, modeRotation) : supportPlacement;
-  const placement = compose(baseFrame, offset);
+  // FreeCAD's AttachExtension stores the computed Placement as
+  // baseFrame ∘ superPlacement ∘ AttachmentOffset. superPlacement is normally
+  // identity, but PartDesign datum planes (006 DatumPlane Pz=-1030) use it as
+  // the attach offset; ignoring it drops the translation the stored Placement
+  // already carries and misplaces every sketch attached to the datum plane.
+  const placement = compose(compose(baseFrame, superPlacement), offset);
   return { placement, mapMode: mode, support };
 }
 
