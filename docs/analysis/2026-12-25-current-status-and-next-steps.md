@@ -14,14 +14,20 @@ worst = max(d_vol, d_area, d_size, d_center)，MATCH ≤ 1e-5、NEAR ≤ 1e-3。
 
 | 语料桶 | MATCH | NEAR | MISMATCH | 小计 |
 |---|---|---|---|---|
-| bench | 125 | 2 | 3 | 130 |
+| bench | 130 | 0 | 0 | 130 |
 | qq | 143 | 10 | 8 | 161 |
-| library | 108 | 2 | 6 | 116 |
-| **合计** | **376** | **14** | **17** | **407** |
+| library | 111 | 1 | 4 | 116 |
+| **合计** | **384** | **11** | **12** | **407** |
 
 构成：bench 130 与真值语料一一对应；qq 161 ＝ 历史批次 139 ＋ 本会话批次 22
 （benz / ship / testaglin / Gear Box 4 件升级进 MATCH）；library 116 ＝ 编号语料
-93（MATCH 85 ＋ NEAR 2 ＋ MISMATCH 6）＋ FreeCAD-library 分类样本 23（全部 MATCH）。
+93 ＋ FreeCAD-library 分类样本 23（全部 MATCH）。
+
+> **2026-12-27 订正**：上表为归档桶现状。bench 5 件遗留非 MATCH 已由
+> `2dd807d` / `3ff92f7` / `f5161a4` 修复，12-27 全量复判 130/130 MATCH，本次
+> 已用当前 HEAD 重新归档并迁移（桶 125/2/3 → 130/0/0）；library 侧 `3ff92f7`
+> 已把 051 迁入 MATCH、092/093 迁入 MATCH，`06fff23` 把 036 迁入 NEAR。
+> 明细与 qq A 档两件的复核见 `2026-12-27-bench-bucket-sync-and-qq-audit.md`。
 
 ### 1.2 MATCH 的技术构成：真正参数化只有 149 件（39.6%）
 
@@ -55,12 +61,9 @@ L3′ 登记对象规模：三桶合计约 7,200 个对象、255 件含登记。
 
 | 件 | 现状 | 定性 |
 |---|---|---|
-| bench 8056 | MISMATCH | 共面贴齐未融合（KNOWN-GAP；需先核对待定边界） |
-| bench 9749 | MISMATCH | 分裂＋缺料 |
-| bench b9f4_target | MISMATCH | 过盈＋独立小片 |
-| bench 267c / ea9e | NEAR | 真实微差（非回归） |
+| ~~bench 8056 / 9749 / b9f4_target / 267c / ea9e~~ | 已 MATCH | 2026-12-27 用当前 HEAD 重转 + 同判据复判后迁入 MATCH 桶（bench 130/0/0），见 `2026-12-27-bench-bucket-sync-and-qq-audit.md` |
 | library 014 | MISMATCH 1.1436e-3 | truth 侧根含 `App::DocumentObjectGroup` 容器（建模缺口，同族 DFN-8） |
-| library 092 / 093 | MISMATCH 1.258e-4 | 布尔近贴齐薄壁 ±1 solid 残余，solids 138 vs 139 |
+| ~~library 092 / 093~~ | 已 MATCH | 根因是 faijs `addCurveToBBox` 漏检负参数区间轴极值，转换器侧 `snapContourSegmentZeros` 修复后 worst 1.2394e-10（12-26 迁 MATCH 桶） |
 | library 026 / 078 / 079 | MISMATCH | truth 保存态与重算态自相矛盾（上游数据质量）；双口径复判仍 MISMATCH（详见 `2026-12-25-truth-pipeline-rejudge.md`），归档不改转换器 |
 | qq BUICK | MISMATCH 0.0255 | 近精确：体积/bbox/拓扑几乎全同，仅 edges 972 vs 977 |
 | qq TWS | MISMATCH 0.5634 | 几何精确（BREP worst 2.8e-14）；零面积构造曲线的拓扑计数差（B 档） |
