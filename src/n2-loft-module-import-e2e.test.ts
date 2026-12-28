@@ -26,11 +26,12 @@
  *    kernel. The plane-framed sections (Sketch003/Sketch) must not be
  *    re-placed either (N-2 core) — both places were double frames.
  *
- * N4（2026-12-28）后：该文档的存活终端是 Cut001（L3′ 源 BREP），顶点截面
- * Loft/Loft001 与 Array/Array001 冻结资产被 DCE 剪掉，main 只剩这一条语句。
- * 缺陷 1/2 的回归锚点由 codegen 单测（D4a-3 三分支）与 feature-translate 的
- * vertex-section gate 承担；本 e2e 保留「无 cad.loft / 无自由标识符 / Body
- * 链仍参数化」的可判事实。
+ * N4（2026-12-28，解除根冻结后）：main 的存活终端 Cut001 仍为 L3′ 源 BREP，
+ * 顶点截面 Loft/Loft001 与 Array/Array001 冻结资产被 DCE 剪掉，main 只剩这一条
+ * 语句；Body 根进入同核等价门后 fail-closed 整根回退为 L3′（不再保留体模块内
+ * revolve 链）。缺陷 1/2 的回归锚点由 codegen 单测（D4a-3 三分支）与
+ * feature-translate 的 vertex-section gate 承担；本 e2e 保留「无 cad.loft /
+ * 无自由标识符 / 不发射错误方向特征」的可判事实。
  *
  * GOTCHA (same corpus-skip pattern as c3-sketch-frame-e2e.test.ts): the sample
  * lives in the sibling `FreeCAD-library` checkout; when absent it skips.
@@ -71,8 +72,10 @@ describe.skipIf(!sampleAvailable)('N-2 audit: Hirth-joint loft sections bind acr
     expect(main).not.toContain('Loft001__sec0');
     // No free identifiers: every main statement binds a local or imported name.
     expect(main).not.toMatch(/^\s*import .*Loft__sec/m);
-    // The Body module keeps its own parametric chain (revolve terminal).
-    expect(body).toContain('cad.revolve(');
+    // N4 解冻后 Body 根仍走门并 fail-closed 回退为源 BREP（PartShape）：顶点截面
+    // loft 等未认证成员使整根不能认证，绝不发射会炸内核的 cad.loft。
+    expect(body).toContain('let assembly = cad.import_brep({ asset: "PartShape" });');
+    expect(body).not.toContain('cad.loft(');
   });
 
   it('runs end to end (SEC_FREE_IDENT and E_LOFT_FAILED both gone)', async () => {

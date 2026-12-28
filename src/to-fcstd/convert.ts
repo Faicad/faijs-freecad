@@ -171,13 +171,16 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
 
   // 静态门禁：转换期 OCCT 自检无效的 Shape 不得写缓存发货（如 occt-wasm 布尔退化结果）。
   // 排除 import_brep/import_step（外部 BREP 可为开壳，BRepCheck 会报 invalid 但仍是
-  // 忠实导入）与 compound（容器，成员无效由成员自身语句拦截，避免同一原因重复放大）。
+  // 忠实导入）、compound（容器，成员无效由成员自身语句拦截，避免同一原因重复放大）
+  // 与 clone（变为 App::Link 无 Shape 缓存，几何来自链接源；cloneMembers 对导入开壳
+  // 形状做结构复制的 invalid 旗标继承自被排除的 import_brep 源，不应误报为退化结果）。
   const invalidShapes = [...facts.shapes.entries()]
     .filter(([name, f]) => {
       if (!f.invalid) return false;
       const line = frontend.lines.find((l) => l.receiver === name || l.outputs?.includes(name));
       if (!line) return false;
-      return line.callee !== 'import_brep' && line.callee !== 'import_step' && line.callee !== 'compound';
+      return line.callee !== 'import_brep' && line.callee !== 'import_step'
+        && line.callee !== 'compound' && line.callee !== 'clone';
     })
     .map(([name]) => name);
   if (invalidShapes.length > 0) {

@@ -37,7 +37,7 @@ import { classifySketch } from '@faicad/faijs/sketch';
 import { resolveExternalGeometry, resolveExternalAlternatives, resolveMirrorPlaneFace, shapeBrpFile } from './external-geo.js';
 import type { ExternalLink } from './external-geo.js';
 import { computeEdgeOrdinalRemap, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
-import { checkProductViability, countBrepTopology, countSolidsInBrep, type ModelKind } from './product-viability.js';
+import { checkProductViability, countBrepTopology, type ModelKind } from './product-viability.js';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { bodyFeatureNames } from './codegen.js';
 import { detectStaleBodyShapes } from './body-stale-shape.js';
@@ -1085,36 +1085,6 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         .filter(([k, v]) => k.endsWith('.brp') && v.length === 0)
         .map(([k]) => k),
     );
-    // bench 8056（2026-12-26）：PartDesign::Body 缺省 `AllowMultiSolid=false`，
-    // FC 每个特征都把结果融合成单一实体（其 `.Shape.brp` 恒为 1 solid）；转换器
-    // 的布尔链却会留下「面贴齐的多 solid compound」（8056：CP7 起 4 solids、
-    // CP9 起 6 solids，体积与真值逐位一致但 solid 计数/内部面多）。终端静态门：
-    // Body 自身保存 Shape 恰 1 solid 且未显式 AllowMultiSolid=true ⇒ codegen 在
-    // 终端别名前把顶层 solids 逐一 union（运行时 `isCompound` 守卫；单 solid
-    // 文档零副作用）。保守口径：BREP 计数无法判定时不发射。
-    const singleSolidBodyNames = new Set<string>();
-    for (const obj of doc.value.objects) {
-      if (obj.type !== 'PartDesign::Body') continue;
-      const allowMulti = obj.properties.get('AllowMultiSolid')?.children[0]?.attributes['value'];
-      if (allowMulti === 'true') continue;
-      const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file'];
-      if (!shapeFile) continue;
-      const nSolids = countSolidsInBrep(memberText(unpacked.value, shapeFile));
-      if (nSolids === 1) singleSolidBodyNames.add(obj.name);
-    }
-    // N9（2026-12-28）：静态已知「恰 1 solid」的冻结资产集合（key = 成员 basename 去扩展名，
-    // 与 codegen 发射的 asset 名同口径）。单 solid Body 终端融合（32 步 union 累加）在终端
-    // 输入本身就是静态单实体（`cad.import_brep` 单 solid 及其 place/clone 变换链）时是纯
-    // 自融合 `union(x, x)`：实测 8 面体（qq/电磁线圈）链长 25 步 ≈9s、31 步 >40s（超线性
-    // 膨胀），gate 执行因此 300s 超时。这类终端跳过融合直接别名：几何与保存态逐位一致
-    // （比自融合更保真），且把该类样本的 gate 成本压回秒级。
-    const singleSolidSourceAssets = new Set<string>();
-    for (const [k, v] of unpacked.value.members.entries()) {
-      if (!k.endsWith('.brp') || v.length === 0) continue;
-      if (countSolidsInBrep(memberText(unpacked.value, k)) === 1) {
-        singleSolidSourceAssets.add(k.replace(/^.*[/\\]/, '').replace(/\.brp$/i, ''));
-      }
-    }
     // P3-3（2026-12-28）：按样本名硬编码的静态冻结清单 `freeze-overrides.ts` 已删除。
     // 转换期等价门（下方 gate 块）对每个有保存态 solid `.brp` 的对象做同核比较，
     // 失败即静态降级 L3′——实证 060/085/093/103/074 停用旧清单后 v2 判定与旧清单
@@ -1131,9 +1101,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       detectStaleBodyShapes(doc.value.objects, (f) => memberText(unpacked.value, f)),
       nullShapeFiles,
       multiSolidShapeAssets,
-      singleSolidBodyNames,
       rootOverrides.size > 0 ? rootOverrides : undefined,
-      singleSolidSourceAssets,
     );
     gen = runGenerate();
 
@@ -1152,12 +1120,9 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
     {
       const GATE_MAX_PASSES = 16;
       const gateAttempted = new Set<string>();
-      // N4（2026-12-28）：参数化根默认 L3′ 直通。NEAR 146 件实证：certified
-      // 参数化根在 occt-wasm 重建 → toBREP 重序列化后，与 FreeCAD 保存态
-      // optimalBoundingBox 存在跨内核 1e-5~1e-3 级口径差（几何不变量 volume/area
-      // 差 ~1e-14），导致保守的 v2 判据报 NEAR/MISMATCH。G 优先：文档层 root
-      // 对象在转换期静态降为源 `.brp` 的 L3′ 直通（candidate-root-brep 对裸
-      // import_brep 直通源字节），内部特征仍可参数化并走证书门。后续 P4 再提升 Q。
+      // N4 lifted（2026-12-28）：文档根与复合成员不再无条件冻结为 L3′，而是与
+      // 其它有保存态的形状对象一样进入同核等价门：几何/拓扑通过证书 → 保留参数化；
+      // 失败 → 静态回退 L3′（certificate 原因写入 mapping，不再用整类早退）。
       const docSemantics = resolveDocSemantics(doc.value, nullShapeFiles);
       // N4：文档层根与候选根清单（resolveCandidateDocRoots）同口径。
       // 无实体根（空 Body 等）时 truth 退到 sketch2d fallback：保存态 Shape 有
@@ -1177,8 +1142,8 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       // source BREP bytes rather than parametric rebuilds.
       // 语义 composites 只记录根级复合体、且 accepted 排除了草图；嵌套 Group
       // （如 Group286 → Group292）里的可见草图成员同样贡献组 Shape 的线框边，
-      // 必须纳入冻结集合（草图的 `__edges` 线框变量冻结为源 Sketch.Shape.brp，
-      // 保住边/顶点共享拓扑），否则组 compound 里仍是重建线框。
+      // N4 lifted（2026-12-28）：仅用于非 solid 根/复合成员的纳入判断与语义注释，
+      // 根/复合成员不再走整类冻结，而是进入下方同核等价门。
       const compositeMembers = new Set<string>();
       for (const c of docSemantics.composites.values()) {
         for (const m of c.visibleMemberNames) compositeMembers.add(m);
@@ -1222,18 +1187,13 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           name: string; variable: string; sourceBrepText: string;
           shapeFile: string; overrideOut: string;
         }[] = [];
-        let frozeRootThisPass = false;
         for (const obj of doc.value.objects) {
           const name = obj.name;
           const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file'];
           if (!shapeFile) continue;
           const bytes = unpacked.value.members.get(shapeFile);
-          // N4 扩展（2026-12-28，复合/2D 根 residuals）：文档层根与复合成员默认
-          // L3′ 直通同样适用于非 solid 根/成员（2D Draft、Sketch、面/壳根）。
-          // 旧条件只放行 `brepAssetHasSolid`，导致 Shape2DView/Clone2D/Line/Sketch
-          // 等根继续走参数化重建：vbbox/体积/面积/计数全等但 optimalBoundingBox
-          // 或 wire/verts 分解与 FreeCAD 保存态不同（worst 1e-4~1e-1）。直接
-          // 导入保存态 `.brp`（源字节直通）是已批准的 N4 口径，不引入新判据。
+          // 根/复合成员（含非 solid 根：2D Draft、Sketch、面/壳）也进入同核等价门；
+          // 非根非 solid 对象维持既有跳过规则（仅实体特征作为门目标）。
           const isRootOrComposite = docRootNames.has(name) || compositeMemberNames.has(name);
           if (!bytes || !brepAssetLooksLoadable(bytes) || (!brepAssetHasSolid(bytes) && !isRootOrComposite)) continue;
           const variable = rootVarMap.get(name) ?? byName.get(name)?.variable;
@@ -1255,28 +1215,10 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           // its own source bytes is trivial and says nothing about Q.
           const genObj = byName.get(name);
           if (!genObj || genObj.calls?.some((c) => c.op === 'cad.import_brep')) continue;
-          if (docRootNames.has(name) || compositeMemberNames.has(name)) {
-            gateAttempted.add(name);
-            const reason = docRootNames.has(name)
-              ? 'equivalence-gate:root-l3-prime'
-              : 'equivalence-gate:composite-member-l3-prime';
-            if (freezeRoot({ name, shapeFile, overrideOut }, reason)) {
-              frozeRootThisPass = true;
-            }
-            continue;
-          }
           const text = memberText(unpacked.value, shapeFile);
           if (!text) continue;
           gateSources.push({ name, variable, sourceBrepText: text, shapeFile, overrideOut });
           gateAttempted.add(name);
-        }
-        if (frozeRootThisPass) {
-          // Root L3′ overrides change codegen; regenerate before certifying the
-          // remaining (non-root) gate targets. Certificates from the earlier
-          // product are stale.
-          gen = runGenerate();
-          rootGateCerts.clear();
-          continue;
         }
         if (gateSources.length === 0) break;
         if (pass >= GATE_MAX_PASSES) {
@@ -1294,7 +1236,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
             modules: gen.files.map((f) => ({ path: f.path, code: f.code })),
             assets: unpacked.value.members,
             sources: gateSources.map((s) => ({
-              name: s.name, variable: s.variable, sourceBrepText: s.sourceBrepText, channel: 'solid' as const,
+              name: s.name, variable: s.variable, sourceBrepText: s.sourceBrepText,
             })),
             tolerance: undefined,
           });

@@ -73,12 +73,12 @@ describe.skipIf(!sampleAvailable)('unified .fai openContainer acceptance (format
       expect(src.length).toBeGreaterThan(0);
     }
 
-    // P1 (forced-parametric plan, 2026-11-12) 的旧契约「零冻结资产」已被 N4
-    // （2026-12-28）取代：文档层根默认静态降为源 `.brp` L3′ 直通，产物合法
-    // 携带这些冻结资产。契约改为：每个 asset 都必须被某个模型以 import_brep
-    // 引用（无孤儿资产），且全部模型仍可执行出几何（见下方循环）。
+    // N4（2026-12-28，解除根冻结后）：文档层根也走转换期同核等价门，全部认证
+    // 通过时产物可以没有任何冻结资产（taperedballnose 即如此）；未能认证的对象
+    // 仍静态回退为源 `.brp` L3′ 资产。契约改为：若产物携带 asset，则每个 asset
+    // 都必须被某个模型以 import_brep 引用（无孤儿资产），且全部模型仍可执行出
+    // 几何（见下方循环）。
     const assetKeys = Object.keys(assets);
-    expect(assetKeys.length).toBeGreaterThan(0);
     const allModuleSrc = (await Promise.all(loader.listModules().map((k) => loader.readSource(k)))).join('\n');
     // 每个 asset 必须「有出处」：要么被某个模型 import_brep 引用，要么是某个
     // 对象的 L3′ 冻结登记（变量被根冻结 DCE 剪掉后仍随容器交付的源形状镜像，

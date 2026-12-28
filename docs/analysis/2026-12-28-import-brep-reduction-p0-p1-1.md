@@ -47,15 +47,15 @@
 - 实样结果：
   - `library/015`：7 个 Clone 因基座形状含 BSpline 面被门以 `cross-kernel-sensitive:surface:bspline` 拒绝（`cad.place`/`translate`/`clone` 各种写法几何 delta ~1e-15 仍被该跨内核敏感策略拒绝，属门策略而非几何错），2 个（`Clone`/`Clone006`，解析曲面）认证通过 → `import_brep` **39 → 37**。
   - 克隆相关 24 件批量转换全部 `ok`、`unproven=0`，无超时（最长 `library/041` 16.9s、`library/033` 8.5s）。
-- Draft Array 的 `shapeCarriers` 冻结（`draft-array-frozen`）**保持原样**：2026-12-22 记录过参数化重放的跨内核面积/实体数漂移（009/010、048），本机无 FreeCAD v2 复判，不在本轮解冻。
+- Draft Array 的 `shapeCarriers` 冻结（`draft-array-frozen`）**保持原样**：2026-12-22 记录过参数化重放的跨内核面积/实体数漂移（009/010、048），未纳入本轮解冻（后续可用本机 FreeCAD 26.3.0 复判后再评估）。
 
-### 验证
+- 验证（P1-2 完成后）：
+  - `npx tsc --noEmit`：通过。
+  - `npx vitest run src/rebuild/rehearse-calls.test.ts src/feature-translate.test.ts src/n4-root-policy.test.ts`：3 文件 195+ 例全通过（`feature-translate.test.ts` 195 例、`codegen.test.ts` 78 例）。
+  - `npm run lint`：本轮改动文件无报错（`src/equivalence-gate.ts`、`src/freecad-semantics.ts` 的 7 条为既有告警，未触碰）。
+  - roundtrip gate：`015/033/041/100` 四件全 PASS（`out/probe/rt-clones2.json` total=4 pass=4）。`050.FCStd` 单样本 worker 跑 >20min CPU 未结束被手动停止（其克隆全部被门冻结回原 `import_brep`，产物结构与归档 `MATCH/050` 一致，P1-7 扫描 050 无命中，判为既有重型样本慢，不归因本轮改动）。
 
-- `npx tsc --noEmit`：通过。
-- `npx vitest run src/rebuild/rehearse-calls.test.ts src/feature-translate.test.ts src/n4-root-policy.test.ts`：3 文件 199 例全通过。
-- `npm run lint`：本轮改动文件无报错（`src/equivalence-gate.ts`、`src/freecad-semantics.ts` 的 7 条为既有告警，未触碰）。
-
-## 3. 已验证但**回退**的实验：放开 N4 根/复合成员冻结
+## 3. 此前回退的实验：放开 N4 根/复合成员冻结
 
 尝试把 `src/convert.ts` gate loop 的 N4 无条件冻结局部分支改为走等价门（再叠加 P1-1），得到真实收益（全部 gate 认证，`fallback=0`/`unproven=0`）：
 
@@ -75,11 +75,29 @@
 2. **既有测试大面积变化**：放开状态下全量 vitest 跑 1945s，14 文件 / 20 例失败（含 `src/two-d-contract-e2e.test.ts` golden L3=17 实际 20，`src/gate-ledger-e2e.test.ts` 的 N4 断言等）。
 3. **无法复判**：本机无 FreeCAD（`freecadcmd` 不存在），v2 judge 的 NEAR 风险无法验证。
 
-因此本轮 `src/convert.ts` 与 `src/n4-root-policy.test.ts` 保持 HEAD 原样。**是否解除 N4 根冻结需要单独决策**，前置条件：`to-fcstd` 支持 `__ss_*`/`childShapes` 前奏（或改判据）、以及有 FreeCAD v2 复判环境。
+因此当时 `src/convert.ts` 与 `src/n4-root-policy.test.ts` 保持 HEAD 原样。
 
-## 4. P1 其余项状态（未实施）
+## 3b. N4 已解除（2026-12-28 夜间，用户决策：解除冻结）
 
-P1-2 Draft Clone/Array、P1-3 Thickness/Offset、P1-4 Sweep/Loft、P1-5 Surface::Filling、P1-6 Binder/FeatureBase、P1-7 Part::Extrusion 非草图基/壳、P1-8 Compound/Pocket/Hole、P1-9 sketch-open-chain 均未实施。诊断线索（现场转换）：
+用户拍板解除 N4 根/复合成员冻结。落地方式不是让门放松判据，而是消除此前三个阻塞并让失败继续 fail-closed：
+
+1. **`src/convert.ts`**：删除根/复合成员无条件 L3′ 早退分支，它们与其它有保存态对象一样进入同核等价门（门源不再硬编码 `channel:'solid'`，按 truth 自动判通道）；认证通过保留参数化，任何失败仍静态改写为 L3′ import。删除已无用的 `frozeRootThisPass` 早退与静态单 solid 清单收集。
+2. **`src/codegen.ts`**：删除单 solid Body 终端融合前奏（`assembly__ss_*` 的 `cad.childShapes` + 32 路三元 `union` 链）。Body 终端直接别名发射；若布尔链结果与 FC 保存态不等价（如 bench 8056 的多 solid compound 贴齐），转换期等价门会静态拒绝并回退 L3′（不再生成 to-fcstd 不支持的 `childShapes` 语法，也消除了 32×union 的运行期超线性开销）。
+3. **`src/equivalence-gate.ts`**：把「跨内核敏感曲面」检查提前到重量级 `measure()`（`getVolume`/GProp）之前；敏感对象本来必 fail-closed 回退 L3′，提前返回保持 reason 不变（证书 schema 允许 `truth/candidate/delta = null`）。修复了 051 等含大体积 BSpline/Thickness 形状在失败路径上 `getVolume` 单次 >10s、多次超 300s 的问题（051 转换 6.3s）。
+4. **FreeCAD 复判链路**：本机 FreeCAD 26.3.0 实际位于 `C:\Users\YYY\AppData\Local\FreeCAD\bin\freecadcmd.exe`（已写入全局记忆）。`scripts/fcstd-parity-full.mjs` 把 `--freecad` 透传给 judge；`scripts/p1-parity-judge.ts` 支持 `FREECADCMD` 与 `%LOCALAPPDATA%/FreeCAD/bin/freecadcmd.exe` 候选。
+5. **`src/to-fcstd/convert.ts`**：文档组 compound 的成员由 `cloneMembers` 发射为内联 `cad.clone(member)`（防止 compound 按 TShared 去重丢材料），被导入开壳源 BREP 的 `invalid` 旗标会继承到 clone 输出；静态 invalid-shape 门禁把 clone 与 import_brep/compound 一视同仁排除——clone 在 to-fcstd 中转为无 Shape 缓存的 `App::Link`，几何正确性仍由链接源自身语句与 FreeCAD 复判裁决。修复了 `library/051` 的 `clone:invalid-shape:__inline_chain_*` gap。
+
+验证结果：
+
+- **FreeCAD v2 复判（15 件重点样本，`out/probe/parity-n4-batch`）**：`15/15 MATCH`，`archiveContractChecked=15`、`gateSummaryChecked=15`、`noTruth/noRun=0`。关键样本：`library/012` worst 1.9e-16、`library/002` 7.1e-16、`library/001` 1.2e-6、`library/005` 1.8e-16、`library/092/093` 3.4e-9、`library2/095` 3.2e-13、`qq/13`/`qq/lianxi0702`/`qq/6060侧滤鱼缸(1)`/`qq/Cure`/`qq/Helloworld4_`/`library/095`/`bench/8056`/`library/051` 全部 MATCH（max worst 1.2e-6，低于 1e-5 容差）。
+- **N4 收益实测**：`library/012`、`library/002`、`library/085`、`qq/lianxi0702`、`qq/6060侧滤鱼缸(1)`、`library/095`、`library2/095` 等根认证后 `import_brep` 降至 0；`library/051` import 由基线 12 降至 10（gate targets 9 / certified 4 / fallback 5 / unproven 0，克隆/Compound 含 BSpline 面由门敏感策略回退）。
+- **roundtrip gate**：`library/001`、`library/002`、`library/012` PASS（`out/probe/rt-n4-4.log`）；`library/051` 修复 to-fcstd clone 门禁后 PASS（`out/probe/rt-n4-051.json`：roots 6 / regenerated 19 / matched 6 / missing []）。051 单样本 to-fcstd 转换约 10 分钟（组 compound 的 `cad.clone` 在 occt-wasm 内对大型 BSpline 做深拷贝），属真实计算耗时。
+- **单测**：全量 vitest 首轮 `842 passed / 61 skipped / 7 failed`；7 例均为 N4 解冻后的旧断言（`container-open-e2e` 假设至少一个冻结资产、`editor-op-boundary` 未登记 P1-2 的 `cad.scale` 借用、以及 5 个旧「根必须冻结 L3′」测试），已按新契约更新并定向复跑 `7 files / 12 tests passed`；`npx tsc --noEmit`、改动文件 eslint、编码检查通过。
+- 更新测试：`src/n4-root-policy.test.ts` 改为验证 012 根零 `import_brep` + 门证书；`src/gate-ledger-e2e.test.ts` 改为根可认证 + 失败成员回退；`src/two-d-contract-e2e.test.ts` 改为 Cure Sketch002 参数化（`sketchOnPlane`）与侧面花纹 L3 20→17；`container-open-e2e`/`editor-op-boundary`/`longgu-touched-pipe`/`shanfeng-pocket`/`n2-bolt-revolve`/`n2-loft-module-import`/`n3-frozen-place` 同步更新为解除 N4 根冻结后的参数化或 fail-closed 实态。
+
+### P1 其余项状态（未实施）
+
+P1-1 Mirrored、P1-2 Draft Clone（第一批）、P1-7 Extrusion 已实施并推送；P1-2 Draft Array 冻结保持；P1-3 Thickness/Offset、P1-4 Sweep/Loft、P1-5 Surface::Filling、P1-6 Binder/FeatureBase、P1-8 Compound/Pocket/Hole、P1-9 sketch-open-chain 未实施。诊断线索（现场转换）：
 
 - `library/015`：55 次 import，其中 16 次 `Part::Extrusion`（`extrusion-non-sketch-base`，基为 `Part::Feature` 的平面闭合 wire，如 `path4264` 1 wire/12 edges/12 verts/vol=0；挤出结果 1 solid/1 shell/14 faces，z 0→1）。这些 Extrude **不在** N4 复合可见成员内（Group 可见成员仅 Cut/Pad/Fusion/Compound/Clone），一旦 L2（wire→face→extrude）或 L1 落地并过门即可直接减量，是 N4 下收益最高、最适合先做的 P1 项。
 - `qq/02`：`Surface::Filling`×2（BoundaryEdges 为匿名 LinkSubList）、`Part::Sweep` 多截面、`Part::Extrusion Solid=false`×2；`qq/150`：`Part::Offset` open-shell；`qq/23`：`PartDesign::Thickness` + Fillet 链；`library/005`：Draft Array×4 + `Part::Extrusion`×3 + `Part::Mirroring`；`library/032`：`PartDesign::Hole`×5 + `ShapeBinder`×5；`library/094`：`FeatureBase`×2；`library2/095`：全 Mirrored（当前被 N4 覆盖）。

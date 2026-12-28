@@ -8,10 +8,9 @@
  *
  * 夹具在仓内 `fixtures/qq`，无需外部语料。
  *
- * N4（2026-12-28）更新：文档层根默认静态降为源 `.brp` L3′ 直通，故裸
- * Sketch 根产物 modelKind 由 sketch2d 变为 surface（冻结线框资产有 Wi/Ed/Ve、
- * 无 Fa/Sh），边导出从 `cad.sketchOnPlane` 变为 `cad.import_brep`。详见
- * src/n4-root-policy.test.ts。
+ * N4 lifted（2026-12-28）更新：文档根/复合成员进入转换期同核等价门，通过证书
+ * 的线框根保持参数化（`cad.sketchOnPlane` 等），失败者仍静态回退 L3′。只要
+ * 产物含冻结线框资产或纯线框几何，modelKind 仍按契约判为 surface。
  */
 import { describe, it, expect } from 'vitest';
 import { dirname, join } from 'node:path';
@@ -36,17 +35,15 @@ async function convert(name: string) {
 
 describe('2D/surface/empty 文档产物契约 (modelKind)', () => {
   for (const name of ['13.FCStd', 'Cure.FCStd', 'Helloworld4_.FCStd', 'main.FCStd']) {
-    it(`${name}: sketch-only 文档按 N4 走源 BREP L3′（surface），仍发射参数化 createSketch`, async () => {
+    it(`${name}: sketch-only 文档按 modelKind=surface 放行，仍发射参数化 createSketch 与边装配`, async () => {
       const { res, manifest, main } = await convert(name);
-      // N4（2026-12-28）：文档层根（含裸 Sketch 根）默认静态降为源 `.brp`
-      // L3′ 直通。草图几何本身仍由 `cad.createSketch` 参数化发射，但边导出
-      // （`__edges`）改为保存态 BREP 的字节直通——vbbox/wire 分解与 FreeCAD
-      // 保存态逐位一致；冻结线框资产含 Wi/Ed/Ve、无 Fa/Sh ⇒ modelKind=surface。
+      // 草图几何本身由 `cad.createSketch` 参数化发射；边导出（`__edges`）逐对象
+      // 过同核等价门：证书通过 → 参数化，失败 → 静态 L3′ 回退。
       expect(res.modelKind).toBe('surface');
       expect(manifest.modelKind).toBe('surface');
       expect(manifest.empty).toBeUndefined();
       expect(main).toContain('cad.createSketch(');
-      expect(main).toContain('__edges = cad.import_brep({ asset: "Sketch.Shape" })');
+      expect(main).toMatch(/__edges = (cad\.import_brep\(|cad\.sketchOnPlane\()/);
       expect(main).toContain('cad.compound({ members: [');
     });
   }
@@ -60,14 +57,14 @@ describe('2D/surface/empty 文档产物契约 (modelKind)', () => {
     expect(img?.disposition).toBe('preserved-only');
   });
 
-  it('Cure: 草图为根时边导出按 N4 走源 BREP L3′（不再展开为 spline segment）', async () => {
+  it('Cure: 草图为根时边导出按同核等价门裁决（Sketch002 参数化，其余按证书回退）', async () => {
     const { main } = await convert('Cure.FCStd');
-    // 旧断言（bspline 边展开为 spline segment + 还原 multiplicities）在 N4 后
-    // 不适用：Sketch002 是文档根，其 `__edges` 被静态替换为源保存态 `.brp`
-    // 直通。保留可判事实：bspline 的控制多边形（含两个构造圆心）仍在参数化
-    // 草图里，且不存在任何采样折线展开。
+    // N4 lifted 后 Sketch002 的 `__edges` 经同核门认证，直接以参数化
+    // `cad.sketchOnPlane` 发射（含 spline segment 与 multiplicities），不再无条件
+    // 冻结为源保存态 `.brp`；控制多边形点仍在参数化草图里，且不出现采样折线展开。
     expect(main).toContain('"cx":27.8827,"cy":15.9381');
-    expect(main).toContain('let Sketch002__edges = cad.import_brep({ asset: "Sketch002.Shape" })');
+    expect(main).toContain('let Sketch002__edges = cad.sketchOnPlane(');
+    expect(main).not.toContain('let Sketch002__edges = cad.import_brep');
     expect(main).not.toMatch(/pen\.polyline/);
   });
 
@@ -108,11 +105,13 @@ describe('2D/surface/empty 文档产物契约 (modelKind)', () => {
     expect(main).toContain('cad.compound({ members: [Path006, Path, Path001, Path002, Path003, Path004, Path005] })');
     const mapping = JSON.parse(dec.decode(members.get('mapping.json'))) as {
       objects: { name: string; disposition: string; parametricLevel?: string }[];
+      gateSummary?: { certified: number; fallback: number; unproven: number };
     };
     const l3 = mapping.objects.filter((o) => o.parametricLevel === 'L3-prime').length;
-    // N4（2026-12-28）后文档根及复合可见成员同样默认 L3′ 直通，投影对象也走
-    // 冻结 ⇒ 20（此前 17）。
-    expect(l3).toBe(20);
+    // N4 lifted 后部分根/复合成员由等价门认证为参数化，L3′ 由 20 降为 17；
+    // 其余未过证书者继续 fail-closed 回退，unproven 恒 0。
+    expect(l3).toBe(17);
+    expect(mapping.gateSummary?.unproven).toBe(0);
     expect(mapping.objects.find((o) => o.name === 'Projection_Object_cs')).toMatchObject({
       disposition: 'preserved-only',
     });

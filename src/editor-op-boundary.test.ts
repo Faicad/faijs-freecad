@@ -65,7 +65,10 @@ const EDITOR_OWNED: Record<string, { file: string; deprecated: boolean }> = {
 
 /**
  * The borrow the FCStd lowering is allowed to keep, with the number of emitted
- * sites per op — now EMPTY: platform ops replaced every one of them.
+ * sites per op. Platform ops replaced the historical `group` borrows, but P1-2
+ * Draft `_Clone` uses the neutral `cad.scale` transform for non-unit Scale
+ * (faijs 0.54 promoted `scale` out of editor ownership; the guard still counts
+ * it because it is listed in EDITOR_OWNED above).
  *
  * GOTCHA: before H11 this had to count `cad.group` THREE times, not one —
  * besides the `Part::Compound` branch in `feature-translate.ts`, `codegen.ts`
@@ -74,7 +77,7 @@ const EDITOR_OWNED: Record<string, { file: string; deprecated: boolean }> = {
  * of it. That is why the scan below walks every non-test file in this
  * directory instead of just the translator.
  */
-const DECLARED_BORROW: Record<string, number> = {};
+const DECLARED_BORROW: Record<string, number> = { scale: 1 };
 
 const here = dirname(fileURLToPath(import.meta.url));
 // Standalone layout (no `../core` sibling): the editor-owned op declarations ship

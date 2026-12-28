@@ -591,6 +591,34 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
     tolerance,
     translatorVersion: input.translatorVersion,
   };
+  // 先做廉价的面类型敏感扫描：跨内核敏感对象无论如何都会 fail-closed 回退
+  // L3′，无需在失败路径上对大型 BSpline/Offset 形状做 getVolume/GProp
+  // （051 的 620KB Thickness 克隆单次 getVolume >10s×多次）。证书字段 schema
+  // 允许 truth/candidate/delta 为 null；reason 与此前完全一致。
+  const sensitive = sensitivityOf(kernel, candHandle);
+  const sensitiveSrc = sensitivityOf(kernel, srcHandle);
+  const mergedSensitive = {
+    crossKernelSensitive: sensitive.crossKernelSensitive || sensitiveSrc.crossKernelSensitive,
+    reasons: [...new Set([...sensitive.reasons, ...sensitiveSrc.reasons])].sort(),
+  };
+  if (input.rejectCrossKernelSensitive !== false && mergedSensitive.crossKernelSensitive) {
+    return {
+      schemaVersion: GATE_SCHEMA_VERSION,
+      gateVersion: GATE_VERSION,
+      ...base,
+      ok: false,
+      verdict: 'FAIL',
+      reason: `cross-kernel-sensitive:${mergedSensitive.reasons.join(',')}`,
+      exactFastPath: false,
+      sourceFingerprint: '',
+      candidateFingerprint: '',
+      truth: null,
+      candidate: null,
+      delta: null,
+      topologyEqual: false,
+      sensitive: mergedSensitive,
+    };
+  }
   let truth: GateMeasurement;
   let candidate: GateMeasurement;
   try {
@@ -600,12 +628,6 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
     return failCertificate(base, `measurement-failed:${String((e as Error)?.message ?? e)}`);
   }
   const channel = channelOf(truth, input.channel);
-  const sensitive = sensitivityOf(kernel, candHandle);
-  const sensitiveSrc = sensitivityOf(kernel, srcHandle);
-  const mergedSensitive = {
-    crossKernelSensitive: sensitive.crossKernelSensitive || sensitiveSrc.crossKernelSensitive,
-    reasons: [...new Set([...sensitive.reasons, ...sensitiveSrc.reasons])].sort(),
-  };
   const topologyEqual = COUNT_KEYS.every((k) => truth.counts[k] === candidate.counts[k]);
 
   let exactFastPath: boolean;
@@ -685,17 +707,6 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
     sourceFingerprint: fingerprint(truth),
     candidateFingerprint: fingerprint(candidate),
   };
-
-  if (input.rejectCrossKernelSensitive !== false && mergedSensitive.crossKernelSensitive) {
-    return {
-      schemaVersion: GATE_SCHEMA_VERSION,
-      gateVersion: GATE_VERSION,
-      ...baseOut,
-      ok: false,
-      verdict: 'FAIL',
-      reason: `cross-kernel-sensitive:${mergedSensitive.reasons.join(',')}`,
-    };
-  }
 
   let pass: boolean;
   let reason = '';

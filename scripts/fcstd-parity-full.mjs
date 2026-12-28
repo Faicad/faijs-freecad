@@ -140,7 +140,7 @@ try {
     console.log('[parity-v2-full] v2 judge');
     run('p1-parity-judge.ts', [
       '--contract', '2', '--run', runDir, '--truth', truthDir,
-      '--out', parityPath, '--jobs', jobs,
+      '--out', parityPath, '--jobs', jobs, '--freecad', freecad,
     ]);
   }
 

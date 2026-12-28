@@ -34,10 +34,12 @@ const OUT = resolve(arg('--out') ?? join(repoRoot, 'out', 'parity-results.jsonl'
 // GOTCHA：本机 FreeCAD 1.1 装在 AppData\Local\Programs（非 C:\Program Files）；
 // 支持 --freecad 覆盖，并在两处候选路径间自动选择。
 const FREECAD = arg('--freecad')
+  ?? process.env.FREECADCMD
   ?? ([
+    process.env.LOCALAPPDATA ? `${process.env.LOCALAPPDATA}/FreeCAD/bin/freecadcmd.exe` : '',
     'C:/Users/zhang/AppData/Local/Programs/FreeCAD 1.1/bin/freecadcmd.exe',
     'C:/Program Files/FreeCAD 1.1/bin/freecadcmd.exe',
-  ].find(existsSync) ?? 'C:/Users/zhang/AppData/Local/Programs/FreeCAD 1.1/bin/freecadcmd.exe');
+  ].filter((p) => p && existsSync(p))[0] ?? 'C:/Program Files/FreeCAD 1.1/bin/freecadcmd.exe');
 // GOTCHA：`here` 是 TS 文件自身路径，不是目录；必须从 repoRoot 拼。
 const JUDGE = join(repoRoot, 'scripts', 'parity-judge-fc.py');
 // 第二读数通道（occt-wasm `cad.import_step`）：Part.read 对 B 样条面做重构，会把
