@@ -28,3 +28,10 @@
 | `qq/建模010 带二维图.FCStd` | NEAR（Point×3 center ~3.2e-5~4.3e-5） | MATCH | Body/Line/Point/Point001/Point002 全 MATCH worst=0 | byte-identical |
 
 `npm run typecheck` 通过；全量 493 未重跑；按现行全量 + 定向账本，非 MATCH 残余归零。
+
+## 账本补正（2026-12-28）
+
+- 统计内部构成时发现：N10 追加闭环表中 `library2/059` 的产物实际误指向了已 MATCH 的 `library/059`（`run-059` / `run-059-judge.jsonl`）。`library2/059.FCStd` 在完整账本里仍是基线 TIMEOUT。
+- 已用现行代码补跑 `library2/059.FCStd`：converted+ran，5 roots，judge MATCH worst=0、rootSetEqual=true；ledger total139 = l3Prime107 + native16，gate targets29 = cert5 + fallback24。
+- 已将 `out/fcstd-parity-v2-full2/run/rows.jsonl`、`parity-v2.jsonl` 原地更新为 493/493 converted+ran+MATCH，并重算 `parity-v2-summary.json` / `parity-v2-report.md`；不再保留旧快照口径。
+- N10/N11 报告中的该行已同步订正。

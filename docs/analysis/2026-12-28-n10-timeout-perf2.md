@@ -52,7 +52,7 @@
 | `library/029.FCStd` | TIMEOUT 300s | MATCH | 0 | true | 2 | gate 闭包裁剪；converted+ran |
 | `library/051.FCStd` | TIMEOUT 300s | MATCH | 0 | true | 1 | gate 闭包裁剪（转换 279s→4.4s）+ 静态 import/compound 图导出（无 compound metrics）；run 10.57s；targets6=cert2+fallback4 |
 | `library/050.FCStd` | TIMEOUT 300s | MATCH | 0 | true | 1 | `Part::Cut` over frozen `Part::Thickness` 静态冻结为保存态 Shape；run 9.95s；targets10=cert2+fallback8 |
-| `library2/059.FCStd` | TIMEOUT 300s | MATCH | 4.943e-15 | true | 1 | gate 裁剪后直接通过；run 6.16s |
+| `library2/059.FCStd` | TIMEOUT 300s | MATCH | 0 | true | 5 | gate 裁剪后直接通过；N12 后补跑真实样本（此前误跑的是 `library/059`）：ledger 139 = l3Prime 107 + native 16，targets 29 = cert 5 + fallback 24 |
 | `library2/073.FCStd` | TIMEOUT 300s | MATCH | 0 | true | 1 | run 16.92s；targets9=cert8+fallback1 |
 | `library2/074.FCStd` | TIMEOUT 300s | MATCH | 0 | true | 1 | run 89.53s；targets9=cert6+fallback3 |
 | `qq/keys.FCStd` | TIMEOUT 300s | MATCH | 3.659e-13 | true | 33 | run 32.09s；targets11=cert3+fallback8 |

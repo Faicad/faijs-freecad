@@ -17,7 +17,7 @@
 | `library/029.FCStd` | pass1 certify | MATCH | 0 | 2 | N10 追加闭环 |
 | `library/050.FCStd` | pass1 certify | MATCH | 0 | 1 | N10 追加闭环；`cut-over-frozen-thickness`；run 9.95s |
 | `library/051.FCStd` | pass1 certify | MATCH | 0 | 1 | N10 追加闭环；gate 闭包裁剪 + 静态 compound 导出；run 10.57s |
-| `library2/059.FCStd` | pass1 certify | MATCH | 4.943e-15 | 1 | N10 追加闭环；run 6.16s |
+| `library2/059.FCStd` | pass1 certify | MATCH | 0 | 5 | N12 后补跑真实样本修正（此前误跑 `library/059`）；ledger 139 = l3Prime 107 + native 16 |
 | `library2/073.FCStd` | 待复测 | MATCH | 0 | 1 | N10 追加闭环；run 16.92s |
 | `library2/074.FCStd` | 待复测 | MATCH | 0 | 1 | N10 追加闭环；run 89.53s |
 | `qq/keys.FCStd` | 待复测 | MATCH | 3.659e-13 | 33 | N10 追加闭环；run 32.09s |
