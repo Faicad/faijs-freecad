@@ -1,0 +1,56 @@
+name: Parity v2 nightly
+
+# P5-2 (N7): nightly / manual full-corpus fcstd-parity-v2 run over the 493
+# top-level FCStd fixtures. Separate from the PR key-regression gate in ci.yml
+# and never overwrites the historical P0-3 ledger (out/p0-3/). FreeCAD is
+# installed only as test infrastructure (truth oracle) in this workflow.
+on:
+  schedule:
+    - cron: '0 19 * * *' # 03:00 Asia/Shanghai
+  workflow_dispatch:
+
+jobs:
+  fcstd-parity-v2-full:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install FreeCAD (conda-forge stable) for truth oracle
+        run: |
+          set -e
+          mkdir -p "$HOME/.micromamba"
+          curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest \
+            | tar -xj -C "$HOME/.micromamba" bin/micromamba
+          export MAMBA_ROOT_PREFIX="$HOME/.micromamba/root"
+          "$HOME/.micromamba/bin/micromamba" create -y -n freecad -c conda-forge 'freecad=1.1.3'
+          FC="$MAMBA_ROOT_PREFIX/envs/freecad/bin/freecadcmd"
+          ls -l "$FC"
+          "$FC" --version 2>&1 | head -5 || true
+          echo "FREECADCMD=$FC" >> "$GITHUB_ENV"
+
+      - run: npm ci
+
+      - name: Build (dist/ for parity v2 full)
+        run: npm run build
+
+      - name: "fcstd-parity-v2 full (nightly, blocking on non-MATCH/non-source-gap)"
+        run: node scripts/fcstd-parity-full.mjs --corpus fixtures --out out/fcstd-parity-v2-full --freecad "$FREECADCMD" --jobs 3 --timeout 300
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fcstd-parity-v2-full-report
+          path: |
+            out/fcstd-parity-v2-full/parity-v2-summary.json
+            out/fcstd-parity-v2-full/parity-v2-report.md
+            out/fcstd-parity-v2-full/parity-v2.jsonl
+          if-no-files-found: warn
