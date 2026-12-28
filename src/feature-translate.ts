@@ -13,7 +13,7 @@ import type { FcstdObject, FcstdProperty } from './document.js';
 import { parseSketchObject } from './sketch-parse.js';
 import { parseExpressionEngine, evalWithDoc, evalWithDocExpr, type ExpressionBinding } from './expressions.js';
 import type { ParamTable } from './params.js';
-import { type Placement, applyPlacement, isIdentityPlacement, placementOf, planeBasis, quatToMatrix } from './placement.js';
+import { type Placement, applyPlacement, invertPlacement, isIdentityPlacement, placementOf, planeBasis, quatToMatrix } from './placement.js';
 import { shapeBrpFile } from './external-geo.js';
 import { parseGeometryList } from './sketch-parse.js';
 import { isNonModelingType } from './structural-types.js';
@@ -3250,6 +3250,57 @@ export function translateObject(
     // preserved-only，让 Body 链头停在 BaseFeature，不导入损坏的冻结 Shape。
     if (obj.type === 'PartDesign::SubtractivePipe') {
       return { kind: 'preserved-only', reason: 'feature-recompute-pending:subtractive-pipe' };
+    }
+  }
+  // P1-2 (docs/plans/2026-12-28-import-brep-reduction-plan.md): Draft `_Clone`
+  // (Part::FeaturePython, Proxy class `_Clone` module `Draft`, `Objects` LinkList
+  // of 1 + `Scale` + Placement). Saved Shape = Clone.Placement ∘ Scale ∘
+  // base_local (base_local = base.Placement⁻¹ ∘ base global). Emit
+  // `cad.place(baseVar, base.Placement⁻¹)` → `cad.scale(..., Scale)` →
+  // `cad.clone(...)`; codegen M8.3 then applies the Clone's own Placement (the
+  // verdict is no longer a pre-placed .brp import). The convert-time equivalence
+  // gate certifies the candidate against the frozen Shape; a mismatch freezes
+  // the object back to its L3′ shape-asset. Multi-object / non-positive-scale /
+  // unresolvable-base clones fall through to the existing shape-asset route.
+  if (obj.type === 'Part::FeaturePython') {
+    const proxyAttrs = obj.properties.get('Proxy')?.children[0]?.attributes;
+    if (
+      proxyAttrs?.['class'] === '_Clone' &&
+      (proxyAttrs['module'] === undefined || proxyAttrs['module'] === 'Draft') &&
+      docObjects
+    ) {
+      const members = propLinkList(obj, 'Objects');
+      if (members.length === 1) {
+        const baseName = members[0]!;
+        const baseObj = docObjects.find((o) => o.name === baseName);
+        const baseVar = inputVar(baseName);
+        const scale = propVecXYZ(obj, 'Scale') ?? propVec(obj, 'Scale') ?? [1, 1, 1];
+        const scalePositive = scale.every((v) => Number.isFinite(v) && v > 0);
+        if (baseObj && baseVar && baseName !== obj.name && scalePositive) {
+          const basePl = placements?.get(baseName) ?? placementOf(baseObj);
+          const invBase = invertPlacement(basePl);
+          const calls: CadCall[] = [];
+          let cur = baseVar;
+          if (!isIdentityPlacement(invBase)) {
+            const unbased = `${obj.name}__unbase`;
+            calls.push({
+              out: unbased, op: 'cad.place', source: obj.name, inputs: [cur],
+              params: { rotation: [...invBase.q], position: [...invBase.p] },
+            });
+            cur = unbased;
+          }
+          if (scale.some((v) => Math.abs(v - 1) > 1e-12)) {
+            const scaled = `${obj.name}__scaled`;
+            calls.push({
+              out: scaled, op: 'cad.scale', source: obj.name, inputs: [cur],
+              params: { factor: [scale[0], scale[1], scale[2]] },
+            });
+            cur = scaled;
+          }
+          calls.push({ out: obj.name, op: 'cad.clone', source: obj.name, inputs: [cur], params: {} });
+          return { kind: 'translated', calls, reason: 'draft-clone' };
+        }
+      }
     }
   }
   if (!isWhitelisted(obj.type) && shapeCarriers?.has(obj.name) && obj.properties.has('SubShape')) {

@@ -38,6 +38,17 @@
   - `library/015.FCStd`：`import_brep` **55 → 39**（16 个 `Part::Extrusion` 全部参数化，gate targets 34→50、certified 24→40、fallback 仍 10、unproven 0；新增 `faceFromWire ×16`），roundtrip gate **PASS**（`out/probe/rt-015.json`）。
   - 全量 468 件扫描（`out/probe/scan-p17.mjs`）仅 2 件命中：`library/015`（16）与 `qq/benz`（1，Loft 线基座，gate 未认证→静态回退 L3′，import 88 不上升）。
 
+### P1-2（第一批）：Draft `_Clone` 参数化（`src/feature-translate.ts` + 单测）
+
+- 语料扫描（`out/probe/scan-clone.mjs`）：468 件样本中 25 件含 Draft `_Clone`（`Part::FeaturePython`，Proxy `class=_Clone module=Draft`），共 251 个对象；单 `Objects` 236 个、多对象 9 个、非单位 Scale 13 个。
+- 语义（`.brp` 头 `Locations` 实证）：`Clone.Shape = Clone.Placement ∘ Scale ∘ Base.Placement⁻¹ ∘ baseGlobal`。翻译器对单对象、正 Scale、可解析基座的 Clone 发射
+  `cad.place(baseVar, Base.Placement⁻¹)`（非恒等时）→ `cad.scale(..., {factor: Scale})`（非单位时）→ `cad.clone(...)`；克隆自身 Placement 由 codegen M8.3 施加，转换期等价门认证，失败静态回退 L3′（`draft-clone` 改写为冻结 import）。多对象 / 非正 Scale / 基座不可解析的 Clone 仍走既有 shape-asset 路径。
+- 新增 4 个单测（恒等基座、去基座 Placement、Scale、 多对象回退 shape-asset）。
+- 实样结果：
+  - `library/015`：7 个 Clone 因基座形状含 BSpline 面被门以 `cross-kernel-sensitive:surface:bspline` 拒绝（`cad.place`/`translate`/`clone` 各种写法几何 delta ~1e-15 仍被该跨内核敏感策略拒绝，属门策略而非几何错），2 个（`Clone`/`Clone006`，解析曲面）认证通过 → `import_brep` **39 → 37**。
+  - 克隆相关 24 件批量转换全部 `ok`、`unproven=0`，无超时（最长 `library/041` 16.9s、`library/033` 8.5s）。
+- Draft Array 的 `shapeCarriers` 冻结（`draft-array-frozen`）**保持原样**：2026-12-22 记录过参数化重放的跨内核面积/实体数漂移（009/010、048），本机无 FreeCAD v2 复判，不在本轮解冻。
+
 ### 验证
 
 - `npx tsc --noEmit`：通过。

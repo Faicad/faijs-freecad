@@ -727,6 +727,97 @@ describe('M4.6 Pad/Pocket', () => {
     }
   });
 
+  // P1-2（docs/plans/2026-12-28-import-brep-reduction-plan.md）：Draft `_Clone`
+  // （Part::FeaturePython，Proxy class=_Clone module=Draft，单 Objects 链接）。
+  // 冻结 Shape = Clone.Placement ∘ Scale ∘ Base.Placement⁻¹ ∘ baseGlobal，
+  // 因此发射「去基座 Placement → Scale → cad.clone」，克隆自身 Placement 交给
+  // codegen M8.3 施加；转换期等价门认证（失败则回退 L3′）。
+  const draftCloneObj = (
+    name: string,
+    objects: string[],
+    opts: { placement?: string; scale?: [number, number, number] } = {},
+  ): FcstdObject =>
+    obj('Part::FeaturePython', name, [
+      prop('Objects', { name: 'LinkList', attrs: { count: String(objects.length) } },
+        objects.map((o) => ({ name: 'Link', attrs: { value: o } }))),
+      prop('Proxy', { name: 'Python', attrs: { module: 'Draft', class: '_Clone', value: 'IkNsb25lIg==', encoded: 'yes' } }),
+      prop('Placement', { name: 'PropertyPlacement', attrs: { Px: '0', Py: '0', Pz: '0', Q0: '0', Q1: '0', Q2: '0', Q3: '1' } }),
+      prop('Scale', { name: 'PropertyVector', attrs: {
+        valueX: String(opts.scale?.[0] ?? 1), valueY: String(opts.scale?.[1] ?? 1), valueZ: String(opts.scale?.[2] ?? 1),
+      } }),
+      prop('Shape', { name: 'Part', attrs: { file: `${name}.Shape.brp` } }),
+    ]);
+
+  it('P1-2: Draft Clone with identity base placement emits cad.clone over the base variable', () => {
+    const base = obj('PartDesign::Pad', 'Pad001', []);
+    const clone = draftCloneObj('Clone', ['Pad001']);
+    const v = translateObject(
+      clone,
+      (dep) => (dep === 'Pad001' ? 'pad0' : undefined),
+      [base, clone],
+      new Set(['Clone']),
+    );
+    expect(v).toMatchObject({ kind: 'translated', reason: 'draft-clone' });
+    if (v.kind === 'translated') {
+      expect(v.calls).toHaveLength(1);
+      expect(v.calls[0]).toMatchObject({ out: 'Clone', op: 'cad.clone', inputs: ['pad0'] });
+    }
+  });
+
+  it('P1-2: Draft Clone strips a non-identity base placement before cloning', () => {
+    const base = obj('PartDesign::Pad', 'Pad001', [
+      prop('Placement', { name: 'PropertyPlacement', attrs: { Px: '10', Py: '0', Pz: '0', Q0: '0', Q1: '0', Q2: '0', Q3: '1' } }),
+    ]);
+    const clone = draftCloneObj('Clone', ['Pad001']);
+    const v = translateObject(
+      clone,
+      (dep) => (dep === 'Pad001' ? 'pad0' : undefined),
+      [base, clone],
+      new Set(['Clone']),
+    );
+    expect(v).toMatchObject({ kind: 'translated', reason: 'draft-clone' });
+    if (v.kind === 'translated') {
+      expect(v.calls.map((c) => c.op)).toEqual(['cad.place', 'cad.clone']);
+      expect(v.calls[0]!.inputs).toEqual(['pad0']);
+      const p0 = v.calls[0]!.params as { rotation: number[]; position: number[] };
+      expect(p0.position.map((n) => Number(n.toFixed(9)))).toEqual([-10, 0, 0]);
+      expect(p0.rotation[3]).toBeCloseTo(1, 9);
+      expect(v.calls[1]).toMatchObject({ out: 'Clone', op: 'cad.clone', inputs: ['Clone__unbase'] });
+    }
+  });
+
+  it('P1-2: Draft Clone with a non-unit Scale emits cad.scale before cloning', () => {
+    const base = obj('PartDesign::Pad', 'Pad001', []);
+    const clone = draftCloneObj('Clone', ['Pad001'], { scale: [0.5, 0.5, 1] });
+    const v = translateObject(
+      clone,
+      (dep) => (dep === 'Pad001' ? 'pad0' : undefined),
+      [base, clone],
+      new Set(['Clone']),
+    );
+    expect(v).toMatchObject({ kind: 'translated', reason: 'draft-clone' });
+    if (v.kind === 'translated') {
+      expect(v.calls.map((c) => c.op)).toEqual(['cad.scale', 'cad.clone']);
+      expect(v.calls[0]).toMatchObject({ inputs: ['pad0'], params: { factor: [0.5, 0.5, 1] } });
+    }
+  });
+
+  it('P1-2: multi-object Draft Clone keeps the frozen shape-asset route', () => {
+    const a = obj('PartDesign::Pad', 'Pad001', []);
+    const b = obj('PartDesign::Pad', 'Pad002', []);
+    const clone = draftCloneObj('Clone', ['Pad001', 'Pad002']);
+    const v = translateObject(
+      clone,
+      (dep) => (dep === 'Pad001' ? 'pad0' : dep === 'Pad002' ? 'pad1' : undefined),
+      [a, b, clone],
+      new Set(['Clone']),
+    );
+    expect(v).toMatchObject({ kind: 'translated', reason: 'shape-asset' });
+    if (v.kind === 'translated') {
+      expect(v.calls[0]).toMatchObject({ op: 'cad.import_brep', params: { asset: 'Clone.Shape' } });
+    }
+  });
+
   // GOTCHA (E4, corpus 2026-09-23): Part::Extrusion serializes in three
   // shapes. New format (626 sampled objects): LengthFwd/LengthRev + unit Dir.
   // Old format (76): only Dir, whose magnitude IS the length. Legacy
