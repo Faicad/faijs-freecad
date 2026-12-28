@@ -43,9 +43,23 @@ describe('N3 resolveCandidateDocRoots', () => {
     )).toBeUndefined();
   });
 
-  it('legacy multi-PartDesign chain without container stays on terminal heuristic (runtime dedup)', () => {
-    const doc = docOf(pad('Pad'), pad('Pad001'));
-    // pad objects have no references: both are static roots, no container ⇒ skip.
-    expect(resolveCandidateDocRoots(doc, {})).toBeUndefined();
+  it('legacy multi-PartDesign chain without container reproduces drop_cumulative with saved-shape metrics', () => {
+    const padA: FcstdObject = { type: 'PartDesign::Pad', name: 'Pad', properties: new Map([['Shape', shapeFile('Pad.Shape.brp')]]) };
+    const padB: FcstdObject = { type: 'PartDesign::Pad', name: 'Pad001', properties: new Map([['Shape', shapeFile('Pad001.Shape.brp')]]) };
+    const doc = docOf(padA, padB);
+    const files = { 'Pad.Shape.brp': brep(['So']), 'Pad001.Shape.brp': brep(['So']) };
+    const metrics = new Map([
+      ['Pad', { volume: 10, bbox: [0, 0, 0, 1, 1, 1] as const }],
+      ['Pad001', { volume: 20, bbox: [0, 0, 0, 2, 2, 2] as const }],
+    ]);
+    expect(resolveCandidateDocRoots(doc, files, metrics)).toEqual(['Pad001']);
+    // 未提供测量时保守保留全部根（不猜）
+    expect(resolveCandidateDocRoots(doc, files)).toEqual(['Pad', 'Pad001']);
+    // 后序体积更小 ⇒ 不去重
+    const smaller = new Map([
+      ['Pad', { volume: 20, bbox: [0, 0, 0, 2, 2, 2] as const }],
+      ['Pad001', { volume: 10, bbox: [0, 0, 0, 1, 1, 1] as const }],
+    ]);
+    expect(resolveCandidateDocRoots(doc, files, smaller)).toEqual(['Pad', 'Pad001']);
   });
 });

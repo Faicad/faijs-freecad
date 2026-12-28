@@ -28,6 +28,13 @@ export interface RootBrepRow {
    */
   byteExact?: boolean;
   sourceShapeMember?: string;
+  /**
+   * 源档保存态 Shape 为零拓扑空 compound（转换侧 preserved-only
+   * `empty-shape-asset`，无变量）：候选根清单仍需保留同名根条目（manifest 与
+   * truth 根集合对齐，judge 对该根记 SOURCE-GAP 不可读而非 missing-root），
+   * 这里原样写出源成员字节作为空根占位。
+   */
+  emptyShape?: boolean;
 }
 
 export interface PassThroughInfo {
@@ -109,6 +116,8 @@ export async function exportCandidateRootBreps(
      * 使 Group/Compound/Link 复合根拥有可导出的逐根 BREP。
      */
     docRoots?: readonly string[];
+    /** 文档层根中保存态 Shape 为零拓扑空 compound 的源成员字节（见 RootBrepRow.emptyShape） */
+    emptyRoots?: ReadonlyMap<string, { bytes: Uint8Array; sourceMember: string }>;
   },
 ): Promise<CandidateBreps> {
   await registerOcctBrepEngine();
@@ -202,7 +211,22 @@ export async function exportCandidateRootBreps(
     // N3：候选清单 = 文档层 root（resolver 口径），不再导出所有存活终端。
     for (const name of opts.docRoots) {
       const variable = map.get(name) ?? preMap.get(name);
-      if (!variable) { missingRoots.push(`${name}:no-variable`); continue; }
+      if (!variable) {
+        const empty = opts.emptyRoots?.get(name);
+        if (empty) {
+          const fileBase = `root-${name.replace(/[^A-Za-z0-9_.-]/g, '_')}`;
+          const file = `roots/${stem}/${fileBase}.brp`;
+          writeFileSync(join(outDir, file), Buffer.from(empty.bytes));
+          roots.push({
+            name, variable: name, file,
+            sha256: createHash('sha256').update(empty.bytes).digest('hex'),
+            sourceShapeMember: empty.sourceMember,
+            emptyShape: true,
+          });
+          continue;
+        }
+        missingRoots.push(`${name}:no-variable`); continue;
+      }
       const row = exportOne(name, variable);
       if (row) roots.push(row);
       else missingRoots.push(`${name}:${variable}:no-brep`);

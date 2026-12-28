@@ -15,7 +15,10 @@
  */
 import { convertFcstdFile } from '../src/convert.ts';
 import { parseDocumentXml } from '../src/document.js';
-import { resolveCandidateDocRoots } from '../src/candidate-doc-roots.js';
+import { resolveCandidateDocRoots, type SavedShapeMetrics } from '../src/candidate-doc-roots.js';
+import { resolveDocSemantics } from '../src/doc-semantics.js';
+import { countBrepTopology } from '../src/product-viability.js';
+import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { corpusPath } from '../src/corpus-root.js';
 import { cliRun, cliCheck } from '@faicad/faijs/node';
 import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
@@ -48,20 +51,88 @@ const stem = process.argv[3]!;
 const OUT_DIR = process.argv[4]!;
 const abs = /^[A-Za-z]:[\\/]/.test(arg) ? arg : corpusPath(arg);
 
+interface RootPlan {
+  docRoots?: string[];
+  /** 文档根中保存态 Shape 为零拓扑空 compound 的源成员（无候选变量，原样写出占位） */
+  emptyRoots: Map<string, { bytes: Uint8Array; sourceMember: string }>;
+}
+
 /**
  * N3（P2-1）候选根清单：委托 `resolveCandidateDocRoots`（纯静态策略模块，
- * `src/candidate-doc-roots.ts`，含 sketch2d 草图根 fallback 与 PD 累计链跳过）。
+ * `src/candidate-doc-roots.ts`）。无容器多根文档按 truth 同口径的
+ * `drop_cumulative_part_design` 去重：脚本侧用 occt-wasm 读取冻结保存态
+ * `.brp` 得到体积/bbox 静态测量，供纯静态模块裁决（转换期静态判定，不调 FreeCAD）。
  */
-async function computeDocRoots(absFcstd: string): Promise<string[] | undefined> {
+async function computeDocRoots(absFcstd: string): Promise<RootPlan> {
+  const emptyRoots = new Map<string, { bytes: Uint8Array; sourceMember: string }>();
   try {
     const files = unzipSync(new Uint8Array(readFileSync(absFcstd)));
     const docXml = files['Document.xml'];
-    if (!docXml) return undefined;
+    if (!docXml) return { emptyRoots };
     const parsed = await parseDocumentXml(Buffer.from(docXml).toString('utf8'));
-    if (!parsed.ok) return undefined;
-    return resolveCandidateDocRoots(parsed.value, files);
+    if (!parsed.ok) return { emptyRoots };
+    const doc = parsed.value;
+    const nullShapeFiles = new Set(
+      Object.entries(files).filter(([, v]) => v.length === 0).map(([k]) => k),
+    );
+    const sem = resolveDocSemantics(doc, nullShapeFiles);
+    let metrics: Map<string, SavedShapeMetrics> | undefined;
+    if (!sem.hasContainer && sem.roots.length > 1) {
+      const byName = new Map(doc.objects.map((o) => [o.name, o]));
+      const need = sem.roots.filter((n) => {
+        const o = byName.get(n);
+        if (!o || !o.type.startsWith('PartDesign::')) return false;
+        const sf = o.properties.get('Shape')?.children[0]?.attributes['file'];
+        return !!sf && !!files[sf] && files[sf]!.length > 0;
+      });
+      if (need.length > 0) {
+        const kernel = (await initOcctWasm()) as unknown as {
+          fromBREP(text: string): unknown;
+          getVolume(h: unknown): number;
+          getBoundingBox(h: unknown): { xmin: number; ymin: number; zmin: number; xmax: number; ymax: number; zmax: number };
+          release?(h: unknown): void;
+        };
+        metrics = new Map();
+        for (const n of need) {
+          const o = byName.get(n)!;
+          const sf = o.properties.get('Shape')!.children[0]!.attributes['file']!;
+          const text = Buffer.from(files[sf]!).toString('utf8');
+          let volume: number | null = null;
+          let bbox: [number, number, number, number, number, number] | null = null;
+          try {
+            const h = kernel.fromBREP(text);
+            if (h) {
+              try { const v = kernel.getVolume(h); if (Number.isFinite(v)) volume = v; } catch { /* non-solid */ }
+              try {
+                const b = kernel.getBoundingBox(h);
+                bbox = [b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax];
+              } catch { /* no bbox */ }
+              kernel.release?.(h);
+            }
+          } catch { /* unreadable saved brep → conservative keep */ }
+          metrics.set(n, { volume, bbox });
+        }
+      }
+    }
+    const docRoots = resolveCandidateDocRoots(doc, files, metrics);
+    if (docRoots) {
+      const byName = new Map(doc.objects.map((o) => [o.name, o]));
+      for (const n of docRoots) {
+        const o = byName.get(n);
+        if (!o) continue;
+        const sf = o.properties.get('Shape')?.children[0]?.attributes['file'];
+        if (!sf) continue;
+        const bytes = files[sf];
+        if (!bytes || bytes.length === 0) continue;
+        const topo = countBrepTopology(Buffer.from(bytes).toString('utf8'));
+        if (topo && topo.solids + topo.shells + topo.faces + topo.wires + topo.edges + topo.vertices === 0) {
+          emptyRoots.set(n, { bytes: new Uint8Array(bytes), sourceMember: sf });
+        }
+      }
+    }
+    return { docRoots, emptyRoots };
   } catch {
-    return undefined;
+    return { emptyRoots };
   }
 }
 
@@ -165,10 +236,12 @@ try {
           for (const key of loader.listModules()) {
             moduleSources.push(readFileSync(join(scratch, 'model', key), 'utf8'));
           }
-          const docRoots = await computeDocRoots(abs);
+          const rootPlan = await computeDocRoots(abs);
+          const docRoots = rootPlan.docRoots;
           const breps = await exportCandidateRootBreps(scratch, entry, model.entry, OUT_DIR, stem, {
             passThrough, moduleSources,
             ...(docRoots ? { docRoots } : {}),
+            ...(docRoots && rootPlan.emptyRoots.size > 0 ? { emptyRoots: rootPlan.emptyRoots } : {}),
           });
           row.rootBrps = breps.roots;
           row.aggregateBrp = breps.aggregate;
