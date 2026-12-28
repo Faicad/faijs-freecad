@@ -88,6 +88,7 @@ try {
       const mj = zf['mapping.json'] ? JSON.parse(new TextDecoder().decode(zf['mapping.json'])) : null;
       const objs: Array<Record<string, unknown>> = Array.isArray(mj?.objects) ? mj.objects : [];
       row.gateSummary = mj?.gateSummary ?? null;
+      row.archive = mj?.archive ?? null;
       row.ledger = {
         total: objs.length,
         l3Prime: objs.filter((o) => o.parametricLevel === 'L3-prime').length,

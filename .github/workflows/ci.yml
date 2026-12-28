@@ -202,3 +202,50 @@ jobs:
 
       - name: No-FreeCAD bidirectional CLI smoke
         run: node scripts/smoke-no-freecad.mjs
+
+  # P5-2（N7）fcstd-parity-v2 PR/夜间门禁：在提交入库的关键回归清单
+  # scripts/fcstd-parity-v2-gate.txt 上跑完整 v2 链：FreeCAD 真值 oracle →
+  # 转换+候选根 BREP → v2 同内核判据，并要求全部 MATCH、gateSummary 账本桶
+  # 自洽（unproven=0）、archive 契约齐全。与上面的 faijs→fcstd 回环门禁相互
+  # 独立；FreeCAD 只在本 CI job 作为真值 oracle 安装，转换器本身无 FreeCAD 依赖。
+  fcstd-parity-v2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install FreeCAD (conda-forge stable) for truth oracle
+        run: |
+          set -e
+          mkdir -p "$HOME/.micromamba"
+          curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest \
+            | tar -xj -C "$HOME/.micromamba" bin/micromamba
+          export MAMBA_ROOT_PREFIX="$HOME/.micromamba/root"
+          "$HOME/.micromamba/bin/micromamba" create -y -n freecad -c conda-forge 'freecad=1.1.3'
+          FC="$MAMBA_ROOT_PREFIX/envs/freecad/bin/freecadcmd"
+          ls -l "$FC"
+          "$FC" --version 2>&1 | head -5 || true
+          echo "FREECADCMD=$FC" >> "$GITHUB_ENV"
+
+      - run: npm ci
+
+      - name: Build (dist/ for parity v2 gate)
+        run: npm run build
+
+      - name: "fcstd-parity-v2 gate (key regression list)"
+        run: node scripts/fcstd-parity-gate.mjs --corpus fixtures --list scripts/fcstd-parity-v2-gate.txt --out out/fcstd-parity-v2 --freecad "$FREECADCMD" --jobs 2 --timeout 180
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fcstd-parity-v2-report
+          path: out/fcstd-parity-v2/gate-summary.json
+          if-no-files-found: warn

@@ -1,0 +1,9 @@
+library/001.FCStd
+library/008.FCStd
+library/060.FCStd
+library/074.FCStd
+library2/029.FCStd
+library2/060.FCStd
+library2/103.FCStd
+bench/freecad-0280cda4fc_reference_target.FCStd
+bench/freecad-2002df3ce7_reference.FCStd
