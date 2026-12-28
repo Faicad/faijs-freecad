@@ -55,6 +55,12 @@ interface RootPlan {
   docRoots?: string[];
   /** 文档根中保存态 Shape 为零拓扑空 compound 的源成员（无候选变量，原样写出占位） */
   emptyRoots: Map<string, { bytes: Uint8Array; sourceMember: string }>;
+  /**
+   * 文档无语义根且无带边/顶点的草图根（annotation-only / 空文档）：truth
+   * 同口径记 kind=annotation/empty、roots=[]；候选没有 BREP 根是合法结果，
+   * 不是 run 失败（library2/107、108）。
+   */
+  annotationOnly?: boolean;
 }
 
 /**
@@ -115,6 +121,7 @@ async function computeDocRoots(absFcstd: string): Promise<RootPlan> {
       }
     }
     const docRoots = resolveCandidateDocRoots(doc, files, metrics);
+    const annotationOnly = sem.roots.length === 0 && docRoots === undefined;
     if (docRoots) {
       const byName = new Map(doc.objects.map((o) => [o.name, o]));
       for (const n of docRoots) {
@@ -130,7 +137,7 @@ async function computeDocRoots(absFcstd: string): Promise<RootPlan> {
         }
       }
     }
-    return { docRoots, emptyRoots };
+    return { docRoots, emptyRoots, ...(annotationOnly ? { annotationOnly: true } : {}) };
   } catch {
     return { emptyRoots };
   }
@@ -195,6 +202,8 @@ try {
     // (cliRun) is the dominant cost on big documents. FAIJS_PARITY_SKIP_STEP=1
     // skips it and derives `ran` from the per-root BREP export below.
     const SKIP_STEP = process.env.FAIJS_PARITY_SKIP_STEP === '1';
+    const rootPlan = await computeDocRoots(abs);
+    if (rootPlan.annotationOnly) row.kind = 'annotation';
     try {
       let runOk = true;
       if (!SKIP_STEP) {
@@ -223,7 +232,7 @@ try {
             copyFileSync(join(productOut, f), join(OUT_DIR, dest));
             (row.steps as string[]).push(dest);
           }
-          row.ran = (row.steps as string[]).length > 0;
+          row.ran = (row.steps as string[]).length > 0 || rootPlan.annotationOnly === true;
           if (!row.ran) row.runError = 'cliRun ok but wrote no STEP terminal';
         }
       }
@@ -236,7 +245,6 @@ try {
           for (const key of loader.listModules()) {
             moduleSources.push(readFileSync(join(scratch, 'model', key), 'utf8'));
           }
-          const rootPlan = await computeDocRoots(abs);
           const docRoots = rootPlan.docRoots;
           const breps = await exportCandidateRootBreps(scratch, entry, model.entry, OUT_DIR, stem, {
             passThrough, moduleSources,
@@ -248,7 +256,7 @@ try {
           row.rootPolicy = docRoots ? 'doc-semantics' : 'terminal-heuristic';
           if (breps.missingRoots) row.missingRoots = breps.missingRoots;
           if (SKIP_STEP) {
-            row.ran = breps.roots.length > 0 || breps.aggregate !== null;
+            row.ran = breps.roots.length > 0 || breps.aggregate !== null || rootPlan.annotationOnly === true;
             if (!row.ran) row.runError = 'runtime executed but exported no root BREP';
           }
         } catch (e) {
