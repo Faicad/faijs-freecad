@@ -11,6 +11,11 @@
  * 当作 step 直传，导致下面这些 docs/plans §4.2 点名的语料件在运行期失败。
  * 转换本身才是重点：断言发射调用携带正确的 step——摘要计数器造不出这个。
  *
+ * N4（2026-12-28）：文档层根默认静态降为源 `.brp` L3′ 直通，Sprocket ISO606
+ * 的 PolarPattern 链属于根 Body ⇒ 整条 circularPattern 发射不再出现，该夹具
+ * 转为「根冻结、无 pattern 重放」断言；per-copy step 的参数化锚点由 DN15
+ * （PolarPattern 不在文档根上）继续承担。
+ *
  * Corpus-dependent like the sibling e2e files: SKIPS (never fails) when the
  * FreeCAD library is absent.
  */
@@ -32,7 +37,17 @@ const CORPUS = corpusRoot();
  * k=1..occ-1 are emitted (078 Body009 empirical; see feature-translate.ts
  * `emitPolarPatternCalls`). Non-self originals keep the full `count`.
  */
-const FIXTURES = [
+interface Fixture {
+  label: string;
+  rel: string;
+  count: number;
+  emittedCount: number;
+  step: number;
+  /** N4（2026-12-28）后文档根被冻结为 L3′，pattern 不再发射。 */
+  rootFrozen?: boolean;
+}
+
+const FIXTURES: Fixture[] = [
   {
     label: 'DN15_Stamped_Flange (Angle 360°, 4 occurrences)',
     rel: join('Pipes and tubes', 'DN15_Stamped_Flange.FCStd'),
@@ -50,8 +65,10 @@ const FIXTURES = [
     // Self original (patterned tooth is the BaseFeature) ⇒ k=1..20 only.
     emittedCount: 20,
     step: (2 * Math.PI) / 21,
+    // N4：PolarPattern 链在文档根 Body 上 ⇒ 整链冻结，不再有 circularPattern。
+    rootFrozen: true,
   },
-] as const;
+];
 
 function modelSource(zip: Uint8Array): string {
   return [...readZipEntries(zip)]
@@ -105,11 +122,20 @@ function circularCalls(src: string): Array<{ count?: number; step?: number }> {
 describe.skipIf(!existsSync(CORPUS))('P0-2 PolarPattern per-copy step (real FreeCAD documents)', () => {
   for (const fx of FIXTURES) {
     it.skipIf(!existsSync(join(CORPUS, fx.rel)))(
-      `${fx.label}: emits angleStep ${fx.step}`,
+      fx.rootFrozen
+        ? `${fx.label}: document root frozen to L3′ (no pattern replay)`
+        : `${fx.label}: emits angleStep ${fx.step}`,
       async () => {
         const s = await convertFcstdFile(join(CORPUS, fx.rel));
         expect(s.ok, `gaps: ${JSON.stringify(s.gaps)} error: ${s.error}`).toBe(true);
-        const calls = circularCalls(modelSource(s.zip!));
+        const src = modelSource(s.zip!);
+        const calls = circularCalls(src);
+        if (fx.rootFrozen) {
+          // N4：根 Body 整链冻结为源 BREP，不再发射任何 circularPattern。
+          expect(calls.length).toBe(0);
+          expect(src).toContain('cad.import_brep({ asset: "PartShape" })');
+          return;
+        }
         expect(calls.length).toBeGreaterThan(0);
         for (const c of calls) {
           // Global invariant: whatever the count, a supplied step must be a

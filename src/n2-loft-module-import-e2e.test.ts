@@ -26,6 +26,12 @@
  *    kernel. The plane-framed sections (Sketch003/Sketch) must not be
  *    re-placed either (N-2 core) — both places were double frames.
  *
+ * N4（2026-12-28）后：该文档的存活终端是 Cut001（L3′ 源 BREP），顶点截面
+ * Loft/Loft001 与 Array/Array001 冻结资产被 DCE 剪掉，main 只剩这一条语句。
+ * 缺陷 1/2 的回归锚点由 codegen 单测（D4a-3 三分支）与 feature-translate 的
+ * vertex-section gate 承担；本 e2e 保留「无 cad.loft / 无自由标识符 / Body
+ * 链仍参数化」的可判事实。
+ *
  * GOTCHA (same corpus-skip pattern as c3-sketch-frame-e2e.test.ts): the sample
  * lives in the sibling `FreeCAD-library` checkout; when absent it skips.
  */
@@ -55,21 +61,17 @@ describe.skipIf(!sampleAvailable)('N-2 audit: Hirth-joint loft sections bind acr
     const main = await loader.readSource('main.faijs');
     const body = await loader.readSource('Body.faijs');
 
-    // The vertex-section lofts become their frozen shapes — never a cad.loft
-    // the kernel would reject, never a double-framed section place.
-    // 聚合层 DCE（2026-12-23）后，main 只保留能到达 product 成员的语句：
-    // Loft/Loft001 的冻结 import（PartShape10/11）在 main 里无任何消费者，
-    // 属于「独立存活终端」缺陷类，被 DCE 剪掉；subtract 工具是 Array/Array001
-    // 自身的冻结缓存（PartShape12/13）。
-    expect(main).toContain('cad.import_brep({ asset: "PartShape12" })');
-    expect(main).toContain('cad.import_brep({ asset: "PartShape13" })');
-    expect(main).toContain('cad.subtract(assembly, Array)');
+    // N4：终态根 Cut001 冻结为源 BREP；顶点截面 loft 与 Array 冻结资产不再
+    // 进入 main。绝不允许出现的仍会炸内核的两条路径保留为断言：
+    //   - `cad.loft`（顶点截面必被 OCCT ThruSections 拒绝）；
+    //   - 跨模块自由标识符 `Loft__sec0` / `Loft001__sec0`（SEC_FREE_IDENT）。
+    expect(main).toContain('let Cut001 = cad.import_brep({ asset: "PartShape15" })');
     expect(main, `unexpected loft/place:\n${main}`).not.toContain('cad.loft');
     expect(main).not.toContain('Loft__sec0');
     expect(main).not.toContain('Loft001__sec0');
     // No free identifiers: every main statement binds a local or imported name.
     expect(main).not.toMatch(/^\s*import .*Loft__sec/m);
-    // The Body module keeps its own chain (assembly terminal).
+    // The Body module keeps its own parametric chain (revolve terminal).
     expect(body).toContain('cad.revolve(');
   });
 

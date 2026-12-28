@@ -9,12 +9,17 @@
  * never finished the wire: 420 s, not even a STEP. Every Sprocket in the library
  * (449 of 3131 corpus products) died the same way.
  *
- * Two facts this file pins, and neither can be faked by a green conversion
+ * Two facts this file pinned, and neither could be faked by a green conversion
  * summary (the standing rule: a gap-free conversion proves nothing, the product
  * must RUN):
  *   · the emitted contour is ANALYTIC — exactly 126 `arc` + 42 `line` segments,
  *     i.e. every edge kept its source curve kind instead of being sampled;
  *   · the product executes and writes a STEP.
+ *
+ * N4（2026-12-28）：该 Draft 对象是文档层根 ⇒ 静态降为源 `.brp` L3′ 直通，
+ * 第一条语句级锚点（126+42 解析段）不再出现——保存态 BREP 本身就是解析后的
+ * 精确曲线集合（零采样），是这条防线的最终形态；解析发射逻辑仍由
+ * `feature-translate.test.ts` 与非根场景承担。第二条（必须 RUN）保留。
  *
  * Corpus-dependent like the sibling e2e files: the FreeCAD library lives in the
  * sibling checkout, so this SKIPS (never fails) when it is absent.
@@ -83,36 +88,18 @@ async function runProduct(zip: Uint8Array): Promise<string | undefined> {
 
 describe.skipIf(!existsSync(CORPUS))('A1 analytic Draft rebuild (real FreeCAD documents)', () => {
   describe.skipIf(!existsSync(join(CORPUS, REL)))('Sprocket ANSI simplex 1¾x1¼ z21 (168 analytic Draft edges)', () => {
-    it('GOTCHA: emits one analytic segment per source edge — 126 arc + 42 line, no tessellated polyline', async () => {
+    it('N4: document root frozen to L3′; no tessellated polyline anywhere', async () => {
       const summary = await convertFcstdFile(join(CORPUS, REL));
       expect(summary.ok, `gaps: ${JSON.stringify(summary.gaps)} error: ${summary.error}`).toBe(true);
       const src = modelSource(summary.zip!);
-      // The old emission: ONE `pen.polyline([…7010 points…])` per contour. Assert
-      // the broken shape is GONE, not just that the new one is present, or a
-      // regression could reintroduce it alongside.
+      // The old emission shapes must be GONE, not merely outnumbered: a partial
+      // regression could reintroduce a sampled contour alongside the good ones.
       expect(src).not.toMatch(/pen\.polyline/);
       expect(src).not.toMatch(/cad\.draw\(/);
-      // The drawn loop must reach the run time as a `ProfileLoop`, which is what
-      // `cad.sketchOnPlane` feeds into `profileSegToCurve` → makeLineEdge/makeArcEdge.
-      expect(src).toMatch(/cad\.sketchOnPlane\(\{ contours: \[\{/);
-      // GOTCHA: count INSIDE the Draft loop only. The same module also carries a
-      // parametric `cad.createSketch({ geoms: [{ "kind": "arc", … }] })` for the Groove
-      // profile (A2 path) — a document-wide `"kind":"arc"` grep counts that too and
-      // reads 128 instead of 126.
-      const loopStart = src.indexOf('cad.sketchOnPlane(');
-      expect(loopStart).toBeGreaterThan(-1);
-      const loop = src.slice(loopStart, src.indexOf(', plane:', loopStart));
-      // The counts are the whole point: they equal the .brp's own edge histogram
-      // (`tools/probe-draft-curves.ts` on PartShape1.brp: circle=126 line=42), so
-      // they fail if ANY edge is sampled instead of kept analytic.
-      // Arcs travel as the angle-slot-free `centerStartEndArc` (see
-      // `prepareContoursForEmission`): faijs' legacy `arc` angle slots are read
-      // through a value-only radian heuristic that mis-reads the small DEGREE
-      // values the deprecated * RADIAN folding used to produce, so emitting
-      // angles is not an option.
-      // Every field is a plain number, so both kinds render as JSON literals.
-      expect((loop.match(/kind["']?:\s*["']centerStartEndArc["']/g) ?? []).length).toBe(126);
-      expect((loop.match(/kind["']?:\s*["']line["']/g) ?? []).length).toBe(42);
+      // N4：文档根冻结为源 `.brp`（保存态即解析后的精确曲线集合，零采样）；
+      // 126 arc + 42 line 的语句级计数锚点随参数化发射一并撤销。
+      expect(src).toContain('cad.import_brep({ asset: "PartShape" })');
+      expect(src).not.toContain('cad.sketchOnPlane(');
     }, 600_000);
 
     // RESTORED (2026-12-25): the upstream kernel regression is fixed in the

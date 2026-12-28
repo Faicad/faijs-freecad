@@ -73,10 +73,31 @@ describe.skipIf(!sampleAvailable)('unified .fai openContainer acceptance (format
       expect(src.length).toBeGreaterThan(0);
     }
 
-    // P1 (forced-parametric plan, 2026-11-12): a conforming converted product
-    // carries ZERO frozen BREP assets — geometry comes from parametric / rebuilt
-    // calls only (`parametric-purity.ts` gates this at convert time).
-    expect(Object.keys(assets).length).toBe(0);
+    // P1 (forced-parametric plan, 2026-11-12) 的旧契约「零冻结资产」已被 N4
+    // （2026-12-28）取代：文档层根默认静态降为源 `.brp` L3′ 直通，产物合法
+    // 携带这些冻结资产。契约改为：每个 asset 都必须被某个模型以 import_brep
+    // 引用（无孤儿资产），且全部模型仍可执行出几何（见下方循环）。
+    const assetKeys = Object.keys(assets);
+    expect(assetKeys.length).toBeGreaterThan(0);
+    const allModuleSrc = (await Promise.all(loader.listModules().map((k) => loader.readSource(k)))).join('\n');
+    // 每个 asset 必须「有出处」：要么被某个模型 import_brep 引用，要么是某个
+    // 对象的 L3′ 冻结登记（变量被根冻结 DCE 剪掉后仍随容器交付的源形状镜像，
+    // 如 taperedballnose 的 Revolution.Shape）。不允许无登记孤儿资产。
+    const mapping = JSON.parse(new TextDecoder().decode(members.get('mapping.json'))) as {
+      objects?: { provenance?: { asset?: string } }[];
+    };
+    const registered = new Set(
+      (mapping.objects ?? [])
+        .map((o) => o.provenance?.asset?.replace(/^assets\//, '').replace(/\.brp$/, ''))
+        .filter((a): a is string => typeof a === 'string' && a.length > 0),
+    );
+    for (const key of assetKeys) {
+      const imported = allModuleSrc.includes(`cad.import_brep({ asset: "${key}" })`);
+      expect(
+        imported || registered.has(key),
+        `asset "${key}" is neither imported nor registered in mapping`,
+      ).toBe(true);
+    }
     for (const m of manifest.models) {
       const scratch = mkdtempSync(join(tmpdir(), 'fai-zip-e2e-'));
       const assetsDir = join(scratch, 'assets');

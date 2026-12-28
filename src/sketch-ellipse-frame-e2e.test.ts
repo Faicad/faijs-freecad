@@ -6,10 +6,14 @@
  * (−1,0,0)、rx=30>ry=20、真值 AngleXU=−π）因此被转成短边朝外，候选顶点
  * yMin −82.4307 vs 真值 −81.8808（差 0.55），判 NEAR。
  *
- * 修复：codegen 发射前用 `compensateFullEllipseAngles` 预扭 ρ。本测试钉死：
+ * 修复：codegen 发射前用 `compensateFullEllipseAngles` 预扭 ρ。原测试钉死两条：
  *   ① Body.faijs 的 Sketch008 发射角 = +π/2（补偿后）；
  *   ② cliRun 执行得单 solid，顶点范围命中真值（yMin −81.8808422376，
  *      修复前是 −82.43071052342，差 0.55mm——此即缺陷探针）。
+ *
+ * N4（2026-12-28）：Body 是文档层根 ⇒ 整链静态降为源 `.brp` L3′ 直通，①的
+ * 语句级锚点不复存在（补偿逻辑由 src/sketch-ellipse-frame.test.ts 单测与非
+ * 根场景承担）；本 e2e 保留 ② 几何真值探针，并断言根冻结契约。
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -33,7 +37,7 @@ afterAll(() => {
 });
 
 describe('整椭圆倾斜平面补偿（bench ea9e）', () => {
-  it('Sketch008 发射角预扭 ρ；cliRun 顶点范围命中真值', async () => {
+  it('Body root frozen to L3′; cliRun vertex range still hits truth (ellipse compensation)', async () => {
     const summary = await convertFcstdFile(FIXTURE);
     expect(summary.error).toBeUndefined();
     expect(summary.gaps, `gaps: ${JSON.stringify(summary.gaps)}`).toEqual([]);
@@ -43,13 +47,8 @@ describe('整椭圆倾斜平面补偿（bench ea9e）', () => {
     expect(zip, 'gap-free conversion must emit a container').toBeDefined();
     const members = readZipEntries(zip!);
     const bodyCode = new TextDecoder().decode(members.get('model/Body.faijs')!);
-
-    // ① Sketch008 的整椭圆发射角 = +π/2（补偿后的核轴向），且未被裁剪。
-    const sketchLine = bodyCode.split('\n').find((l) => l.startsWith('let Sketch008 = cad.createSketch'))!;
-    const m = /angle:\s*RADIAN\((-?[\d.eE+]+)\)/.exec(sketchLine);
-    expect(m, `Sketch008 line: ${sketchLine}`).not.toBeNull();
-    expect(Number(m![1])).toBeCloseTo(Math.PI / 2, 12);
-    expect(sketchLine).toMatch(/a0:\s*undefined/);
+    // N4：文档根 Body 冻结为源 BREP（保存态即真值口径），① 的语句级断言撤销。
+    expect(bodyCode).toContain('let assembly = cad.import_brep({ asset: "Body.Shape" });');
 
     // ② 执行：STEP 回读单 solid，顶点范围命中真值（相对 1e-6）。
     const scratch = join(tmpRoot, 'run');

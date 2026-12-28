@@ -22,6 +22,11 @@
  * its real NURBS control data (poles / knots / multiplicities / degree / weights
  * + the trim), and the sampled-polyline forms are GONE.
  *
+ * N4（2026-12-28）：文档层根默认静态降为源 `.brp` L3′ 直通。`Batman shelf` 的
+ * Draft Shape2DView 正是文档根 ⇒ 该夹具转为「根冻结、无 spline 重放」断言；
+ * spline 段契约由 `Cloud_shelf` / `Chair` 两个非根夹具继续承担（Case 上的
+ * `frozenDraftRoot` 标记）。
+ *
  * ── the execution legs, and their exact strength ────────────────────────────────
  * A2's risk is a payload the profile chain cannot actually lift, so the emission
  * assertions alone are not enough: the product has to run. Two of the three
@@ -135,6 +140,11 @@ interface Case {
    * container via `keepGappedContainer`.
    */
   expectConvertGaps?: { name: string; reason: RegExp }[];
+  /**
+   * N4（2026-12-28）：Draft 对象是文档层根 ⇒ 静态降为源 `.brp` L3′ 直通，
+   * A2 的 spline 发射不再出现；spline 段契约由非根夹具承担。
+   */
+  frozenDraftRoot?: boolean;
 }
 
 const CASES: Case[] = [
@@ -166,9 +176,10 @@ const CASES: Case[] = [
     // GAP-FREE — the unreplayable fillet/clone chains now fall back to the
     // certified L3′ frozen path (explicit shape-asset reasons: lineage
     // unresolvable / chained-dressup / FeatureBase carriers), so the honest-gap
-    // assertion is obsolete and the case is promoted to a full-run assertion
-    // (the A2 spline emission assertions below are unchanged and still pin 8
-    // parametric bspline edges).
+    // assertion is obsolete and the case is promoted to a full-run assertion.
+    // 2026-12-28 (N4): the Draft Shape2DView 本身是文档层根 ⇒ 整链静态冻结，
+    // 不再发射任何 spline 段（见下）。
+    frozenDraftRoot: true,
   },
   {
     rel: join('Architectural Parts', 'Living room', 'Chair.FCStd'),
@@ -200,6 +211,13 @@ describe.skipIf(!existsSync(CORPUS))('A2 parametric Draft edges (real FreeCAD do
         // regression could reintroduce a sampled contour alongside the good ones.
         expect(src).not.toMatch(/pen\.polyline/);
         expect(src).not.toMatch(/cad\.draw\(/);
+        if (c.frozenDraftRoot) {
+          // N4：文档根 Draft 冻结为源 BREP（保存态即精确曲线集合），spline 发射
+          // 不再出现；该夹具只保留「无采样折线 + 根冻结」的可判事实。
+          expect((src.match(/"kind":"spline"/g) ?? []).length).toBe(0);
+          expect(src).toContain('let Shape2DView = cad.import_brep({ asset: "PartShape39" })');
+          return;
+        }
         // The count equals the .brp's own parametric-edge histogram (minus the
         // kinds A2 does not cover), so it fails if ANY of them is sampled into a
         // polyline instead (measured per case with `scripts/probe-draft-kinds.ts`).

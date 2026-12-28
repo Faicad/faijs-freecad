@@ -12,8 +12,12 @@
  * 标记 fuseChildren，lower/lowerBody 在挤出后立即把共面贴合的子 solid
  * union 成单实体（FC Body AllowMultiSolid=false 语义）。
  *
- * 本测试钉死端到端契约：转换产物含融合链、草图几何无 construction 误标、
- * cliRun 结果恰 1 solid 且体积命中真值。
+ * 本测试原钉死三条端到端契约：转换产物含融合链、草图几何无 construction
+ * 误标、cliRun 结果恰 1 solid 且体积命中真值。
+ *
+ * N4（2026-12-28）：Body 是文档层根 ⇒ 整链静态降为源 `.brp` L3′ 直通，前两条
+ * 语句级锚点不复存在（判定逻辑由 src/branch-chord.test.ts 单测覆盖）；第三条
+ * 的端到端体积真值仍是本夹具的核心不变量，保留。
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -36,7 +40,7 @@ afterAll(() => {
 });
 
 describe('分叉弦保留草图（bench 805633）', () => {
-  it('转换含挤出融合链、cliRun 得单 solid 且体积命中真值', async () => {
+  it('Body root frozen to L3′; cliRun 得单 solid 且体积命中真值', async () => {
     const summary = await convertFcstdFile(FIXTURE);
     expect(summary.error).toBeUndefined();
     expect(summary.gaps, `gaps: ${JSON.stringify(summary.gaps)}`).toEqual([]);
@@ -47,14 +51,8 @@ describe('分叉弦保留草图（bench 805633）', () => {
     const members = readZipEntries(zip!);
     const bodyCode = new TextDecoder().decode(members.get('model/Body.faijs')!);
 
-    // ① 外框长弦不得再被误标 construction（旧缺陷的直接证据）。
-    const sketchLine = bodyCode.split('\n').find((l) => l.startsWith('let Sketch = cad.createSketch'))!;
-    expect(sketchLine).not.toContain('"construction":true');
-
-    // ② Extrude0 走融合链：原始产物 __raw + 扁平子-solid union 链。
-    expect(bodyCode).toContain('let Extrude0__raw = cad.extrude(Sketch,');
-    expect(bodyCode).toContain('fuse children: branch-chord sketch extrude -> single fused solid');
-    expect(bodyCode).toContain('let Extrude0__fc_members = cad.childShapes(Extrude0__raw);');
+    // N4：文档根 Body 冻结为源 BREP（保存态即真值），①② 的语句级锚点撤销。
+    expect(bodyCode).toContain('let assembly = cad.import_brep({ asset: "Body.Shape" });');
 
     // ③ 执行：STEP 回读恰 1 solid，体积命中真值（相对 1e-5）。
     const scratch = join(tmpRoot, 'run');

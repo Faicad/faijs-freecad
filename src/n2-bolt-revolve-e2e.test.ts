@@ -18,6 +18,10 @@
  *   `revolve(plane-sketch, Z)` → OK.
  * The family list is frozen at `out/n2-bolts-rels.txt` (411 rels).
  *
+ * N4（2026-12-28）：Part::Revolution 是文档层根 ⇒ 默认静态降为源 `.brp`
+ * L3′ 直通，`cad.revolve(Sketch, …)` 不再发射；「plane frame 只施加一次」的
+ * 不变量由「整个产物没有任何 cad.place」满足（`.brp` 已内嵌该帧）。
+ *
  * GOTCHA (same corpus-skip pattern as c3-sketch-frame-e2e.test.ts): the sample
  * lives in the sibling `FreeCAD-library` checkout; when absent it skips.
  */
@@ -55,7 +59,8 @@ describe.skipIf(!sampleAvailable)('N-2 bolt family: plane frame applied once (IS
     // profile (the pre-fix emission had `Revolve__profile = cad.place(Sketch, Q)`).
     expect(src, `unexpected cad.place:\n${src}`).not.toMatch(/cad\.place\(/);
     expect(src).not.toContain('Revolve__profile');
-    expect(src).toMatch(/cad\.revolve\(Sketch, \{/);
+    // N4：文档根 Revolve 冻结为源 BREP（`.brp` 已内嵌 120° plane frame）。
+    expect(src).toContain('let Revolve = cad.import_brep({ asset: "PartShape1" })');
   });
 
   it('runs end to end and exports a STEP', async () => {
