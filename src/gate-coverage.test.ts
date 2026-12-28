@@ -67,7 +67,7 @@ describe('P3-1 uncertified-emission static check', () => {
   });
 
   it('fresh conversion annotates every parametric emission; stripping the annotation is caught', async () => {
-    const summary = await convertFcstdFile(join(process.cwd(), 'fixtures/library/085.FCStd'));
+    const summary = await convertFcstdFile(join(process.cwd(), 'fixtures/library2/085.FCStd'));
     expect(summary.ok).toBe(true);
     if (!summary.ok) return;
     const zip = summary.zip instanceof Uint8Array

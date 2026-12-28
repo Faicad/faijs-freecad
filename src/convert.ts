@@ -24,6 +24,7 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { buildArchiveContract } from './archive-contract.js';
+import { resolveDocSemantics } from './doc-semantics.js';
 import { unpackFcstd, memberText, brpEmbeddedLocation, brpHasFaces, FCSTD_UNPACK_LIMITS } from './unpack.js';
 import type { FcstdArchive } from './unpack.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
@@ -1122,6 +1123,13 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
     {
       const GATE_MAX_PASSES = 16;
       const gateAttempted = new Set<string>();
+      // N4（2026-12-28）：参数化根默认 L3′ 直通。NEAR 146 件实证：certified
+      // 参数化根在 occt-wasm 重建 → toBREP 重序列化后，与 FreeCAD 保存态
+      // optimalBoundingBox 存在跨内核 1e-5~1e-3 级口径差（几何不变量 volume/area
+      // 差 ~1e-14），导致保守的 v2 判据报 NEAR/MISMATCH。G 优先：文档层 root
+      // 对象在转换期静态降为源 `.brp` 的 L3′ 直通（candidate-root-brep 对裸
+      // import_brep 直通源字节），内部特征仍可参数化并走证书门。后续 P4 再提升 Q。
+      const docRootNames = new Set(resolveDocSemantics(doc.value, nullShapeFiles).roots);
       const freezeRoot = (
         src: { name: string; shapeFile: string; overrideOut: string },
         reason: string,
@@ -1152,6 +1160,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           name: string; variable: string; sourceBrepText: string;
           shapeFile: string; overrideOut: string;
         }[] = [];
+        let frozeRootThisPass = false;
         for (const obj of doc.value.objects) {
           const name = obj.name;
           const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file'];
@@ -1167,10 +1176,25 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           // its own source bytes is trivial and says nothing about Q.
           const genObj = byName.get(name);
           if (!genObj || genObj.calls?.some((c) => c.op === 'cad.import_brep')) continue;
+          if (docRootNames.has(name)) {
+            gateAttempted.add(name);
+            if (freezeRoot({ name, shapeFile, overrideOut }, 'equivalence-gate:root-l3-prime')) {
+              frozeRootThisPass = true;
+            }
+            continue;
+          }
           const text = memberText(unpacked.value, shapeFile);
           if (!text) continue;
           gateSources.push({ name, variable, sourceBrepText: text, shapeFile, overrideOut });
           gateAttempted.add(name);
+        }
+        if (frozeRootThisPass) {
+          // Root L3′ overrides change codegen; regenerate before certifying the
+          // remaining (non-root) gate targets. Certificates from the earlier
+          // product are stale.
+          gen = runGenerate();
+          rootGateCerts.clear();
+          continue;
         }
         if (gateSources.length === 0) break;
         if (pass >= GATE_MAX_PASSES) {
