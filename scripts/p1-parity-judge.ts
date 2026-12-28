@@ -133,6 +133,10 @@ interface RunRootBrep {
   variable?: string;
   file: string;
   sha256?: string;
+  // L3′ 裸 import_brep 直通标记：候选根文件与 FCStd 源 shape 成员逐字节相同。
+  // 必须透传给 judge，命中 byte-identical 快判，避免 re-export 造成 BREP 精度漂移。
+  byteExact?: boolean;
+  sourceShapeMember?: string;
 }
 interface RunAggregateBrep {
   variable?: string;
@@ -406,6 +410,8 @@ async function runV2(): Promise<void> {
             brp: join(RUN, cb.file),
             sha256: cb.sha256,
             variable: cb.variable,
+            byteExact: cb.byteExact === true,
+            sourceShapeMember: cb.sourceShapeMember ?? null,
           });
           continue;
         }
@@ -431,6 +437,8 @@ async function runV2(): Promise<void> {
             brp: join(RUN, cb.file),
             sha256: cb.sha256,
             variable: cb.variable,
+            byteExact: cb.byteExact === true,
+            sourceShapeMember: cb.sourceShapeMember ?? null,
           });
         }
       }

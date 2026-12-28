@@ -490,8 +490,13 @@ def _run_v2(payload):
         # 纯 L3′ 根字节恒等：候选引用同一 source member + 同 sha256，直接 MATCH。
         t_sha = te.get("shapeSha256")
         c_byte_sha = ce.get("sourceBrpSha256") or ce.get("sha256")
+        member_ok = (
+            not ce.get("sourceShapeMember")
+            or not te.get("sourceShapeMember")
+            or ce.get("sourceShapeMember") == te.get("sourceShapeMember")
+        )
         byte_exact = bool(
-            ce.get("byteExact") or (
+            (ce.get("byteExact") and member_ok) or (
                 t_sha and c_byte_sha and t_sha == c_byte_sha
                 and (not ce.get("sourceShapeMember") or ce.get("sourceShapeMember") == te.get("sourceShapeMember"))
             )
