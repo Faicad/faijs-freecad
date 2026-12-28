@@ -1223,7 +1223,17 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           const isRootOrComposite = docRootNames.has(name) || compositeMemberNames.has(name);
           if (!bytes || !brepAssetLooksLoadable(bytes) || (!brepAssetHasSolid(bytes) && !isRootOrComposite)) continue;
           const variable = rootVarMap.get(name) ?? byName.get(name)?.variable;
-          if (!variable) continue;
+          if (!variable) {
+            // N9（2026-12-28，qq/群文件齿轮）：前序 pass 已登记为门目标的非根对象，
+            // 在根冻结 L3′ 重新生成后可能被 DCE 剪掉（只被冻结根消费的死上游）。
+            // 它不再发射任何输出、几何由冻结根的保存态 BREP 覆盖 ⇒ 归 internal
+            // 桶，而不是留在 unproven 里触发 fail-closed 缺证据 gap。
+            if (gateAttempted.has(name) && !rootGateCerts.has(name) && !gateFrozenNames.has(name)) {
+              gateInternalNames.add(name);
+              rootGateFailures.delete(name);
+            }
+            continue;
+          }
           const overrideOut = gateOverrideOut(obj, variable, gen);
           if (!overrideOut || rootOverrides.has(overrideOut)) continue; // already frozen
           // Objects already emitted as a static L3′ import (shape-asset fallback
