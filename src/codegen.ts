@@ -1097,7 +1097,8 @@ export function generateModel(
       solidlessShapeAssets,
       negativeSolidAssets,
       frozenSketchNames,
-      multiSolidShapeAssets);
+      multiSolidShapeAssets,
+      wireProfileObjects);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`
     // 在运行期必然抛 `hasAnyTopology` false（loadBrep 拒绝空资产）。转换期静态

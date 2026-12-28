@@ -2486,6 +2486,10 @@ export function translateObject(
   /** 冻结 Shape 自身多 solid 的载体：MultiCommon 不能把这种 import 结果当
    *  单实体/可分布化合物喂给 cad.intersect（实测返回空集），静态退回冻结资产。 */
   multiSolidShapeAssets?: ReadonlySet<string>,
+  /** G-wire 集合（convert.ts 由 `.brp` 文本 `Surfaces 0` 静态嗅探）：Shape 是纯
+   *  wire 的对象名。P1-7：Part::Extrusion 的非草图 Base 命中它时可参数化发射
+   *  `cad.extrude`（codegen 自动补 `cad.faceFromWire`），未命中保持冻结资产。 */
+  wireProfileObjects?: ReadonlySet<string>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -4378,28 +4382,36 @@ export function translateObject(
         if (frozen) return { kind: 'translated', calls: [shapeAssetCall(obj, frozen)], reason: 'shape-asset' };
         return { kind: 'baked', reason: openProfile ? 'extrusion-open-profile' : 'extrusion-missing-base' };
       }
-      // Non-sketch bases (e.g. a Python/Part::Feature body or a transformed
-      // solid) cannot be replayed by cad.extrude as a profile sweep; the
-      // frozen Shape is the exact stored geometry (benz Extrude001).
-      if (docObjects && base) {
-        const baseObj = docObjects.find((o) => o.name === base);
-        const baseIsSketch = baseObj?.type === 'Sketcher::SketchObject' || baseObj?.type === 'Part::Part2DObjectPython';
-        if (baseObj && !baseIsSketch) {
-          const frozen = shapeBrpFile(obj);
-          if (frozen) {
-            return { kind: 'translated', calls: [shapeAssetCall(obj, frozen)], reason: 'shape-asset: extrusion-non-sketch-base' };
-          }
-        }
-      }
       // `Solid=false` 的 Part::Extrusion 结果是面壳（无实体，fuse 时体积负值），
       // faijs cad.extrude 只产出实体，不能直接替代；冻结 Shape 是同一面壳的
-      // 忠实例化，后续 Offset(thicken) 仍按参数化调用。
+      // 忠实例化，后续 Offset(thicken) 仍按参数化调用。此判必须在 P1-7 非草图
+      // wire 基座之前：面壳不能走实体挤出分支。
       if (obj.properties.has('Solid') && !propBool(obj, 'Solid')) {
         const shellFrozen = shapeBrpFile(obj);
         if (shellFrozen) {
           return { kind: 'translated', calls: [shapeAssetCall(obj, shellFrozen)], reason: 'shape-asset: extrusion-shell' };
         }
         return { kind: 'baked', reason: 'extrusion-shell-missing-shape' };
+      }
+      // Non-sketch bases (e.g. a Python/Part::Feature body or a transformed
+      // solid) cannot be replayed by cad.extrude as a profile sweep; the
+      // frozen Shape is the exact stored geometry (benz Extrude001).
+      // P1-7 (docs/plans/2026-12-28-import-brep-reduction-plan.md): a non-sketch
+      // base that is statically a pure WIRE (`Surfaces 0` frozen .brp — the
+      // convert.ts `wireProfileObjects` set) IS extrusible parametrically:
+      // codegen's G-wire pass wraps the frozen wire import with `cad.faceFromWire`
+      // immediately before `cad.extrude`, and the convert-time equivalence gate
+      // certifies (or statically freezes back to) the result. Any other
+      // non-sketch base (solid / face / shell) keeps the frozen shape-asset.
+      if (docObjects && base) {
+        const baseObj = docObjects.find((o) => o.name === base);
+        const baseIsSketch = baseObj?.type === 'Sketcher::SketchObject' || baseObj?.type === 'Part::Part2DObjectPython';
+        if (baseObj && !baseIsSketch && wireProfileObjects?.has(base) !== true) {
+          const frozen = shapeBrpFile(obj);
+          if (frozen) {
+            return { kind: 'translated', calls: [shapeAssetCall(obj, frozen)], reason: 'shape-asset: extrusion-non-sketch-base' };
+          }
+        }
       }
       const dir = propVecXYZ(obj, 'Dir') ?? propVec(obj, 'Dir') ?? [0, 0, 1];
       // FreeCAD 0.20+ serializes the flag as `Reversed`; older files used

@@ -667,6 +667,66 @@ describe('M4.6 Pad/Pocket', () => {
     }
   });
 
+  // P1-7（docs/plans/2026-12-28-import-brep-reduction-plan.md）：Part::Extrusion
+  // 的非草图 Base 若静态是纯 wire（`wireProfileObjects`，`.brp` 文本 Surfaces 0），
+  // 不做 shape-asset 早退，改发 `cad.extrude(baseVar, ...)`（codegen 的 G-wire
+  // 遍历会在其前补 `cad.faceFromWire`），由转换期等价门认证；其余非草图基座
+  // （实体/面/壳）保持冻结资产。
+  it('P1-7: non-sketch wire base in wireProfileObjects extrudes parametrically', () => {
+    const base = obj('Part::Feature', 'path4264', [
+      prop('Shape', { name: 'Part', attrs: { file: 'PartShape55.brp' } }),
+    ]);
+    const ext = obj('Part::Extrusion', 'Extrude', [
+      prop('Base', { name: 'Link', attrs: { value: 'path4264' } }),
+      prop('Dir', { name: 'PropertyVector', attrs: { valueX: '0', valueY: '0', valueZ: '1' } }),
+      prop('Solid', { name: 'Bool', attrs: { value: 'true' } }),
+      prop('TaperAngle', { name: 'Float', attrs: { value: '0' } }),
+      prop('Shape', { name: 'Part', attrs: { file: 'PartShape71.brp' } }),
+    ]);
+    const wireProfileObjects = new Set(['path4264']);
+    const v = translateObject(
+      ext,
+      (dep) => (dep === 'path4264' ? 'path0' : undefined),
+      [base, ext],
+      new Set(['path4264']),
+      undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined,
+      wireProfileObjects,
+    );
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.reason ?? '').not.toContain('extrusion-non-sketch-base');
+      expect(v.calls).toHaveLength(1);
+      expect(v.calls[0]).toMatchObject({ op: 'cad.extrude', inputs: ['path0'], literals: [[0, 0, 1]] });
+    }
+  });
+
+  it('P1-7: non-sketch base NOT in wireProfileObjects keeps the frozen shape-asset', () => {
+    const base = obj('Part::Feature', 'solidBase', [
+      prop('Shape', { name: 'Part', attrs: { file: 'Base.brp' } }),
+    ]);
+    const ext = obj('Part::Extrusion', 'Extrude', [
+      prop('Base', { name: 'Link', attrs: { value: 'solidBase' } }),
+      prop('Dir', { name: 'PropertyVector', attrs: { valueX: '0', valueY: '0', valueZ: '1' } }),
+      prop('Shape', { name: 'Part', attrs: { file: 'Extrude.brp' } }),
+    ]);
+    const v = translateObject(
+      ext,
+      (dep) => (dep === 'solidBase' ? 'base0' : undefined),
+      [base, ext],
+      new Set(['solidBase']),
+      undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined,
+      new Set(['otherWire']),
+    );
+    expect(v).toMatchObject({ kind: 'translated', reason: 'shape-asset: extrusion-non-sketch-base' });
+    if (v.kind === 'translated') {
+      expect(v.calls[0]).toMatchObject({ op: 'cad.import_brep', params: { asset: 'Extrude' } });
+    }
+  });
+
   // GOTCHA (E4, corpus 2026-09-23): Part::Extrusion serializes in three
   // shapes. New format (626 sampled objects): LengthFwd/LengthRev + unit Dir.
   // Old format (76): only Dir, whose magnitude IS the length. Legacy

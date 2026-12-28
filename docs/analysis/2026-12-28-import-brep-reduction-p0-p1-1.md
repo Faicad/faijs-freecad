@@ -27,6 +27,17 @@
 - 移除 `shapeCarriers.has(obj.name)` 即早退 `shape-asset: mirrored-frozen` 的无条件捷径：带冻结 `Shape` 资产的 Mirrored 也先走参数化（`cad.mirrorJoin` / `cad.mirror`），由已有转换期等价门 `certifyGeneratedProduct` 认证，未认证再由门静态冻结回 L3′。
 - 新增回归测试：`P1-1: Mirrored with a saved Shape asset is no longer force-frozen — parametric emission is attempted`（`shapeCarriers` 命中仍返回 `cad.mirrorJoin`，reason 不含 `mirrored-frozen`）。
 
+### P1-7：`Part::Extrusion` 非草图纯 wire 基座参数化（`src/feature-translate.ts`、`src/codegen.ts` + 单测）
+
+- `translateObject` 新增末尾可选参数 `wireProfileObjects`（convert.ts 由 `.brp` 文本 `Surfaces 0` 静态嗅探的 G-wire 集合，codegen 调用点透传）。
+- `case 'Part::Extrusion'`：
+  - 把 `Solid=false` 面壳冻结分支移到非草图基座判定之前（面壳不能走实体挤出）。
+  - 非草图基座只有静态属于 `wireProfileObjects` 时才不发 `shape-asset: extrusion-non-sketch-base`，继续走 `cad.extrude(baseVar, Dir)`；codegen 的 G-wire 遍历在首次消费前自动补 `cad.faceFromWire`。实体/面/壳基座仍冻结。
+- 新增两个单测：wire 基座 → `cad.extrude`；非 wire 基座 → 仍 `shape-asset: extrusion-non-sketch-base`。
+- 实样结果：
+  - `library/015.FCStd`：`import_brep` **55 → 39**（16 个 `Part::Extrusion` 全部参数化，gate targets 34→50、certified 24→40、fallback 仍 10、unproven 0；新增 `faceFromWire ×16`），roundtrip gate **PASS**（`out/probe/rt-015.json`）。
+  - 全量 468 件扫描（`out/probe/scan-p17.mjs`）仅 2 件命中：`library/015`（16）与 `qq/benz`（1，Loft 线基座，gate 未认证→静态回退 L3′，import 88 不上升）。
+
 ### 验证
 
 - `npx tsc --noEmit`：通过。
