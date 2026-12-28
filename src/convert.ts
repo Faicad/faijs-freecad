@@ -769,6 +769,20 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   const p2f1Targets = doc.value.objects.filter(
     (o) => (o.type === 'Part::Feature' || o.type === 'Part::MultiCommon') && shapeCarriers.has(o.name),
   );
+  // `negativeSolidAssets` is consumed ONLY by Part::MultiFuse operand filtering
+  // (feature-translate.ts). Probing every gap solid with fromBREP+getVolume is
+  // dead work for all other objects and catastrophically slow on large/complex
+  // BREPs (library2/068 Common003 ~13s; qq/百花缭乱 19MB BREP). Collect the
+  // MultiFuse operand names once; the probe result is identical for consumers.
+  const negativeProbeNeeded = new Set<string>();
+  for (const obj of doc.value.objects) {
+    if (obj.type !== 'Part::MultiFuse') continue;
+    const listEl = obj.properties.get('Shapes')?.children[0];
+    for (const link of listEl?.children ?? []) {
+      const v = link.attributes['value'];
+      if (v) negativeProbeNeeded.add(v);
+    }
+  }
   if (p2f1Targets.length > 0) {
     const kernel = (await initOcctWasm()) as unknown as AnalyticKernel;
     for (const obj of p2f1Targets) {
@@ -779,7 +793,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       partFeatureBrpText.set(obj.name, brpText);
       const r = analyzePartFeatureBrp(kernel, brpText);
       partFeatureRebuilds.set(obj.name, r);
-      if (r.tier === 'gap') {
+      if (r.tier === 'gap' && negativeProbeNeeded.has(obj.name)) {
         const bytes = unpacked.value.members.get(shapeFile);
         if (brepAssetHasSolid(bytes)) {
           try {

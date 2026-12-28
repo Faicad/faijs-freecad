@@ -330,6 +330,18 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
  * refined into machine-readable sub-reasons ({@link refineNotAPrism}).
  */
 function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild | RevoluteRebuild | PocketPrismRebuild | StackedChamferPrismRebuild | TurnedNutRebuild | StepUnionRebuild | RebuildGap {
+  // N10（2026-12-28，library/092/093 Part__Feature080）：B-spline/Bézier 曲面
+  // 不可能被任何解析重建 tier 构造性验证（prism/revolute/pocket/stacked/turned/
+  // step-union 的轮廓只接受 line/circle 解析边，重建面为 plane/cylinder/cone/
+  // sphere/torus 解析面），最终 refineNotAPrism 的裁定必然是
+  // `not-a-prism:spline-surface`。提前一次 surfaceType 扫描直接返回该裁定，
+  // 避免在 WASM 里跑完六套构造性搜索（实测 483KB、332 TShapes、4 个 bspline
+  // 面的 STEP 实体单件 >150s）。多实体 compound 的 `solid-count:N` 由调用方
+  // 按其既有规则改写，语义不变。
+  for (const f of kernel.getSubShapes(solid, 'face')) {
+    const st = kernel.surfaceType(f);
+    if (st === 'bspline' || st === 'bezier') return { tier: 'gap', reason: 'not-a-prism:spline-surface' };
+  }
   const prism = analyzePrismSolidHandle(kernel, solid);
   if (prism.tier !== 'gap') return prism;
   const revolute = analyzeRevoluteSolidHandle(kernel, solid);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stripBrepTriangulations } from '../scripts/candidate-root-brep.js';
+import { pruneSourceToVars, stripBrepTriangulations } from '../scripts/candidate-root-brep.js';
 
 const SAMPLE = `DBRep_DrawableShape
 
@@ -68,5 +68,36 @@ describe('N4 stripBrepTriangulations', () => {
     expect(out.startsWith('Polygon3D 0\nPolygonOnTriangulations 0\nSurfaces 1\ns\nTriangulations 0\nTShapes 150000\n')).toBe(true);
     expect(out.endsWith('1 0 0\n')).toBe(true);
     expect(out.length).toBeLessThan(big.length);
+  });
+});
+
+describe('N10 pruneSourceToVars', () => {
+  const SOURCE = [
+    '// header',
+    'let a = cad.import_brep({ asset: "A" }); // s1 A',
+    'let b = cad.import_brep({ asset: "B" }); // s2 B',
+    'let c = cad.union(a, b); // s3 C',
+    'let dead = cad.cylinder({ radius: 1, height: 1 }); // s4 Dead',
+    'let root = cad.place(c); // s5 Root',
+  ].join('\n');
+
+  it('keeps transitive dependencies of runtime roots and drops pass-through branches', () => {
+    const out = pruneSourceToVars(SOURCE, new Set(['root']));
+    expect(out).not.toBeNull();
+    expect(out).toContain('// header');
+    expect(out).toContain('let a =');
+    expect(out).toContain('let b =');
+    expect(out).toContain('let c =');
+    expect(out).toContain('let root =');
+    expect(out).not.toContain('let dead =');
+    // pass-through branch b 未被 root 引用时同样可被裁掉
+    const out2 = pruneSourceToVars(SOURCE.replace('let root = cad.place(c)', 'let root = cad.place(a)'), new Set(['root']));
+    expect(out2).toContain('let a =');
+    expect(out2).not.toContain('let b =');
+    expect(out2).not.toContain('let c =');
+  });
+
+  it('returns null for multi-line declarations (conservative bail-out)', () => {
+    expect(pruneSourceToVars('let a = cad.union(\n  1,\n);\n', new Set(['a']))).toBeNull();
   });
 });

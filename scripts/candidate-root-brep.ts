@@ -138,6 +138,54 @@ export function stripBrepTriangulations(text: string): string {
   return out.join('\n');
 }
 
+/**
+ * N10 performance: keep only top-level single-line `let/const` declarations
+ * transitively referenced by `needed` (plus all non-declaration lines such as
+ * imports/comments). Used for candidate-root export when some doc roots are
+ * pure pass-through raw copies and only the remaining roots need the runtime;
+ * avoids loading dozens of unused BREP assets (library2/068: 71 imports, ~106s
+ * execute). Returns null when any declaration is multi-line (conservative).
+ */
+export function pruneSourceToVars(source: string, needed: ReadonlySet<string>): string | null {
+  const lines = source.split('\n');
+  const decls = new Map<string, { deps: string[] }>();
+  const declared = new Set<string>();
+  for (const line of lines) {
+    const m = /^(?:let|const)\s+(\w+)\s*=/.exec(line);
+    if (!m) continue;
+    if (!/;\s*(?:\/\/.*)?$/.test(line.trimEnd())) return null;
+    declared.add(m[1]!);
+  }
+  for (const line of lines) {
+    const m = /^(?:let|const)\s+(\w+)\s*=/.exec(line);
+    if (!m) continue;
+    const rhs = line
+      .slice(line.indexOf('=') + 1)
+      .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""');
+    const deps: string[] = [];
+    for (const mm of rhs.matchAll(/\b[A-Za-z_$][\w$]*\b/g)) {
+      const id = mm[0]!;
+      if (declared.has(id) && id !== m[1]) deps.push(id);
+    }
+    decls.set(m[1]!, { deps });
+  }
+  const keep = new Set<string>();
+  const stack = [...needed].filter((v) => decls.has(v));
+  while (stack.length > 0) {
+    const v = stack.pop()!;
+    if (keep.has(v)) continue;
+    keep.add(v);
+    for (const d of decls.get(v)!.deps) if (!keep.has(d)) stack.push(d);
+  }
+  const out: string[] = [];
+  for (const line of lines) {
+    const m = /^(?:let|const)\s+(\w+)\s*=/.exec(line);
+    if (m && !keep.has(m[1]!)) continue;
+    out.push(line);
+  }
+  return out.join('\n');
+}
+
 export async function exportCandidateRootBreps(
   projectRoot: string,
   entryAbs: string,
@@ -160,48 +208,9 @@ export async function exportCandidateRootBreps(
     emptyRoots?: ReadonlyMap<string, { bytes: Uint8Array; sourceMember: string }>;
   },
 ): Promise<CandidateBreps> {
-  await registerOcctBrepEngine();
-  const ports = {
-    ...createNodePorts({ assetsDir: join(projectRoot, 'assets') }),
-    projectLoader: createFsProjectLoader(projectRoot),
-  };
-  // N9 performance: root BREP export reads only BREP handles and strips all
-  // display data (`stripBrepTriangulations`), so eager per-op tessellation is
-  // pure waste (qq/电磁线圈: 49 intermediate place meshes ≈1.5s each).
-  const runtime = createRuntime(ports as never, {}, { tessellationTiming: 'defer' });
   const source = readFileSync(entryAbs, 'utf8');
   const declared = declaredVariableNames(source);
   const preMap = rootVariableMap(source, declared);
-  let execSource = source;
-  if (opts?.docRoots && opts.docRoots.length > 0) {
-    const keepVars = new Set<string>();
-    for (const name of opts.docRoots) {
-      const v = preMap.get(name);
-      if (!v) continue;
-      if (new RegExp(`^(?:let|const)\\s+${v}\\s*=`, 'm').test(source)) keepVars.add(v);
-    }
-    if (keepVars.size > 0) {
-      const patched: string[] = [];
-      for (const line of source.split('\n')) {
-        patched.push(line);
-        const m = /^(?:let|const)\s+(\w+)\s*=/.exec(line);
-        if (m && keepVars.has(m[1]!)) patched.push(`${m[1]}.keep();`);
-      }
-      execSource = patched.join('\n');
-    }
-  }
-  const res = await runtime.execute(execSource, { entryKey, topology: 'off' } as never);
-  if (res.failedAt) {
-    throw new Error(`${res.failedAt.callee}: ${res.failedAt.message}`);
-  }
-  const solids = res.brepSolids ?? new Map();
-  const available = new Set<string>([
-    ...solids.keys(),
-    ...(res.outputs?.keys() ?? []),
-  ]);
-  const rootDir = join(outDir, 'roots', stem);
-  if (existsSync(rootDir)) rmSync(rootDir, { recursive: true, force: true });
-  mkdirSync(rootDir, { recursive: true });
   const sources = opts?.moduleSources ?? [source];
   const isBareImport = (variable: string, asset: string): boolean => {
     const re = new RegExp(
@@ -210,6 +219,100 @@ export async function exportCandidateRootBreps(
     );
     return sources.some((s) => re.test(s));
   };
+  // N10 performance: when every doc root is a pure L3′ pass-through (bare
+  // `cad.import_brep` whose source asset exists) or an empty-shape placeholder,
+  // every exported root is a raw source-byte copy — executing the runtime can
+  // add nothing and only forces visible-terminal tessellation (library/092: 102
+  // roots, >200s in materializeDeferredTessellations). Static shortcut keeps
+  // byte-exact P2-3 semantics and writes the identical manifest.
+  const staticPassThrough =
+    opts?.docRoots !== undefined &&
+    opts.docRoots.length > 0 &&
+    opts.docRoots.every((name) => {
+      if (opts.emptyRoots?.has(name)) return true;
+      const pt = opts.passThrough?.get(name);
+      if (!pt) return false;
+      const variable = preMap.get(name);
+      if (!variable || !isBareImport(variable, pt.asset)) return false;
+      return existsSync(join(projectRoot, 'assets', `${pt.asset}.brp`));
+    });
+  let solids: Map<string, { kernel: unknown; solid: unknown }> = new Map();
+  let terminals: readonly { id: string; hidden?: boolean }[] = [];
+  let partialPruned = false;
+  if (!staticPassThrough) {
+    await registerOcctBrepEngine();
+    const ports = {
+      ...createNodePorts({ assetsDir: join(projectRoot, 'assets') }),
+      projectLoader: createFsProjectLoader(projectRoot),
+    };
+    // N9 performance: root BREP export reads only BREP handles and strips all
+    // display data (`stripBrepTriangulations`), so eager per-op tessellation is
+    // pure waste (qq/电磁线圈: 49 intermediate place meshes ≈1.5s each).
+    const runtime = createRuntime(ports as never, {}, { tessellationTiming: 'defer' });
+    // N10 performance: execute()'s final `materializeDeferredTessellations`
+    // meshes every visible terminal for display; root BREP export reads only
+    // BREP handles (`res.brepSolids`) and strips all triangulation, so this
+    // display-only step is pure waste (library2/068: ~100s across 9 roots,
+    // qq/百花缭乱: 19MB BREPs). Skip it deterministically; no geometry op or
+    // BREP handle depends on the deferred display mesh.
+    (runtime as unknown as { materializeDeferredTessellations: () => void })
+      .materializeDeferredTessellations = () => {};
+    let execSource = source;
+    if (opts?.docRoots && opts.docRoots.length > 0) {
+      // Mixed roots: pass-through roots export raw source bytes; only the
+      // remaining runtime roots need execution. Prune unreachable declarations
+      // so unused BREP assets are never loaded (library2/068).
+      const runtimeVars = new Set<string>();
+      let allResolved = true;
+      let hasPassRoot = false;
+      for (const name of opts.docRoots) {
+        if (opts.emptyRoots?.has(name)) { hasPassRoot = true; continue; }
+        const v = preMap.get(name);
+        if (!v) { allResolved = false; continue; }
+        const pt = opts.passThrough?.get(name);
+        if (
+          pt &&
+          isBareImport(v, pt.asset) &&
+          existsSync(join(projectRoot, 'assets', `${pt.asset}.brp`))
+        ) {
+          hasPassRoot = true;
+          continue;
+        }
+        runtimeVars.add(v);
+      }
+      if (hasPassRoot && runtimeVars.size > 0 && allResolved) {
+        const pruned = pruneSourceToVars(source, runtimeVars);
+        if (pruned !== null) { execSource = pruned; partialPruned = true; }
+      }
+      if (!partialPruned) {
+        const keepVars = new Set<string>();
+        for (const name of opts.docRoots) {
+          const v = preMap.get(name);
+          if (!v) continue;
+          if (new RegExp(`^(?:let|const)\\s+${v}\\s*=`, 'm').test(source)) keepVars.add(v);
+        }
+        if (keepVars.size > 0) {
+          const patched: string[] = [];
+          for (const line of source.split('\n')) {
+            patched.push(line);
+            const m = /^(?:let|const)\s+(\w+)\s*=/.exec(line);
+            if (m && keepVars.has(m[1]!)) patched.push(`${m[1]}.keep();`);
+          }
+          execSource = patched.join('\n');
+        }
+      }
+    }
+    const res = await runtime.execute(execSource, { entryKey, topology: 'off' } as never);
+    if (res.failedAt) {
+      throw new Error(`${res.failedAt.callee}: ${res.failedAt.message}`);
+    }
+    solids = (res.brepSolids ?? new Map()) as Map<string, { kernel: unknown; solid: unknown }>;
+    terminals = (res.terminals ?? []) as readonly { id: string; hidden?: boolean }[];
+  }
+  const available = new Set<string>([...solids.keys()]);
+  const rootDir = join(outDir, 'roots', stem);
+  if (existsSync(rootDir)) rmSync(rootDir, { recursive: true, force: true });
+  mkdirSync(rootDir, { recursive: true });
   const writeVar = (
     variable: string,
     fileBase: string,
@@ -282,15 +385,18 @@ export async function exportCandidateRootBreps(
     }
   }
   // 聚合终端（仅作单根 fallback/审计；v2 verdict 仍以逐根为准，并显式标记）。
+  // partialPruned 只执行 runtime roots 的闭包，终端已非完整产品，故不产聚合。
   let aggregate: AggregateBrepRow | null = null;
-  const terminals = (res.terminals ?? []).filter((t) => t.hidden !== true);
-  const aggVar = [...terminals]
-    .reverse()
-    .map((t) => String(t.id))
-    .find((id) => solids.has(id));
-  if (aggVar) {
-    const w = writeVar(aggVar, '__aggregate__');
-    if (w) aggregate = { variable: aggVar, ...w };
+  if (!partialPruned) {
+    const aggVar = [...terminals]
+      .filter((t) => t.hidden !== true)
+      .reverse()
+      .map((t) => String(t.id))
+      .find((id) => solids.has(id));
+    if (aggVar) {
+      const w = writeVar(aggVar, '__aggregate__');
+      if (w) aggregate = { variable: aggVar, ...w };
+    }
   }
   writeFileSync(join(rootDir, 'root-manifest.json'), `${JSON.stringify({
     contractVersion: 2,
