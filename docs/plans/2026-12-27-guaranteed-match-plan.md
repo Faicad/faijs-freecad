@@ -7,11 +7,49 @@
 - 政策与前提引用：`AGENTS.md`、`docs/plans/2026-12-18-full-fcstd-conversion-plan.md` §11、`docs/plans/2026-12-24-full-parametric-investigation-plan.md` 文首政策基准
 - **原始约束（最高优先级）**：最终交付的 FCStd ↔ faijs 双向转换程序必须能**脱离 FreeCAD 独立运行**；开发/CI 阶段可以调用 FreeCAD 及其源码作为 oracle、探针和 golden 生成器，但发布物（`dist/`、CLI、运行期依赖）不得调用、安装或读取 FreeCAD。本文所有涉及 FreeCAD 的验收/真值步骤均属于开发/CI 辅助，不属于发布运行期。
 
+### 当前状态与后续任务计划（2026-12-28 对齐）
+
+> 本节是进度与口径的现行状态；下方“实施记录（滚动）”是按时间追加的历史日志，若与本表冲突以本表为准。
+
+**口径锚点**
+
+- 语料清单固定为 **493 件**（`fixtures/bench` 130 + `fixtures/qq` 161 + `fixtures/library` 93 + `fixtures/library2` 109）；文中旧版 516 件、library 116 件为 2026-12-27 之前的旧口径。
+- **P0-3 全量 v2 基线已产出**（HEAD `7add82f`，2026-12-28 凌晨；报告 `docs/analysis/2026-12-27-parity-v2-baseline.md`；数据 `out/p0-3/`）。**禁止批量重跑 P0-3（四桶全量）**，但允许单件/小批样本修正复跑并**随时更新账本**（报告与 `out/p0-3/` 账本随修复同步更新，注明采集版本）。基线数字：493 件，truth ok 491，converted 401（81.3%），ran 384，judged 383 = **MATCH 76 / NEAR 146 / MISMATCH 161**；NOT-CONVERTED 92（TIMEOUT 300s ×91、codegen failed ×1）、NOT-RUN 17、NO-TRUTH 1、SOURCE-GAP 0；**G 当前 19.8%（76/383 已判定）或 15.4%（76/493），远未达标**。
+- 基线已知账本差异：~~`out/p0-3/truth/summary.json` 记 ok=489 与 `truth.jsonl` 的 491 不一致~~ → **N1 已修（2026-12-28，补账不重跑）**：`p1-truth-pipeline.ts` 增 `--recount-only`，summary 从 `truth.jsonl` 重算（ok=491 / fail=2 / stepOk=489 / stepMissing=2 / rows=493），并修正 `ok && step.ok` 混算与 resume 跳过不计数的统计 bug；`library/101.FCStd`、`library2/048.FCStd` 的 `gateSummary` 桶和（27/14）≠ targets（16/8），违反 `checkGateLedgerInvariants` 声明的不变量，仍留 N5 修复。
+
+**阶段状态（以实际代码/数据为准）**
+
+| 阶段 | 状态 | 已有证据 | 未满足的阶段门 |
+|---|---|---|---|
+| P0 | 工具链完成，**阶段门未过** | truth/judge v2、逐根 BREP、STEP 退出裁决；P0-3 基线已产出 | 92 件超时/1 件 codegen 未分类；17 件 NOT-RUN 未归因；truth summary 计数不一致；基线位于 `7add82f`（早于 `d7742a6`/`6095862`），不代表当前 HEAD |
+| P1 | **部分**：P1-0/P1-3 已落；P1-1/P1-2/P1-4 未做 | `docs/spec/freecad-semantics/`（README、property-matrix、source-baseline）、`src/freecad-semantics.ts` | 无统一 `DocSemanticsResolver`；Group/Compound/Link 容器根语义仍在零散规则里；语料+合成 root manifest 未 100% 对齐 |
+| P2 | **部分**：P2-3 已落；P2-1/P2-2/P2-4 未做 | 纯 L3′ 直通（`candidate-root-brep.ts`/`rebased-convert-one.ts`）：103、059 根字节直通；P0-3 的 161 件 MISMATCH 中 **136 件根集合不等**（缺 Group 复合根 + 大量 extra 对象根），另有 24 solid + 1 surface 实差 | 复合根/根清单对齐、`source-gap:*` 原因码体系、v2 可恢复文件 MATCH |
+| P3 | 代码模块/接入/清退完成，**阶段门未过** | `f86dc87`/`d7742a6`/`6095862`；`freeze-overrides` 已删；3a/3b 证明 OFF 与 ON 产出逐字节一致（7+1 件）；门账本 `unproven=0`（仅 401 件已转换产物） | ①全语料（493 件，区分已转换/超时/NOT-RUN）静态 census 未跑；②`gate_false_pass=0` 未按证书对象审计，且 285 件含证书产物中仅 23 MATCH、146 NEAR、116 MISMATCH；③门时间预算 ≤2× 未实测；④2 件桶和不变量违规 |
+| P4 | 未开始 | — | — |
+| P5 | 未开始 | CI 仅 `build-and-test` / `parity(roundtrip)` / `parity-summary`；无 v2 parity job、无归档契约、无无 FreeCAD 边界门；`purity-census.mjs` 未接 gate 账本 | 全部 |
+
+**下一步任务计划（按执行顺序；不做批量全量重跑）**
+
+> 约束：**禁止批量重跑 P0-3 四桶全量基线**；单个/小批样本修正复跑允许，账本（报告数字与 `out/p0-3/`）随每次修复随时更新并注明采集版本；涉及判据变更时另行立项并附审计报告。每次修复使 fcstd 新达到 MATCH，立即把样本追加进 `scripts/roundtrip-pass.txt`（AGENTS.md 铁律）。
+
+| 序号 | 任务 | 范围与产出 | 验收 | 依赖 |
+|---|---|---|---|---|
+| N1 | **文档与基线账本收口**（已完成，2026-12-28） | 更新本方案状态表与旧口径数字（516→493、附录 A 旧 40 件索引）；修正报告文件名引用并补充基线采集说明、truth summary 不一致、2 件账本不变量违规说明；修 truth summary 统计 bug（补账，不批量重跑） | 文档与数据一致；不再出现旧 516/40 件口径误用 | — |
+| N2 | **P1-2 resolver 先行：Group/Compound/Link/容器根语义**（含 P1-1 schema） | 从 FreeCAD 源码抽取 Group/Compound/App::Part/Link 根与成员可见性规则到 `docs/spec/freecad-semantics/`；落 `DocSemanticsResolver` 对应规则与 `sourceRef`；补合成 golden | 目标组合（085/059 的 Group 复合根、074 等）根清单与 truth 逐字段一致；`unresolved=0` 或显式保守策略；无 FreeCAD 环境单测通过 | P0 基线口径 |
+| N3 | **P2-1 组合根/根清单对齐（G 最大杠杆）** | 按 N2 规则发射复合根（成员 L3′ 递归 + Placement/重复度组合），对齐根变量清单；处理 consumed-by-frozen-root / extra 对象根裁剪 | 对 P0-3 中 136 件根集合不等样本做定向回归（先 085/059/074 等代表件）达到 `rootSetEqual=true`，非 source-gap 的根级 diff 清零；不重跑全量基线 | N2 |
+| N4 | **NEAR 146 专题：bbox 漂移与跨内核敏感判定** | 分层抽样 3–5 件定位根因（参数根 occt-wasm 重建/重序列化 vs gate 测量口径与 v2 judge `optimalBoundingBox` 不一致）；在 gate 中把跨内核敏感类判 FAIL → L3′（或参数根默认 L3′ 直通）；不改 judge 放宽门限（如必须改按红线另行全量基线并审计） | 抽样件从 NEAR 转 MATCH；新规则只收紧/不降低既有 MATCH；3a/3b 8 件回归 verdict 不退化；结论用于后续 `gate_false_pass` 审计 | 与 N3 可并行 |
+| N5 | **P3 验收补齐与账本修复** | ①用现有 `out/p0-3/` 产物做全量静态 census（401 已转换逐件 `checkGateLedgerInvariants`；92 超时/17 NOT-RUN 单列处置策略）；②按证书对象与 383 件 v2 verdict 做 join，量化 `gate_false_pass` 候选并在 N4 后收敛；③修 2 件桶和不变量违规根因；④门成本实测（单件/小批计时对比，不跑全量） | `unproven=0` 且桶和自洽；`gate_false_pass=0`；单文件转换时间 ≤2× 基线；无 FreeCAD 环境证书正常写入 | N4 |
+| N6 | **超时/未运行专题归因**（不重跑全量） | 92 NOT-CONVERTED + 17 NOT-RUN 按原因分类：只对代表性样本做低并发限时长超时复现（不放宽为全量重跑）；确定“门开销 / 固有重型 / 运行期失败”归属，落地单对象超时→L3′ 或脚本超时策略 | 92+17 每件有明确归因桶；给出 gate 超时策略实现与定向回归 | 可与 N5 并行 |
+| N7 | **P5 并行护栏** | CI 增 `fcstd-parity-v2`（bench 130 + 关键回归样本，分片）；`checkGateLedgerInvariants` 接入 purity census；归档契约字段；无 FreeCAD 静态扫描 + 双向冒烟 | 新提交若引 v2 非 source-gap 非 MATCH / 未认证发射 / 缺归档字段则 CI 失败；发布包无 FreeCAD/scripts | 可与 N2 并行启动 |
+| N8 | **P4 参数化提升（G 达标后）** | 按 §4.6 梯队（T1 Fillet/Chamfer…）逐族推进；上游能力清单排期 | 每族 gate pass + 定向 v2 零退化 + Q 指标记录 | N3/N4 完成 |
+
+**P0-3 执行约束**：禁止批量重跑 P0-3（四桶全量）；N3/N4/N5/N6 验证修复效果时对单个/小批点名样本复跑（沿用 3a/3b 的方式），并**随时更新账本**（`out/p0-3/` 行数据与基线报告数字同步更新、注明采集版本/时间）；若确需刷新四桶全量基线，由用户单独批准并另立任务，不纳入本轮计划。
+
 ### 实施记录（滚动）
 
-- **P0 已完成（2026-12-27）**：`scripts/fcstd-truth-worker.py` / `p1-truth-pipeline.ts` 输出 TruthContract v2（`contractVersion=2`、固定 `freecadVersion`、`rootPolicy=open-no-recompute`、`sourceSha256`、逐根 `sourceShapeMember/shapeSha256/placement/composite/brp`）；`scripts/candidate-root-brep.ts` 在发布同一 faijs/occt-wasm 运行时导出候选逐根 BREP；`scripts/parity-judge-fc.py` 增加 v2 同核逐根判据（无 witness 升级、`measurementAnomaly` 仅诊断、根集合/类型/字节恒等）；`scripts/p1-parity-judge.ts` 默认 `--contract v2`，`--contract v1` 仅历史复现。样本 `bench/freecad-0280cda4fc_reference_target.FCStd` 端到端 `MATCH`（逐根 `Body`）。
+- **P0 工具链已完成（阶段门未过，现行状态见文首「当前状态与后续任务计划」；2026-12-27）**：`scripts/fcstd-truth-worker.py` / `p1-truth-pipeline.ts` 输出 TruthContract v2（`contractVersion=2`、固定 `freecadVersion`、`rootPolicy=open-no-recompute`、`sourceSha256`、逐根 `sourceShapeMember/shapeSha256/placement/composite/brp`）；`scripts/candidate-root-brep.ts` 在发布同一 faijs/occt-wasm 运行时导出候选逐根 BREP；`scripts/parity-judge-fc.py` 增加 v2 同核逐根判据（无 witness 升级、`measurementAnomaly` 仅诊断、根集合/类型/字节恒等）；`scripts/p1-parity-judge.ts` 默认 `--contract v2`，`--contract v1` 仅历史复现。样本 `bench/freecad-0280cda4fc_reference_target.FCStd` 端到端 `MATCH`（逐根 `Body`）。
 - **P1-0/P1-3 基线已落（2026-12-27）**：`scripts/extract-freecad-semantics.mjs` 从固定 FreeCAD commit `b4b2966d4e253cecccc043e09d382908648ae472` 正向抽取 14 条语义锚点与 `App/PartDesign/Part/Sketcher` 属性/枚举矩阵到 `docs/spec/freecad-semantics/`；`src/freecad-semantics.ts` 登记 sourceRef；`src/freecad-semantics.test.ts` 在无 FreeCAD 环境校验基线与 MapMode 枚举顺序。P1-2 resolver 逐条重写与 P1-4 迁移仍待推进。
-- **P3-1 通用证书门模块已落（2026-12-27，部分完成）**：新增 `src/equivalence-gate.ts`（发布转换器运行时，faijs/occt-wasm 同内核现场比较，不调用 FreeCAD）：导入源对象保存态 `.brp` 文本 + 执行候选源码，输出 `EquivalenceCertificate`（含 `sourceBrepSha256`、真值/候选测量、delta、拓扑计数、跨内核敏感面检测、exact 快路径与 `ok/reason`）；失败返回静态 FAIL 证书供转换期降级 L3′，不抛运行期异常。默认 `GATE_TOLERANCE=1e-8`，B-spline/NURBS 等敏感面默认拒绝参数化。`src/equivalence-gate.test.ts` 覆盖同盒 PASS、尺寸差 FAIL、候选执行失败、源 BREP 不可读、解析圆柱 PASS；`src/container.ts` 扩展 `mapping.objects[].equivalence` 与 L3′ provenance 的 `sourceShapeMember/gateOutcome/gateMetrics` 可选字段（旧 mapping 兼容）。**待推进**：P3-2 接入 `convert.ts` 的 codegen 发射链与 L3′ 自动降级、P3-3 清退 `freeze-overrides`、P3-4 指标/静态断言。
+- **P3-1 通用证书门模块已落（2026-12-27，部分完成）**：新增 `src/equivalence-gate.ts`（发布转换器运行时，faijs/occt-wasm 同内核现场比较，不调用 FreeCAD）：导入源对象保存态 `.brp` 文本 + 执行候选源码，输出 `EquivalenceCertificate`（含 `sourceBrepSha256`、真值/候选测量、delta、拓扑计数、跨内核敏感面检测、exact 快路径与 `ok/reason`）；失败返回静态 FAIL 证书供转换期降级 L3′，不抛运行期异常。默认 `GATE_TOLERANCE=1e-8`，B-spline/NURBS 等敏感面默认拒绝参数化。`src/equivalence-gate.test.ts` 覆盖同盒 PASS、尺寸差 FAIL、候选执行失败、源 BREP 不可读、解析圆柱 PASS；`src/container.ts` 扩展 `mapping.objects[].equivalence` 与 L3′ provenance 的 `sourceShapeMember/gateOutcome/gateMetrics` 可选字段（旧 mapping 兼容）。**待推进**：P3-4 指标/静态断言（P3-2 接入与 P3-3 清退已由后续记录完成）。
 - **P3-2（部分，L2 重建链）已落（2026-12-27）**：`src/rebuild/emit-rehearsal.ts` 的 `rehearseStackedChamferPrism` / `rehearseTurnedNut` / `rehearseStepUnion` 增加可选 `sourceBrepText`，在原有 vol/COM 预演后追加 `certifyEmission` 同核 1e-8 证书门并返回 `certificate`；`src/convert.ts` 对非 compound 的 `partFeatureRebuilds` 传入源 `.brp` 文本，门失败沿用 `emit-chain-unsupported` 静态回退 L3′，通过/失败证书分别写入 `mapping.objects[].equivalence` 或 L3′ provenance 的 `gateOutcome/gateMetrics`。校准证据：`solid-turned-hex-nut-45.brp` 链在草图求解收敛误差下体积相对差 `2.65e-7`、面积差 `1.60e-7`，严格 1e-8 门判 FAIL 并回退 L3′（未放宽门限）。`turned-nut`/`step-union`/`stacked-chamfer` 19 项测试通过；bench 样本转换冒烟 `ok:true`。**待推进**：L1 通用 codegen 发射点与根级 gate 接入、compound 多成员证书、P3-3/P3-4。
 - **P3-2 根级 gate + 自动 L3′ 回退已落（2026-12-27）**：`src/equivalence-gate.ts` 扩展 `executeGeneratedProduct`（内存虚拟项目 loader + 内存资产 resolver，发布同款 faijs/occt-wasm 运行时执行完整生成产物）与 `certifyGeneratedProduct`（逐根与源 `.brp` 同核 1e-8 比较）；`src/convert.ts` 在首次 `generateModel` 后对每个「有保存态 Shape .brp 的 solid 根」执行根级 gate，通过的写 `mapping.objects[].equivalence`，失败的按静态 override 机制把根变量替换为 `cad.import_brep`（`override.reason=equivalence-gate:*`）重生成，最多 4 轮，并把失败证书摘要写入 L3′ provenance `gateOutcome/gateMetrics`；已有 `freeze-overrides` 的样本保持既有 L3′ 路径不重复 gate。冒烟：bench 0280/06d3 通过根级 gate 且 mapping 带 `equivalence`（0280 0→1 roots cert，l3Prime=0）；library 060 保持既有 `Body002_out` L3′；targeted 测试 23 项通过。
 - **P3-3 迁移验证与对象级 gate 已落（2026-12-27，`62d1085` / `53ee8fa`，文档补记）**：`src/convert.ts` 增加 `FAIJS_DISABLE_FREEZE_OVERRIDES=1` 迁移开关（仅用于在真实记录样本上停用旧 `freeze-overrides` 验证 gate）。真实样本 `fixtures/library2/103.FCStd` 停用旧覆盖后转换 `ok:true`、`l3Prime=1`，mapping 出现 `gateOutcome=gate-fail`、`dVol=0.06139131089628412`（与历史记录 6.5e-2 一致），证明“gate FAIL → 自动冻结 L3′ → 重生成成功”闭环。`fixtures/library2/085.FCStd` 是 Group/多对象文档，`resolveDocumentRoots` 只返回无 Shape `.brp` 的 Group 容器导致根级 gate 漏检；已将 gate 扫描扩展为所有带保存态 solid `.brp` 且有生成变量的对象（对象级 gate，优先 `rootVariableMap`，否则 `gen.objects[].variable`）。停用旧覆盖后 085 转换 `ok:true`、`l3Prime 9→13`，真实出现 `Pad001/Fusion001/Cylinder001/Fusion002` 的 `gateOutcome=gate-fail` 自动回退（dVol 分别约 4.56e-12 / 1.42e-13 / 6.03e-16 / 1.31e-16）。注意：`fixtures/library/085.FCStd` 只是小样本 `Sketch+Extrude`，真实 Rustic hinge 在 `fixtures/library2/085.FCStd`。**待推进**：核对 085/103 自动回退后的最终 parity，清退旧 `freeze-overrides` 条目，093 单独限时验证。
@@ -19,7 +57,7 @@
 - **P3-3 v2 复核与 P2-3 纯 L3′ 直通（2026-12-27，本轮）**：
   - 修 `scripts/p1-truth-pipeline.ts`：`--contract v2` 未归一化为 `'2'`，导致 `FAIJS_TRUTH_ROOT_DIR` 从未传给 worker，v2 真值逐根 `brp/shapeSha256` 全空 → v2 判定一律 `source-shape-member-missing`（SOURCE-GAP）。现有 `out/truth-v2/`（300 行）其实是旧 schema（无 `contractVersion`、root 只有 `name/type/inv`），不能当 v2 基线。修后真值逐根 `.brp` 与 `shapeSha256` 正常落盘。
   - `scripts/candidate-root-brep.ts` + `scripts/rebased-convert-one.ts`：纯 L3′ 直通（plan P2-3）——mapping 里 `parametricLevel = L3-prime` 且生成语句是裸 `let v = cad.import_brep({ asset })`（无变换）的根，候选 artifact 直接复制源成员字节并标 `byteExact/sourceShapeMember`，不再经 occt-wasm `toBREP` 重序列化（重序列化会让 `optimalBoundingBox` 漂移 ~2.5e-4，把字节同源的 103 判成 NEAR）。v2 judge 读原始成员字节按几何比对：103 得到 `worst 2.8e-16` MATCH。
-  - 复核结论（`FAIJS_DISABLE_FREEZE_OVERRIDES=1` + 新 v2 真值）：**103 = MATCH（2.8e-16）**，gate 自动以 dVol 6.14e-2 判 FAIL 冻结 `Body` 为 L3′，旧覆盖条目已从 `freeze-overrides.ts` 移除（回归测试同步）；**085 = MISMATCH**：候选 27 个对象根 vs 真值 3 个 `Group` 组合根（`extra-candidate-root` ×24 / `missing-candidate-root` ×3），这是 plan P2 的组合根语义/根清单对齐缺口，与旧覆盖无关（开不开覆盖 v2 都 MISMATCH）；060/093/074/059 未做 v2 复核，覆盖暂留。
+  - 复核结论（`FAIJS_DISABLE_FREEZE_OVERRIDES=1` + 新 v2 真值）：**103 = MATCH（2.8e-16）**，gate 自动以 dVol 6.14e-2 判 FAIL 冻结 `Body` 为 L3′，旧覆盖条目已从 `freeze-overrides.ts` 移除（回归测试同步）；**085 = MISMATCH**：候选 27 个对象根 vs 真值 3 个 `Group` 组合根（`extra-candidate-root` ×24 / `missing-candidate-root` ×3），这是 plan P2 的组合根语义/根清单对齐缺口，与旧覆盖无关（开不开覆盖 v2 都 MISMATCH）；060/093/074/059 未做 v2 复核，覆盖暂留。**（此句已被 2026-12-28 的 3a/3b 记录取代：060/085/093/103/074/059 已完成 v2 复核，旧覆盖已清退，见 `docs/analysis/2026-12-28-p3-3-059-on-off-verification.md`。）**
   - 新增 `src/gate-ledger-e2e.test.ts`：小样本 `fixtures/library/085.FCStd` 固化 `gateSummary.unproven = 0` 与 `certified = targets` 不变量。
 - **P3-1 门判据收口：面签名 + 未认证发射静态检查（2026-12-28，本轮）**：
   - `src/equivalence-gate.ts` 新增 `FaceSignature`（`surfaceType` 聚合 `{areaByKind, facesByKind, truncated}`，扫描上限 `GATE_FACE_SCAN_CAP=512`）与 `compareFaceSignatures`；solid 通道在既有体积/面积/bbox/COM/质心判据之上增加**曲面类型集合相等**作为附加 fail-closed 条件（未截断时 `kindSetsEqual === true`），`facesByKind`/`maxAreaRel` 继续作为诊断字段写入证书。**判据依据**：布尔面切分不改变按类型的面积和——实证 0280 `Body` 真值 36 面 vs 候选 58 面，plane/cylinder 面积和相对差 ~1e-16；50 张 PASS 证书全部 `kindSetsEqual=true`、`maxAreaRel ≤ 2.0e-10`。故该升级只收紧不放宽，最坏只增加 L3′ 回退（G 不降）。复测 0280/qq-007/library2-001 结果与升门前一致（0280 targets 6 / cert 1 / fallback 0；library2-001 73=37+36；qq-007 4=1+3）。
@@ -28,13 +66,18 @@
   - `unproven_param_emissions = 0` 已接进既有纯度门禁：`src/parametric-purity.ts` 的 `checkParametricPurity` 追加调用 `checkGateLedgerInvariants(mapping)`，未认证发射与账本桶不自洽一律记 `gate-coverage:*` gap（CLI exit 2、不写 zip），与转换期 fail-closed 分支互为表里；`src/parametric-purity.test.ts` 追加 4 条断言（无账本旧档放行 / 裸 native 被抓 / 全覆盖放行 / `unproven≠0` 被抓）。
   - 相关测试：`src/equivalence-gate.test.ts` 追加 kind-mismatch 负向用例（候选全部 cylinder vs truth 全 plane，聚合不变量相同仍判 FAIL）；gate + purity 相关 29/29 通过，typecheck 绿。**待推进**：P3-3 的 v2 复核与清退 `freeze-overrides`、`unproven_param_emissions=0` 全语料 census、gate 时间预算实测。
 
-- **P0-3 全量 v2 基线（2026-12-28，本轮）**：样本清单 493 件（`fixtures/{bench,qq,library,library2}/*.FCStd`，plan 中 516 为旧口径）；报告 `docs/analysis/2026-12-27-parity-v2-baseline.md`。真值 TruthContract v2：493 行，ok 491（`qq/Gear Box.FCStd`、`library2/089.FCStd` 240s 超时；`out/p0-3/truth/summary.json` 记 ok=489 与 jsonl 不一致，待修）。候选（HEAD `7add82f` 代码，P3 fail-closed 门 + P2-3 纯 L3′ 直通）：转换成功 401（81.3%）、运行出根 384（77.9%）；v2 judge 383 对 = MATCH 76 / NEAR 146 / MISMATCH 161，另有 NOT-CONVERTED 92（TIMEOUT 300s ×91、codegen failed ×1）、NOT-RUN 17、NO-TRUTH 1。分桶 MATCH：bench 27/130、library 10/93、library2 6/109、qq 33/161。证书门覆盖 401 件：targets 2864 / certified 642 / fallback 912 / internal 1327 / **unproven 0**。
+- **P0-3 全量 v2 基线（2026-12-28，本轮）**：样本清单 493 件（`fixtures/{bench,qq,library,library2}/*.FCStd`，plan 中 516 为旧口径）；报告 `docs/analysis/2026-12-27-parity-v2-baseline.md`。真值 TruthContract v2：493 行，ok 491（`qq/Gear Box.FCStd`、`library2/089.FCStd` 240s 超时；`out/p0-3/truth/summary.json` 原记 ok=489 的统计 bug 已由 N1 补账修复，见实施记录 N1）。候选（HEAD `7add82f` 代码，P3 fail-closed 门 + P2-3 纯 L3′ 直通）：转换成功 401（81.3%）、运行出根 384（77.9%）；v2 judge 383 对 = MATCH 76 / NEAR 146 / MISMATCH 161，另有 NOT-CONVERTED 92（TIMEOUT 300s ×91、codegen failed ×1）、NOT-RUN 17、NO-TRUTH 1。分桶 MATCH：bench 27/130、library 10/93、library2 6/109、qq 33/161。证书门覆盖 401 件：targets 2864 / certified 642 / fallback 912 / internal 1327 / **unproven 0**。
   - **NEAR 146 件全部以 bbox 尺寸绝对漂移为主**（worst 1.1e-5–8.7e-4；体积/面积/COM 相对差多在 1e-9 量级），是候选端 optimalBoundingBox/BREP 重序列化测量差，不是几何错误——P2-3 纯 L3′ 直通只覆盖裸 import_brep 根，参数化根仍经 occt-wasm 重建；后续作为 judge 测量口径或候选 BREP 保真专题处理。
   - **MISMATCH 161 件以根集合不对齐为主**（`rootSetEqual=false` 136 件：`extra-candidate-root`/`missing-candidate-root`；真正几何实差 24 件 solid + 1 件 surface），即 P2 组合根/根清单语义是下一阶段最大 G 杠杆。
   - **采集口径说明**：超时件在 10 路并发 + timeout=300s 下采集，且采集期间工作树有另一开发者的未提交改动，因此 `library2/` 109 件已在 HEAD `7add82f` 干净 worktree 重跑并入（其余桶在修改前已完成）；建议对 92 件超时与 17 件 converted-but-not-ran 低并发限时复跑一次，区分真实慢/并发争用与运行期失败原因。
 - **P3-3 清退验证：3a 七件 ON/OFF 对照 + 3b 059 真 ON 臂（2026-12-28，本轮）**：
-  - 3a：对 060/085（library 与 library2）、093/103/074 七件做「旧清单 ON（`d7742a6`，`freeze-overrides` 生效）」与「OFF（工作树干代码清退旧清单，只由转换期证书门自动判定）」对照。`out/p3-3/run`（OFF，985s）与 `out/p3-3/run-on`（ON，953s）各 7/7 converted+ran；`parity.jsonl` 与 `parity-on.jsonl` 逐件 verdict/worst 完全相同（library/060 MATCH 8.29e-16、library2/103 MATCH 2.78e-16、library2/060 NEAR 3.01e-4、library2/093 MISMATCH 1.65e-3、library2/074、library/085、library2/085 为 MISMATCH worst=1 且根集合不等）。差异只在 `gateSummary`：ON 臂静态冻结的对象不进 targets（library2/085 ON 9=6+3 vs OFF 12=8+4；library2/074 ON 8=4+4 vs OFF 9=4+5；library2/060 ON 5=1+1+3 vs OFF 6=1+2+3；library2/093 ON 8=2+0+6 vs OFF 9=2+1+6；library/060 与 library/085、library2/103 两臂一致），全臂 `unproven=0`。
-  - 3b：059 在 3a 两批中均为 `TIMEOUT after 900s`，单独长超时对照。ON 臂用 `tmp-baseline/` 快照（七个关键源文件 hash 逐一校验与 `d7742a6` 一致，仅 `p1-parity-run.ts` 增 `TSX_CLI` 回退），产物 `tmp-baseline/out/p3-3/run-059on-base`（elapsed 1061s）；OFF 臂 `out/p3-3/run-059off`（elapsed 1684s）。两臂均 converted=1 / ran=1、120 个根，ledger 139（l3Prime 91 / native 19 / rebuilt 13 / certified 7）相同；**120/120 根 sha256 与 `__aggregate__.brp` sha256（`2cb870a6…`）逐字节相同**；v2 判定同为 MISMATCH worst=1、`rootSetEqual=false`（缺 `FcString001/Grupo/Grupo002` 3 个 Group 组合根，118 个对象根 extra，`candidateDigest` 同为 `29554508a688a67f…`）。差异只在门账本：ON `targets 13 = 7 cert + 6 fallback`（`Cut004`/`Cut009` 旧清单静态冻结，不进 targets），OFF `targets 15 = 7 + 8`（门现场判定两件失败并回退 L3′，根即源档保存态 `PartShape70.brp` sha `87fb5177…` / `PartShape141.brp` sha `041b7fe9…`），两臂 `unproven=0`。结论：门的自动回退在 059 上与旧 `freeze-overrides` ON 臂产出逐字节一致；059 剩余 MISMATCH 仅为 P2 组合根/根清单对齐缺口。报告：`docs/analysis/2026-12-28-p3-3-059-on-off-verification.md`。注意 `out/p3-3/run-059on/`（06:34–07:02）是主工作树干代码跑出的 OFF 重复件（与 run-059off 逐字节相同、gate targets 15），不是真 ON 臂。
+  - 3a：对 060/085（library 与 library2）、093/103/074 七件做「旧清单 ON（`d7742a6`，`freeze-overrides` 生效）」与「OFF（主工作树清退旧清单后的代码，后来提交于 `6095862`，只由转换期证书门自动判定）」对照。`out/p3-3/run`（OFF，985s）与 `out/p3-3/run-on`（ON，953s）各 7/7 converted+ran；`parity.jsonl` 与 `parity-on.jsonl` 逐件 verdict/worst 完全相同（library/060 MATCH 8.29e-16、library2/103 MATCH 2.78e-16、library2/060 NEAR 3.01e-4、library2/093 MISMATCH 1.65e-3、library2/074、library/085、library2/085 为 MISMATCH worst=1 且根集合不等）。差异只在 `gateSummary`：ON 臂静态冻结的对象不进 targets（library2/085 ON 9=6+3 vs OFF 12=8+4；library2/074 ON 8=4+4 vs OFF 9=4+5；library2/060 ON 5=1+1+3 vs OFF 6=1+2+3；library2/093 ON 8=2+0+6 vs OFF 9=2+1+6；library/060 与 library/085、library2/103 两臂一致），全臂 `unproven=0`。
+  - 3b：059 在 3a 两批中均为 `TIMEOUT after 900s`，单独长超时对照。ON 臂用 `tmp-baseline/` 快照（七个关键源文件 hash 逐一校验与 `d7742a6` 一致，仅 `p1-parity-run.ts` 增 `TSX_CLI` 回退），产物 `tmp-baseline/out/p3-3/run-059on-base`（elapsed 1061s）；OFF 臂 `out/p3-3/run-059off`（elapsed 1684s）。两臂均 converted=1 / ran=1、120 个根，ledger 139（l3Prime 91 / native 19 / rebuilt 13 / certified 7）相同；**120/120 根 sha256 与 `__aggregate__.brp` sha256（`2cb870a6…`）逐字节相同**；v2 判定同为 MISMATCH worst=1、`rootSetEqual=false`（缺 `FcString001/Grupo/Grupo002` 3 个 Group 组合根，118 个对象根 extra，`candidateDigest` 同为 `29554508a688a67f…`）。差异只在门账本：ON `targets 13 = 7 cert + 6 fallback`（`Cut004`/`Cut009` 旧清单静态冻结，不进 targets），OFF `targets 15 = 7 + 8`（门现场判定两件失败并回退 L3′，根即源档保存态 `PartShape70.brp` sha `87fb5177…` / `PartShape141.brp` sha `041b7fe9…`），两臂 `unproven=0`。结论：门的自动回退在 059 上与旧 `freeze-overrides` ON 臂产出逐字节一致；059 剩余 MISMATCH 仅为 P2 组合根/根清单对齐缺口。报告：`docs/analysis/2026-12-28-p3-3-059-on-off-verification.md`。注意 `out/p3-3/run-059on/`（06:34–07:02）是主工作树在清退旧清单后的代码上跑出的 OFF 重复件（与 run-059off 逐字节相同、gate targets 15），不是真 ON 臂。
+- **N1 文档与基线账本收口（2026-12-28）**：
+  - 方案文档：旧口径 516/旧残余 40 件统一标注为历史口径并指向 493 件 v2 基线（§0.3、§2.1、§2.2、§4.2 P0-3、§4.3/§4.4/§4.7/§6.1/§6.2/§6.4/§8/附录 A）；报告文件名统一为 `docs/analysis/2026-12-27-parity-v2-baseline.md`；§2 阶段状态表、§4.5 P3 当前验收状态、§6.1/§8 加注当前门状态；文首增「当前状态与后续任务计划（2026-12-28 对齐）」与 N1–N8 排期。
+  - 账本补账：修 `scripts/p1-truth-pipeline.ts` 统计 bug（summary 原只累加本进程处理的行且把 `rec.ok && rec.step?.ok` 混作 ok，resume 行不计；2 件 diagnostic 无 STEP 行被计入 fail）。现从 `truth.jsonl` 重算 summary 并增 `--recount-only`（不跑 FreeCAD）；失败行补 `contractVersion:2`。重算：total 493 / ok 491 / fail 2 / stepOk 489 / stepMissing 2（`library2/107.FCStd`、`library2/108.FCStd`）/ rows 493，与 `truth.jsonl` 一致。基线报告同步更新「已知账本差异」①。
+  - 未闭合：2 件 `gateSummary` 桶和违规留 N5；92 NOT-CONVERTED + 17 NOT-RUN 归因留 N6。
+
 ---
 
 ## 0. 摘要
@@ -61,7 +104,7 @@
 
 ### 0.3 预期结果
 
-- **G 目标**：当前 516 个样本中，凡结构完整、保存态 Shape 可读的文件全部 MATCH；不再出现 051/036 这类测量假阴性、026/078/079 这类口径矛盾归因错误、`library2` 靠按样本名冻结凑 MATCH、`bench` 修复后遗症回归。
+- **G 目标**：当前 493 个样本中（旧口径 516 已废止，见文首状态表），凡结构完整、保存态 Shape 可读的文件全部 MATCH；不再出现 051/036 这类测量假阴性、026/078/079 这类口径矛盾归因错误、`library2` 靠按样本名冻结凑 MATCH、`bench` 修复后遗症回归。
 - **Q 目标**：参数化率从当前“已归档 499 件中 170 件无 `import_brep`（34.1%）”按特性族逐步提升；每提升一档必须满足“证书门通过 + 全语料 G 零退化”。
 - **工程闭环**：任何新的转换器特性，先由门证明再发货；任何新的不匹配先按 v2 分类为 `converter-defect / kernel-drift / truth-contract / source-defect`，不再在错误口径上追修。
 
@@ -160,7 +203,7 @@
 
 ### 2.1 两个数字：名义 MATCH 率 vs 真参数化率
 
-按当前仓库归档统计（`fixtures/bench` 130 + `fixtures/qq` 161 + `fixtures/library` 116 + `fixtures/library2` 109 = 516）：
+按 2026-12-27 归档统计（历史口径：当时记 `fixtures/library` 116 个归档目录，与当前 fixture 的 93 件不同源；**现行语料清单为 493 件 = 130+161+93+109**，v2 基线见文首状态表与 `docs/analysis/2026-12-27-parity-v2-baseline.md`）：
 
 | 桶 | MATCH | NEAR | MISMATCH | 已归档目录数（含 `import_brep` / 纯参数化） |
 |---|---:|---:|---:|---|
@@ -178,7 +221,7 @@
 - L3′ 原因：`shape-asset` 5,855（75.3%）、`draft-array-frozen` 462、`chained-dressup fallback` 283、fillet lineage 不可解 230（109+68+53）、`extrusion-non-sketch-base` 81、`compound-missing-members` 74、`sweep-nonreplay-input` 70、`mirrored-frozen` 53 等；
 - L3′ 类型：`Part::Feature` 4,119、`Part::FeaturePython` 1,477、`PartDesign::Fillet` 570、`Part::Extrusion` 186、`Part::Chamfer` 128、`Part::Fillet` 120、`PartDesign::FeatureBase` 118、`Surface::Filling` 97、`Part::Sweep` 90、`Sketcher::SketchObject` 81、`Part::Compound` 74、`PartDesign::SubShapeBinder/ShapeBinder` 111、`PartDesign::Mirrored` 53、`PartDesign::AdditivePipe` 36。
 
-结论：**名义 92.2% 的 MATCH 里有三分之二靠冻结导入；真参数化产品约三分之一。** 用户感受到的“大量不匹配”必须同时看这两个口径，否则会误判问题只在残余 40 件。
+结论：**名义 92.2% 的 MATCH 里有三分之二靠冻结导入；真参数化产品约三分之一。** 用户感受到的“大量不匹配”必须同时看这两个口径，否则会误判问题只在旧口径残余 40 件（P0-3 v2 基线下为 383 件已判定中非 MATCH 307 件：NEAR 146 + MISMATCH 161，另有 92 NOT-CONVERTED / 17 NOT-RUN / 1 NO-TRUTH）。
 
 ### 2.2 四层根因（按实际贡献排序）
 
@@ -235,7 +278,7 @@
 - 01 / TWS / 折刀ID外观设计：Python proxy 落盘快照与 execute 差异、零面积构造曲线计数、零实体壳 + Compound 轮廓差；
 - 归档卫生：035/034 旧归档未随修复重生成（`cb80df4`）；bench 5 件修复后未同步直到 `ec4d042`；强制 vbbox 通道把圆缝相位误判（`f837c42`）。
 
-**当前 40 件非 MATCH 的分组**（详见附录 A）：
+**2026-12-27 旧口径 40 件非 MATCH 的分组（历史索引，详见附录 A；P0-3 v2 基线下已判定 383 件中非 MATCH 307 件 + 92 NOT-CONVERTED + 17 NOT-RUN + 1 NO-TRUTH，见文首状态表）**：
 
 - qq 8 MISMATCH：01、百花缭乱、瓶子造型切割、曲面拆分实例、艺术瓶子纹理2、折刀ID外观设计、BUICK、TWS；
 - qq 10 NEAR：侧面花纹尝试、尝试6（切除后上、后下、全下、前下）、尝试9、尝试9 (1)、充电桩外壳、三角剑吊坠、鞋模、艺术瓶子纹理、silce aprt、surface；
@@ -493,6 +536,8 @@ FCStd
 | **P5** | CI、归档、度量治理 + 无 FreeCAD 发布边界 | 全量门禁、归档契约、指标体系、无 FreeCAD 冒烟与静态边界门 | P0 起可并行，P3 收口 | 3–5 |
 
 > 顺序原则：**先修裁判和真值（P0，仅开发/CI），再修文档语义（P1，FreeCAD golden 固化 TS 规则），再以根级保真直接拿到 G 保证（P2，纯发布运行时），最后用转换期证书门把参数化变成“可证明的优化”（P3，发布运行时内 faijs/occt-wasm，不调 FreeCAD）并开始提升 Q（P4）。** 不允许在 P0–P2 完成前继续用旧 STEP/见证口径追单个样本的 MATCH；不允许 P3 前继续扩充按样本 `freeze-overrides`。**P0/P1 的任何 FreeCAD 产物都不得成为发布转换器的运行时依赖。**
+>
+> **执行顺序说明（2026-12-28）**：实际落地已把 P0 工具链/P0-3 全量基线、P2-3 纯 L3′ 直通、P3 证书门模块/接入/清退 `freeze-overrides` 提前完成（3a/3b 定向验证通过），P1-2/P2-1、P1-1/P1-4、P3 验收证据与 P5 尚未完成。剩余工作的现行排期以文首「当前状态与后续任务计划」N1–N8 为准。
 
 ### 4.2 P0 — 真值与判定契约 v2（开发/CI oracle）
 
@@ -510,11 +555,10 @@ FCStd
   - 单进程同内核比较：先根清单，后逐根几何；输出 `roots[]` 明细、`measurementAnomaly` 诊断；
   - STEP 通道标 `legacy/export-only`，默认不参与 verdict；`geomIdentity/vertexBBox` 只记录不升级；
   - 输出 schema 增加 `contractVersion:2`、`truthDigest`、`candidateDigest`、`judgeVersion`。
-- **P0-3 全量 v2 基线**
-  - 对 516 件语料跑 v2 真值 + v2 判定，生成 `out/parity-v2-baseline.jsonl`（文件名可依既有约定，不强制入仓）；
-  - 逐件分类 `converter-defect / kernel-drift / truth-contract / source-defect / representation-only`；
-  - 复核现有非 MATCH 40 件与已归档 MATCH 的纯 L3′ 件，确认 L3′ 根在 v2 下逐根 MATCH；
-  - 形成 `docs/analysis/2026-12-28-parity-v2-baseline.md` 类报告（与代码同提交）。
+- **P0-3 全量 v2 基线（已完成，2026-12-28；禁止批量重跑，允许单件修正与账本更新）**
+  - 实际语料清单 493 件（`out/p0-3-all.txt`）；报告 `docs/analysis/2026-12-27-parity-v2-baseline.md`（与代码同提交）；结果：truth ok 491、converted 401、ran 384、judged 383 = MATCH 76 / NEAR 146 / MISMATCH 161，另有 NOT-CONVERTED 92（TIMEOUT 300s ×91 + codegen failed ×1）、NOT-RUN 17、NO-TRUTH 1、SOURCE-GAP 0。
+  - 基线采集于 HEAD `7add82f`（早于 P3-1 `d7742a6` 与清退 `6095862`）；**禁止批量重跑 P0-3**，单件/小批修正复跑允许并同步更新账本；已知遗留：`truth/summary.json` 计数不一致已由 N1 补账修复（ok=491/fail=2/stepOk=489）；`library/101.FCStd`、`library2/048.FCStd` 的 gateSummary 桶和违背 `certified+fallback+internal===targets` 不变量，转 N5。旧“复核非 MATCH 40 件”的表述已由本基线取代。
+  - 后续归因/修复计划见文首「当前状态与后续任务计划」N1–N8。
 
 **验收**：
 
@@ -558,7 +602,7 @@ FCStd
 **验收**：
 
 - 每条 resolver 规则有 `sourceRef` 或明确 `empirical` 标记；`empirical` 规则清零（或逐条有 golden 证据并转入源码规范）；
-- 语料 516 件 + 合成套件的 `R_c(d)` 与 `R_t(d)` 根清单**逐字段一致**（`freecadVersion` / `freecadSourceRef` 写入报告；`R_t` 由开发/CI 的 FreeCAD golden 生成）；
+- 语料 493 件 + 合成套件的 `R_c(d)` 与 `R_t(d)` 根清单**逐字段一致**（`freecadVersion` / `freecadSourceRef` 写入报告；`R_t` 由开发/CI 的 FreeCAD golden 生成）；
 - 现有 e2e/vitest 全绿，零回归；
 - 报告列出所有 `unresolved` 组合（应为 0，或给出对应 `source-gap`/保守策略）；
 - **发布边界**：`src/` 与 `dist/` 不引入 FreeCAD 调用；在没有任何 FreeCAD 的环境运行 `doc-semantics` 测试与转换 CLI 冒烟通过（golden 仅作为静态 fixture 读取）。
@@ -589,7 +633,7 @@ FCStd
 **验收**：
 
 - v2 语料判定：所有无 `source-gap` 的样本 MATCH（包括 library2 17 件重新验证；若存在非 MATCH，必须有逐根差异证据并归入 `converter-defect` 或 `kernel-drift` 修复清单）；
-- 现有 130 bench、116 library、161 qq、109 library2 全部生成 v2 归档并校验 provenance/shape hash；
+- 现有 130 bench、93 library、161 qq、109 library2（合计 493）全部生成 v2 归档并校验 provenance/shape hash；
 - 删除或关闭依赖样本名的终端冻结后，060/085/093/103 由 P2 根级 L3′ 自然 MATCH（不是靠 override）。
 
 ### 4.5 P3 — 转换期等价证书门（EquivalenceGate；发布转换器运行时，不依赖 FreeCAD）
@@ -650,6 +694,8 @@ FCStd
 - gate 成本达标（单文件转换时间不超过基线 2×，单对象超时可配置并统一走 L3′）；
 - **发布边界**：gate 全程在 `dist/`/用户机 faijs+occt-wasm 中运行，不调用 FreeCAD、不读取 `scripts/`；在无 FreeCAD 环境对含 L1/L2 发射的样本执行转换，证书正常写入 `mapping.json`。
 
+> **当前验收状态（2026-12-28）**：P3 代码已完成，但上述验收尚未闭合：`unproven=0` 仅覆盖 401 件已转换产物；`gate_false_pass` 未见按证书对象的审计结论（285 件含证书产物仅 23 MATCH / 146 NEAR / 116 MISMATCH）；门成本未实测；删除 `freeze-overrides` 后的库语料全部 MATCH 尚未达到（仅 3a/3b 8 件定向验证通过）；另有 2 件产物 gateSummary 桶和违背不变量。详见文首状态表与 N4/N5。
+
 ### 4.6 P4 — 参数化覆盖与上游能力
 
 **目标**：在 G 已达 100% 后，用 gate 作为安全网逐族提升 Q；升级失败自动回退 L3′，不再造成 G 回归。
@@ -688,8 +734,8 @@ FCStd
   - 禁止手工改名迁移；由脚本重新生成 → 复判 → 原子迁移并更新 `mapping*.csv`。
 - **P5-2 本地/CI 门禁**
   - 单测：`doc-semantics` golden、gate 单元与隔离运行时测试、mapping schema 校验；
-  - PR 门禁（成本可控）：`bench` 130 件 v2 全量 + 关键回归样本（此前 40 件非 MATCH + 每次修复新增的代表样本）+ 静态 `unproven_param_emissions === 0`；
-  - 夜间/手动全量：四桶 516 件 v2 全量（分片并行），产出 `parity-v2.jsonl` + 差异归因报告；任一非 `source-gap` 非 MATCH 或 `gate_false_pass` 阻断；
+  - PR 门禁（成本可控）：`bench` 130 件 v2 全量 + 关键回归样本（P0-3 v2 非 MATCH 代表样本 + 每次修复新增的代表样本）+ 静态 `unproven_param_emissions === 0`；
+  - 夜间/手动全量：四桶 493 件 v2 全量（分片并行；作为独立 CI 门禁运行，不复用/不覆盖 P0-3 既有账本），产出 `parity-v2.jsonl` + 差异归因报告；任一非 `source-gap` 非 MATCH 或 `gate_false_pass` 阻断；
   - CI 中固定安装与 truth manifest 一致的 FreeCAD 版本（沿用现有 conda-forge 稳定版流程）；`judgeVersion` 不一致时拒绝采信历史结果；**CI 的 FreeCAD 仅属于测试基础设施，不进入发布包**；
   - 现有 `scripts/roundtrip-pass.txt` 的 faijs→fcstd roundtrip 门禁保持独立，不混用；新门禁单独命名（如 `scripts/fcstd-parity-gate.mjs` / CI job `fcstd-parity-v2`）。
 - **P5-3 指标看板（文本报告即可）**
@@ -867,18 +913,20 @@ async function gateObjectChain(input: GateInput): Promise<GateResult> {
 
 | 阶段 | 必须通过的验收 | 阻断条件 |
 |---|---|---|
-| P0 | v2 truth/judge 在全部 516 件跑通；同一 truth/candidate 可复现；STEP 不参与 verdict；契约/版本写入产物；P0 工具全部在 `scripts/`，不进 `dist/` | 仍存在依赖 STEP 或见证规则才能判 MATCH 的正式验收；或发布代码引用 FreeCAD |
+| P0 | v2 truth/judge 在全部 493 件跑通；同一 truth/candidate 可复现；STEP 不参与 verdict；契约/版本写入产物；P0 工具全部在 `scripts/`，不进 `dist/` | 仍存在依赖 STEP 或见证规则才能判 MATCH 的正式验收；或发布代码引用 FreeCAD |
 | P1 | RootManifest 静态解析与 FreeCAD golden 在语料 + 合成套件 100% 一致；未决组合为 0 或有明确保守处置；golden 仅作为静态 fixture 读取，发布运行时零 FreeCAD | 任一已知组合不一致；或 `src/` 调用 FreeCAD / 运行时查 FreeCAD golden 表 |
 | P2 | 所有无 `source-gap` 文件 v2 MATCH；`source-gap` 清单有证据；旧归档全部按 v2 重生成 | 任一可恢复文件非 MATCH；按样本名冻结仍生效 |
 | P3 | 全部 `translated` 对象有证书（转换期现场计算）；`unproven_param_emissions=0`；`freeze-overrides` 已删除/禁用；`gate_false_pass=0`；全语料零回归；无 FreeCAD 环境可运行 gate | 出现未证明的 L1/L2 发射或 gate false pass；或 gate 依赖 FreeCAD/预置语料证书 |
 | P4 | 每族升级 gate 覆盖与 v2 零退化；Q 指标按对象/件双口径上升 | 为了参数化率放宽门/判据 |
 | P5 | 本地/CI 门禁与归档契约生效；夜间全量报告可复现；发布边界门（静态扫描 + 无 FreeCAD 双向冒烟）通过 | 归档字段缺失、桶手工迁移、版本不一致；或发布包依赖 FreeCAD |
 
+**当前各阶段门状态（2026-12-28，证据见文首状态表）**：P0 未过（92 超时/1 codegen 未分类、17 NOT-RUN 未归因、truth summary 计数不一致、基线采集于 `7add82f`）；P1/P2/P4/P5 未过或未开始；P3 代码已完成但阶段门未过（全语料 census、`gate_false_pass` 审计、门成本 ≤2×、2 件账本不变量违规均未闭合）。
+
 ### 6.2 最终 Definition of Done（G 目标）
 
 1. **功能**：对任意结构完整、保存态可恢复的 FCStd，转换产物在 TruthContract v2 下判定 MATCH；无 `converter-defect`/`kernel-drift`/`truth-contract` 类未决项；`source-gap` 是唯一非 MATCH 类别，且每个 gap 有可复现证据（缺失/坏资产/外链等）。
 2. **可证明性**：产物中所有非 L3′ 几何发射都带有效 `EquivalenceCertificate`；静态检查保证不存在无证书 L1/L2；无按样本名硬编码冻结（`freeze-overrides.ts` 清退）。
-3. **数据面**：四桶 516 件全量 v2 报告：`guaranteed_match_rate = 100%`（以可恢复文件为分母），`source_gap_rate` 单列，`gate_false_pass = 0`，`unproven_param_emissions = 0`；指标与归档在仓库中可复核。
+3. **数据面**：四桶 493 件全量 v2 报告：`guaranteed_match_rate = 100%`（以可恢复文件为分母），`source_gap_rate` 单列，`gate_false_pass = 0`，`unproven_param_emissions = 0`；指标与归档在仓库中可复核。
 4. **回归面**：单测/e2e/vitest、lint、typecheck、build、pack 全绿；faijs→fcstd roundtrip 门禁不退化（与 fcstd→faijs 门禁分开）。
 5. **发布边界（原始需求）**：`npm pack` 产物不含 `scripts/` 与任何 FreeCAD 依赖；在无 FreeCAD 环境中 `faijs-freecad-convert` 与 `faijs-freecad-to-fcstd` 均能运行并完成转换；`dist/` 静态扫描无 FreeCAD 调用；P0/P1/P5 的 FreeCAD oracle 仅存在于开发/CI 侧。
 6. **Q 指标**：至少给出当前严格参数化基线，并完成首批梯队（建议 P4-T1/T2 中先做一项）的可验证提升记录。
@@ -927,7 +975,7 @@ node dist/to-fcstd/cli.js <sample.fai.zip> out/smoke-fcstd-roundtrip
 | L0 单元 | `doc-semantics` 规则单测；gate `compareShapes`/证书 schema；mapping 校验；source-gap 分类 | vitest，无 FreeCAD 依赖或仅读 golden |
 | L1 合成 conformance | 合成 FCStd + FreeCAD golden RootManifest（golden 离线生成后作为 fixture）；Attachment/Link/Group/Body/占位矩阵 | CI build-and-test（FreeCAD 仅生成/更新 golden 时使用；测试只读 fixture） |
 | L2 单件 e2e | 既有关键样本每修一件加回归；新增 026/051/096/060/085/093/103 等回归锚 | vitest + FreeCAD（可用 skip 保护；CI 验收用） |
-| L3 语料门禁 | PR：bench 130 + 回归样本；夜间/手动：四桶 516 全量 v2 | CI parity job（分片；FreeCAD 仅 oracle） |
+| L3 语料门禁 | PR：bench 130 + 回归样本；夜间/手动：四桶 493 全量 v2（独立 CI 门禁，不复用/覆盖 P0-3 既有账本） | CI parity job（分片；FreeCAD 仅 oracle） |
 | **L4 发布边界（无 FreeCAD）** | 发布包静态扫描（`dist/` 无 FreeCAD 调用/进程 spawn）；无 FreeCAD 环境 `faijs-freecad-convert` 与 `faijs-freecad-to-fcstd` 冒烟；`npm pack` 内容审计（无 `scripts/`） | CI 普通 node 容器（不安装 FreeCAD） |
 
 ---
@@ -970,7 +1018,7 @@ node dist/to-fcstd/cli.js <sample.fai.zip> out/smoke-fcstd-roundtrip
 
 | 里程碑 | 交付物 | 完成判定 |
 |---|---|---|
-| M0（P0 完成） | TruthContract v2、逐根 truth/judge（开发/CI oracle）、全量 v2 基线报告 | v2 全量可跑、STEP 退出验收、残余 40 件完成重新归因；FreeCAD 工具仅在 `scripts/` |
+| M0（P0 完成） | TruthContract v2、逐根 truth/judge（开发/CI oracle）、全量 v2 基线报告 | v2 全量可跑、STEP 退出验收、旧口径残余 40 件完成重新归因（P0-3 v2 已判定 383 件：MATCH 76 / NEAR 146 / MISMATCH 161，另有 92 NOT-CONVERTED、17 NOT-RUN、1 NO-TRUTH 待分类）；FreeCAD 工具仅在 `scripts/`。**当前未过**（见文首状态表） |
 | M1（P1 完成） | RootManifest schema、纯 TS DocSemanticsResolver、合成 golden 套件（FreeCAD 仅生成 golden） | 根清单语料+合成 100% 一致；未决=0；无 FreeCAD 环境单测/CLI 通过 |
 | M2（P2 完成） | 根级 L3′ 发射/组合、source-gap 分类、v2 归档（发布转换器路径） | 可恢复文件 100% MATCH；`freeze-overrides` 不再必需 |
 | M3（P3 完成） | EquivalenceGate（发布运行时，faijs/occt-wasm）全量接入、证书账本、静态断言、清退按样本覆盖 | `gate_coverage=100%`、`unproven=0`、`gate_false_pass=0`；无 FreeCAD 环境证书记录正常 |
@@ -979,11 +1027,13 @@ node dist/to-fcstd/cli.js <sample.fai.zip> out/smoke-fcstd-roundtrip
 
 **粗估**：P0–P3 合计约 19–31 人日（不含大规模参数化提升）；P4 按特性族滚动；P5 3–5 人日可并行介入。
 
+**当前里程碑完成情况（2026-12-28）**：M0 未过（工具与基线已完成，92 超时/17 NOT-RUN 未归因、truth summary 计数不一致）；M1 未开始（P1 仅 P1-0/P1-3）；M2 未完成（仅 P2-3 直通，根集合不等 136 件）；M3 未过（P3 代码完成、验收证据缺）；M4/M5 未开始。后续任务排期见文首「当前状态与后续任务计划」N1–N8。
+
 ---
 
-## 附录 A：当前 40 件非 MATCH 的 v2 前归因索引
+## 附录 A：2026-12-27 旧口径 40 件非 MATCH 的 v2 前归因索引（历史，已由 P0-3 v2 基线取代）
 
-> 下列为 2026-12-27 归档/历史调查的既有归因，进入 M0 后需用 v2 逐根口径重新验证；不得直接把旧 A/B/C 标签当最终结论。
+> 下列为 2026-12-27 归档/历史调查的既有归因，保留作历史参照；现行 v2 基线为 493 件：truth ok 491、converted 401、ran 384、judged 383 = MATCH 76 / NEAR 146 / MISMATCH 161，另有 NOT-CONVERTED 92（TIMEOUT 300s ×91 + codegen failed ×1）、NOT-RUN 17、NO-TRUTH 1、SOURCE-GAP 0（见 `docs/analysis/2026-12-27-parity-v2-baseline.md` 与文首状态表）。不得直接把旧 A/B/C 标签当最终结论。
 
 | 桶 | 件 | 旧判定 | 旧归因类别 | v2 处理方向 |
 |---|---|---|---|---|

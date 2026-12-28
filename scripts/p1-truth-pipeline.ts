@@ -46,12 +46,13 @@ const CONTRACT_RAW = arg('--contract') ?? '2';
 // judge already normalizes these — without this, v2 silently skipped the
 // root-BREP env and produced truth rows with `brp:null`).
 const CONTRACT = CONTRACT_RAW === 'v1' ? '1' : CONTRACT_RAW === 'v2' ? '2' : CONTRACT_RAW;
+const RECOUNT_ONLY = process.argv.includes('--recount-only');
 const FREECAD = arg('--freecad') ?? 'C:/Program Files/FreeCAD 1.1/bin/freecadcmd.exe';
 const WORKER = join(here, 'fcstd-truth-worker.py');
 const TIMEOUT_MS = Number(arg('--timeout') ?? '120') * 1000;
 const LIMIT = arg('--limit') ? Number(arg('--limit')) : Infinity;
 
-if (!existsSync(FREECAD)) {
+if (!RECOUNT_ONLY && !existsSync(FREECAD)) {
   console.error(`freecadcmd not found: ${FREECAD}（--freecad 指定路径）`);
   process.exit(2);
 }
@@ -148,7 +149,7 @@ function runOne(srcAbs: string, stepAbs: string, rootDirAbs: string, rootRel: st
     let err = '';
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
-      res({ ok: false, error: `timeout after ${TIMEOUT_MS / 1000}s (freecadcmd killed)` });
+      res({ ok: false, contractVersion: CONTRACT === '2' ? 2 : 1, error: `timeout after ${TIMEOUT_MS / 1000}s (freecadcmd killed)` });
     }, TIMEOUT_MS);
     child.stdout.on('data', (d: Buffer) => { out += d.toString('utf8'); });
     child.stderr.on('data', (d: Buffer) => { err += d.toString('utf8'); });
@@ -165,7 +166,7 @@ function runOne(srcAbs: string, stepAbs: string, rootDirAbs: string, rootRel: st
         i = nl - 1;
         if (nl < 0) break;
       }
-      res({ ok: false, error: `worker produced no __TRUTH__ record (stderr tail: ${err.slice(-200)})` });
+      res({ ok: false, contractVersion: CONTRACT === '2' ? 2 : 1, error: `worker produced no __TRUTH__ record (stderr tail: ${err.slice(-200)})` });
     });
   });
 }
@@ -173,6 +174,69 @@ function runOne(srcAbs: string, stepAbs: string, rootDirAbs: string, rootRel: st
 const JOBS = Math.max(1, Number(arg('--jobs') ?? '1'));
 let nOk = 0, nFail = 0, nSkip = 0, idx = 0;
 let cursor = 0;
+
+/**
+ * 从 truth.jsonl 重算 summary（补账，不跑 FreeCAD）。
+ *
+ * 旧实现只在本次进程内累加计数：resume 跳过的行不进 nOk/nFail，且把
+ * `rec.ok && rec.step?.ok` 混作 ok 统计（2 件 `ok:true` 但无 STEP 导出的
+ * diagnostic 行被算成 fail），导致 summary.json 记 ok=489 而 truth.jsonl
+ * 实为 ok=491。summary 必须能从账本重算且与 truth.jsonl 一致。
+ */
+function recountFromLedger(relList: string[], contract: string): {
+  total: number; ok: number; fail: number; stepOk: number; stepMissing: number; rows: number;
+} {
+  const latest = new Map<string, { ok?: boolean; contractVersion?: number; step?: unknown }>();
+  if (existsSync(JSONL)) {
+    for (const line of readFileSync(JSONL, 'utf8').split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const r = JSON.parse(line) as { file?: string; ok?: boolean; contractVersion?: number; step?: unknown };
+        if (!r.file) continue;
+        if (contract === '2' && r.contractVersion !== 2) continue;
+        latest.set(r.file, r);
+      } catch { /* 半行丢弃 */ }
+    }
+  }
+  let ok = 0, fail = 0, stepOk = 0;
+  for (const rel of relList) {
+    const r = latest.get(rel);
+    if (!r) { fail++; continue; }
+    if (r.ok === true) {
+      ok++;
+      if (typeof r.step === 'string' && r.step.length > 0) stepOk++;
+    } else {
+      fail++;
+    }
+  }
+  return { total: relList.length, ok, fail, stepOk, stepMissing: ok - stepOk, rows: latest.size };
+}
+
+function writeSummary(): void {
+  const c = recountFromLedger(rels, CONTRACT);
+  writeFileSync(join(OUT, 'summary.json'), `${JSON.stringify({
+    corpus: CORPUS,
+    only: ONLY,
+    total: c.total,
+    resumedSkip: nSkip,
+    ok: c.ok,
+    fail: c.fail,
+    stepOk: c.stepOk,
+    stepMissing: c.stepMissing,
+    rows: c.rows,
+    contract: CONTRACT,
+    jobs: JOBS,
+    freecad: FREECAD,
+  }, null, 2)}\n`);
+  console.log(`truth pipeline: ok=${c.ok} fail=${c.fail} (stepOk=${c.stepOk} stepMissing=${c.stepMissing}) skip(resume)=${nSkip} / ${rels.length}`);
+}
+
+if (RECOUNT_ONLY) {
+  writeSummary();
+  if (!existsSync(JSONL)) console.error(`truth.jsonl not found: ${JSONL}`);
+  console.log(`jsonl=${JSONL}`);
+  process.exit(0);
+}
 
 async function workerLoop(): Promise<void> {
   while (cursor < rels.length) {
@@ -203,16 +267,5 @@ async function workerLoop(): Promise<void> {
 
 await Promise.all(Array.from({ length: JOBS }, () => workerLoop()));
 
-writeFileSync(join(OUT, 'summary.json'), `${JSON.stringify({
-  corpus: CORPUS,
-  only: ONLY,
-  total: rels.length,
-  resumedSkip: nSkip,
-  ok: nOk,
-  fail: nFail,
-  contract: CONTRACT,
-  jobs: JOBS,
-  freecad: FREECAD,
-}, null, 2)}\n`);
-console.log(`truth pipeline: ok=${nOk} fail=${nFail} skip(resume)=${nSkip} / ${rels.length}`);
+writeSummary();
 console.log(`jsonl=${JSONL}`);
