@@ -41,12 +41,16 @@ describe('P3 gate ledger (gateSummary)', () => {
     const files = unzipSync(zip);
     const mapping = JSON.parse(new TextDecoder().decode(files['mapping.json']!)) as {
       gateSummary?: { targets: number; certified: number; fallback: number; internal: number; unproven: number };
+      objects: { name: string; parametricLevel?: string }[];
     };
     const gs = mapping.gateSummary;
     expect(gs).toBeDefined();
     expect(gs!.unproven).toBe(0);
     expect(gs!.targets).toBeGreaterThan(0);
     expect(gs!.certified).toBeGreaterThan(0);
+    expect(gs!.fallback).toBeGreaterThan(0);
     expect(gs!.certified + gs!.fallback + gs!.internal).toBe(gs!.targets);
+    // Composite-root visible members are frozen to L3′ as well (N4).
+    expect(mapping.objects.find((o) => o.name === 'Pad003')?.parametricLevel).toBe('L3-prime');
   });
 });

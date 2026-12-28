@@ -1129,7 +1129,14 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       // 差 ~1e-14），导致保守的 v2 判据报 NEAR/MISMATCH。G 优先：文档层 root
       // 对象在转换期静态降为源 `.brp` 的 L3′ 直通（candidate-root-brep 对裸
       // import_brep 直通源字节），内部特征仍可参数化并走证书门。后续 P4 再提升 Q。
-      const docRootNames = new Set(resolveDocSemantics(doc.value, nullShapeFiles).roots);
+      const docSemantics = resolveDocSemantics(doc.value, nullShapeFiles);
+      const docRootNames = new Set(docSemantics.roots);
+      // Composite roots (Group/Compound) are assembled from their visible
+      // members; freeze those members as well so the compound is built from
+      // source BREP bytes rather than parametric rebuilds.
+      const compositeMemberNames = new Set(
+        [...docSemantics.composites.values()].flatMap((c) => c.visibleMemberNames),
+      );
       const freezeRoot = (
         src: { name: string; shapeFile: string; overrideOut: string },
         reason: string,
@@ -1176,9 +1183,12 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           // its own source bytes is trivial and says nothing about Q.
           const genObj = byName.get(name);
           if (!genObj || genObj.calls?.some((c) => c.op === 'cad.import_brep')) continue;
-          if (docRootNames.has(name)) {
+          if (docRootNames.has(name) || compositeMemberNames.has(name)) {
             gateAttempted.add(name);
-            if (freezeRoot({ name, shapeFile, overrideOut }, 'equivalence-gate:root-l3-prime')) {
+            const reason = docRootNames.has(name)
+              ? 'equivalence-gate:root-l3-prime'
+              : 'equivalence-gate:composite-member-l3-prime';
+            if (freezeRoot({ name, shapeFile, overrideOut }, reason)) {
               frozeRootThisPass = true;
             }
             continue;
