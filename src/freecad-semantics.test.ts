@@ -11,6 +11,7 @@ import {
 import { PLACEMENT_SOURCE_REFS, applyPlacement, composePlacement } from './placement.js';
 import { ATTACH_MAP_MODE, ATTACHMENT_SOURCE_REFS } from './attachment.js';
 import { DOC_ROOT_SOURCE_REFS } from './doc-roots.js';
+import { DOC_SEMANTICS_RULE_IDS, DOC_SEMANTICS_SOURCE_REFS } from './doc-semantics.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const REPO = resolve(HERE, '..');
@@ -62,9 +63,12 @@ describe('FreeCAD source-first semantics baseline (P1-0/P1-3)', () => {
 
   it('pins PartDesign ADD_PROPERTY / enum coverage matrix', () => {
     const byModule = new Map(matrix.modules.map((m) => [m.module, m]));
-    expect(byModule.get('PartDesign')?.propertyCount).toBe(206);
-    expect(byModule.get('PartDesign')?.enumCount).toBe(62);
-    expect(byModule.get('PartDesign')?.files).toBe(41);
+    expect(byModule.get('PartDesign')?.propertyCount).toBe(229);
+    expect(byModule.get('PartDesign')?.enumCount).toBe(64);
+    expect(byModule.get('PartDesign')?.files).toBe(39);
+    expect(byModule.get('App')?.propertyCount).toBe(114);
+    expect(byModule.get('Part')?.propertyCount).toBe(179);
+    expect(byModule.get('Sketcher')?.propertyCount).toBe(12);
     for (const m of matrix.modules) expect(m.propertyCount).toBeGreaterThan(0);
   });
 
@@ -76,9 +80,14 @@ describe('FreeCAD source-first semantics baseline (P1-0/P1-3)', () => {
       ...RESOLVER_SOURCE_REFS.topology,
       ...RESOLVER_SOURCE_REFS.partDesign,
       ...RESOLVER_SOURCE_REFS.link,
+      ...RESOLVER_SOURCE_REFS.docSemantics,
     ];
     for (const id of registered) expect(known.has(id)).toBe(true);
     expect(new Set(registered).size).toBe(known.size);
+    expect(DOC_SEMANTICS_SOURCE_REFS).toEqual(DOC_SEMANTICS_RULE_IDS.map(
+      (id) => FREECAD_SEMANTIC_RULES[id].sourceRef,
+    ));
+    expect([...RESOLVER_SOURCE_REFS.docSemantics]).toEqual([...DOC_SEMANTICS_RULE_IDS]);
     expect(PLACEMENT_SOURCE_REFS).toEqual(RESOLVER_SOURCE_REFS.placement.map(
       (id) => FREECAD_SEMANTIC_RULES[id as FreecadSemanticRuleId].sourceRef,
     ));

@@ -3,20 +3,27 @@
   "generatedBy": "scripts/extract-freecad-semantics.mjs",
   "freecad": {
     "repository": "FreeCAD/FreeCAD",
-    "commit": "b4b2966d4e253cecccc043e09d382908648ae472",
-    "describe": "weekly-2026.07.01-24-gb4b2966d4e"
+    "commit": "4fd3bf320d9566a27e60069fc8387448aaa3a094",
+    "describe": "4fd3bf320d"
   },
   "fileSha256": {
-    "src/App/GeoFeature.cpp": "951c57bfa0c8a283a4cc7e308e5ae1479ab33b08a18c583a52a65b4c3c2974ff",
-    "src/App/GeoFeatureGroupExtension.cpp": "7703ad6586a03c9ba7567d5e9119f28bddb5bff8e62b7daa7bb48ab5afd6ae80",
-    "src/App/Link.cpp": "bbfe2e2108db235161573182ec57be03bceda98a1f762f0470fec0f80b126db5",
-    "src/Mod/Part/App/Attacher.cpp": "18ae38374aebe60d2b5b8ce5fdb64b0169475bd5a0b90708918d2ec07ec8ce57",
-    "src/Mod/Part/App/PropertyTopoShape.cpp": "0fb9b4af33faed290a6c96bca23e6c0997ad46d7c7c811d68e4753dd39b9a755",
-    "src/Mod/PartDesign/App/Body.cpp": "58e9f9e3476d7b94675a04e25decaeb2e3f66335834aa1d09c926e6f849386d7",
-    "src/Mod/PartDesign/App/Feature.cpp": "c9ccb85ea9fa16ce2477cb4a96b8fa1e0ce6cd69985ace4890890f4c01bf689a",
-    "src/Mod/PartDesign/App/FeatureDressUp.cpp": "d9a7caf9ae0b069077155ae070bc602ba0927a9b5fdb2deda6b8454a933ce5e0",
-    "src/Mod/PartDesign/App/FeatureSketchBased.cpp": "667385abfcecbf6428db8b351924b89aa959a97d41057e5470e4795ca052812a",
-    "src/Mod/PartDesign/App/FeatureTransformed.cpp": "b29be7e7730848f1ab6be75804639c0ecbda0a7324e7b1f4bc2f0e0104594b07"
+    "src/App/DocumentObject.cpp": "9ea7e1cfbfd1349c36c834082f878d7294b749361dce58204861cd7a543a3b2f",
+    "src/App/GeoFeature.cpp": "d8a71f95087339fdc688014ca1c88b950be3655b4e6cad8314ba505c96906ad2",
+    "src/App/GeoFeatureGroupExtension.cpp": "b9a4b553c16db45d6d1db8f441a06774e1afab6ab2a74017aa1125a72bee8f5c",
+    "src/App/GeoFeatureGroupExtension.h": "d015d52164010da576d27ba3b6fffbe61304d7ffa95a82afa156c1f0895a1844",
+    "src/App/GroupExtension.cpp": "43d63a668b26f625e5f3b5a80ffbb5c29a67cf157ee6c11e69a08dde4fecd7bb",
+    "src/App/Link.cpp": "a2b5b1e7cca1c08781ff129e0529a8443e55326db8480827c57d2dcff404d291",
+    "src/App/PropertyContainerPyImp.cpp": "7624d23c42d1abd9d7426f769c288ee77ab67135e8e4af8f1ca74ae25eb2800e",
+    "src/Mod/Part/App/AppPartPy.cpp": "4d02014b21a4f7be1f1bae31fce94daf2be49cd5b5746cb7c47267339e1a7538",
+    "src/Mod/Part/App/Attacher.cpp": "3888ebed5b5790c68f573160d14046896fcb87333826a3ba069b70d8a3585cf8",
+    "src/Mod/Part/App/FeatureCompound.cpp": "9d29330435dc0f90a7b22f8e23790d6f76d1dfeeb7980f0b8bec5475a13a0235",
+    "src/Mod/Part/App/PartFeature.cpp": "d2c6c7434b3196402f41de34524f3127c10107b887d3130cede046d4ada70628",
+    "src/Mod/Part/App/PropertyTopoShape.cpp": "33d1e4726751ae78713581af099d768d980a24dc825552382902d4842e596db0",
+    "src/Mod/PartDesign/App/Body.cpp": "fd99755cdecc5e0140eeceab98a11cd7243c1ed33c4579a7689c7d50fc0b3fde",
+    "src/Mod/PartDesign/App/Feature.cpp": "e33e1e762c33ed82428d9922cd3a6bab658dc66a79039a6659ef0c6e2d854caf",
+    "src/Mod/PartDesign/App/FeatureDressUp.cpp": "d3eed9438d90817d9b6c82b91ce44107f471cc9cfd903f9af44e3b13067124eb",
+    "src/Mod/PartDesign/App/FeatureSketchBased.cpp": "4b43884dd39b4c1c3aad4e65ebeb1497d019a99a7fc78578719baca3bdcb93f7",
+    "src/Mod/PartDesign/App/FeatureTransformed.cpp": "4e2c27f7eccd07caa44c0d3696549aaade3bbe5e31aa3cf2c6e0fa8da827bf60"
   },
   "anchors": [
     {
@@ -24,56 +31,56 @@
       "rule": "对象显示态全局 Placement = 所属 group 的 globalGroupPlacement() * 对象本地 Placement",
       "file": "src/App/GeoFeature.cpp",
       "symbol": "GeoFeature::getGlobalPlacement",
-      "line": 343,
-      "sourceRef": "src/App/GeoFeature.cpp:343"
+      "line": 341,
+      "sourceRef": "src/App/GeoFeature.cpp:341"
     },
     {
       "id": "doc.group-placement",
       "rule": "嵌套 group 的全局 Placement 沿父链递归相乘（父 group 全局 * 当前 group 本地）",
       "file": "src/App/GeoFeatureGroupExtension.cpp",
       "symbol": "GeoFeatureGroupExtension::recursiveGroupPlacement",
-      "line": 125,
-      "sourceRef": "src/App/GeoFeatureGroupExtension.cpp:125"
+      "line": 123,
+      "sourceRef": "src/App/GeoFeatureGroupExtension.cpp:123"
     },
     {
       "id": "doc.group-global-entry",
       "rule": "group 自身全局 Placement 的唯一入口，recompute 期间可能抛异常",
       "file": "src/App/GeoFeatureGroupExtension.cpp",
       "symbol": "GeoFeatureGroupExtension::globalGroupPlacement",
-      "line": 113,
-      "sourceRef": "src/App/GeoFeatureGroupExtension.cpp:113"
+      "line": 111,
+      "sourceRef": "src/App/GeoFeatureGroupExtension.cpp:111"
     },
     {
       "id": "pd.feature-hidden-placement",
       "rule": "PartDesign Feature 的 Placement 属性隐藏；几何 placement 由支持链/Body 决定",
       "file": "src/Mod/PartDesign/App/Feature.cpp",
       "symbol": "Feature::Feature",
-      "line": 85,
-      "sourceRef": "src/Mod/PartDesign/App/Feature.cpp:85"
+      "line": 83,
+      "sourceRef": "src/Mod/PartDesign/App/Feature.cpp:83"
     },
     {
       "id": "pd.feature-suppressed-shape",
       "rule": "Suppressed feature 的 Shape 被替换为无 placement 的空形状",
       "file": "src/Mod/PartDesign/App/Feature.cpp",
       "symbol": "Feature::updateSuppressedShape",
-      "line": 125,
-      "sourceRef": "src/Mod/PartDesign/App/Feature.cpp:125"
+      "line": 144,
+      "sourceRef": "src/Mod/PartDesign/App/Feature.cpp:144"
     },
     {
       "id": "pd.profile-shape",
       "rule": "SketchBased feature 的 profile 由 Support/Attachment/Placement 链解析到全局坐标系",
       "file": "src/Mod/PartDesign/App/FeatureSketchBased.cpp",
       "symbol": "ProfileBased::getProfileShape",
-      "line": 462,
-      "sourceRef": "src/Mod/PartDesign/App/FeatureSketchBased.cpp:462"
+      "line": 461,
+      "sourceRef": "src/Mod/PartDesign/App/FeatureSketchBased.cpp:461"
     },
     {
       "id": "part.attach-calculate",
       "rule": "Attachment 解析入口：Support subshape 取全局 Placement 后按 MapMode/AttachmentOffset 计算",
       "file": "src/Mod/Part/App/Attacher.cpp",
       "symbol": "AttachEngine::calculateAttachedPlacement",
-      "line": 1135,
-      "sourceRef": "src/Mod/Part/App/Attacher.cpp:1135"
+      "line": 1129,
+      "sourceRef": "src/Mod/Part/App/Attacher.cpp:1129"
     },
     {
       "id": "part.attach-map-modes",
@@ -88,48 +95,128 @@
       "rule": "FCStd Document.xml 中 Shape 属性写出形式（含 Part file= 成员引用）",
       "file": "src/Mod/Part/App/PropertyTopoShape.cpp",
       "symbol": "PropertyPartShape::Save",
-      "line": 365,
-      "sourceRef": "src/Mod/Part/App/PropertyTopoShape.cpp:365"
+      "line": 364,
+      "sourceRef": "src/Mod/Part/App/PropertyTopoShape.cpp:364"
     },
     {
       "id": "toposhape.property-restore",
       "rule": "FCStd 打开时 Shape 属性恢复：优先读 .brp 资产与元素 Map/Table",
       "file": "src/Mod/Part/App/PropertyTopoShape.cpp",
       "symbol": "PropertyPartShape::Restore",
-      "line": 435,
-      "sourceRef": "src/Mod/Part/App/PropertyTopoShape.cpp:435"
+      "line": 434,
+      "sourceRef": "src/Mod/Part/App/PropertyTopoShape.cpp:434"
     },
     {
       "id": "app.link-transform",
       "rule": "App::Link 的显示几何变换（linkTransform / 缩放）权威计算",
       "file": "src/App/Link.cpp",
       "symbol": "LinkBaseExtension::getTransform",
-      "line": 1380,
-      "sourceRef": "src/App/Link.cpp:1380"
+      "line": 1397,
+      "sourceRef": "src/App/Link.cpp:1397"
     },
     {
       "id": "pd.transformed-originals",
       "rule": "Pattern/Mirrored 的 Originals 按 Body Group 历史排序并过滤 suppressed",
       "file": "src/Mod/PartDesign/App/FeatureTransformed.cpp",
-      "symbol": "Transformed::getSortedOriginals",
-      "line": 126,
-      "sourceRef": "src/Mod/PartDesign/App/FeatureTransformed.cpp:126"
+      "symbol": "Transformed::getOriginals",
+      "line": 116,
+      "sourceRef": "src/Mod/PartDesign/App/FeatureTransformed.cpp:116"
     },
     {
       "id": "pd.dressup-addsubshape",
       "rule": "Fillet/Chamfer/Draft 等 DressUp 以 AddSubShape 作为几何缓存/输出",
       "file": "src/Mod/PartDesign/App/FeatureDressUp.cpp",
       "symbol": "DressUp::AddSubShape",
-      "line": 67,
-      "sourceRef": "src/Mod/PartDesign/App/FeatureDressUp.cpp:67"
+      "line": 65,
+      "sourceRef": "src/Mod/PartDesign/App/FeatureDressUp.cpp:65"
     },
     {
       "id": "pd.body-execute",
       "rule": "PartDesign::Body 的 Tip/Group 组合语义入口",
       "file": "src/Mod/PartDesign/App/Body.cpp",
       "symbol": "Body::execute",
-      "line": 381,
-      "sourceRef": "src/Mod/PartDesign/App/Body.cpp:381"
+      "line": 378,
+      "sourceRef": "src/Mod/PartDesign/App/Body.cpp:378"
+    },
+    {
+      "id": "doc.shape-attr-fallback",
+      "rule": "Python 访问任意 DocumentObject.Shape 时，若无 Shape 属性则回退到 Part.getShape(obj)；返回空形状时属性缺失",
+      "file": "src/App/PropertyContainerPyImp.cpp",
+      "symbol": "PropertyContainerPy::getCustomAttributes",
+      "line": 652,
+      "sourceRef": "src/App/PropertyContainerPyImp.cpp:652"
+    },
+    {
+      "id": "doc.getshape-entry",
+      "rule": "Part.getShape(obj) 调 Feature::getTopoShape(obj, Transform)；默认不带 ResolveLink，非 Part::Feature 对象的显示几何由此派生",
+      "file": "src/Mod/Part/App/AppPartPy.cpp",
+      "symbol": "Part::getShape",
+      "line": 2652,
+      "sourceRef": "src/Mod/Part/App/AppPartPy.cpp:2652"
+    },
+    {
+      "id": "doc.group-subobjects",
+      "rule": "GroupExtension（App::DocumentObjectGroup / App::Part 等）的 subObjects = Group 列表中所有已挂接成员的 \"<name>.\"",
+      "file": "src/App/GroupExtension.cpp",
+      "symbol": "GroupExtension::extensionGetSubObjects",
+      "line": 449,
+      "sourceRef": "src/App/GroupExtension.cpp:449"
+    },
+    {
+      "id": "doc.nongeo-group",
+      "rule": "isNonGeoGroup = 带 GroupExtension 但不带 GeoFeatureGroupExtension：App::DocumentObjectGroup 属非几何 group，App::Part / PartDesign::Body 属几何 group",
+      "file": "src/App/GeoFeatureGroupExtension.h",
+      "symbol": "GeoFeatureGroupExtension::isNonGeoGroup",
+      "line": 99,
+      "sourceRef": "src/App/GeoFeatureGroupExtension.h:99"
+    },
+    {
+      "id": "doc.group-runtime-shape",
+      "rule": "无自有 Shape 的普通对象（App::DocumentObjectGroup 等）的运行时 Shape = 可见 subObjects 形状的 compound（makeElementCompound），成员形状经全局 Placement 变换",
+      "file": "src/Mod/Part/App/PartFeature.cpp",
+      "symbol": "_getTopoShape",
+      "line": 1265,
+      "sourceRef": "src/Mod/Part/App/PartFeature.cpp:1265"
+    },
+    {
+      "id": "doc.group-visible-member",
+      "rule": "普通 group 的成员可见性：visible<0（未识别子元素）且成员 Visibility=false 时跳过，不计入 group 的 compound Shape",
+      "file": "src/Mod/Part/App/PartFeature.cpp",
+      "symbol": "_getTopoShape",
+      "line": 1241,
+      "sourceRef": "src/Mod/Part/App/PartFeature.cpp:1241"
+    },
+    {
+      "id": "doc.inlist-consumers",
+      "rule": "getInList() 返回所有引用该对象的消费者（Link/LinkList 属性）；根判定中若消费者自身有 Shape 且不是纯容器/datum/sketch，则本对象被消费",
+      "file": "src/App/DocumentObject.cpp",
+      "symbol": "DocumentObject::getInList",
+      "line": 489,
+      "sourceRef": "src/App/DocumentObject.cpp:489"
+    },
+    {
+      "id": "doc.link-element-count",
+      "rule": "App::Link 的 ElementCount（链接数组重复度）；链接普通 group 时 linkedPlainGroup() 使 ElementCount 属性不生效",
+      "file": "src/App/Link.cpp",
+      "symbol": "LinkBaseExtension::_getElementCountValue",
+      "line": 1084,
+      "sourceRef": "src/App/Link.cpp:1084"
+    },
+    {
+      "id": "doc.link-visibility",
+      "rule": "App::Link 子元素可见性：有 VisibilityList 时按元素索引取值，否则透传给链接目标对象的 isElementVisible",
+      "file": "src/App/Link.cpp",
+      "symbol": "LinkBaseExtension::extensionIsElementVisible",
+      "line": 1145,
+      "sourceRef": "src/App/Link.cpp:1145"
+    },
+    {
+      "id": "doc.compound-execute",
+      "rule": "Part::Compound 的 Shape = Links 去重后各链接对象（ResolveLink|Transform 取全局形状）的 makeElementCompound；空链接集合得到空 compound",
+      "file": "src/Mod/Part/App/FeatureCompound.cpp",
+      "symbol": "Compound::execute",
+      "line": 55,
+      "sourceRef": "src/Mod/Part/App/FeatureCompound.cpp:55"
     }
   ],
   "enums": {

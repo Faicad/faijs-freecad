@@ -140,8 +140,8 @@ const ANCHOR_SPECS = [
   {
     id: 'pd.transformed-originals',
     file: 'src/Mod/PartDesign/App/FeatureTransformed.cpp',
-    symbol: 'Transformed::getSortedOriginals',
-    pattern: /Transformed::getSortedOriginals\s*\(/,
+    symbol: 'Transformed::getOriginals',
+    pattern: /Transformed::getOriginals\s*\(/,
     rule: 'Pattern/Mirrored 的 Originals 按 Body Group 历史排序并过滤 suppressed',
   },
   {
@@ -157,6 +157,87 @@ const ANCHOR_SPECS = [
     symbol: 'Body::execute',
     pattern: /Body::execute\s*\(/,
     rule: 'PartDesign::Body 的 Tip/Group 组合语义入口',
+  },
+  // ---- N2：容器根 / Group / Compound / Link 根与成员可见性（oracle = FreeCAD 1.1.4.20260928） ----
+  {
+    id: 'doc.shape-attr-fallback',
+    file: 'src/App/PropertyContainerPyImp.cpp',
+    symbol: 'PropertyContainerPy::getCustomAttributes',
+    pattern: /Base::streq\(attr, "Shape"\)/,
+    rule:
+      'Python 访问任意 DocumentObject.Shape 时，若无 Shape 属性则回退到 Part.getShape(obj)；返回空形状时属性缺失',
+  },
+  {
+    id: 'doc.getshape-entry',
+    file: 'src/Mod/Part/App/AppPartPy.cpp',
+    symbol: 'Part::getShape',
+    pattern: /Py::Object getShape\(const Py::Tuple/,
+    rule:
+      'Part.getShape(obj) 调 Feature::getTopoShape(obj, Transform)；默认不带 ResolveLink，非 Part::Feature 对象的显示几何由此派生',
+  },
+  {
+    id: 'doc.group-subobjects',
+    file: 'src/App/GroupExtension.cpp',
+    symbol: 'GroupExtension::extensionGetSubObjects',
+    pattern: /GroupExtension::extensionGetSubObjects\s*\(/,
+    rule:
+      'GroupExtension（App::DocumentObjectGroup / App::Part 等）的 subObjects = Group 列表中所有已挂接成员的 "<name>."',
+  },
+  {
+    id: 'doc.nongeo-group',
+    file: 'src/App/GeoFeatureGroupExtension.h',
+    symbol: 'GeoFeatureGroupExtension::isNonGeoGroup',
+    pattern: /static bool isNonGeoGroup\s*\(/,
+    rule:
+      'isNonGeoGroup = 带 GroupExtension 但不带 GeoFeatureGroupExtension：App::DocumentObjectGroup 属非几何 group，App::Part / PartDesign::Body 属几何 group',
+  },
+  {
+    id: 'doc.group-runtime-shape',
+    file: 'src/Mod/Part/App/PartFeature.cpp',
+    symbol: '_getTopoShape',
+    pattern: /shape\.makeElementCompound\(shapes\);/,
+    rule:
+      '无自有 Shape 的普通对象（App::DocumentObjectGroup 等）的运行时 Shape = 可见 subObjects 形状的 compound（makeElementCompound），成员形状经全局 Placement 变换',
+  },
+  {
+    id: 'doc.group-visible-member',
+    file: 'src/Mod/Part/App/PartFeature.cpp',
+    symbol: '_getTopoShape',
+    pattern: /visible < 0 && subObj && !subObj->Visibility\.getValue\(\)/,
+    rule:
+      '普通 group 的成员可见性：visible<0（未识别子元素）且成员 Visibility=false 时跳过，不计入 group 的 compound Shape',
+  },
+  {
+    id: 'doc.inlist-consumers',
+    file: 'src/App/DocumentObject.cpp',
+    symbol: 'DocumentObject::getInList',
+    pattern: /DocumentObject::getInList\(\) const/,
+    rule:
+      'getInList() 返回所有引用该对象的消费者（Link/LinkList 属性）；根判定中若消费者自身有 Shape 且不是纯容器/datum/sketch，则本对象被消费',
+  },
+  {
+    id: 'doc.link-element-count',
+    file: 'src/App/Link.cpp',
+    symbol: 'LinkBaseExtension::_getElementCountValue',
+    pattern: /LinkBaseExtension::_getElementCountValue\s*\(/,
+    rule:
+      'App::Link 的 ElementCount（链接数组重复度）；链接普通 group 时 linkedPlainGroup() 使 ElementCount 属性不生效',
+  },
+  {
+    id: 'doc.link-visibility',
+    file: 'src/App/Link.cpp',
+    symbol: 'LinkBaseExtension::extensionIsElementVisible',
+    pattern: /LinkBaseExtension::extensionIsElementVisible\s*\(/,
+    rule:
+      'App::Link 子元素可见性：有 VisibilityList 时按元素索引取值，否则透传给链接目标对象的 isElementVisible',
+  },
+  {
+    id: 'doc.compound-execute',
+    file: 'src/Mod/Part/App/FeatureCompound.cpp',
+    symbol: 'Compound::execute',
+    pattern: /Compound::execute\s*\(/,
+    rule:
+      'Part::Compound 的 Shape = Links 去重后各链接对象（ResolveLink|Transform 取全局形状）的 makeElementCompound；空链接集合得到空 compound',
   },
 ];
 
