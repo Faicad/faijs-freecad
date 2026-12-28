@@ -18,7 +18,10 @@
  *   node scripts/fcstd-parity-full.mjs [--corpus fixtures]
  *     [--list <relList.txt>] [--out out/fcstd-parity-v2-full]
  *     [--freecad <freecadcmd>] [--jobs 2] [--timeout 300]
- *     [--generate-list-only]
+ *     [--generate-list-only] [--summarize-only]
+ *
+ * `--summarize-only` re-aggregates `parity-v2.jsonl` / `run/rows.jsonl`
+ * already present under `--out` without touching the run outputs.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -55,8 +58,16 @@ function defaultRels() {
   return rels.sort();
 }
 
+const summarizeOnly = process.argv.includes('--summarize-only');
+const list = join(out, 'input-list.txt');
 let rels;
-if (explicitList) {
+if (summarizeOnly) {
+  if (!existsSync(list)) {
+    console.error(`parity v2 list missing: ${list}`);
+    process.exit(2);
+  }
+  rels = readFileSync(list, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+} else if (explicitList) {
   if (!existsSync(explicitList)) {
     console.error(`parity v2 list missing: ${explicitList}`);
     process.exit(2);
@@ -69,7 +80,7 @@ if (rels.length === 0) {
   console.error(`parity v2 full list is empty (corpus=${corpus})`);
   process.exit(2);
 }
-if (!generateListOnly) {
+if (!generateListOnly && !summarizeOnly) {
   for (const rel of rels) {
     if (!existsSync(join(corpus, rel))) {
       console.error(`sample missing in corpus: ${rel}`);
@@ -82,10 +93,11 @@ if (!generateListOnly) {
   }
 }
 
-rmSync(out, { recursive: true, force: true });
-mkdirSync(out, { recursive: true });
-const list = join(out, 'input-list.txt');
-writeFileSync(list, `${rels.join('\n')}\n`);
+if (!summarizeOnly) {
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  writeFileSync(list, `${rels.join('\n')}\n`);
+}
 if (generateListOnly) {
   console.log(`parity-v2 full list generated: ${rels.length} samples -> ${list}`);
   process.exit(0);
@@ -114,21 +126,23 @@ function run(script, args, extraEnv = {}) {
 const readJsonl = (p) => readFileSync(p, 'utf8').split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l));
 
 try {
-  console.log(`[parity-v2-full] ${rels.length} samples; truth oracle ${freecad}`);
-  run('p1-truth-pipeline.ts', [
-    '--contract', '2', '--only', list, '--corpus', corpus,
-    '--out', truthDir, '--freecad', freecad, '--jobs', jobs, '--timeout', timeout,
-  ]);
-  console.log('[parity-v2-full] convert + candidate root BREP');
-  run('p1-parity-run.ts', [
-    '--only', list, '--corpus', corpus,
-    '--out', runDir, '--jobs', jobs, '--timeout', timeout,
-  ], { FAIJS_PARITY_SKIP_STEP: '1' });
-  console.log('[parity-v2-full] v2 judge');
-  run('p1-parity-judge.ts', [
-    '--contract', '2', '--run', runDir, '--truth', truthDir,
-    '--out', parityPath, '--jobs', jobs,
-  ]);
+  if (!summarizeOnly) {
+    console.log(`[parity-v2-full] ${rels.length} samples; truth oracle ${freecad}`);
+    run('p1-truth-pipeline.ts', [
+      '--contract', '2', '--only', list, '--corpus', corpus,
+      '--out', truthDir, '--freecad', freecad, '--jobs', jobs, '--timeout', timeout,
+    ]);
+    console.log('[parity-v2-full] convert + candidate root BREP');
+    run('p1-parity-run.ts', [
+      '--only', list, '--corpus', corpus,
+      '--out', runDir, '--jobs', jobs, '--timeout', timeout,
+    ], { FAIJS_PARITY_SKIP_STEP: '1' });
+    console.log('[parity-v2-full] v2 judge');
+    run('p1-parity-judge.ts', [
+      '--contract', '2', '--run', runDir, '--truth', truthDir,
+      '--out', parityPath, '--jobs', jobs,
+    ]);
+  }
 
   const rowsPath = join(runDir, 'rows.jsonl');
   const rows = existsSync(rowsPath) ? readJsonl(rowsPath) : [];
@@ -159,9 +173,12 @@ try {
     } else if (row.converted) {
       ledgerViolations.push(`${row.rel}: missing gateSummary`);
     }
-    const archiveErrors = validateArchiveContract({ archive: row.archive });
-    if (archiveErrors.length > 0) archiveViolations.push(`${row.rel}: ${archiveErrors.join('; ')}`);
-    else archiveContractChecked++;
+    if (row.converted) {
+      // Non-converted rows (e.g. TIMEOUT) never produce a mapping/archive.
+      const archiveErrors = validateArchiveContract({ archive: row.archive });
+      if (archiveErrors.length > 0) archiveViolations.push(`${row.rel}: ${archiveErrors.join('; ')}`);
+      else archiveContractChecked++;
+    }
   }
   for (const p of parity) {
     const v = String(p.verdict ?? 'UNKNOWN');
@@ -178,7 +195,7 @@ try {
     if (!byRel.has(rel)) blockers.push(`${rel}: missing parity row`);
   }
   for (const r of rows) {
-    if (!byRel.has(r.rel)) blockers.push(`${r.rel}: converted/ran but no parity row`);
+    if (r.converted && r.ran && !byRel.has(r.rel)) blockers.push(`${r.rel}: converted/ran but no parity row`);
   }
   const summary = {
     contractVersion: 2,

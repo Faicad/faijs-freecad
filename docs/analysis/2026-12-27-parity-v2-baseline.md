@@ -1,5 +1,7 @@
 # P0-3 全量 v2 基线（2026-12-27）
 
+> **已被 2026-12-28 全量重生成取代（现行口径）**：用户批准一次全量重生成，新基线见 `docs/analysis/2026-12-28-parity-v2-full-rerun.md` 与 `out/fcstd-parity-v2-full/`：493 件 converted 470、ran 447、judged 446 = MATCH 373 / NEAR 25 / MISMATCH 48（G 83.6% / 75.7%），gateSummary 470/470 合法、archive 契约 470/470 通过。本文件仅保留为 P0-3 历史基线记录。
+>
 > **基线采集说明（2026-12-28）**：本报告为 P0-3 全量 v2 基线的初始采集记录，采集于 HEAD `7add82f`（2026-12-28 凌晨，早于 P3-1 `d7742a6` 与清退 `6095862`）。**禁止批量重跑 P0-3**；后续单件/小批修正复跑允许，账本（本报告数字与 `out/p0-3/`）随修复随时更新并注明采集版本。
 >
 > **已知账本差异**：① ~~`out/p0-3/truth/summary.json` 记 ok=489，与 `truth.jsonl` 的 491 不一致~~ → **已修（N1，2026-12-28）**：根因是 `p1-truth-pipeline.ts` 只在本次进程内累加计数且把 `rec.ok && rec.step?.ok` 混作 ok（2 件 `ok:true` 但无 STEP 导出的 diagnostic 行 `library2/107.FCStd`、`library2/108.FCStd` 被算作 fail，resume 跳过的行也不计数）。现增 `--recount-only` 从 `truth.jsonl` 重算 summary，并给失败行补 `contractVersion:2`；不重跑 FreeCAD，重算结果 ok=491 / fail=2 / stepOk=489 / stepMissing=2 / rows=493，与 `truth.jsonl` 一致；② `library/101.FCStd`（targets 16 / fallback 16 / internal 11）与 `library2/048.FCStd`（8 / 8 / 6）的 gateSummary 桶和 ≠ targets，违反 `checkGateLedgerInvariants` 声明的不变量（转 N5 修复）；③ 采集期间工作树含另一开发者未提交改动，`library2/` 已在 `7add82f` 干净 worktree 重跑并入，其余桶在改动前完成。
