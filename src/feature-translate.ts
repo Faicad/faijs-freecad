@@ -3549,6 +3549,16 @@ export function translateObject(
       if (cutHasFrozenSweep && cutFrozen && shapeCarriers?.has(obj.name)) {
         return { kind: 'translated', calls: [shapeAssetCall(obj, cutFrozen)], reason: 'shape-asset: cut-over-frozen-sweep' };
       }
+      // Part::Thickness is not in WHITELIST: it is emitted as a frozen shape
+      // asset (the saved Shape is the authoritative fact). Cut over that frozen
+      // operand uses the saved Cut.Shape directly as another static frozen
+      // result — recomputing a boolean between two frozen BREPs at run time is
+      // both redundant and prohibitively slow (library/050 Cut008 >90s).
+      const cutHasFrozenThickness =
+        cutBaseObj?.type === 'Part::Thickness' || cutToolObj?.type === 'Part::Thickness';
+      if (cutHasFrozenThickness && cutFrozen && shapeCarriers?.has(obj.name)) {
+        return { kind: 'translated', calls: [shapeAssetCall(obj, cutFrozen)], reason: 'shape-asset: cut-over-frozen-thickness' };
+      }
       return {
         kind: 'translated',
         calls: [{ out, op: 'cad.subtract', source: obj.name, inputs: [b, t], params: {} }],

@@ -10,9 +10,12 @@ import '@faicad/faijs';
 import { createNodePorts, createFsProjectLoader } from '@faicad/faijs/node';
 import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import { registerOcctBrepEngine } from '@faicad/faijs/brep/engine/adapters/occt';
+import { createOcctPrimitives } from '@faicad/faijs/occt-kernel/occt-primitives';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { hasTopLevelDeclarations, pruneSourceToVars } from '../src/source-prune.js';
+export { pruneSourceToVars } from '../src/source-prune.js';
 
 export interface RootBrepRow {
   name: string;
@@ -138,52 +141,79 @@ export function stripBrepTriangulations(text: string): string {
   return out.join('\n');
 }
 
+interface StaticCompoundRef { var: string; clone: boolean }
+type StaticDecl =
+  | { kind: 'import'; asset: string }
+  | { kind: 'compound'; members: StaticCompoundRef[] };
+
+interface StaticKernel {
+  fromBREP(text: string): unknown;
+  copyShape(h: unknown): unknown;
+  isSame(a: unknown, b: unknown): boolean;
+  transform(h: unknown, m: number[]): unknown;
+  makeCompound(handles: unknown[]): unknown;
+  toBREP(h: unknown): string;
+}
+
 /**
- * N10 performance: keep only top-level single-line `let/const` declarations
- * transitively referenced by `needed` (plus all non-declaration lines such as
- * imports/comments). Used for candidate-root export when some doc roots are
- * pure pass-through raw copies and only the remaining roots need the runtime;
- * avoids loading dozens of unused BREP assets (library2/068: 71 imports, ~106s
- * execute). Returns null when any declaration is multi-line (conservative).
+ * N10 performance: static declaration parser for pure import/compound graphs.
+ * The runtime `cad.compound` always computes occurrence metrics
+ * (`computeCompoundMetrics` → `kernel.getVolume` per member; a 620KB
+ * Part::Thickness shape takes ~26s in occt-wasm), while candidate root BREP
+ * export only needs `kernel.makeCompound` + `toBREP`. Evaluating a graph whose
+ * leaves are all bare `cad.import_brep` assets mirrors the runtime's BREP path
+ * exactly (load, `copyShape` for `cad.clone`, identity-copy duplicate handles,
+ * `makeCompound`) without the display/metrics work.
  */
-export function pruneSourceToVars(source: string, needed: ReadonlySet<string>): string | null {
-  const lines = source.split('\n');
-  const decls = new Map<string, { deps: string[] }>();
-  const declared = new Set<string>();
-  for (const line of lines) {
-    const m = /^(?:let|const)\s+(\w+)\s*=/.exec(line);
-    if (!m) continue;
-    if (!/;\s*(?:\/\/.*)?$/.test(line.trimEnd())) return null;
-    declared.add(m[1]!);
-  }
-  for (const line of lines) {
-    const m = /^(?:let|const)\s+(\w+)\s*=/.exec(line);
-    if (!m) continue;
-    const rhs = line
-      .slice(line.indexOf('=') + 1)
-      .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""');
-    const deps: string[] = [];
-    for (const mm of rhs.matchAll(/\b[A-Za-z_$][\w$]*\b/g)) {
-      const id = mm[0]!;
-      if (declared.has(id) && id !== m[1]) deps.push(id);
+function parseStaticDecls(source: string): Map<string, StaticDecl> {
+  const decls = new Map<string, StaticDecl>();
+  for (const line of source.split('\n')) {
+    const lm = /^(?:let|const)\s+(\w+)\s*=\s*(.+)$/.exec(line);
+    if (!lm) continue;
+    const name = lm[1]!;
+    const rhs = lm[2]!.trim();
+    const im = /^cad\.import_brep\(\{\s*asset:\s*"([^"]+)"\s*\}\);\s*(?:\/\/.*)?$/.exec(rhs);
+    if (im) { decls.set(name, { kind: 'import', asset: im[1]! }); continue; }
+    const cm = /^cad\.compound\(\{\s*members:\s*\[([^\]]*)\]\s*\}\);\s*(?:\/\/.*)?$/.exec(rhs);
+    if (!cm) continue;
+    const members: StaticCompoundRef[] = [];
+    let ok = true;
+    for (const raw of cm[1]!.split(',')) {
+      const item = raw.trim();
+      if (!item) continue;
+      const ref = /^(?:cad\.clone\(\s*([A-Za-z_$][\w$]*)\s*\)|([A-Za-z_$][\w$]*))$/.exec(item);
+      if (!ref) { ok = false; break; }
+      members.push({ var: (ref[1] ?? ref[2])!, clone: ref[1] !== undefined });
     }
-    decls.set(m[1]!, { deps });
+    if (ok && members.length > 0) decls.set(name, { kind: 'compound', members });
   }
-  const keep = new Set<string>();
-  const stack = [...needed].filter((v) => decls.has(v));
-  while (stack.length > 0) {
-    const v = stack.pop()!;
-    if (keep.has(v)) continue;
-    keep.add(v);
-    for (const d of decls.get(v)!.deps) if (!keep.has(d)) stack.push(d);
-  }
-  const out: string[] = [];
-  for (const line of lines) {
-    const m = /^(?:let|const)\s+(\w+)\s*=/.exec(line);
-    if (m && !keep.has(m[1]!)) continue;
-    out.push(line);
-  }
-  return out.join('\n');
+  return decls;
+}
+
+function isStaticGraphVar(
+  variable: string,
+  decls: ReadonlyMap<string, StaticDecl>,
+  assetsDir: string,
+  visiting: Set<string> = new Set(),
+): boolean {
+  const node = decls.get(variable);
+  if (!node || visiting.has(variable)) return false;
+  if (node.kind === 'import') return existsSync(join(assetsDir, `${node.asset}.brp`));
+  visiting.add(variable);
+  const ok = node.members.every((m) => isStaticGraphVar(m.var, decls, assetsDir, visiting));
+  visiting.delete(variable);
+  return ok;
+}
+
+function staticRootKind(
+  variable: string,
+  decls: ReadonlyMap<string, StaticDecl>,
+  assetsDir: string,
+): 'import' | 'compound' | null {
+  const node = decls.get(variable);
+  if (!node) return null;
+  if (node.kind === 'import') return existsSync(join(assetsDir, `${node.asset}.brp`)) ? 'import' : null;
+  return isStaticGraphVar(variable, decls, assetsDir) ? 'compound' : null;
 }
 
 export async function exportCandidateRootBreps(
@@ -219,27 +249,47 @@ export async function exportCandidateRootBreps(
     );
     return sources.some((s) => re.test(s));
   };
-  // N10 performance: when every doc root is a pure L3′ pass-through (bare
-  // `cad.import_brep` whose source asset exists) or an empty-shape placeholder,
-  // every exported root is a raw source-byte copy — executing the runtime can
-  // add nothing and only forces visible-terminal tessellation (library/092: 102
-  // roots, >200s in materializeDeferredTessellations). Static shortcut keeps
-  // byte-exact P2-3 semantics and writes the identical manifest.
-  const staticPassThrough =
+  const assetsDir = join(projectRoot, 'assets');
+  const staticDecls = opts?.docRoots && opts.docRoots.length > 0
+    ? parseStaticDecls(source)
+    : new Map<string, StaticDecl>();
+  const rootStatic = new Map<string, 'empty' | 'passthrough' | 'compound'>();
+  if (opts?.docRoots) {
+    for (const name of opts.docRoots) {
+      if (opts.emptyRoots?.has(name)) { rootStatic.set(name, 'empty'); continue; }
+      const variable = preMap.get(name);
+      if (!variable) continue;
+      const pt = opts.passThrough?.get(name);
+      if (
+        pt &&
+        isBareImport(variable, pt.asset) &&
+        existsSync(join(assetsDir, `${pt.asset}.brp`))
+      ) {
+        rootStatic.set(name, 'passthrough');
+        continue;
+      }
+      if (staticRootKind(variable, staticDecls, assetsDir) === 'compound') {
+        rootStatic.set(name, 'compound');
+      }
+    }
+  }
+  // N10 performance: when every doc root is statically evaluable (pure L3′
+  // pass-through raw bytes, empty placeholder, or a pure import/compound graph
+  // handled without runtime metrics), executing the runtime can add nothing.
+  const staticAll =
     opts?.docRoots !== undefined &&
     opts.docRoots.length > 0 &&
-    opts.docRoots.every((name) => {
-      if (opts.emptyRoots?.has(name)) return true;
-      const pt = opts.passThrough?.get(name);
-      if (!pt) return false;
-      const variable = preMap.get(name);
-      if (!variable || !isBareImport(variable, pt.asset)) return false;
-      return existsSync(join(projectRoot, 'assets', `${pt.asset}.brp`));
-    });
+    opts.docRoots.every((name) => rootStatic.has(name));
   let solids: Map<string, { kernel: unknown; solid: unknown }> = new Map();
   let terminals: readonly { id: string; hidden?: boolean }[] = [];
   let partialPruned = false;
-  if (!staticPassThrough) {
+  let staticKernel: StaticKernel | null = null;
+  if (staticAll) {
+    const needsKernel = [...rootStatic.values()].includes('compound');
+    if (needsKernel) {
+      staticKernel = (await createOcctPrimitives()) as unknown as StaticKernel;
+    }
+  } else {
     await registerOcctBrepEngine();
     const ports = {
       ...createNodePorts({ assetsDir: join(projectRoot, 'assets') }),
@@ -266,21 +316,12 @@ export async function exportCandidateRootBreps(
       let allResolved = true;
       let hasPassRoot = false;
       for (const name of opts.docRoots) {
-        if (opts.emptyRoots?.has(name)) { hasPassRoot = true; continue; }
+        if (rootStatic.has(name)) { hasPassRoot = true; continue; }
         const v = preMap.get(name);
         if (!v) { allResolved = false; continue; }
-        const pt = opts.passThrough?.get(name);
-        if (
-          pt &&
-          isBareImport(v, pt.asset) &&
-          existsSync(join(projectRoot, 'assets', `${pt.asset}.brp`))
-        ) {
-          hasPassRoot = true;
-          continue;
-        }
         runtimeVars.add(v);
       }
-      if (hasPassRoot && runtimeVars.size > 0 && allResolved) {
+      if (hasPassRoot && runtimeVars.size > 0 && allResolved && hasTopLevelDeclarations(source, runtimeVars)) {
         const pruned = pruneSourceToVars(source, runtimeVars);
         if (pruned !== null) { execSource = pruned; partialPruned = true; }
       }
@@ -332,6 +373,33 @@ export async function exportCandidateRootBreps(
   const roots: RootBrepRow[] = [];
   const missingRoots: string[] = [];
   const map = rootVariableMap(source, available);
+  const staticHandleCache = new Map<string, unknown>();
+  const evalStaticVar = (variable: string): unknown => {
+    if (!staticKernel) throw new Error('static kernel unavailable');
+    if (staticHandleCache.has(variable)) return staticHandleCache.get(variable);
+    const node = staticDecls.get(variable);
+    if (!node) throw new Error(`static declaration missing: ${variable}`);
+    let handle: unknown;
+    if (node.kind === 'import') {
+      const text = readFileSync(join(assetsDir, `${node.asset}.brp`), 'utf8');
+      handle = staticKernel.fromBREP(text);
+    } else {
+      const handles: unknown[] = [];
+      for (const m of node.members) {
+        let h = evalStaticVar(m.var);
+        if (m.clone) {
+          h = staticKernel.copyShape(h);
+        } else if (handles.some((c) => staticKernel!.isSame(h, c))) {
+          // Mirrors cad.compound's duplicate top-level handle materialization.
+          h = staticKernel.transform(h, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
+        }
+        handles.push(h);
+      }
+      handle = staticKernel.makeCompound(handles);
+    }
+    staticHandleCache.set(variable, handle);
+    return handle;
+  };
   const exportOne = (name: string, variable: string): RootBrepRow | null => {
     // P2-3: pure L3′ bogus-free pass-through — write the raw source member
     // bytes when the generated statement is a bare import_brep of that asset.
@@ -350,6 +418,17 @@ export async function exportCandidateRootBreps(
           sourceShapeMember: pt.sourceMember,
         };
       }
+    }
+    if (rootStatic.get(name) === 'compound' && staticKernel) {
+      const handle = evalStaticVar(variable);
+      const rawText = staticKernel.toBREP(handle);
+      if (!rawText) return null;
+      const text = stripBrepTriangulations(rawText);
+      const bytes = Buffer.from(text, 'utf8');
+      const fileBase = `root-${name.replace(/[^A-Za-z0-9_.-]/g, '_')}`;
+      const file = `roots/${stem}/${fileBase}.brp`;
+      writeFileSync(join(outDir, file), bytes);
+      return { name, variable, file, sha256: createHash('sha256').update(bytes).digest('hex') };
     }
     const w = writeVar(variable, `root-${name.replace(/[^A-Za-z0-9_.-]/g, '_')}`);
     return w ? { name, variable, ...w } : null;

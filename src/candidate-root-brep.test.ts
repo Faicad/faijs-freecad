@@ -100,4 +100,20 @@ describe('N10 pruneSourceToVars', () => {
   it('returns null for multi-line declarations (conservative bail-out)', () => {
     expect(pruneSourceToVars('let a = cad.union(\n  1,\n);\n', new Set(['a']))).toBeNull();
   });
+
+  it('drops stray keep() lines for pruned declarations (library/014)', () => {
+    const src = [
+      'let a = cad.import_brep({ asset: "A" }); // s1 A',
+      'a.keep();',
+      'let live = cad.place(a); // s2 Live',
+    ].join('\n');
+    const out = pruneSourceToVars(src, new Set(['live']));
+    expect(out).not.toBeNull();
+    expect(out).toContain('let live =');
+    expect(out).toContain('let a =');
+    expect(out).toContain('a.keep();');
+    const out2 = pruneSourceToVars(src.replace('let live = cad.place(a)', 'let live = cad.cylinder({ radius: 1, height: 1 })'), new Set(['live']));
+    expect(out2).not.toContain('let a =');
+    expect(out2).not.toContain('a.keep();');
+  });
 });

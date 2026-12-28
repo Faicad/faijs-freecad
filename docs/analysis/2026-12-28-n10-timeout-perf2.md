@@ -40,3 +40,28 @@
   - `qq/Gear Box`、`qq/keys`、`qq/testaglin`：N9 后未复测（Gear Box 同时 truth 超时 NO-TRUTH）。
   - `library/099`：22.89MB，NO-TRUTH（FreeCAD oracle 超时），待单独补 truth 后再判。
 - 其他残余：3 NEAR（`qq/vishon`、`qq/vishon-women`、`qq/建模010 带二维图`）、6 NOT-RUN（union 退化 3：`bench/freecad-ea9e0049d3_reference`、`library2/015`、`library2/016`；`library2/048` curveType No geometry；`library2/107`、`library2/108` no-root-BREP）、3 NO-TRUTH（`library/099`、`library2/089`、`qq/Gear Box`）。
+
+## N10 追加闭环（同日，未重跑全量）
+
+在第一批 4 件提交后，继续针对余下的非 NO-TRUTH TIMEOUT 快样本做静态短路与门裁剪，追加闭环 10 件；全量 truth 复用 `out/fcstd-parity-v2-full/truth`，定向运行均为 `p1-parity-run.ts`（`FAIJS_PARITY_SKIP_STEP=1`、`--jobs 1`）+ `p1-parity-judge.ts --contract 2`：
+
+| 样本 | 改前 | 改后 verdict | worst | rootSetEqual | roots | 备注 |
+|---|---|---|---|---|---|---|
+| `library/076.FCStd` | TIMEOUT 300s | MATCH | 0 | true | 2 | gate 跳过显示三角化；run 50.28s；gate targets2=cert0+fallback2 |
+| `library/014.FCStd` | TIMEOUT 300s | MATCH | 1.333e-16 | true | 6 | gate 闭包裁剪 + 丢弃被剪枝变量的 stray `.keep()`；run 77.19s；targets72=cert15+fallback57 |
+| `library/029.FCStd` | TIMEOUT 300s | MATCH | 0 | true | 2 | gate 闭包裁剪；converted+ran |
+| `library/051.FCStd` | TIMEOUT 300s | MATCH | 0 | true | 1 | gate 闭包裁剪（转换 279s→4.4s）+ 静态 import/compound 图导出（无 compound metrics）；run 10.57s；targets6=cert2+fallback4 |
+| `library/050.FCStd` | TIMEOUT 300s | MATCH | 0 | true | 1 | `Part::Cut` over frozen `Part::Thickness` 静态冻结为保存态 Shape；run 9.95s；targets10=cert2+fallback8 |
+| `library2/059.FCStd` | TIMEOUT 300s | MATCH | 4.943e-15 | true | 1 | gate 裁剪后直接通过；run 6.16s |
+| `library2/073.FCStd` | TIMEOUT 300s | MATCH | 0 | true | 1 | run 16.92s；targets9=cert8+fallback1 |
+| `library2/074.FCStd` | TIMEOUT 300s | MATCH | 0 | true | 1 | run 89.53s；targets9=cert6+fallback3 |
+| `qq/keys.FCStd` | TIMEOUT 300s | MATCH | 3.659e-13 | true | 33 | run 32.09s；targets11=cert3+fallback8 |
+| `qq/testaglin.FCStd` | TIMEOUT 300s | MATCH | 2.043e-9 | true | 6 | run 40.76s；targets8=cert4+fallback4 |
+
+- 实现改动：
+  - `src/equivalence-gate.ts`：执行生成产物时同样跳过仅用于显示端点的 `materializeDeferredTessellations`；`certifyGeneratedProduct` 在全部目标变量均为 main 顶层单行声明时，用 `src/source-prune.ts` 的 `pruneSourceToVars` 只执行目标依赖闭包（证书只读取目标 BREP 句柄，无关冻结大资产不再解析）。
+  - `src/source-prune.ts`：抽出 `pruneSourceToVars`（并修复裁剪后残留的未保留变量 `.keep();` 行导致解析失败）与 `hasTopLevelDeclarations`。
+  - `scripts/candidate-root-brep.ts`：当所有文档根都是可静态判定的直通/空根/纯 `import_brep` + `cad.compound` 图时，直接用 `createOcctPrimitives()` 的 `fromBREP/copyShape/isSame/transform/makeCompound/toBREP` 求值并导出（与 runtime 的 clone/重复句柄物化语义一致，但跳过 `cad.compound` 的 `computeCompoundMetrics` 逐成员 `getVolume`，该调用在 620KB `Part::Thickness` 上单件约 26–32s）。
+  - `src/feature-translate.ts`：`Part::Cut` 的 Base/Tool 含不在白名单的 `Part::Thickness`（其本身按冻结资产导入）且 Cut 保存态 Shape 存在时，静态冻结 Cut 保存态为 `shape-asset: cut-over-frozen-thickness`，不再运行期做两冻结大 BREP 的 `cad.subtract`（library/050 `Cut008` 原 >90s）。
+- 残余账本更新（按 N4/N9/N10 基线口径，未批量重跑全量）：预期 **MATCH 481 / NEAR 3 / NOT-RUN 6 / NO-TRUTH 3**（其中 `library/099`、`qq/Gear Box` 同时 TIMEOUT；NO-TRUTH 另有 `library2/089`）。所有有 truth 的 300s TIMEOUT 样本已清零；剩余 12 件非 MATCH 为 3 NEAR（`qq/vishon`、`qq/vishon-women`、`qq/建模010 带二维图`）、6 NOT-RUN（union 退化 3、curveType 1、no-root-BREP 2）、2 NO-TRUTH+timeout、1 NO-TRUTH。
+- 测试：`src/candidate-root-brep.test.ts`（6）、`src/equivalence-gate.test.ts`（8）、`src/feature-translate.test.ts`（188）共 202 tests 全绿；`npm run typecheck` 通过。

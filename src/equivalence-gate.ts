@@ -11,6 +11,7 @@
  *   诊断；发布路径保持默认 true）。
  */
 import { createHash } from 'node:crypto';
+import { hasTopLevelDeclarations, pruneSourceToVars } from './source-prune.js';
 import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
@@ -430,7 +431,14 @@ export async function executeGeneratedProduct(
     // copies of a bspline pipe; eager meshes each copy ≈1.05s → gate execute
     // alone >100s). Deferring tessellation keeps identical BREP handles and
     // lets the runtime materialize only visible terminals.
-    const res = await createRuntime(ports, {}, { tessellationTiming: 'defer' }).execute(
+    const runtime = createRuntime(ports, {}, { tessellationTiming: 'defer' });
+    // N10 performance: the gate consumes only BREP handles (`res.outputs` /
+    // `brepOf` / `evaluateHandlePair`), never display meshes. Skipping the
+    // final deferred display-tessellation pass is deterministic and removes
+    // pure display work from every conversion-time gate (slow certify roots).
+    (runtime as unknown as { materializeDeferredTessellations: () => void })
+      .materializeDeferredTessellations = () => {};
+    const res = await runtime.execute(
       input.mainSource,
       { entryKey, topology: 'off' } as never,
     );
@@ -474,7 +482,20 @@ export interface CertifyGeneratedProductInput extends ExecuteGeneratedProductInp
 export async function certifyGeneratedProduct(
   input: CertifyGeneratedProductInput,
 ): Promise<{ runtimeError?: string; results: GeneratedProductGateResult[] }> {
-  const exec = await executeGeneratedProduct(input);
+  // N10 performance: certification only reads each target's BREP handle, so
+  // execute the static dependency closure of the requested target variables
+  // rather than unrelated frozen L3′ imports / group compounds. The target
+  // handles are identical; huge unrelated assets (library/050/051: 7×620KB
+  // Thickness/Clone BREPs) are no longer parsed on every gate pass. Only prune
+  // when every target is a top-level single-line declaration in main; module-
+  // hosted targets keep the original full execution.
+  let gateMainSource = input.mainSource;
+  const targetVars = input.sources.map((s) => s.variable);
+  if (targetVars.length > 0 && hasTopLevelDeclarations(gateMainSource, targetVars)) {
+    const pruned = pruneSourceToVars(gateMainSource, new Set(targetVars));
+    if (pruned !== null) gateMainSource = pruned;
+  }
+  const exec = await executeGeneratedProduct({ ...input, mainSource: gateMainSource });
   if (exec.failed || !exec.outputs) {
     const runtimeError = exec.failed ?? 'runtime-no-outputs';
     return {
