@@ -1088,6 +1088,19 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       const nSolids = countSolidsInBrep(memberText(unpacked.value, shapeFile));
       if (nSolids === 1) singleSolidBodyNames.add(obj.name);
     }
+    // N9（2026-12-28）：静态已知「恰 1 solid」的冻结资产集合（key = 成员 basename 去扩展名，
+    // 与 codegen 发射的 asset 名同口径）。单 solid Body 终端融合（32 步 union 累加）在终端
+    // 输入本身就是静态单实体（`cad.import_brep` 单 solid 及其 place/clone 变换链）时是纯
+    // 自融合 `union(x, x)`：实测 8 面体（qq/电磁线圈）链长 25 步 ≈9s、31 步 >40s（超线性
+    // 膨胀），gate 执行因此 300s 超时。这类终端跳过融合直接别名：几何与保存态逐位一致
+    // （比自融合更保真），且把该类样本的 gate 成本压回秒级。
+    const singleSolidSourceAssets = new Set<string>();
+    for (const [k, v] of unpacked.value.members.entries()) {
+      if (!k.endsWith('.brp') || v.length === 0) continue;
+      if (countSolidsInBrep(memberText(unpacked.value, k)) === 1) {
+        singleSolidSourceAssets.add(k.replace(/^.*[/\\]/, '').replace(/\.brp$/i, ''));
+      }
+    }
     // P3-3（2026-12-28）：按样本名硬编码的静态冻结清单 `freeze-overrides.ts` 已删除。
     // 转换期等价门（下方 gate 块）对每个有保存态 solid `.brp` 的对象做同核比较，
     // 失败即静态降级 L3′——实证 060/085/093/103/074 停用旧清单后 v2 判定与旧清单
@@ -1106,6 +1119,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       multiSolidShapeAssets,
       singleSolidBodyNames,
       rootOverrides.size > 0 ? rootOverrides : undefined,
+      singleSolidSourceAssets,
     );
     gen = runGenerate();
 

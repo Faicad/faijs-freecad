@@ -119,6 +119,26 @@ describe('resolveDocumentRoots', () => {
     expect(keys.roots.has('GrExplode_Slice002')).toBe(true);
   });
 
+  it('DocumentObjectGroup with visible App::Link members consumes them and is a root (library2/017 Group001/Group003)', () => {
+    const g = resolveDocumentRoots(docOf(
+      withLink('PartDesign::Body', 'Body', 'Tip', 'Pad'),
+      withLink('App::Link', 'Link003', 'LinkedObject', 'Body'),
+      { type: 'App::DocumentObjectGroup', name: 'Group001', properties: new Map([['Group', linkList('Group', ['Link003'])]]) },
+    ));
+    expect(g.roots.has('Group001')).toBe(true);
+    expect(g.consumed.has('Link003')).toBe(true);
+    expect(g.roots.has('Link003')).toBe(false);
+
+    // 链接到无 Tip 的空 Body：Link.Shape 为空 ⇒ 组无运行时 Shape，不消费、不作 root
+    const empty = resolveDocumentRoots(docOf(
+      { type: 'PartDesign::Body', name: 'Body', properties: new Map() },
+      withLink('App::Link', 'LinkEmpty', 'LinkedObject', 'Body'),
+      { type: 'App::DocumentObjectGroup', name: 'GroupEmpty', properties: new Map([['Group', linkList('Group', ['LinkEmpty'])]]) },
+    ));
+    expect(empty.roots.has('GroupEmpty')).toBe(false);
+    expect(empty.consumed.has('LinkEmpty')).toBe(false);
+  });
+
   it('all-hidden-member DocumentObjectGroup (buick022 GrExplode_Slice) 不消费成员、也不作 root', () => {
     const vis = (value: string) => prop('Visibility', [link('Bool', 'Bool', { value })]);
     const g = resolveDocumentRoots(docOf(

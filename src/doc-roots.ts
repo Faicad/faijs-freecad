@@ -136,15 +136,36 @@ export function resolveDocumentRoots(
           if (!t) return false;
           const tv = t.properties.get('Visibility')?.children[0]?.attributes['value'];
           if (tv === 'false') return false;
-          if (t.type === 'App::DocumentObjectGroup') return groupShape(t, stack);
-          if (t.type === 'App::FeaturePython') return false;
-          if (!(t.type.startsWith('Part::') || t.type.startsWith('PartDesign::') || t.type.startsWith('Sketcher::'))) return false;
-          const sf = t.properties.get('Shape')?.children[0]?.attributes['file'];
-          if (sf !== undefined && nullShapeFiles?.has(sf)) return false;
-          return true;
+          return memberHasShape(t, stack);
         });
         stack.delete(g.name);
         return ok;
+      };
+      /** 成员运行期带非空 Shape 判定；App::Link 按 LinkedObject 目标递归
+       *  （目标自身 Visibility 不影响 Link.Shape；library2/017 Group001 的
+       *  Link003/004/005 链接带 Tip 的 Body）。 */
+      const memberHasShape = (t: (typeof doc.objects)[number], stack: Set<string>): boolean => {
+        if (t.type === 'App::DocumentObjectGroup') return groupShape(t, stack);
+        if (t.type === 'App::Link') {
+          if (stack.has(t.name)) return false;
+          stack.add(t.name);
+          const linked: string[] = [];
+          const lo = t.properties.get('LinkedObject');
+          if (lo) collectLinkValues(lo, linked);
+          const target = linked[0] !== undefined ? doc.objects.find((o) => o.name === linked[0]) : undefined;
+          const ok = target !== undefined && memberHasShape(target, stack);
+          stack.delete(t.name);
+          return ok;
+        }
+        if (t.type === 'App::FeaturePython') return false;
+        if (t.type === 'PartDesign::Body') {
+          const tip = t.properties.get('Tip')?.children[0]?.attributes['value'];
+          if (!tip) return false;
+        }
+        if (!(t.type.startsWith('Part::') || t.type.startsWith('PartDesign::') || t.type.startsWith('Sketcher::'))) return false;
+        const sf = t.properties.get('Shape')?.children[0]?.attributes['file'];
+        if (sf !== undefined && nullShapeFiles?.has(sf)) return false;
+        return true;
       };
       if (!groupShape(obj, new Set())) return false;
       // FreeCAD 1.1：组的运行时 Shape = 可见成员的 compound；**组自身**的

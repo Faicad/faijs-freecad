@@ -400,6 +400,11 @@ export function generateModel(
    *  （P3-3 前是 src/freeze-overrides.ts 的按样本名硬编码清单，已删除——门的
    *  同核比较对每个有保存态 `.brp` 的对象独立给出同样裁决，见 convert.ts。） */
   frozenCallOverrides?: ReadonlyMap<string, { asset: string; source: string }>,
+  /** N9（2026-12-28）：asset 名集合，内容静态确认为「恰 1 solid」的冻结 `.brp`。
+   *  单 solid Body 终端融合的输入若静态追溯到这些资产（可经 place/clone），运行时
+   *  term 必为单实体，融合只是 `union(x, x)` 自融合（重面数实体上身超线性膨胀、
+   *  gate 300s 超时）⇒ 直接别名发射。无法静态判定时保持原融合链（保守）。 */
+  singleSolidSourceAssets?: ReadonlySet<string>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -2266,6 +2271,41 @@ export function generateModel(
           : {}),
       });
     }
+    // N9 (2026-12-28): frozen L3′ overrides sever their upstream dependency edges.
+    // A call whose output is consumed (transitively) ONLY by frozen override
+    // calls is dead: it must neither be emitted in main nor kept alive by
+    // module-level DCE as an "external reference" (电磁线圈: frozen root Compound
+    // → dead Array compound → 49 dead polar-pattern place copies in Body001,
+    // whose eager execution cost >100s per product run).
+    const allEmitCandidates: CadCall[] = [...mainCalls];
+    for (const arr of perBody.values()) allEmitCandidates.push(...arr);
+    const deadBehindFrozen = new Set<CadCall>();
+    {
+      const consumers = new Map<string, CadCall[]>();
+      for (const c of allEmitCandidates) {
+        if (c.op === 'identity') continue;
+        const refs = new Set<string>(c.inputs);
+        const mem = (c.params as { members?: unknown } | undefined)?.members;
+        if (Array.isArray(mem)) for (const x of mem) if (typeof x === 'string') refs.add(x);
+        for (const r of refs) {
+          if (!consumers.has(r)) consumers.set(r, []);
+          consumers.get(r)!.push(c);
+        }
+      }
+      for (const c of allEmitCandidates) if (isFrozenOverrideCall(c)) deadBehindFrozen.add(c);
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const c of allEmitCandidates) {
+          if (deadBehindFrozen.has(c) || c.op === 'identity') continue;
+          const cons = consumers.get(c.out);
+          if (!cons || cons.length === 0) continue; // unconsumed ⇒ root-like, live
+          let allDead = true;
+          for (const d of cons) if (!deadBehindFrozen.has(d)) { allDead = false; break; }
+          if (allDead) { deadBehindFrozen.add(c); changed = true; }
+        }
+      }
+    }
     // D4a-2 scan (after routing): which Body consumed each var with a real op
     // (NOT a terminal-alias identity). A shape consumed by an op at home is
     // not in that home module's live shapes (A-9) — importing it from a
@@ -2398,7 +2438,8 @@ export function generateModel(
         const byOut = new Map<string, CadCall>();
         for (const c of withTerminal) byOut.set(c.out, c);
         const externalRefs = new Set<string>();
-        for (const c of calls) {
+        for (const c of allEmitCandidates) {
+          if (deadBehindFrozen.has(c)) continue;
           const owner = assigned.get(c.out) ?? (mainOuts.has(c.out) ? 'main' : undefined);
           if (owner === undefined || owner === b) continue;
           for (const ref of inputsOf(c)) {
@@ -2413,6 +2454,7 @@ export function generateModel(
           if (externalRefs.has(out)) keep.add(out);
           const c = byOut.get(out);
           if (!c) continue;
+          if (isFrozenOverrideCall(c)) continue; // N9: frozen L3′ override severs upstream inputs
           for (const ref of inputsOf(c)) {
             if (!keep.has(ref)) {
               keep.add(ref);
@@ -2429,6 +2471,7 @@ export function generateModel(
           const out = queue.pop()!;
           const c = byOut.get(out);
           if (!c) continue;
+          if (isFrozenOverrideCall(c)) continue;
           for (const ref of inputsOf(c)) {
             if (!keep.has(ref)) {
               keep.add(ref);
@@ -2515,6 +2558,7 @@ export function generateModel(
           params,
           [...bodyImports].flatMap(([owner, vars]) => [...vars].map((v) => ({ v, owner }))),
           !skipSingleSolidFusion && (singleSolidBodyNames?.has(b) ?? false),
+          singleSolidSourceAssets,
         ),
         body: b,
       });
@@ -3049,7 +3093,8 @@ export function generateModel(
       const call = finalMain.find((c) => c.out === v);
       if (!call) return;
       aggregateReachable.add(v);
-      for (const r of [...inputsOf(call), ...renderedRefsOf(call)]) markReachable(r);
+      const deps = isFrozenOverrideCall(call) ? [] : [...inputsOf(call), ...renderedRefsOf(call)];
+      for (const r of deps) markReachable(r);
     };
     for (const m of productMembers) markReachable(m);
     const emittedMain = finalMain.filter((c) => aggregateReachable.has(c.out));
@@ -3072,7 +3117,7 @@ export function generateModel(
     // unchanged (parity worst 7e-14) but the duplicate solid is preserved
     // exactly like FreeCAD truth's Body001 + Compound roots.
     const rootRefVars = new Set<string>();
-    for (const c of finalMain) for (const ref of renderedRefsOf(c)) rootRefVars.add(ref);
+    for (const c of emittedMain) for (const ref of renderedRefsOf(c)) rootRefVars.add(ref);
     const rootPrelude: string[] = [];
     for (let i = 0; i < productMembers.length; i++) {
       const term = productMembers[i]!;
@@ -3098,6 +3143,7 @@ export function generateModel(
     }
     const extraImports = new Map<string, Set<string>>(); // body → var names
     for (const c of emittedMain) {
+      if (isFrozenOverrideCall(c)) continue;
       for (const ref of inputsOf(c)) {
         if (mainReemit.has(ref)) continue; // satisfied by the local re-emit
         const ob = assigned.get(ref);
@@ -3234,7 +3280,21 @@ function pushFusedExtrudeLines(lines: string[], call: CadCall, id: string): void
  * `x.keep();` directive (faijs R-A/R-B consume rule: first read releases the
  * handle, later reads are E_USE_AFTER_CONSUME). Deliberately instruction-local:
  * does not change `inputs`/roots bookkeeping, only keeps the handle live. */
+/** N9: a call rewritten to L3′ `cad.import_brep` by the equivalence gate. Its
+ * original `inputs` are kept ONLY for consumption/root bookkeeping; the frozen
+ * import does not read them, so emission-time dependency closure (DCE) must
+ * treat them as severed — otherwise the dead upstream subgraph (e.g. a
+ * 50-copy pattern under a frozen compound root) stays live and the runtime
+ * executes it on every product run. */
+function isFrozenOverrideCall(c: CadCall): boolean {
+  if (c.op !== 'cad.import_brep') return false;
+  if ((c as { noPositionalArgs?: boolean }).noPositionalArgs !== true) return false;
+  const params = c.params as { asset?: unknown } | undefined;
+  return typeof params?.asset === 'string' && Object.keys(params).length === 1;
+}
+
 function renderedRefsOf(c: CadCall): string[] {
+  if (isFrozenOverrideCall(c)) return [];
   const refs = new Set<string>(c.inputs);
   const members = c.params?.members;
   if (Array.isArray(members)) {
@@ -3254,6 +3314,35 @@ function fanoutVars(calls: CadCall[]): Set<string> {
   return out;
 }
 
+/**
+ * N9：静态判定终端变量是否必为「单实体」——沿 place/clone 变换链回溯到
+ * `cad.import_brep`，其 asset 在单 solid 冻结资产集合内。判定不了返回 false（保守）。
+ */
+function staticallySingleSolid(
+  term: string | undefined,
+  calls: readonly CadCall[],
+  singleSolidSourceAssets?: ReadonlySet<string>,
+): boolean {
+  if (!term || !singleSolidSourceAssets) return false;
+  const byOut = new Map<string, CadCall>();
+  for (const c of calls) byOut.set(c.out, c);
+  let cur: string | undefined = term;
+  for (let depth = 0; depth < 32 && cur !== undefined; depth++) {
+    const c = byOut.get(cur);
+    if (!c) return false;
+    if (c.op === 'cad.import_brep') {
+      const asset = (c.params as { asset?: unknown }).asset;
+      return typeof asset === 'string' && singleSolidSourceAssets.has(asset);
+    }
+    if (c.op === 'cad.place' || c.op === 'cad.clone') {
+      cur = c.inputs[0];
+      continue;
+    }
+    return false;
+  }
+  return false;
+}
+
 function lowerBody(
   calls: CadCall[],
   label: string,
@@ -3261,6 +3350,7 @@ function lowerBody(
   params?: readonly LeafParam[],
   crossImports?: readonly { v: string; owner: string }[],
   singleSolidTerminal = false,
+  singleSolidSourceAssets?: ReadonlySet<string>,
 ): string {
   const lines: string[] = [];
   lines.push(`// Generated by faijs FCStd port — ${label}`);
@@ -3288,7 +3378,9 @@ function lowerBody(
     if (call.op === 'identity') {
       // terminal alias: `let <Body>_out = <chain head>;`
       const term = call.inputs[0];
-      if (!singleSolidTerminal) {
+      // N9：终端输入静态必为单实体（单 solid 冻结资产，可经 place/clone）⇒ 融合链
+      // 全程退化为 union(x, x) 自融合（超线性变慢，gate 超时），直接别名发射。
+      if (!singleSolidTerminal || staticallySingleSolid(term, calls, singleSolidSourceAssets)) {
         lines.push(`let ${call.out} = ${term}; // s? ${body} terminal`);
         continue;
       }

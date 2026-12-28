@@ -424,7 +424,16 @@ export async function executeGeneratedProduct(
     },
   } as unknown as HostPorts;
   try {
-    const res = await createRuntime(ports).execute(input.mainSource, { entryKey } as never);
+    // N9 performance: the equivalence gate only compares BREP geometry, never
+    // display meshes. Eager tessellation re-meshes every intermediate BREP op
+    // output (empirical: qq/电磁线圈 Body001 has 49 PolarPattern `cad.place`
+    // copies of a bspline pipe; eager meshes each copy ≈1.05s → gate execute
+    // alone >100s). Deferring tessellation keeps identical BREP handles and
+    // lets the runtime materialize only visible terminals.
+    const res = await createRuntime(ports, {}, { tessellationTiming: 'defer' }).execute(
+      input.mainSource,
+      { entryKey, topology: 'off' } as never,
+    );
     if (res.failedAt) {
       return { failed: `runtime-execution-failed:${res.failedAt.callee}: ${res.failedAt.message}` };
     }

@@ -61,4 +61,12 @@ describe('N4 stripBrepTriangulations', () => {
   it('leaves BREP without display-data sections untouched', () => {
     expect(stripBrepTriangulations('header\nTShapes 0\n')).toBe('header\nTShapes 0\n');
   });
+
+  it('handles huge TShapes sections without exceeding V8 argument stack (library/036)', () => {
+    const big = `Polygon3D 1\n0\nPolygonOnTriangulations 1\n0\nSurfaces 1\ns\nTriangulations 1\n0\nTShapes 150000\n${'1 0 0\n'.repeat(150_000)}`;
+    const out = stripBrepTriangulations(big);
+    expect(out.startsWith('Polygon3D 0\nPolygonOnTriangulations 0\nSurfaces 1\ns\nTriangulations 0\nTShapes 150000\n')).toBe(true);
+    expect(out.endsWith('1 0 0\n')).toBe(true);
+    expect(out.length).toBeLessThan(big.length);
+  });
 });

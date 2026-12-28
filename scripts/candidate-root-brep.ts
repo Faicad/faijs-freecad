@@ -126,13 +126,15 @@ export function stripBrepTriangulations(text: string): string {
   // (`idx > 0 && idx <= Extent`), so references in TShapes become inert. Do
   // NOT line-edit TShapes blindly: `5 x y` can be a Vertex coordinate line,
   // deleting it desynchronizes the token stream (library2/021 FindKey crash).
+  // 不用 `push(...slice)`：大型复合根（library/036 聚合 assembly ~100k+ 行）
+  // 展开参数会超过 V8 调用栈上限，抛 "Maximum call stack size exceeded"。
   const out: string[] = [];
-  out.push(...lines.slice(0, poly3dStart));
+  for (let i = 0; i < poly3dStart; i++) out.push(lines[i]!);
   out.push('Polygon3D 0');
   out.push('PolygonOnTriangulations 0');
-  out.push(...lines.slice(surfStart, triStart));
+  for (let i = surfStart; i < triStart; i++) out.push(lines[i]!);
   out.push('Triangulations 0');
-  out.push(...lines.slice(tshapesStart));
+  for (let i = tshapesStart; i < lines.length; i++) out.push(lines[i]!);
   return out.join('\n');
 }
 
@@ -163,7 +165,10 @@ export async function exportCandidateRootBreps(
     ...createNodePorts({ assetsDir: join(projectRoot, 'assets') }),
     projectLoader: createFsProjectLoader(projectRoot),
   };
-  const runtime = createRuntime(ports as never);
+  // N9 performance: root BREP export reads only BREP handles and strips all
+  // display data (`stripBrepTriangulations`), so eager per-op tessellation is
+  // pure waste (qq/电磁线圈: 49 intermediate place meshes ≈1.5s each).
+  const runtime = createRuntime(ports as never, {}, { tessellationTiming: 'defer' });
   const source = readFileSync(entryAbs, 'utf8');
   const declared = declaredVariableNames(source);
   const preMap = rootVariableMap(source, declared);
@@ -185,7 +190,7 @@ export async function exportCandidateRootBreps(
       execSource = patched.join('\n');
     }
   }
-  const res = await runtime.execute(execSource, { entryKey });
+  const res = await runtime.execute(execSource, { entryKey, topology: 'off' } as never);
   if (res.failedAt) {
     throw new Error(`${res.failedAt.callee}: ${res.failedAt.message}`);
   }
