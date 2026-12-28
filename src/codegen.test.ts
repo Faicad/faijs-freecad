@@ -2617,9 +2617,12 @@ describe('A1 Draft emission — closed contours are faces, open contours are wir
   // G-group（2026-12-22，fixtures/library 050）：FreeCAD 组 Shape 只累加实体/面
   // 成员的几何——草图成员的 Shape 是线框（Area=0；实测 050 Grupo011.Shape.area
   // 恰等于三个实体子件面积之和）。faijs 的 `cad.createSketch` 返回的却是面，
-  // 混进 cad.compound 就多出真值没有的面：050 的 Sketch026 环面 35000 mm² 经
+  // 直接混进 cad.compound 就多出真值没有的面：050 的 Sketch026 环面 35000 mm² 经
   // Grupo011 泄漏进 assembly（面积 +34791.6、worst 0.169 → MISMATCH）。
-  it('G-group: drops sketch members from a mixed group compound, keeps them when alone', () => {
+  // N4（2026-12-28，library/038）：不能整组剔除草图成员，否则丢组 Shape 里
+  // 草图线框贡献的 edges/vertices 与 bbox；混合组改发射 `Sketch__edges` 线框
+  // 变量并用它参与 compound（无面面积、保留精确边线）。
+  it('G-group: mixed group compounds sketch edge-wire member (not face), keeps sketch-only group', () => {
     function groupOf(members: string[]): FcstdObject {
       const g = simpleObj('App::DocumentObjectGroup', 'Grupo');
       g.properties.set('Group', {
@@ -2654,12 +2657,13 @@ describe('A1 Draft emission — closed contours are faces, open contours are wir
     );
     const grp = r.calls.find((c) => c.op === 'cad.compound' && c.source === 'Grupo');
     expect(grp, `group compound missing in:\n${r.code}`).toBeDefined();
-    expect(grp!.params!.members).toEqual(['Box', 'Cyl']);
+    expect(grp!.params!.members).toEqual(['Sketch__edges', 'Box', 'Cyl']);
+    expect(r.code).toContain('Sketch__edges');
     // 草图仍被 Group 链接消费（不另作 root 折进 assembly）
     expect(grp!.docConsumes).toEqual(['Sketch', 'Box', 'Cyl']);
-    expect(r.code).not.toMatch(/cad\.compound\(\{ members: \[[^\]]*Sketch/);
+    expect(r.code).not.toMatch(/cad\.compound\(\{ members: \[[^\]]*Sketch[,\]]/);
 
-    // 整组都是草图时保留（2D/草图产品通道）
+    // 整组都是草图时保留草图边线（2D/草图产品通道）
     const doc2: FcstdDocument = {
       objects: [groupOf(['Sketch']), simpleObj('Sketcher::SketchObject', 'Sketch', {})],
       typeIndex: new Map(),
@@ -2672,7 +2676,7 @@ describe('A1 Draft emission — closed contours are faces, open contours are wir
     );
     const grp2 = r2.calls.find((c) => c.op === 'cad.compound' && c.source === 'Grupo');
     expect(grp2).toBeDefined();
-    expect(grp2!.params!.members).toEqual(['Sketch']);
+    expect(grp2!.params!.members).toEqual(['Sketch__edges']);
   });
 
   // keys（2026-12-22）：FreeCAD 1.1 的 DocumentObjectGroup 只有存在可见成员时

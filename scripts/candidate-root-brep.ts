@@ -92,12 +92,50 @@ export function rootVariableMap(
   for (let m = lineRe.exec(mainSource); m; m = lineRe.exec(mainSource)) {
     const variable = m[1]!;
     const source = m[2]!.trim().split(/\s+/)[0]!;
-    if (available.has(variable) && !out.has(source)) out.set(source, variable);
+    if (available.has(variable)) out.set(source, variable);
   }
   return out;
 }
 
 /** 在发布同一 faijs/occt-wasm 运行时内执行产物，并导出逐根与聚合 BREP。 */
+/**
+ * N4（2026-12-28，复合 Group/2D-view 残余）：移除 occt-wasm `toBREP` 写出的
+ * 三角化/显示网格数据，让候选根 BREP 与 FreeCAD 保存态 `.brp`（`Triangulations 0`
+ * / `Polygon3D 0`）同口径。faijs 运行期 `solidToShape` 会为显示三角化句柄，
+ * OCCT 新版 `BRepTools::Write` 默认带三角化写出；此外复合体/线框的边会带
+ * `Polygon3D` 显示折线。FreeCAD 的 `optimalBoundingBox()` 会读这些网格/折线
+ * （library/038 Grupo002 的草图 wire 被 0.1 折线偏差撑大 bbox），产生纯读
+ * 口径 NEAR/MISMATCH。这里静态把 `Polygon3D` / `PolygonOnTriangulations` /
+ * `Triangulations` 三个段头置 0 并丢弃段体，保留精确 BRep 几何；TShapes 原样
+ * 保留（读取端对越界索引都有 extent 守卫，引用自然失效）。
+ */
+export function stripBrepTriangulations(text: string): string {
+  const lines = text.split('\n');
+  const sectionStart = (name: string): number =>
+    lines.findIndex((line) => new RegExp(`^${name} \\d+\\s*$`).test(line));
+  const poly3dStart = sectionStart('Polygon3D');
+  const polyStart = sectionStart('PolygonOnTriangulations');
+  const surfStart = sectionStart('Surfaces');
+  const triStart = sectionStart('Triangulations');
+  const tshapesStart = sectionStart('TShapes');
+  if (poly3dStart < 0 || polyStart < 0 || surfStart < 0 || triStart < 0 || tshapesStart < 0) {
+    return text;
+  }
+  // Zero the three display-data sections; keep TShapes untouched. BRepTools
+  // readers guard every polygon/triangulation lookup with the section extent
+  // (`idx > 0 && idx <= Extent`), so references in TShapes become inert. Do
+  // NOT line-edit TShapes blindly: `5 x y` can be a Vertex coordinate line,
+  // deleting it desynchronizes the token stream (library2/021 FindKey crash).
+  const out: string[] = [];
+  out.push(...lines.slice(0, poly3dStart));
+  out.push('Polygon3D 0');
+  out.push('PolygonOnTriangulations 0');
+  out.push(...lines.slice(surfStart, triStart));
+  out.push('Triangulations 0');
+  out.push(...lines.slice(tshapesStart));
+  return out.join('\n');
+}
+
 export async function exportCandidateRootBreps(
   projectRoot: string,
   entryAbs: string,
@@ -175,8 +213,9 @@ export async function exportCandidateRootBreps(
     if (!solidEntry) return null;
     const kernel = solidEntry.kernel as unknown as { toBREP?: (h: unknown) => string };
     if (typeof kernel.toBREP !== 'function') return null;
-    const text = kernel.toBREP(solidEntry.solid);
-    if (!text) return null;
+    const rawText = kernel.toBREP(solidEntry.solid);
+    if (!rawText) return null;
+    const text = stripBrepTriangulations(rawText);
     const bytes = Buffer.from(text, 'utf8');
     const file = `roots/${stem}/${fileBase}.brp`;
     writeFileSync(join(outDir, file), bytes);

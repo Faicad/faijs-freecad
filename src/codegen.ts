@@ -508,6 +508,22 @@ export function generateModel(
   // plan §3.1 / S5 续查：sketch2d 独立草图需要导出草图**全部**非构造边（真值
   // Sketch.Shape = 各边 wire，不只闭合环）；这里收集每条边的 wire 终端变量。
   const sketch2dEdgeVars: string[] = [];
+  // 混合 Group（实体 + 可见草图成员）中，FreeCAD 的组 Shape 是成员 Shape 的
+  // compound：草图成员贡献的是**边/线框**（Area=0），不是面。faijs 的
+  // `cad.createSketch` 返回面，直接塞进 compound 会把草图面积漏进组；所以给
+  // 这些组内草图另发一条 `sketchOnPlane(as:'wire')` 的边线变量（与 sketch2d
+  // 的 `__edges` 同口径），组 compound 用边线变量替掉面变量。
+  // 038 Grupo002 真值 3 solids + 3 sketches（各 3 edge/4 vert）→ 93 edges/60 verts；
+  // 旧实现整组剔除草图成员 → 84 edges/48 verts。
+  const sketchEdgeWireVars = new Map<string, string>();
+  const groupSketchNames = new Set<string>();
+  for (const o of doc.objects) {
+    if (o.type !== 'App::DocumentObjectGroup') continue;
+    for (const m of groupMemberNames(o)) {
+      const mo = byName.get(m);
+      if (mo?.type === 'Sketcher::SketchObject' && isObjectVisible(mo)) groupSketchNames.add(m);
+    }
+  }
   // faijs 变量名 = 任意合法 JS 标识符。FCStd→faijs 翻译器用**源对象的名字**
   // （`obj.name`）作变量名——可追溯、可读，且绝不可能是 `partN`。
   // `partN` 只是 UI 层生成用户操作代码的细节（`lang/allocate-id.ts` 的
@@ -718,9 +734,10 @@ export function generateModel(
           },
         };
         calls.push(sketchCall);
-        if (modelKind === 'sketch2d') {
+        if (modelKind === 'sketch2d' || (groupSketchNames.has(name) && !openWire)) {
           // createSketch 只导出 extractContours 找到的闭合环；sketch2d 文档的
           // 真值是 Sketch.Shape 的全部非构造边（含开放链），逐段发射 wire 补全。
+          // 混合 Group 里的草图成员同理：组 compound 需要草图的边线而非面。
           const edgeContours = sketch2dEdgeContours(oriented.geoms);
           if (edgeContours) {
             const ev = `${v}__edges`;
@@ -732,8 +749,12 @@ export function generateModel(
                 as: 'wire',
               },
             });
-            sketch2dEdgeVars.push(ev);
+            if (modelKind === 'sketch2d') sketch2dEdgeVars.push(ev);
+            sketchEdgeWireVars.set(name, ev);
           }
+        } else if (groupSketchNames.has(name) && openWire) {
+          // openWire 的 createSketch 本身就是 as:'wire' 的边线形状，可直接进组。
+          sketchEdgeWireVars.set(name, v);
         }
         // C3: record that the frame (if any) is already baked into this call.
         if (plane) frameCarriers.add(name);
@@ -1859,17 +1880,21 @@ export function generateModel(
         continue;
       }
       const carriers = shapedNames;
-      const solidMembers = carriers.filter(
-        (m) => byName.get(m)?.type !== 'Sketcher::SketchObject' && runtimeMemberKind(m) !== 'sketch',
-      );
-      const effectiveMembers =
-        solidMembers.length > 0 && solidMembers.length < carriers.length
-          ? solidMembers
-          : carriers;
+      // 混合组保留草图成员：组 compound 里用其边线变量（见 sketchEdgeWireVars），
+      // 不再整组剔除（剔除会丢草图贡献的 edges/verts 与 bbox 范围）。
+      const effectiveMembers = carriers;
         const memberVars: string[] = [];
         let allResolved = true;
         for (const m of effectiveMembers) {
           const r = results.find((rr) => rr.name === m);
+          const isSketchMember = byName.get(m)?.type === 'Sketcher::SketchObject';
+          if (isSketchMember) {
+            const ev = sketchEdgeWireVars.get(m);
+            if (ev !== undefined) { memberVars.push(ev); continue; }
+            if (!r || r.disposition !== 'translated' || !r.variable) continue; // 无几何贡献的草图成员
+            memberVars.push(variables.get(r.variable) ?? r.variable);
+            continue;
+          }
           if (!r || r.disposition !== 'translated' || !r.variable) {
             allResolved = false;
             break;
@@ -1877,6 +1902,11 @@ export function generateModel(
           memberVars.push(variables.get(r.variable) ?? r.variable);
         }
         if (!allResolved) continue; // retry: a nested group may not be emitted yet
+        if (memberVars.length === 0) {
+          pendingGroups.delete(gname);
+          progressed = true;
+          continue;
+        }
         // 成员属于某个 Body 模块时 main 不能引用；跳过该组（原多 Body guard）。
         if (bodiesWithGeo.size > 0 && effectiveMembers.some((m) => memberToBody.has(m))) {
           pendingGroups.delete(gname);
@@ -3363,7 +3393,7 @@ function shapeFileMemberOf(o: FcstdObject): string | undefined {
  * (consumed). Mirror both halves: emit `cad.compound({members:[…]})` for the
  * group and let that compound's args consume the members.
  */
-function groupMemberNames(o: FcstdObject): string[] {
+export function groupMemberNames(o: FcstdObject): string[] {
   const p = o.properties.get('Group');
   if (!p) return [];
   const out: string[] = [];
@@ -3376,7 +3406,7 @@ function groupMemberNames(o: FcstdObject): string[] {
 }
 
 /** FreeCAD object Visibility（缺省 true；仅显式 false 视为隐藏）。 */
-function isObjectVisible(o: FcstdObject): boolean {
+export function isObjectVisible(o: FcstdObject): boolean {
   const p = o.properties.get('Visibility');
   if (!p) return true;
   const el = p.children[0];

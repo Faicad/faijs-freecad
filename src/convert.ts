@@ -48,7 +48,8 @@ import { fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs/sketch';
 import type { SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 import { isDraft2DObject, extractDraftDrawing } from './draft-draw.js';
 import type { DraftDrawing } from './draft-draw.js';
-import { generateModel, type GenResult } from './codegen.js';
+import { generateModel, groupMemberNames, isObjectVisible, type GenResult } from './codegen.js';
+import { resolveCandidateDocRoots } from './candidate-doc-roots.js';
 import { analyzePartFeatureBrp, type AnalyticKernel, type PartFeatureRebuild, type StackedChamferPrismRebuild, type TurnedNutRebuild, type StepUnionRebuild } from './rebuild/brep-analytic.js';
 import { rehearseStackedChamferPrism, rehearseTurnedNut, rehearseStepUnion } from './rebuild/emit-rehearsal.js';
 import { collectLeafParams, sketchConstraintCandidate } from './params.js';
@@ -1130,13 +1131,39 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       // 对象在转换期静态降为源 `.brp` 的 L3′ 直通（candidate-root-brep 对裸
       // import_brep 直通源字节），内部特征仍可参数化并走证书门。后续 P4 再提升 Q。
       const docSemantics = resolveDocSemantics(doc.value, nullShapeFiles);
-      const docRootNames = new Set(docSemantics.roots);
+      // N4：文档层根与候选根清单（resolveCandidateDocRoots）同口径。
+      // 无实体根（空 Body 等）时 truth 退到 sketch2d fallback：保存态 Shape 有
+      // 边/顶点的 Sketch 自身即根（qq/13、Cure、Helloworld4_）。把这类 Sketch
+      // 根纳入冻结/直通，避免非 solid 根继续走参数化重建产生 wire/verts 分解与
+      // optimalBoundingBox 漂移。
+      let docRootNames = new Set(docSemantics.roots);
+      if (docRootNames.size === 0) {
+        const candidateRoots = resolveCandidateDocRoots(
+          doc.value,
+          Object.fromEntries(unpacked.value.members),
+        );
+        if (candidateRoots) docRootNames = new Set(candidateRoots);
+      }
       // Composite roots (Group/Compound) are assembled from their visible
       // members; freeze those members as well so the compound is built from
       // source BREP bytes rather than parametric rebuilds.
-      const compositeMemberNames = new Set(
-        [...docSemantics.composites.values()].flatMap((c) => c.visibleMemberNames),
-      );
+      // 语义 composites 只记录根级复合体、且 accepted 排除了草图；嵌套 Group
+      // （如 Group286 → Group292）里的可见草图成员同样贡献组 Shape 的线框边，
+      // 必须纳入冻结集合（草图的 `__edges` 线框变量冻结为源 Sketch.Shape.brp，
+      // 保住边/顶点共享拓扑），否则组 compound 里仍是重建线框。
+      const compositeMembers = new Set<string>();
+      for (const c of docSemantics.composites.values()) {
+        for (const m of c.visibleMemberNames) compositeMembers.add(m);
+      }
+      const byDocName = new Map(doc.value.objects.map((o) => [o.name, o]));
+      for (const obj of doc.value.objects) {
+        if (obj.type !== 'App::DocumentObjectGroup') continue;
+        for (const m of groupMemberNames(obj)) {
+          const mo = byDocName.get(m);
+          if (mo && isObjectVisible(mo)) compositeMembers.add(m);
+        }
+      }
+      const compositeMemberNames = compositeMembers;
       const freezeRoot = (
         src: { name: string; shapeFile: string; overrideOut: string },
         reason: string,
@@ -1173,7 +1200,14 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file'];
           if (!shapeFile) continue;
           const bytes = unpacked.value.members.get(shapeFile);
-          if (!bytes || !brepAssetLooksLoadable(bytes) || !brepAssetHasSolid(bytes)) continue;
+          // N4 扩展（2026-12-28，复合/2D 根 residuals）：文档层根与复合成员默认
+          // L3′ 直通同样适用于非 solid 根/成员（2D Draft、Sketch、面/壳根）。
+          // 旧条件只放行 `brepAssetHasSolid`，导致 Shape2DView/Clone2D/Line/Sketch
+          // 等根继续走参数化重建：vbbox/体积/面积/计数全等但 optimalBoundingBox
+          // 或 wire/verts 分解与 FreeCAD 保存态不同（worst 1e-4~1e-1）。直接
+          // 导入保存态 `.brp`（源字节直通）是已批准的 N4 口径，不引入新判据。
+          const isRootOrComposite = docRootNames.has(name) || compositeMemberNames.has(name);
+          if (!bytes || !brepAssetLooksLoadable(bytes) || (!brepAssetHasSolid(bytes) && !isRootOrComposite)) continue;
           const variable = rootVarMap.get(name) ?? byName.get(name)?.variable;
           if (!variable) continue;
           const overrideOut = gateOverrideOut(obj, variable, gen);
@@ -1585,7 +1619,12 @@ function generatedRootVariableMap(mainSource: string): Map<string, string> {
   for (let m = lineRe.exec(mainSource); m; m = lineRe.exec(mainSource)) {
     const variable = m[1]!;
     const source = m[2]!.trim().split(/\s+/)[0]!;
-    if (available.has(variable) && !out.has(source)) out.set(source, variable);
+    // 同一源对象可能有多条 call（例如 Pocket 先产 `Pocket_cut` 刀体再产最终
+    // `Pocket` 结果，多棱柱 Pad 先产中间 ext 再 union）。gate 冻结的 overrideOut
+    // 必须是该对象**最终**的结果变量；取首次出现会把刀体/中间量当结果冻结——
+    // 冻结 `Pocket_cut` 成 Pocket 自身 Shape 后，最终布尔变成 `Pad − Pocket结果`，
+    // 体积从 40.55 掉成 0.012（library/035 Group 等）。后出现的覆盖前者。
+    if (available.has(variable)) out.set(source, variable);
   }
   return out;
 }
