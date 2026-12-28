@@ -71,6 +71,7 @@
     "build": "tsc -p tsconfig.build.json && node scripts/fix-import-extensions.mjs dist",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/check-file-encoding.mjs && vitest run",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "census:faijs": "node node_modules/tsx/dist/cli.mjs scripts/faijs-script-census.mjs"
   }
 }
