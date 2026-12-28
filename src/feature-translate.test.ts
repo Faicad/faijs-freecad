@@ -4137,3 +4137,112 @@ describe('P1-3 Thickness -> cad.shell', () => {
     }
   });
 });
+
+describe('P1-4 PartDesign Pipe / Loft -> cad.sweepRaw / cad.loft', () => {
+  const linkList = (name: string, targets: string[]): [string, FcstdProperty] => [
+    name,
+    {
+      name,
+      type: 'App::PropertyLinkList',
+      tagName: 'Property',
+      children: [{
+        name: 'LinkList',
+        type: '',
+        tagName: 'LinkList',
+        children: targets.map((value) => ({
+          name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value },
+        })),
+        valueXml: '', valueText: '', attributes: { count: String(targets.length) },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    },
+  ];
+  const sketch = (name: string): FcstdObject => obj('Sketcher::SketchObject', name, []);
+  const deps = (d: string): string | undefined =>
+    ['SketchProfile', 'SketchSpine', 'SketchA', 'SketchB'].includes(d) ? d : undefined;
+
+  it('maps AdditivePipe Standard/Transformed to cad.sweepRaw with explicit transitionMode', () => {
+    const pipe = obj('PartDesign::AdditivePipe', 'AdditivePipe', [
+      linkSubProp('Profile', 'SketchProfile', []),
+      linkSubProp('Spine', 'SketchSpine', []),
+      prop('Mode', { name: 'Enumeration', attrs: { value: '0' } }),
+      prop('Transformation', { name: 'Enumeration', attrs: { value: '0' } }),
+      prop('Transition', { name: 'Enumeration', attrs: { value: '0' } }),
+    ]);
+    const v = translateObject(pipe, deps, [sketch('SketchProfile'), sketch('SketchSpine'), pipe]);
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls[0]).toMatchObject({
+        out: 'AdditivePipe', op: 'cad.sweepRaw', inputs: ['SketchProfile', 'SketchSpine'],
+        params: { transitionMode: 'transformed' },
+      });
+    }
+  });
+
+  it('maps SubtractivePipe Frenet/RightCorner to sweepRaw orientation:frenet + rightCorner', () => {
+    const pipe = obj('PartDesign::SubtractivePipe', 'SubtractivePipe', [
+      linkSubProp('Profile', 'SketchProfile', []),
+      linkSubProp('Spine', 'SketchSpine', []),
+      prop('Mode', { name: 'Enumeration', attrs: { value: '2' } }),
+      prop('Transformation', { name: 'Enumeration', attrs: { value: '0' } }),
+      prop('Transition', { name: 'Enumeration', attrs: { value: '1' } }),
+    ]);
+    const v = translateObject(pipe, deps, [sketch('SketchProfile'), sketch('SketchSpine'), pipe]);
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls[0]).toMatchObject({
+        out: 'SubtractivePipe', op: 'cad.sweepRaw',
+        params: { transitionMode: 'rightCorner', orientation: 'frenet' },
+      });
+    }
+  });
+
+  it('falls back pipe Mode=Auxiliary to frozen Shape asset', () => {
+    const pipe = obj('PartDesign::AdditivePipe', 'AdditivePipe', [
+      linkSubProp('Profile', 'SketchProfile', []),
+      linkSubProp('Spine', 'SketchSpine', []),
+      prop('Mode', { name: 'Enumeration', attrs: { value: '3' } }),
+      prop('Transformation', { name: 'Enumeration', attrs: { value: '0' } }),
+      prop('Transition', { name: 'Enumeration', attrs: { value: '0' } }),
+      prop('Shape', { name: 'Part', attrs: { file: 'AdditivePipe.Shape.brp' } }),
+    ]);
+    const v = translateObject(pipe, deps, [sketch('SketchProfile'), sketch('SketchSpine'), pipe],
+      new Set(['AdditivePipe']));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls[0]?.op).toBe('cad.import_brep');
+      expect(v.reason).toContain('pipe-mode-unsupported');
+    }
+  });
+
+  it('maps AdditiveLoft Profile + Sections to cad.loft and carries ruled:false/closed', () => {
+    const loft = obj('PartDesign::AdditiveLoft', 'AdditiveLoft', [
+      linkSubProp('Profile', 'SketchA', []),
+      linkList('Sections', ['SketchB']),
+      prop('Ruled', { name: 'Bool', attrs: { value: 'false' } }),
+      prop('Closed', { name: 'Bool', attrs: { value: 'true' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'false' } }),
+      prop('Midplane', { name: 'Bool', attrs: { value: 'false' } }),
+    ]);
+    // closed 需要 >=3 截面 → 2 截面按静态判定回退
+    const v2 = translateObject(loft, deps, [sketch('SketchA'), sketch('SketchB'), loft],
+      new Set(['AdditiveLoft']));
+    expect(v2.kind).toBe('translated');
+    if (v2.kind === 'translated') expect(v2.calls[0]?.op).toBe('cad.import_brep');
+    const openLoft = obj('PartDesign::AdditiveLoft', 'AdditiveLoft', [
+      linkSubProp('Profile', 'SketchA', []),
+      linkList('Sections', ['SketchB']),
+      prop('Ruled', { name: 'Bool', attrs: { value: 'false' } }),
+      prop('Closed', { name: 'Bool', attrs: { value: 'false' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'false' } }),
+      prop('Midplane', { name: 'Bool', attrs: { value: 'false' } }),
+    ]);
+    const v = translateObject(openLoft, deps, [sketch('SketchA'), sketch('SketchB'), openLoft]);
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      const call = v.calls.at(-1)!;
+      expect(call).toMatchObject({ out: 'AdditiveLoft', op: 'cad.loft', params: { ruled: false } });
+      expect(call.literals?.map((l) => (isJsExpr(l) ? l.__jsExpr : l))).toEqual(['[SketchA, SketchB]']);
+    }
+  });
+});

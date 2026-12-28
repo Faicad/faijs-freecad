@@ -126,3 +126,11 @@ npx vitest run src/rebuild/rehearse-calls.test.ts src/feature-translate.test.ts 
   - 缺少基础/面、厚度非法、`Join` 非 0/1/2 时静态 `frozenShapeFallback`（L3′），不做运行期尝试。
 - `Part::Offset`：现有 `Mode=0 + Fill=true + Skin` 分支保留；开放壳的 `shape-asset: offset-of-open-shell` 冻结逻辑按计划保留。实测 `library2/036`（Fill=false 源为实体）候选 `cad.thicken` 与保存态体积相对差约 3.3e-4，无法通过 1e-8 同核等价门，因此继续静态回退 L3′。
 - 验证：`src/feature-translate.test.ts` 新增 2 个 Thickness→shell 单测，`197 passed`；`library/095` roundtrip gate PASS（roots 1 / regenerated 7 / matched 1）；FreeCAD v2 parity `library/095 + library/048` 2/2 MATCH（`archiveContractChecked=2`、`gateSummaryChecked=2`）。转换实测：`library/095` 4/4 目标认证、`import_brep` 2→1、`shell×2 + faceRef×4`；`library/048` certified 16/17、出现 `shell×2`（其余 1 件 `Part::Cut` 因基体依赖冻结厚度仍 L3′）；`library/055`/`qq/23` 的 Thickness 已被下游 chained-dressup 回退或 gate 拒绝，保持 fail-closed。
+
+### P1-4 Sweep / Loft：PartDesign Additive/Subtractive Pipe & Loft（2026-12-29）
+
+- `src/feature-translate.ts` 将 `PartDesign::AdditivePipe` / `SubtractivePipe` / `AdditiveLoft` / `SubtractiveLoft` 纳入 whitelist：
+  - Pipe：仅单截面 `Transformation=Constant(0)`、无非空 `Sections`、`Mode ∈ {Standard(0), Fixed(1), Frenet(2)}`、`Reversed/Midplane=false`、Profile/Spine 均为未冻结 `Sketcher::SketchObject` 且 Spine 子边选择恰好为 `Edge1..EdgeN` 完整轮廓时发射 `cad.sweepRaw`（`transitionMode` 严格映射 `Transformed/Right corner/Round corner`，`Frenet` 加 `orientation:'frenet'`）。多截面、Auxiliary/Binormal、Binder/非草图、局部子边或 Reversed/Midplane 一律静态 `frozenShapeFallback` 回退 L3′。
+  - 实测发现基础 `cad.sweep` 的策略/落位会改变 `library/001` 圆截面管的表面积（候选 area 17956.04 vs 真值 17249.22），而 `cad.sweepRaw({ transitionMode: 'transformed' })` 与 FreeCAD OCCT Pipe 逐位吻合（63359.215 / 17249.22），故 Pipe 统一走 `cad.sweepRaw`。
+  - Loft：`Profile` + `Sections` 的未冻结草图截面（≥2，`Closed=true` 需 ≥3）→ `cad.loft([Profile, ...Sections], { ruled?, closed? })`；非草图/顶点截面/缺少第二截面/Reversed/Midplane 回退 L3′。截面按 Part::Loft 同规则对无 plane 帧草图补 `cad.place`；`Profile=Sketched` 截面不再二次摆放（已由 `createSketch plane` 落到世界系）。
+- 验证：`src/feature-translate.test.ts` 新增 4 个 Pipe/Loft 单测，`201 passed`；`library/001` 转换 `import_brep` 1→0，`gateSummary targets 10 / certified 1 / fallback 0 / unproven 0`，roundtrip gate PASS，`cad.sweepRaw×1`；`library2/004` 同样 `import_brep 0`、`sweepRaw×1`、roundtrip gate PASS。`library/101` 的 AdditiveLoft 可发射 `cad.loft`，但平滑放样因 bspline 跨内核敏感 / 包围盒数值差 5e-8 被同核等价门按设计 fail-closed 回退 L3′（不提升覆盖率、不劣化）。

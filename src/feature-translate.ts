@@ -798,6 +798,13 @@ const WHITELIST = new Set([
   'Part::Sweep',
   'Part::Loft',
   'Part::Helix',
+  // P1-4 (2026-12-29): PartDesign Additive/Subtractive Pipe & Loft →
+  // cad.sweep / cad.sweepRaw / cad.loft (single-section, sketch inputs;
+  // everything else falls back to its frozen Shape asset).
+  'PartDesign::AdditivePipe',
+  'PartDesign::SubtractivePipe',
+  'PartDesign::AdditiveLoft',
+  'PartDesign::SubtractiveLoft',
 ]);
 
 /**
@@ -5561,6 +5568,136 @@ export function translateObject(
         }],
       };
     }
+    case 'PartDesign::AdditivePipe':
+    case 'PartDesign::SubtractivePipe': {
+      // P1-4: PartDesign Pipe → cad.sweep / cad.sweepRaw.
+      // Only the single-section Constant mode over sketch profile + sketch
+      // spine is statically replayable. Multi-section (Transformation !=
+      // Constant, Sections non-empty), Auxiliary/Binormal steering, and
+      // Reversed/Midplane are properties of this object alone → frozen Shape.
+      const pipeTrans = propStr(obj, 'Transformation') ?? '0';
+      if ((pipeTrans !== '0' && pipeTrans !== 'Constant') || propLinkList(obj, 'Sections').length > 0) {
+        return frozenShapeFallback(obj, shapeCarriers, 'pipe-multisection-unsupported');
+      }
+      if (propBool(obj, 'Reversed') || propBool(obj, 'Midplane')) {
+        return frozenShapeFallback(obj, shapeCarriers, 'pipe-reversed-midplane-unsupported');
+      }
+      const pipeModeRaw = propStr(obj, 'Mode') ?? '0';
+      const pipeMode =
+        pipeModeRaw === 'Standard' ? '0'
+          : pipeModeRaw === 'Fixed' ? '1'
+            : pipeModeRaw === 'Frenet' ? '2'
+              : pipeModeRaw;
+      if (pipeMode !== '0' && pipeMode !== '1' && pipeMode !== '2') {
+        return frozenShapeFallback(obj, shapeCarriers, `pipe-mode-unsupported:${pipeModeRaw}`);
+      }
+      const pipeTransitionRaw = propStr(obj, 'Transition');
+      const pipeTransition: 'transformed' | 'rightCorner' | 'roundCorner' | undefined =
+        pipeTransitionRaw === undefined || pipeTransitionRaw === '0' || pipeTransitionRaw === 'Transformed'
+          ? 'transformed'
+          : pipeTransitionRaw === '1' || pipeTransitionRaw === 'Right corner' || pipeTransitionRaw === 'RightCorner'
+            ? 'rightCorner'
+            : pipeTransitionRaw === '2' || pipeTransitionRaw === 'Round corner' || pipeTransitionRaw === 'RoundCorner'
+              ? 'roundCorner'
+              : undefined;
+      if (pipeTransition === undefined) {
+        return frozenShapeFallback(obj, shapeCarriers, `pipe-transition-unmapped:${pipeTransitionRaw ?? ''}`);
+      }
+      const pipeProfileSub = propLinkSub(obj, 'Profile');
+      const pipeSpineSub = propLinkSub(obj, 'Spine');
+      const pipeProfileName = pipeProfileSub?.obj;
+      const pipeSpineName = pipeSpineSub?.obj;
+      const pipeProfileObj = pipeProfileName ? docObjects?.find((o) => o.name === pipeProfileName) : undefined;
+      const pipeSpineObj = pipeSpineName ? docObjects?.find((o) => o.name === pipeSpineName) : undefined;
+      const pipeNonReplay =
+        !pipeProfileName || !pipeSpineName ||
+        pipeProfileObj?.type !== 'Sketcher::SketchObject' ||
+        pipeSpineObj?.type !== 'Sketcher::SketchObject' ||
+        (pipeProfileSub?.subs.length ?? 0) > 0 ||
+        frozenSketchNames?.has(pipeProfileName) === true ||
+        frozenSketchNames?.has(pipeSpineName) === true ||
+        !sketchSelectedEdgesCoverAll(pipeSpineObj!, pipeSpineSub?.subs ?? []);
+      if (pipeNonReplay) {
+        return frozenShapeFallback(obj, shapeCarriers, 'pipe-nonreplay-input');
+      }
+      const pipeProfileVar = inputVar(pipeProfileName!);
+      const pipeSpineVar = inputVar(pipeSpineName!);
+      if (!pipeProfileVar) {
+        return { kind: 'baked', reason: `pipe-profile-baked-upstream:${pipeProfileName}` };
+      }
+      if (!pipeSpineVar) {
+        return { kind: 'baked', reason: `pipe-spine-baked-upstream:${pipeSpineName}` };
+      }
+      // Mode: Standard(0) / Fixed(1) → fixed trihedron; Frenet(2) → frenet.
+      // Always use sweepRaw: basic cad.sweep's auto strategy altered the
+      // surface/area of 001's circular pipe (63359.127/17956.04 vs truth
+      // 63359.215/17249.22), while sweepRaw{transitionMode:'transformed'}
+      // matches FreeCAD's OCCT pipe exactly.
+      const pipeFrenet = pipeMode === '2';
+      const adv: Record<string, unknown> = { transitionMode: pipeTransition };
+      if (pipeFrenet) adv.orientation = 'frenet';
+      return {
+        kind: 'translated',
+        calls: [{
+          out, op: 'cad.sweepRaw', source: obj.name, inputs: [pipeProfileVar, pipeSpineVar], params: adv,
+        }],
+      };
+    }
+    case 'PartDesign::AdditiveLoft':
+    case 'PartDesign::SubtractiveLoft': {
+      // P1-4: PartDesign Loft → cad.loft([Profile, ...Sections], opts).
+      // Sketch sections are emitted in world frame by their plane carriers;
+      // an unframed fallback sketch needs the same per-section `cad.place`
+      // as Part::Loft. Non-sketch / point-section / <2 sections → frozen Shape.
+      if (propBool(obj, 'Reversed') || propBool(obj, 'Midplane')) {
+        return frozenShapeFallback(obj, shapeCarriers, 'loft-reversed-midplane-unsupported');
+      }
+      const loftProfileSub = propLinkSub(obj, 'Profile');
+      if (!loftProfileSub || loftProfileSub.subs.length > 0) {
+        return frozenShapeFallback(obj, shapeCarriers, 'loft-profile-link-unsupported');
+      }
+      const loftSections = [loftProfileSub.obj, ...propLinkList(obj, 'Sections')];
+      const loftClosed = propBool(obj, 'Closed');
+      if (loftSections.length < 2 || (loftClosed && loftSections.length < 3)) {
+        return frozenShapeFallback(obj, shapeCarriers, 'loft-missing-sections');
+      }
+      const loftObjs = loftSections.map((n) => docObjects?.find((o) => o.name === n));
+      const loftNonReplay =
+        loftObjs.some((o) => o === undefined || o.type !== 'Sketcher::SketchObject' || LOFT_POINT_SECTION_TYPES.has(o.type)) ||
+        loftSections.some((n) => frozenSketchNames?.has(n) === true);
+      if (loftNonReplay) {
+        return frozenShapeFallback(obj, shapeCarriers, 'loft-nonreplay-input');
+      }
+      const loftSectionVars = loftSections.map((n) => inputVar(n));
+      const loftMissingIdx = loftSectionVars.findIndex((v) => v === undefined);
+      if (loftMissingIdx >= 0) {
+        return frozenShapeFallback(obj, shapeCarriers, `loft-section-baked-upstream:${loftSections[loftMissingIdx]}`);
+      }
+      const loftCalls: CadCall[] = [];
+      const loftPlacedVars = loftSectionVars.map((v, i) => {
+        const sec = loftObjs[i]!;
+        const pl = placementOf(sec);
+        const framedByPlane = frameCarrierSketchNames?.has(loftSections[i]!) ?? false;
+        if (isIdentityPlacement(pl) || framedByPlane) return v!;
+        const pv = `${out}__sec${i}`;
+        loftCalls.push({
+          out: pv, op: 'cad.place', source: obj.name, inputs: [v!],
+          params: {
+            rotation: [...pl.q] as [number, number, number, number],
+            position: [...pl.p] as [number, number, number],
+          },
+        });
+        return pv;
+      });
+      const loftParams: Record<string, unknown> = {};
+      if (propBool(obj, 'Ruled') === false) loftParams.ruled = false;
+      if (loftClosed) loftParams.closed = true;
+      loftCalls.push({
+        out, op: 'cad.loft', source: obj.name, inputs: [],
+        literals: [jsExpr(`[${loftPlacedVars.join(', ')}]`)], params: loftParams,
+      });
+      return { kind: 'translated', calls: loftCalls };
+    }
     case 'Part::Sweep': {
       // P2-3: FreeCAD Part::Sweep → cad.sweep(profile, spine, opts).
       // Real FCStd (corpus-verified 2026-09-24): the section is carried in
@@ -5865,4 +6002,24 @@ function propLinkList(obj: FcstdObject, name: string): string[] {
     if (v) out.push(v);
   }
   return out;
+}
+
+/**
+ * P1-4: whether a PartDesign Pipe `Spine` LinkSub selects the sketch's entire
+ * non-construction outline in its canonical order (`Edge1..EdgeN`). Empty subs
+ * means the whole object is selected. A strict subset would sweep the wrong
+ * sub-path when we pass the sketch as a whole, so caller falls back to the
+ * frozen Shape asset instead.
+ */
+function sketchSelectedEdgesCoverAll(sketch: FcstdObject, subs: readonly string[]): boolean {
+  if (subs.length === 0) return true;
+  const parsed = parseSketchObject(sketch.properties.get('Geometry'), undefined, false);
+  const edgeGeoms = parsed.geoms.filter(
+    (g) => !g.construction && (g as { virtual?: boolean }).virtual !== true && g.kind !== 'point',
+  );
+  if (edgeGeoms.length === 0 || subs.length !== edgeGeoms.length) return false;
+  for (let i = 0; i < subs.length; i++) {
+    if (subs[i] !== `Edge${i + 1}`) return false;
+  }
+  return true;
 }
