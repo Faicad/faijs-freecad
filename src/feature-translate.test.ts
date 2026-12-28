@@ -1920,6 +1920,26 @@ describe('M4.7 patterns (LinearPattern / PolarPattern)', () => {
     }
   });
 
+  // P1-1（docs/plans/2026-12-28-import-brep-reduction-plan.md）：移除「存了
+  // Mirrored.Shape 就无条件 shape-asset: mirrored-frozen 早退」。即使对象带冻结
+  // Shape 资产、shapeCarriers 命中，也先走参数化（cad.mirrorJoin / cad.mirror），
+  // 由转换期同核等价门认证；失败再由门静态降级回 L3′。
+  it('P1-1: Mirrored with a saved Shape asset is no longer force-frozen — parametric emission is attempted', () => {
+    const mir = obj('PartDesign::Mirrored', 'Mirrored', [
+      prop('BaseFeature', { name: 'Link', attrs: { value: '' } }),
+      linkSubProp('MirrorPlane', 'Sketch002', ['V_Axis']),
+      prop('Originals', { name: 'LinkList', attrs: { count: '0' } }, []),
+      prop('Shape', { name: 'Part', attrs: { file: 'PartShape7.brp' } }),
+    ]);
+    const sk = obj('Sketcher::SketchObject', 'Sketch002', []);
+    const v = translateObject(mir, () => undefined, [sk, mir], new Set(['Mirrored']));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls[0]!.op).toBe('cad.mirrorJoin');
+      expect(String(v.reason ?? '')).not.toContain('mirrored-frozen');
+    }
+  });
+
   // FC 口径（FeatureMirrored.cpp `axisOfSketch`）：被引用轴**位于镜像面内**，
   // 法向是 sketch 内的另一条轴——H_Axis→getAxis(V_Axis)、V_Axis→getAxis(H_Axis)。
   // 033 实测确证：MirrorPlane=Sketch011 H_Axis（placement 恒等）时真值只与

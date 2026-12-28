@@ -4859,15 +4859,13 @@ export function translateObject(
       return { kind: 'baked', reason: 'multi-transform-missing-shape' };
     }
     case 'PartDesign::Mirrored': {
-      // 镜像体与原件共面/共边时 cad.mirror + union 可能在 OCCT 运行期 fuse 失败
-      // （JLAB_TWSWork_Box Pad × Mirrored__inst0）。若文档保存了 Mirrored.Shape，
-      // 该冻结态就是 FreeCAD 的精确结果，直接按 shape-asset 承接 Body 链头。
-      if (shapeCarriers?.has(obj.name)) {
-        const mirroredFrozen = shapeBrpFile(obj);
-        if (mirroredFrozen) {
-          return { kind: 'translated', calls: [shapeAssetCall(obj, mirroredFrozen)], reason: 'shape-asset: mirrored-frozen' };
-        }
-      }
+      // P1-1（docs/plans/2026-12-28-import-brep-reduction-plan.md）：
+      // 原「只要 Mirrored 存了 Shape 就无条件 shape-asset: mirrored-frozen 早退」
+      // 已移除——它让所有 Mirrored 都退成 import_brep，参数化路径永远不可达。
+      // 现在一律先尝试参数化（cad.mirrorJoin / cad.mirror），由转换期同核等价门
+      // 认证：通过才发射；失败（镜像共面/共边 fuse 失败等）由门静态降级回 L3′
+      // （fail-closed），不再在翻译器里预判。无法静态解析镜面/原件的形态仍按
+      // 既有 baked / shape-asset fallback 分支处理。
       // K 组（2026-10-03, Metal_Box_170x130x80 / FCBL_table_parametric）：
       // PartDesign::Mirrored 镜像 Originals（或 BaseFeature 链上实体）跨越
       // MirrorPlane。主流形态：Originals count=0 + BaseFeature 空（语义 = 镜像

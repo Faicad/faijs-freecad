@@ -1,0 +1,77 @@
+# import_brep 减量方案落地记录（P0 排练门 + P1-1 Mirrored 解冻）
+
+对应方案：`docs/plans/2026-12-28-import-brep-reduction-plan.md`。本文记录本轮按方案实施的已落地改动、对基线的关键订正，以及 P1 其余项与 N4 根冻结的现状。
+
+## 1. 基线订正：归档统计与 HEAD 现场转换不一致
+
+方案的基线段（468 件 MATCH 归档：329 件含 `cad.import_brep`、164 件不含、2665 次调用；`import-brep-audit`：1043 次 `import_brep` 中 969 次是 `Part::FeaturePython`）**取自 2026-12-22 的旧归档**（`model/*.fai.js` 格式）。而 HEAD（2026-12-28，N4/N9/N10 之后）对文档根与复合根可见成员无条件冻结为 L3′（`equivalence-gate:root-l3-prime` / `composite-member-l3-prime`，见 `src/convert.ts` gate loop 的 N4 分支与 `src/doc-semantics.ts` 可见成员定义），导致：
+
+| 样本 | 归档 import_brep | HEAD 现场转换 import_brep |
+|---|---:|---:|
+| `library/002` | 0 | 1（根 Body 冻结） |
+| `library/012` | 0 | 1（根 Body 冻结） |
+| `qq/lianxi0702` | 0 | 1（Body/Pad/Pocket 全被 N4 冻结，gate targets=3 / certified=0） |
+
+结论：**当前产品级 `import_brep` 的最大单一来源不是翻译器缺口，而是 N4 的根/复合成员无条件冻结**——codegen 的根 terminal override + DCE 会把门认证通过的内部参数化整段剪掉。翻译器侧的 P1 解冻在 Body 根文档里不可见（本轮 P1-1 之后 `library/019` gate targets 37→38、import 仍 49，即被复合冻结补偿）。
+
+## 2. 已落地改动
+
+### P0：通用转换期排练门 `src/rebuild/rehearse-calls.ts`（+ `rehearse-calls.test.ts`，9 例）
+
+- `rehearseCalls({ candidateSource, manifestInputs, candidateVar?, tolerance? })`：把一个候选发射片段放进只含"输入 `.brp` → `let x = cad.import_brep(...)`"的最小运行时里执行，再用同核 `certifyEmission`（`GATE_TOLERANCE = 1e-8`，`equivalence-gate/1`）与冻结源 shape 比对，返回 `{ok, verdict, stage:'static'|'runtime', reason?, certificate?}`，不抛异常。
+- `staticAdmission` 在运行前拒绝一切运行期尝试：候选含 `cad.import_brep`、`eval`/`await`/`try`、缺 terminal 调用、非法标识符、缺 sourceBrep 等直接 `stage:'static'` 判负（AGENTS.md 最高级铁律：一切结论静态提前可知）。
+- 供后续 P1 翻译器解冻复用，替代各翻译器自带的零散捷径。
+
+### P1-1：`PartDesign::Mirrored` 解冻（`src/feature-translate.ts` + 单测）
+
+- 移除 `shapeCarriers.has(obj.name)` 即早退 `shape-asset: mirrored-frozen` 的无条件捷径：带冻结 `Shape` 资产的 Mirrored 也先走参数化（`cad.mirrorJoin` / `cad.mirror`），由已有转换期等价门 `certifyGeneratedProduct` 认证，未认证再由门静态冻结回 L3′。
+- 新增回归测试：`P1-1: Mirrored with a saved Shape asset is no longer force-frozen — parametric emission is attempted`（`shapeCarriers` 命中仍返回 `cad.mirrorJoin`，reason 不含 `mirrored-frozen`）。
+
+### 验证
+
+- `npx tsc --noEmit`：通过。
+- `npx vitest run src/rebuild/rehearse-calls.test.ts src/feature-translate.test.ts src/n4-root-policy.test.ts`：3 文件 199 例全通过。
+- `npm run lint`：本轮改动文件无报错（`src/equivalence-gate.ts`、`src/freecad-semantics.ts` 的 7 条为既有告警，未触碰）。
+
+## 3. 已验证但**回退**的实验：放开 N4 根/复合成员冻结
+
+尝试把 `src/convert.ts` gate loop 的 N4 无条件冻结局部分支改为走等价门（再叠加 P1-1），得到真实收益（全部 gate 认证，`fallback=0`/`unproven=0`）：
+
+| 样本 | import_brep（改前 → 实验） | 说明 |
+|---|---|---|
+| `library/002` | 1 → 0 | certified 1，internal 3 |
+| `library/012` | 1 → 0 | certified 1 |
+| `qq/lianxi0702` | 1 → 0 | certified 1，mirror×2 |
+| `qq/6060侧滤鱼缸 (1)` | 1 → 0 | certified 1，mirror×2 |
+| `library2/095` | → 0 | certified 5 |
+| `library/001` | → 1 | certified 1；仅剩 `AdditivePipe` shape-asset |
+| `library/005` | 11 → 9 | draft-array 4 / fillet / sketch / extrusion 仍冻结 |
+
+回退原因（均实测）：
+
+1. **CI 门禁回归**：`library/012` 在 `scripts/roundtrip-pass.txt`（CI 全量 MATCH 清单）内；放开根冻结后产物多出约 98 行 `assembly__ss_*` salvage 前奏 + `cad.childShapes(...)`，`to-fcstd` 不支持，判 `status:"skip", stage:"faijs-to-fcstd-gap", skipReason:"childShapes:unknown-op:childShapes; union:unresolved-ref:assembly__ss_f0…"`，且该 worker 耗时约 27 分钟；`library/002` worker 超过 6 分钟未结束。`qq/lianxi0702` 本身 roundtrip PASS（regenerated 2 / matched 1）。
+2. **既有测试大面积变化**：放开状态下全量 vitest 跑 1945s，14 文件 / 20 例失败（含 `src/two-d-contract-e2e.test.ts` golden L3=17 实际 20，`src/gate-ledger-e2e.test.ts` 的 N4 断言等）。
+3. **无法复判**：本机无 FreeCAD（`freecadcmd` 不存在），v2 judge 的 NEAR 风险无法验证。
+
+因此本轮 `src/convert.ts` 与 `src/n4-root-policy.test.ts` 保持 HEAD 原样。**是否解除 N4 根冻结需要单独决策**，前置条件：`to-fcstd` 支持 `__ss_*`/`childShapes` 前奏（或改判据）、以及有 FreeCAD v2 复判环境。
+
+## 4. P1 其余项状态（未实施）
+
+P1-2 Draft Clone/Array、P1-3 Thickness/Offset、P1-4 Sweep/Loft、P1-5 Surface::Filling、P1-6 Binder/FeatureBase、P1-7 Part::Extrusion 非草图基/壳、P1-8 Compound/Pocket/Hole、P1-9 sketch-open-chain 均未实施。诊断线索（现场转换）：
+
+- `library/015`：55 次 import，其中 16 次 `Part::Extrusion`（`extrusion-non-sketch-base`，基为 `Part::Feature` 的平面闭合 wire，如 `path4264` 1 wire/12 edges/12 verts/vol=0；挤出结果 1 solid/1 shell/14 faces，z 0→1）。这些 Extrude **不在** N4 复合可见成员内（Group 可见成员仅 Cut/Pad/Fusion/Compound/Clone），一旦 L2（wire→face→extrude）或 L1 落地并过门即可直接减量，是 N4 下收益最高、最适合先做的 P1 项。
+- `qq/02`：`Surface::Filling`×2（BoundaryEdges 为匿名 LinkSubList）、`Part::Sweep` 多截面、`Part::Extrusion Solid=false`×2；`qq/150`：`Part::Offset` open-shell；`qq/23`：`PartDesign::Thickness` + Fillet 链；`library/005`：Draft Array×4 + `Part::Extrusion`×3 + `Part::Mirroring`；`library/032`：`PartDesign::Hole`×5 + `ShapeBinder`×5；`library/094`：`FeatureBase`×2；`library2/095`：全 Mirrored（当前被 N4 覆盖）。
+- `src/feature-translate.ts` 主 switch（`translateObject`）尚无 Mirrored/Thickness/Pipes/Lofts/Binders/Hole/Surface::Filling 的独立 case（default → `type-not-implemented`）；`Part::Offset`、Draft Array 为 switch 前特判。
+
+## 5. 复跑入口
+
+```powershell
+# 单样本紧凑摘要（ok / gateSummary / importBrep / ops / l3Reasons）
+node node_modules/tsx/dist/cli.mjs out/probe/conv-one.mjs fixtures/qq/lianxi0702.FCStd
+# 文档根/复合可见成员
+node node_modules/tsx/dist/cli.mjs out/probe/sem.mjs fixtures/library/015.FCStd
+# 单测
+npx vitest run src/rebuild/rehearse-calls.test.ts src/feature-translate.test.ts src/n4-root-policy.test.ts
+```
+
+（`out/` 为本地 scratch，已被 `.gitignore` 忽略。）
