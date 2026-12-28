@@ -26,7 +26,7 @@ import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { openContainer } from '@faicad/faijs/io/fai-zip';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { unzipSync } from 'fflate';
 import {
   exportCandidateRootBreps,
@@ -49,7 +49,10 @@ const FCSTD_ZIP_CAPS = { maxEntries: 1_000_000, maxTotalBytes: 2 * 1024 * 1024 *
 const arg = process.argv[2]!;
 const stem = process.argv[3]!;
 const OUT_DIR = process.argv[4]!;
-const abs = /^[A-Za-z]:[\\/]/.test(arg) ? arg : corpusPath(arg);
+// 调用方（p1-parity-run.ts / p1-truth-pipeline.ts）传的是 join(CORPUS, rel)
+// 的绝对路径；旧判定只认 Windows 盘符，POSIX 绝对路径会被再拼一次 corpusRoot
+// （path.join 不对绝对段重置），Linux CI 上直接 ENOENT。用平台无关的 isAbsolute。
+const abs = isAbsolute(arg) ? arg : corpusPath(arg);
 
 interface RootPlan {
   docRoots?: string[];

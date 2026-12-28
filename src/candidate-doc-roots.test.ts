@@ -14,9 +14,6 @@ function shapeFile(name: string): FcstdProperty {
 function sketch(name: string, file: string): FcstdObject {
   return { type: 'Sketcher::SketchObject', name, properties: new Map([['Shape', shapeFile(file)]]) };
 }
-function pad(name: string): FcstdObject {
-  return { type: 'PartDesign::Pad', name, properties: new Map() };
-}
 function docOf(...objects: FcstdObject[]): FcstdDocument {
   return { objects, typeIndex: new Map(), meta: new Map() };
 }

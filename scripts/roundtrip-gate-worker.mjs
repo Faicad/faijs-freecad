@@ -33,6 +33,13 @@ import { readZipEntries } from '@faicad/faijs/io/zip';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { effectiveMetricsByObject } from './roundtrip-gate-metrics.mjs';
 
+// 转换产物归档的读取预算：源文档量级而非通用容器缺省（512MB 解压后）。
+// 大文档（library/099：源 413MB → 产物解压 618MB）会超过 @faicad/faijs
+// io/zip 的缺省上限，旧代码在 readZipEntries(conv.zip) 处直接抛
+// "content exceeds limit"，把真实样本误报成 exception。与 rebased-convert-one
+// 的 FCSTD_ZIP_CAPS 同口径（可信本仓语料/本仓转换器产物）。
+const ZIP_READ_CAPS = { maxEntries: 1_000_000, maxTotalBytes: 2 * 1024 * 1024 * 1024 };
+
 const VOL_REL_TOL = 1e-6;
 const VOL_ABS_TOL = 1e-6;
 const BBOX_ABS_TOL = 1e-5;
@@ -215,7 +222,7 @@ try {
     if (!conv.ok || !conv.zip) {
       skip('fcstd-to-faijs-gap', `${conv.gaps?.[0]?.reason ?? conv.error ?? 'unknown'}`);
     } else {
-      const members = readZipEntries(conv.zip);
+      const members = readZipEntries(conv.zip, ZIP_READ_CAPS);
       const codeBytes = members instanceof Map ? members.get('model/main.faijs') : members['model/main.faijs'];
       if (!codeBytes) {
         problem('faijs-to-fcstd', 'no model/main.faijs in product zip');

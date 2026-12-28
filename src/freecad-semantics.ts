@@ -44,7 +44,7 @@ export interface FreecadSemanticRuleRef {
   readonly file: string;
   readonly line: number;
   readonly symbol: string;
-  /** ile:line（相对 FreeCAD 源码根；禁止写本机绝对路径） */
+  /** file:line（相对 FreeCAD 源码根；禁止写本机绝对路径） */
   readonly sourceRef: string;
   readonly rule: string;
 }

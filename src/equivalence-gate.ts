@@ -20,8 +20,6 @@ import { createNodePorts } from '@faicad/faijs/node';
 import { brepOf } from '@faicad/faijs/shape';
 import type { BrepEngineApi, BrepHandle } from '@faicad/faijs/brep/engine/primitives';
 
-type SubShapeKind = 'solid' | 'shell' | 'face' | 'wire' | 'edge' | 'vertex';
-
 export const GATE_VERSION = 'equivalence-gate/1';
 export const GATE_TOLERANCE = 1e-8;
 export const GATE_SCHEMA_VERSION = 1;
@@ -130,9 +128,6 @@ function sha256(text: string): string {
 }
 
 const COUNT_KEYS = ['solids', 'shells', 'faces', 'wires', 'edges', 'vertices'] as const;
-const SUB_KIND_BY_KEY: Record<typeof COUNT_KEYS[number], SubShapeKind> = {
-  solids: 'solid', shells: 'shell', faces: 'face', wires: 'wire', edges: 'edge', vertices: 'vertex',
-};
 
 function countsOf(kernel: BrepEngineApi, handle: BrepHandle): GateMeasurement['counts'] {
   return {
@@ -202,9 +197,9 @@ function measure(kernel: BrepEngineApi, handle: BrepHandle): GateMeasurement {
       com = [c.x, c.y, c.z];
     } catch { com = null; }
   }
-  let area = 0;
+  let area: number;
   try { area = kernel.getSurfaceArea(handle); } catch { area = 0; }
-  let length = 0;
+  let length: number;
   try { length = kernel.getLength(handle); } catch { length = 0; }
   const center: GateMeasurement['center'] = bbox
     ? [(bbox[0] + bbox[3]) / 2, (bbox[1] + bbox[4]) / 2, (bbox[2] + bbox[5]) / 2]
@@ -613,7 +608,7 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
   };
   const topologyEqual = COUNT_KEYS.every((k) => truth.counts[k] === candidate.counts[k]);
 
-  let exactFastPath = false;
+  let exactFastPath: boolean;
   try {
     exactFastPath = kernel.isSame(srcHandle, candHandle);
   } catch { exactFastPath = false; }
@@ -702,7 +697,7 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
     };
   }
 
-  let pass = false;
+  let pass: boolean;
   let reason = '';
   if (channel === 'empty') {
     const bothEmpty = COUNT_KEYS.every((k) => truth.counts[k] === 0 && candidate.counts[k] === 0);
