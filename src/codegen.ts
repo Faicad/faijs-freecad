@@ -1497,6 +1497,17 @@ export function generateModel(
                 );
               }
             }
+            if (c.op === 'cad.shell' && c.inputs?.[0] !== undefined) {
+              c.inputs[0] = prev;
+              const openParam = (c.params as { openFaces?: unknown } | undefined)?.openFaces;
+              if (Array.isArray(openParam)) {
+                c.params!.openFaces = openParam.map((e) =>
+                  isJsExpr(e)
+                    ? jsExpr(e.__jsExpr.replace(/cad\.faceRef\(\s*[^,]+\s*,/g, `cad.faceRef(${prev},`))
+                    : e,
+                );
+              }
+            }
             if (c.op === 'cad.extrude' && c.params.baseFeature !== undefined) {
               // GOTCHA (PadTest V6 residual): the up-to extrude builds its
               // prism in the SKETCH-LOCAL frame, but the chain head (prev)
@@ -1593,7 +1604,7 @@ export function generateModel(
           // in OCCT; the extrusion already contains the base material — it
           // IS the new chain head.
           chainVar.set(body, featureVar);
-        } else if (obj.type === 'PartDesign::Fillet' || obj.type === 'PartDesign::Chamfer') {
+        } else if (obj.type === 'PartDesign::Fillet' || obj.type === 'PartDesign::Chamfer' || obj.type === 'PartDesign::Thickness') {
           // G3-3 (2026-12-21, fixtures/library 053/054/057)：PartDesign 的
           // Fillet/Chamfer 与 Pad 同为**累积体**特征——FreeCAD 的 `Fillet.Shape`
           // 已是整条 Body 应用圆角后的结果，faijs `cad.fillet(base,{edges,

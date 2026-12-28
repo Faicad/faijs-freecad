@@ -115,3 +115,14 @@ npx vitest run src/rebuild/rehearse-calls.test.ts src/feature-translate.test.ts 
 ```
 
 （`out/` 为本地 scratch，已被 `.gitignore` 忽略。）
+## 4. P1 剩余项实施记录
+
+### P1-3 Thickness / Part::Thickness（2026-12-29）
+
+- `src/feature-translate.ts` 将 `PartDesign::Thickness` 与 `Part::Thickness` 纳入 whitelist 并映射为 `cad.shell(基础体, { openFaces: [cad.faceRef(基础体, FaceN)…], thickness, joinType, outward })`：
+  - `PartDesign::Thickness`：`Base` LinkSub 取基础体与开口面；`Value` 为正厚度；`Join=1` → `'intersection'`，`Join=0/2` → `'arc'`；`Reversed=true` → 向内（`outward:false`），否则向外（实测 `library/095`/`qq/23` 与 `qq/瓶子概念` 逐位吻合）。
+  - `Part::Thickness`：`Faces` LinkSub 取基础体与开口面；`Value` 取绝对值作厚度、符号决定 `outward`（正值向外）；`Join` 同上。
+  - `LINK_INPUT_PROPS` 增加 `'Faces'` 保证 `Part::Thickness` 依赖排序；`src/codegen.ts` 将 `cad.shell` 与 Fillet/Chamfer 同列为累积体替换链头，并把 Body 链内的 `cad.faceRef` 基底重定向到链头。
+  - 缺少基础/面、厚度非法、`Join` 非 0/1/2 时静态 `frozenShapeFallback`（L3′），不做运行期尝试。
+- `Part::Offset`：现有 `Mode=0 + Fill=true + Skin` 分支保留；开放壳的 `shape-asset: offset-of-open-shell` 冻结逻辑按计划保留。实测 `library2/036`（Fill=false 源为实体）候选 `cad.thicken` 与保存态体积相对差约 3.3e-4，无法通过 1e-8 同核等价门，因此继续静态回退 L3′。
+- 验证：`src/feature-translate.test.ts` 新增 2 个 Thickness→shell 单测，`197 passed`；`library/095` roundtrip gate PASS（roots 1 / regenerated 7 / matched 1）；FreeCAD v2 parity `library/095 + library/048` 2/2 MATCH（`archiveContractChecked=2`、`gateSummaryChecked=2`）。转换实测：`library/095` 4/4 目标认证、`import_brep` 2→1、`shell×2 + faceRef×4`；`library/048` certified 16/17、出现 `shell×2`（其余 1 件 `Part::Cut` 因基体依赖冻结厚度仍 L3′）；`library/055`/`qq/23` 的 Thickness 已被下游 chained-dressup 回退或 gate 拒绝，保持 fail-closed。

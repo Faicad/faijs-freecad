@@ -749,6 +749,7 @@ const LOFT_POINT_SECTION_TYPES = new Set(['PartDesign::Point', 'Draft::Point']);
 const WHITELIST = new Set([
   'Part::Box',
   'Part::Cylinder',
+  'Part::Thickness',
   'Part::Cut',
   'Part::MultiFuse',
   'Part::Extrusion',
@@ -767,6 +768,7 @@ const WHITELIST = new Set([
   'PartDesign::Mirrored',
   'PartDesign::Fillet',
   'PartDesign::Chamfer',
+  'PartDesign::Thickness',
   // M13.1 (probed on real corpus — fcstd-port/tools/probe-m13-types.ts):
   // Part::Compound carries a Links PropertyLinkList; Part::Sphere carries
   // Radius (+ optional Angle like Cylinder).
@@ -818,7 +820,7 @@ const WHITELIST = new Set([
  * @see LINK_LIST_INPUT_PROPS for the multi-value counterparts.
  */
 export const LINK_INPUT_PROPS = [
-  'Base', 'Tool', 'Profile', 'BaseFeature', 'Source', 'Sketch', 'Spine',
+  'Base', 'Tool', 'Profile', 'BaseFeature', 'Source', 'Sketch', 'Spine', 'Faces',
   // G3-2j (2026-12-21, fixtures/library 073): a profile sketch ATTACHED to a
   // prior solid feature (`Support=Pad[Face7]`) makes the feature's pad/pocket
   // fuse onto that support (`padSupportFusion`), which reads the support's
@@ -1588,6 +1590,23 @@ function parseFaceSub(subs: readonly string[]): number | undefined {
  * live base shape at run time (an `EdgeTopoRef` is a two-face role pair, which
  * only the runtime naming layer knows), so they enter the IR as `JsExpr`.
  */
+function faceRefArgs(baseVar: string, ordinals: readonly number[]): JsExpr[] {
+  return ordinals.map((n) => jsExpr(`cad.faceRef(${baseVar}, ${n})`));
+}
+
+/** Parse every `FaceN` sub-element name into 1-based ordinals (all-or-nothing). */
+function parseFaceSubs(subs: readonly string[]): number[] | undefined {
+  const out: number[] = [];
+  for (const s of subs) {
+    const m = /^Face(\d+)$/.exec(s);
+    if (!m) return undefined;
+    const n = Number(m[1]);
+    if (!Number.isInteger(n) || n < 1) return undefined;
+    out.push(n);
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 function edgeRefArgs(baseVar: string, ordinals: readonly number[]): JsExpr[] {
   return ordinals.map((n) => jsExpr(`cad.edgeRef(${baseVar}, ${n})`));
 }
@@ -3398,6 +3417,62 @@ export function translateObject(
           // so only the outer frame showed it (xtal-2016 xMax 0.8 vs 0.5;
           // T-slot nut y 13.5 vs 7). Map axes directly.
           params: { width: l, depth: w, height: h, pnt: [x, y, z] },
+        }],
+      };
+    }
+    case 'PartDesign::Thickness': {
+      const base = propLinkSub(obj, 'Base');
+      const baseVar = base ? inputVar(base.obj) : undefined;
+      if (!base || !baseVar || base.subs.length === 0) {
+        return frozenShapeFallback(obj, shapeCarriers, 'thickness-missing-base');
+      }
+      const faces = parseFaceSubs(base.subs);
+      const value = propNum(obj, 'Value');
+      if (!faces || value === undefined || !(value > 0)) {
+        return frozenShapeFallback(obj, shapeCarriers, 'thickness-unsupported-params');
+      }
+      const join = propNum(obj, 'Join') ?? 0;
+      const joinType = join === 1 ? 'intersection' : (join === 0 || join === 2) ? 'arc' : undefined;
+      if (joinType === undefined) {
+        return frozenShapeFallback(obj, shapeCarriers, `thickness-unsupported-join:${join}`);
+      }
+      // FreeCAD Thickness.Reversed=true 表示向实体内部偏置；faijs shell
+      // `outward` 默认 false（向内），只在不 Reversed 时向外。
+      const outward = !propBool(obj, 'Reversed');
+      return {
+        kind: 'translated',
+        calls: [{
+          out, op: 'cad.shell', source: obj.name, inputs: [baseVar],
+          params: { openFaces: faceRefArgs(baseVar, faces), thickness: value, joinType, outward },
+        }],
+      };
+    }
+    case 'Part::Thickness': {
+      const facesProp = propLinkSub(obj, 'Faces');
+      const baseVar = facesProp ? inputVar(facesProp.obj) : undefined;
+      if (!facesProp || !baseVar || facesProp.subs.length === 0) {
+        return frozenShapeFallback(obj, shapeCarriers, 'thickness-missing-base');
+      }
+      const faces = parseFaceSubs(facesProp.subs);
+      const signed = propNum(obj, 'Value');
+      if (!faces || signed === undefined || signed === 0) {
+        return frozenShapeFallback(obj, shapeCarriers, 'thickness-unsupported-params');
+      }
+      const join = propNum(obj, 'Join') ?? 0;
+      const joinType = join === 1 ? 'intersection' : (join === 0 || join === 2) ? 'arc' : undefined;
+      if (joinType === undefined) {
+        return frozenShapeFallback(obj, shapeCarriers, `thickness-unsupported-join:${join}`);
+      }
+      return {
+        kind: 'translated',
+        calls: [{
+          out, op: 'cad.shell', source: obj.name, inputs: [baseVar],
+          params: {
+            openFaces: faceRefArgs(baseVar, faces),
+            thickness: Math.abs(signed),
+            joinType,
+            outward: signed > 0,
+          },
         }],
       };
     }

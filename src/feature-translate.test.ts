@@ -4092,3 +4092,48 @@ describe('prepareContoursForEmission — near-zero coordinate snap', () => {
     expect(JSON.stringify(contour)).toBe(before);
   });
 });
+
+describe('P1-3 Thickness -> cad.shell', () => {
+  const base = (target: string, subs: string[]): [string, FcstdProperty] => linkSubProp('Base', target, subs);
+  const faces = (target: string, subs: string[]): [string, FcstdProperty] => linkSubProp('Faces', target, subs);
+  const dep = (d: string): string | undefined => (d === 'Pad001' ? 'Pad001' : undefined);
+
+  it('maps PartDesign::Thickness to cad.shell with faceRef openFaces and Reversed->outward', () => {
+    const t = obj('PartDesign::Thickness', 'Thickness', [
+      base('Pad001', ['Face5']),
+      prop('Value', { name: 'Float', attrs: { value: '3' } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: 'true' } }),
+      prop('Join', { name: 'Integer', attrs: { value: '0' } }),
+    ]);
+    const v = translateObject(t, dep);
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      const call = v.calls[0]!;
+      expect(call.op).toBe('cad.shell');
+      expect(call.inputs).toEqual(['Pad001']);
+      expect(call.params).toMatchObject({ thickness: 3, joinType: 'arc', outward: false });
+      const open = call.params['openFaces'] as unknown[];
+      expect(open.map((e) => (isJsExpr(e) ? e.__jsExpr : e))).toEqual(['cad.faceRef(Pad001, 5)']);
+    }
+  });
+
+  it('maps Part::Thickness signed Value to thickness/outward and Join=1 to intersection', () => {
+    const t = obj('Part::Thickness', 'Thickness', [
+      faces('Pad001', ['Face2', 'Face3']),
+      prop('Value', { name: 'Float', attrs: { value: '1.5' } }),
+      prop('Join', { name: 'Integer', attrs: { value: '1' } }),
+    ]);
+    const v = translateObject(t, dep);
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      const call = v.calls[0]!;
+      expect(call.op).toBe('cad.shell');
+      expect(call.inputs).toEqual(['Pad001']);
+      expect(call.params).toMatchObject({ thickness: 1.5, joinType: 'intersection', outward: true });
+      const open = call.params['openFaces'] as unknown[];
+      expect(open.map((e) => (isJsExpr(e) ? e.__jsExpr : e))).toEqual([
+        'cad.faceRef(Pad001, 2)', 'cad.faceRef(Pad001, 3)',
+      ]);
+    }
+  });
+});
