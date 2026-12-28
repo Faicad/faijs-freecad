@@ -805,6 +805,11 @@ const WHITELIST = new Set([
   'PartDesign::SubtractivePipe',
   'PartDesign::AdditiveLoft',
   'PartDesign::SubtractiveLoft',
+  // P1-6 (2026-12-29): PartDesign::FeatureBase clones an upstream Body's
+  // Tip; PartDesign::ShapeBinder with a whole-object Support clones that
+  // referenced shape. Sub-element binders stay on their frozen shape asset
+  // (faijs has no static sub-edge/face extractor).
+  'PartDesign::FeatureBase',
 ]);
 
 /**
@@ -1026,6 +1031,7 @@ function propLink(obj: FcstdObject, name: string): string | undefined {
   const v = el?.attributes['value'];
   return v && v.length > 0 ? v : undefined;
 }
+
 
 /** Read a string-valued property (e.g. ReferenceAxis). */
 function propStr(obj: FcstdObject, name: string): string | undefined {
@@ -3511,6 +3517,28 @@ export function translateObject(
           // 均已不在 0.52 对象键契约内。
           params: { radius: r, height: h, pnt: [x, y, z] },
         }],
+      };
+    }
+    case 'PartDesign::FeatureBase': {
+      // P1-6 (2026-12-29): FreeCAD's legacy BaseFeature wrapper carries
+      // `BaseFeature` (normally an upstream Body — its Tip shape) plus its own
+      // Placement; its Shape is that referenced geometry transformed by the
+      // wrapper's Placement. Codegen already applies the object's Placement via
+      // cad.place, so a cad.clone of the resolved BaseFeature variable is the
+      // exact static reconstruction. Missing / self references keep the frozen
+      // shape asset (never drop the wrapper's placement).
+      if (!isIdentityPlacement(placementOf(obj))) {
+        return frozenShapeFallback(obj, shapeCarriers, 'featurebase-non-identity-placement');
+      }
+      const base = propLink(obj, 'BaseFeature');
+      const baseVar = base && base !== obj.name ? inputVar(base) : undefined;
+      if (!baseVar) {
+        return frozenShapeFallback(obj, shapeCarriers, 'featurebase-missing-base');
+      }
+      return {
+        kind: 'translated',
+        calls: [{ out, op: 'cad.clone', source: obj.name, inputs: [baseVar], params: {} }],
+        reason: 'featurebase-clone',
       };
     }
     case 'Part::Compound': {

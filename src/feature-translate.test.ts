@@ -4246,3 +4246,43 @@ describe('P1-4 PartDesign Pipe / Loft -> cad.sweepRaw / cad.loft', () => {
     }
   });
 });
+
+
+describe('P1-6 FeatureBase -> cad.clone', () => {
+  const shapeProp = (name: string): [string, FcstdProperty] =>
+    prop('Shape', { name: 'Part', attrs: { file: `${name}.Shape.brp` } });
+
+  it('maps PartDesign::FeatureBase with resolvable BaseFeature to cad.clone', () => {
+    const fb = obj('PartDesign::FeatureBase', 'Clone', [prop('BaseFeature', { name: 'Link', attrs: { value: 'Body001' } })]);
+    const v = translateObject(fb, (d) => (d === 'Body001' ? 'Body001' : undefined), undefined, new Set(['Clone']));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls[0]).toMatchObject({ out: 'Clone', op: 'cad.clone', inputs: ['Body001'] });
+      expect(v.reason).toBe('featurebase-clone');
+    }
+  });
+
+  it('falls back FeatureBase with missing BaseFeature to its frozen Shape asset', () => {
+    const fb = obj('PartDesign::FeatureBase', 'Clone', [shapeProp('Clone')]);
+    const v = translateObject(fb, () => undefined, undefined, new Set(['Clone']));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls[0]?.op).toBe('cad.import_brep');
+      expect(v.reason).toContain('featurebase-missing-base');
+    }
+  });
+
+  it('keeps non-identity FeatureBase on its frozen Shape asset', () => {
+    const fb = obj('PartDesign::FeatureBase', 'Clone', [
+      prop('BaseFeature', { name: 'Link', attrs: { value: 'Body001' } }),
+      prop('Placement', { name: 'PropertyPlacement', attrs: { Px: '0', Py: '4', Pz: '0', Q0: '0', Q1: '0', Q2: '0', Q3: '1' } }),
+      shapeProp('Clone'),
+    ]);
+    const v = translateObject(fb, (d) => (d === 'Body001' ? 'Body001' : undefined), undefined, new Set(['Clone']));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls[0]?.op).toBe('cad.import_brep');
+      expect(v.reason).toContain('featurebase-non-identity-placement');
+    }
+  });
+});

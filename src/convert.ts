@@ -1259,7 +1259,10 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
               // feature consumed by its Body/root): it is covered by its
               // consumer root's gate, so it is not a gate target here.
               rootGateFailures.delete(src.name);
-              gateInternalNames.add(src.name);
+              // N5 续（2026-12-29，library2/022）：已冻结为 fallback 的对象
+              // 在后续 pass 仍可能被 gate 判 no-output；冻结即 fallback 桶，
+              // 不得再写入 internal，否则两桶重复计数破坏 ledger 不变量。
+              if (!gateFrozenNames.has(src.name)) gateInternalNames.add(src.name);
               continue;
             }
             if (r.certificate?.ok) {
