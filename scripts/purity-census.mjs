@@ -160,6 +160,12 @@ async function runWorkerOne(abs, rel) {
           reasons: Object.fromEntries([...reasons.entries()].sort((a, b) => b[1] - a[1])),
           levels: Object.fromEntries([...levels.entries()].sort()),
         };
+        // N7/P5-1: static ledger invariants + archive contract checked on the
+        // produced mapping.json itself (no kernel/FreeCAD needed).
+        const { checkGateLedgerInvariants } = await import('../src/gate-coverage.ts');
+        const { validateArchiveContract } = await import('../src/archive-contract.ts');
+        row.gateLedgerViolations = checkGateLedgerInvariants(mapping);
+        row.archiveContractErrors = validateArchiveContract(mapping);
         row.l3Prime = l3PrimeObjects;
         // E6 vs E7 attribution needs the SubShape evidence from Document.xml —
         // re-unpack is cheap (fflate, milliseconds) versus a second convert.
@@ -348,6 +354,10 @@ async function main() {
   let totalL3PrimeObjects = 0;
   let uncertifiedL3Prime = 0;
   const l3PrimeByType = new Map(); // type -> {objects, products:Set}
+  let productsWithGateLedgerViolations = 0;
+  let gateLedgerViolationCount = 0;
+  let productsWithArchiveContractErrors = 0;
+  let archiveContractErrorCount = 0;
 
   for (const r of rows) {
     const p = r.purity;
@@ -402,6 +412,14 @@ async function main() {
       sketchTotals.l1 += r.sketches.l1;
       sketchTotals.l2 += r.sketches.l2;
     }
+    if (Array.isArray(r.gateLedgerViolations) && r.gateLedgerViolations.length > 0) {
+      productsWithGateLedgerViolations++;
+      gateLedgerViolationCount += r.gateLedgerViolations.length;
+    }
+    if (Array.isArray(r.archiveContractErrors) && r.archiveContractErrors.length > 0) {
+      productsWithArchiveContractErrors++;
+      archiveContractErrorCount += r.archiveContractErrors.length;
+    }
   }
 
   const summary = {
@@ -427,6 +445,14 @@ async function main() {
       byType: [...l3PrimeByType.entries()]
         .map(([type, b]) => ({ type, objects: b.objects, products: b.products.size }))
         .sort((a, b) => b.objects - a.objects),
+    },
+    gateLedger: {
+      productsWithViolations: productsWithGateLedgerViolations,
+      violations: gateLedgerViolationCount,
+    },
+    archiveContract: {
+      productsWithErrors: productsWithArchiveContractErrors,
+      errors: archiveContractErrorCount,
     },
   };
 
@@ -493,6 +519,12 @@ async function main() {
 
   console.log(`\n=== purity census done: ${total} products → ${outJson} ===`);
   console.log(`buckets: ${bucketsMd}`);
+  console.log(`gateLedger: ${gateLedgerViolationCount} violations in ${productsWithGateLedgerViolations} products; archiveContract: ${archiveContractErrorCount} errors in ${productsWithArchiveContractErrors} products`);
+  if (process.argv.includes('--strict-gate-ledger')
+    && (gateLedgerViolationCount > 0 || archiveContractErrorCount > 0)) {
+    console.error('strict gate-ledger/archive-contract check failed');
+    process.exitCode = 1;
+  }
 }
 
 /** Gap reason family 归一：取首 token（冒号前），保留 type-not-whitelisted 的类型明细。 */

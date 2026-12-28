@@ -175,3 +175,30 @@ jobs:
 
       - name: Parity gate summary (one aggregated failure list)
         run: node scripts/roundtrip-gate-summary.mjs --expect=4 reports/*.json
+
+  # P5-4（N7）发布边界门：普通 node 容器（不安装 FreeCAD）。
+  # 静态扫描 dist/ 与 package.json#files；在 FREECADCMD=/nonexistent + PATH 去
+  # FreeCAD 环境中双向 CLI 冒烟（convert → 校验 archive 契约 → to-fcstd → 回读）。
+  release-boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build (dist/ for release boundary)
+        run: npm run build
+
+      - name: Static release boundary check (no FreeCAD / no scripts)
+        run: node scripts/check-release-boundary.mjs
+
+      - name: No-FreeCAD bidirectional CLI smoke
+        run: node scripts/smoke-no-freecad.mjs

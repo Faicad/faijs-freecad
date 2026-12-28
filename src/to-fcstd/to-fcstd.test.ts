@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { parseDocumentXml } from '../document.js';
 import { convertFaijsToFcstd } from './convert.js';
 import { FcGapError } from './ir.js';
-import { verifyWithFreeCad } from './verify.js';
+import { verifyWithFreeCad } from '../../scripts/freecad-verify.js';
 import { validateModelSchema, OBJECT_SCHEMA } from './schema.js';
 import { ledgerCoverage, formatCoverage } from './coverage.js';
 import { FC_ENUMS } from './templates/enums.generated.js';
@@ -1551,21 +1551,6 @@ const s = cad.split(b, [t])
       expect(rep1.params['W']).toBe(20);
       expect(rep1.coverage.coverage).toBe(1);
       expect(rep1.coverage.byCallee['box']?.coverage).toBe(1);
-
-      const freecad = process.env.FREECADCMD
-        ?? 'C:\\Users\\zhang\\AppData\\Local\\Programs\\FreeCAD 1.1\\bin\\freecadcmd.exe';
-      if (existsSync(freecad)) {
-        const verifyReport = path.join(dir, 'verify-report.json');
-        const verifyOut = path.join(dir, 'verify.FCStd');
-        const rv = await runCli([paramInput, '-o', verifyOut, '--params', 'W=20', '--verify-freecad', '--report', verifyReport], { FREECADCMD: freecad });
-        expect(rv.code, rv.stderr).toBe(0);
-        const repv = JSON.parse(await readFile(verifyReport, 'utf8')) as {
-          verify: { ran: boolean; ok: boolean }; freecadConsistencyRate: number | null;
-        };
-        requireRan(repv.verify);
-        expect(repv.verify.ok).toBe(true);
-        expect(repv.freecadConsistencyRate).toBe(1);
-      }
 
       const facts = await rehearse('const b = cad.box(10, 20, 30)');
       const brep = facts.shapes.get('b')?.brep;

@@ -22,6 +22,8 @@
  * failure and never a blocked state (AGENTS.md 全量转换、无 block 终态).
  */
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { buildArchiveContract } from './archive-contract.js';
 import { unpackFcstd, memberText, brpEmbeddedLocation, brpHasFaces, FCSTD_UNPACK_LIMITS } from './unpack.js';
 import type { FcstdArchive } from './unpack.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
@@ -1455,6 +1457,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
     gaps.push({ name: v.name, type: v.type, reason: v.reason });
   }
 
+  mapping.archive = buildArchiveContract(createHash('sha256').update(raw).digest('hex'));
   members['mapping.json'] = new TextEncoder().encode(JSON.stringify(mapping, null, 2));
 
   const counts = { translated: 0, pythonBaked: 0, preservedOnly: 0, baked: 0, l3Prime: 0 };

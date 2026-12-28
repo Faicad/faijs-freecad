@@ -153,6 +153,8 @@ export interface FaiMapping {
   params?: ParamMappingEntry[];
   /** P3：转换期证书门覆盖摘要（诊断/静态断言 `unproven === 0`）。 */
   gateSummary?: GateSummary;
+  /** P5-1：归档契约元数据（源 hash / 转换器与内核版本 / 判据版本）。 */
+  archive?: import('./archive-contract.js').FaiArchiveContract;
 }
 
 /** P3 conversion-time gate coverage summary (see docs/plans/2026-12-27-guaranteed-match-plan.md). */

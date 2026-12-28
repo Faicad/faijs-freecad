@@ -4,7 +4,7 @@
  *
  * 用法：
  *   faijs-freecad-to-fcstd <input.faijs> [more.faijs ...] [-o <out.FCStd> | --out-dir <dir>]
- *     [--params k=v,k2=2.5] [--lift-body] [--verify-freecad] [--report report.json] [--assets <dir>]
+ *     [--params k=v,k2=2.5] [--lift-body] [--report report.json] [--assets <dir>]
  *
  * 任何未映射/不可表达语句 → 打印 gap 明细、退出码 1、不产生输出文件（S-A：无 --allow-frozen 兜底）。
  * 批量模式逐一转换，单个失败不阻断其它文件，最终有任一失败则 exit 1。
@@ -15,7 +15,6 @@ import { convertFaijsToFcstd, type ConvertToFcstdResult } from './convert.js';
 import { ledgerCoverage, formatCoverage, type DispositionCounts, type CoverageReport } from './coverage.js';
 import { FcGapError } from './ir.js';
 import type { AssetBytesMap } from './rehearse.js';
-import { verifyWithFreeCad } from './verify.js';
 
 interface CliArgs {
   inputs: string[];
@@ -23,13 +22,12 @@ interface CliArgs {
   outDir?: string;
   params: Record<string, number | string | boolean>;
   liftBody: boolean;
-  verifyFreeCad: boolean;
   report?: string;
   assetsDir?: string;
 }
 
 function parseArgs(argv: string[]): CliArgs {
-  const args: CliArgs = { inputs: [], params: {}, liftBody: false, verifyFreeCad: false };
+  const args: CliArgs = { inputs: [], params: {}, liftBody: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === '-o' || a === '--out') {
@@ -48,14 +46,12 @@ function parseArgs(argv: string[]): CliArgs {
       }
     } else if (a === '--lift-body') {
       args.liftBody = true;
-    } else if (a === '--verify-freecad') {
-      args.verifyFreeCad = true;
     } else if (a === '--report') {
       args.report = argv[++i];
     } else if (a === '--assets') {
       args.assetsDir = argv[++i];
     } else if (a === '-h' || a === '--help') {
-      console.log('usage: faijs-freecad-to-fcstd <input.faijs> [more...] [-o <out.FCStd> | --out-dir <dir>] [--params k=v,...] [--lift-body] [--verify-freecad] [--report report.json] [--assets <dir>]');
+      console.log('usage: faijs-freecad-to-fcstd <input.faijs> [more...] [-o <out.FCStd> | --out-dir <dir>] [--params k=v,...] [--lift-body] [--report report.json] [--assets <dir>]');
       process.exit(0);
     } else if (!a.startsWith('-')) {
       args.inputs.push(a);
@@ -69,19 +65,12 @@ function parseArgs(argv: string[]): CliArgs {
   return args;
 }
 
-interface VerifyRecord {
-  ran: boolean;
-  ok: boolean;
-  problems: string[];
-}
-
 interface BatchEntry {
   input: string;
   out?: string;
   ok: boolean;
   counts?: DispositionCounts;
   coverage?: CoverageReport;
-  verify?: VerifyRecord;
   gaps?: { statementId: string; callee: string; reason: string }[];
   error?: string;
 }
@@ -110,7 +99,6 @@ async function main(): Promise<void> {
     // the legacy `.fai.js` spelling is still accepted so older checkouts convert).
     const base = input.split(/[\\/]/).pop()!.replace(/\.faijs$/i, '').replace(/\.fai\.js$/i, '').replace(/\.js$/i, '');
     const outPath = args.out ?? join(args.outDir ?? dirname(input), `${base}.FCStd`);
-    let verifyRecord: VerifyRecord | undefined;
     try {
       const code = readFileSync(input, 'utf8');
       const res = await convertFaijsToFcstd(code, {
@@ -120,27 +108,15 @@ async function main(): Promise<void> {
         assets,
       });
       const { counts, coverage } = ledgerCounts(res);
-      if (args.verifyFreeCad) {
-        const v = await verifyWithFreeCad(res.bytes, res.expected);
-        verifyRecord = { ran: v.ran, ok: v.ok, problems: v.problems };
-        if (v.ran && !v.ok) {
-          throw new Error(`freecad recompute verification failed:\n  - ${v.problems.join('\n  - ')}`);
-        }
-        if (!v.ran) console.error('warning: freecadcmd not found; skipped --verify-freecad');
-      }
       if (args.outDir && !existsSync(args.outDir)) mkdirSync(args.outDir, { recursive: true });
       writeFileSync(outPath, res.bytes);
       if (!batch) {
         singleLedger = {
           ...res.ledger,
           coverage,
-          ...(verifyRecord ? { verify: verifyRecord, freecadConsistencyRate: verifyRecord.ran ? (verifyRecord.ok ? 1 : 0) : null } : {}),
         };
       }
-      results.push({
-        input, out: outPath, ok: true, counts, coverage,
-        ...(verifyRecord ? { verify: verifyRecord } : {}),
-      });
+      results.push({ input, out: outPath, ok: true, counts, coverage });
       console.log(`wrote ${outPath}: ${res.model.nodes.length} object(s) — ${formatCoverage(coverage)}`);
     } catch (e) {
       if (e instanceof FcGapError) {
@@ -148,25 +124,21 @@ async function main(): Promise<void> {
         for (const g of e.gaps) console.error(`  - ${g.statementId} ${g.callee}: ${g.reason}`);
         results.push({
           input, ok: false, gaps: e.gaps.map((g) => ({ statementId: g.statementId, callee: g.callee, reason: g.reason })),
-          error: 'gap', ...(verifyRecord ? { verify: verifyRecord } : {}),
+          error: 'gap',
         });
       } else {
         const msg = e instanceof Error ? e.message : String(e);
         console.error(`conversion failed: ${msg}`);
-        results.push({ input, ok: false, error: msg, ...(verifyRecord ? { verify: verifyRecord } : {}) });
+        results.push({ input, ok: false, error: msg });
       }
     }
   }
   const failed = results.filter((r) => !r.ok).length;
-  const verified = results.filter((r) => r.verify?.ran);
-  const consistencyRate = verified.length > 0
-    ? verified.filter((r) => r.verify?.ok).length / verified.length
-    : null;
   if (args.report) {
     const reportPath = resolve(args.report);
     if (!existsSync(dirname(reportPath))) mkdirSync(dirname(reportPath), { recursive: true });
     writeFileSync(reportPath, JSON.stringify(batch
-      ? { total: results.length, succeeded: results.length - failed, failed, freecadConsistencyRate: consistencyRate, results }
+      ? { total: results.length, succeeded: results.length - failed, failed, results }
       : singleLedger ?? results[0], null, 2));
   }
   if (batch) console.log(`batch: ${results.length - failed}/${results.length} succeeded, ${failed} failed`);

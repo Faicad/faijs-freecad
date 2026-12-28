@@ -1,5 +1,5 @@
 /**
- * 开发期 FreeCAD 校验（仅测试/开发脚本引用；不进入浏览器/手机运行时依赖闭包）：
+ * 开发期 FreeCAD 校验（仅测试/开发脚本引用；不进入发布包运行时依赖闭包）：
  * 用真实 freecadcmd 打开产物、touch 全部对象、recompute，逐对象比对 volume/bbox。
  * 纯静态自检已拆到 selfcheck.ts（convert.ts 运行时门禁只依赖 selfcheck.ts）。
  */
@@ -8,7 +8,6 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
-export { verifyFcstdDocument, verifyFcstdEntries } from './selfcheck.js';
 
 /** 找本机 freecadcmd（env FREECADCMD 优先，其次常见安装位置）。 */
 export function findFreeCadCmd(): string | undefined {
