@@ -106,3 +106,12 @@
 - 列表：out/p0-3-all.txt
 - truth：`out/p0-3/truth`；候选：`out/p0-3/cand`；v2 判定：`out/p0-3/parity.jsonl`
 - JSON 摘要：`out/p0-3/baseline-summary.json`
+
+## N3 定向复跑记录（2026-12-28，非基线重采）
+
+> P0-3 基线数字保持上文（采集自 `7add82f`）；下列为 N3 根清单修复后的**小批定向复跑**，不替代全量基线。
+
+- 范围：22 件唯一 `rootSetEqual=false` 样本（含 library2/085、library/074、library/085 与 4 件 sketch2d fallback；extra/missing/both 三类均有）；`FAIJS_PARITY_SKIP_STEP=1`，`p1-parity-run.ts --corpus fixtures --jobs 2 --timeout 120/180` + `p1-parity-judge.ts --contract 2`。
+- 结果：**`rootSetEqual=false` 清零（0/22）**；6 MATCH（library/008、library/017、library/044、library2/010、library2/044、qq/main）/ 9 NEAR / 7 MISMATCH；另 qq/录音笔 120s 超时未判定；library2/059 未复跑。
+- 产物：`out/n3-small/parity.jsonl`、`out/n3-sk2d/parity.jsonl`、`out/n3-more/parity.jsonl`（out 不入库）。
+- 已知残余：library2/085 `Grupo001` solids 5 vs 4（候选导出含 `Pad003` 0 体积退化 sliver，gate 首执行未检出 → N5 `gate_false_pass` 审计项）；`Grupo`/`Grupo002` 为 NEAR 2.79e-5 / 2.45e-5（N4 bbox 漂移专题）。

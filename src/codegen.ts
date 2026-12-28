@@ -1201,6 +1201,15 @@ export function generateModel(
       // 与其自身 Placement 全等 ⇒ skip 命中 ⇒ 候选 bbox z[0,8]、真值 y[0,8]，
       // 体积/面积/实体数却逐位相同。Body-less 文档里 revival 的 `fp` wrap 会
       // 顺手补上这一帧，所以缺陷只在有 Body 的文档里现形。
+      // N3（2026-12-28，library2/085）：转换期等价门判失败后写入的静态 L3′
+      // 冻结覆盖（frozenCallOverrides）会把整条 call 改写成 `cad.import_brep`
+      // （保存态 .brp 原样带入），其发射几何同样**就是**那份 .brp。若该 .brp
+      // 头部内嵌帧与 Document Placement 全等（prePlacedAssets），M8.3 的
+      // `__place` 拷贝必须一并抑制：否则冻结后的 import 被二次施放（085
+      // Fusion001 旋转+平移被叠两遍 → 组根 bbox y[-146,55] vs 真值 [-91,120.75]；
+      // Cylinder001/Fusion002 同理）。门命中前的发射 op 可能是 union/extrude 等，
+      // 故此处以 frozenCallOverrides 命中作为「发射即 .brp」的静态判据。
+      const frozenOverride = frozenCallOverrides?.has(name) ?? false;
       const isPrePlaced =
         (prePlacedAssets?.has(name) ?? false) &&
         (verdict.calls.at(-1)?.op === 'cad.import_brep'
@@ -1212,7 +1221,8 @@ export function generateModel(
           // 真值 z[-8.55,9.3] / xMax 7.82（体积/面积/实体数却逐位相同——
           // 纯平移特征）。G-2002 的草图重建抑制依旧成立：PartDesign 特征的
           // verdict.reason 不是 `brep-rebuilt:`，不走本分支。
-          || (typeof verdict.reason === 'string' && verdict.reason.startsWith('brep-rebuilt:')));
+          || (typeof verdict.reason === 'string' && verdict.reason.startsWith('brep-rebuilt:'))
+          || frozenOverride);
       // Subtractive features (Pocket/Cut) pair a profile-extrude CUT with an
       // already-placed base inside `cad.subtract`. Re-orient the CUT (not the
       // subtracted result) so the boolean runs in one frame — the carved result

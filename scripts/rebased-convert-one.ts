@@ -14,6 +14,8 @@
  * serializes megabytes of numbers; here we consume it in-process instead.
  */
 import { convertFcstdFile } from '../src/convert.ts';
+import { parseDocumentXml } from '../src/document.js';
+import { resolveCandidateDocRoots } from '../src/candidate-doc-roots.js';
 import { corpusPath } from '../src/corpus-root.js';
 import { cliRun, cliCheck } from '@faicad/faijs/node';
 import { setSketchSolverInitFn } from '@faicad/faijs/sketch';
@@ -45,6 +47,23 @@ const arg = process.argv[2]!;
 const stem = process.argv[3]!;
 const OUT_DIR = process.argv[4]!;
 const abs = /^[A-Za-z]:[\\/]/.test(arg) ? arg : corpusPath(arg);
+
+/**
+ * N3（P2-1）候选根清单：委托 `resolveCandidateDocRoots`（纯静态策略模块，
+ * `src/candidate-doc-roots.ts`，含 sketch2d 草图根 fallback 与 PD 累计链跳过）。
+ */
+async function computeDocRoots(absFcstd: string): Promise<string[] | undefined> {
+  try {
+    const files = unzipSync(new Uint8Array(readFileSync(absFcstd)));
+    const docXml = files['Document.xml'];
+    if (!docXml) return undefined;
+    const parsed = await parseDocumentXml(Buffer.from(docXml).toString('utf8'));
+    if (!parsed.ok) return undefined;
+    return resolveCandidateDocRoots(parsed.value, files);
+  } catch {
+    return undefined;
+  }
+}
 
 const row: Record<string, unknown> = {
   converted: false,
@@ -145,11 +164,15 @@ try {
           for (const key of loader.listModules()) {
             moduleSources.push(readFileSync(join(scratch, 'model', key), 'utf8'));
           }
+          const docRoots = await computeDocRoots(abs);
           const breps = await exportCandidateRootBreps(scratch, entry, model.entry, OUT_DIR, stem, {
             passThrough, moduleSources,
+            ...(docRoots ? { docRoots } : {}),
           });
           row.rootBrps = breps.roots;
           row.aggregateBrp = breps.aggregate;
+          row.rootPolicy = docRoots ? 'doc-semantics' : 'terminal-heuristic';
+          if (breps.missingRoots) row.missingRoots = breps.missingRoots;
           if (SKIP_STEP) {
             row.ran = breps.roots.length > 0 || breps.aggregate !== null;
             if (!row.ran) row.runError = 'runtime executed but exported no root BREP';

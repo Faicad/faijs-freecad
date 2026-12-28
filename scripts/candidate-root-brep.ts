@@ -11,7 +11,7 @@ import { createNodePorts, createFsProjectLoader } from '@faicad/faijs/node';
 import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
 import { registerOcctBrepEngine } from '@faicad/faijs/brep/engine/adapters/occt';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export interface RootBrepRow {
@@ -46,6 +46,21 @@ export interface AggregateBrepRow {
 export interface CandidateBreps {
   roots: RootBrepRow[];
   aggregate: AggregateBrepRow | null;
+  /** docRoots 指定时映射不到候选变量或未能导出 BREP 的根（审计） */
+  missingRoots?: string[];
+}
+
+/** 从入口源码文本收集所有声明过的变量名（let/const 与 import 绑定）。 */
+function declaredVariableNames(source: string): Set<string> {
+  const names = new Set<string>();
+  for (const m of source.matchAll(/^(?:let|const)\s+(\w+)\s*=/gm)) names.add(m[1]!);
+  for (const m of source.matchAll(/^import\s*\{([^}]+)\}\s*from\s*['"][^'"]+['"]/gm)) {
+    for (const s of m[1]!.split(',')) {
+      const v = s.trim().split(/\s+as\s+/).pop()?.trim();
+      if (v) names.add(v);
+    }
+  }
+  return names;
 }
 
 /** 从生成的入口源码恢复 rootName → 候选运行时变量名。 */
@@ -86,6 +101,14 @@ export async function exportCandidateRootBreps(
     passThrough?: ReadonlyMap<string, PassThroughInfo>;
     /** all generated sources (entry + modules) for the bare-import check */
     moduleSources?: readonly string[];
+    /**
+     * N3（P2-1）：文档层 root 清单（DocSemanticsResolver 的 roots，文档顺序）。
+     * 给出时候选 RootManifest 只导出这些根（root name = 源文档对象名），并按需在
+     * 入口源码里为「主流程内声明但会被聚合 compound 消费掉的根变量」注入
+     * `<var>.keep();`（faijs 终端保活指令，与 codegen 既有 fanout keep 同源），
+     * 使 Group/Compound/Link 复合根拥有可导出的逐根 BREP。
+     */
+    docRoots?: readonly string[];
   },
 ): Promise<CandidateBreps> {
   await registerOcctBrepEngine();
@@ -95,7 +118,27 @@ export async function exportCandidateRootBreps(
   };
   const runtime = createRuntime(ports as never);
   const source = readFileSync(entryAbs, 'utf8');
-  const res = await runtime.execute(source, { entryKey });
+  const declared = declaredVariableNames(source);
+  const preMap = rootVariableMap(source, declared);
+  let execSource = source;
+  if (opts?.docRoots && opts.docRoots.length > 0) {
+    const keepVars = new Set<string>();
+    for (const name of opts.docRoots) {
+      const v = preMap.get(name);
+      if (!v) continue;
+      if (new RegExp(`^(?:let|const)\\s+${v}\\s*=`, 'm').test(source)) keepVars.add(v);
+    }
+    if (keepVars.size > 0) {
+      const patched: string[] = [];
+      for (const line of source.split('\n')) {
+        patched.push(line);
+        const m = /^(?:let|const)\s+(\w+)\s*=/.exec(line);
+        if (m && keepVars.has(m[1]!)) patched.push(`${m[1]}.keep();`);
+      }
+      execSource = patched.join('\n');
+    }
+  }
+  const res = await runtime.execute(execSource, { entryKey });
   if (res.failedAt) {
     throw new Error(`${res.failedAt.callee}: ${res.failedAt.message}`);
   }
@@ -105,6 +148,7 @@ export async function exportCandidateRootBreps(
     ...(res.outputs?.keys() ?? []),
   ]);
   const rootDir = join(outDir, 'roots', stem);
+  if (existsSync(rootDir)) rmSync(rootDir, { recursive: true, force: true });
   mkdirSync(rootDir, { recursive: true });
   const sources = opts?.moduleSources ?? [source];
   const isBareImport = (variable: string, asset: string): boolean => {
@@ -130,8 +174,9 @@ export async function exportCandidateRootBreps(
     return { file, sha256: createHash('sha256').update(bytes).digest('hex') };
   };
   const roots: RootBrepRow[] = [];
+  const missingRoots: string[] = [];
   const map = rootVariableMap(source, available);
-  for (const [name, variable] of map) {
+  const exportOne = (name: string, variable: string): RootBrepRow | null => {
     // P2-3: pure L3′ bogus-free pass-through — write the raw source member
     // bytes when the generated statement is a bare import_brep of that asset.
     const pt = opts?.passThrough?.get(name);
@@ -142,17 +187,31 @@ export async function exportCandidateRootBreps(
         const fileBase = `root-${name.replace(/[^A-Za-z0-9_.-]/g, '_')}`;
         const file = `roots/${stem}/${fileBase}.brp`;
         writeFileSync(join(outDir, file), raw);
-        roots.push({
+        return {
           name, variable, file,
           sha256: createHash('sha256').update(raw).digest('hex'),
           byteExact: true,
           sourceShapeMember: pt.sourceMember,
-        });
-        continue;
+        };
       }
     }
     const w = writeVar(variable, `root-${name.replace(/[^A-Za-z0-9_.-]/g, '_')}`);
-    if (w) roots.push({ name, variable, ...w });
+    return w ? { name, variable, ...w } : null;
+  };
+  if (opts?.docRoots) {
+    // N3：候选清单 = 文档层 root（resolver 口径），不再导出所有存活终端。
+    for (const name of opts.docRoots) {
+      const variable = map.get(name) ?? preMap.get(name);
+      if (!variable) { missingRoots.push(`${name}:no-variable`); continue; }
+      const row = exportOne(name, variable);
+      if (row) roots.push(row);
+      else missingRoots.push(`${name}:${variable}:no-brep`);
+    }
+  } else {
+    for (const [name, variable] of map) {
+      const row = exportOne(name, variable);
+      if (row) roots.push(row);
+    }
   }
   // 聚合终端（仅作单根 fallback/审计；v2 verdict 仍以逐根为准，并显式标记）。
   let aggregate: AggregateBrepRow | null = null;
@@ -168,8 +227,10 @@ export async function exportCandidateRootBreps(
   writeFileSync(join(rootDir, 'root-manifest.json'), `${JSON.stringify({
     contractVersion: 2,
     stem,
+    rootPolicy: opts?.docRoots ? 'doc-semantics' : 'terminal-heuristic',
     roots,
     aggregate,
+    ...(opts?.docRoots ? { missingRoots } : {}),
   }, null, 2)}\n`);
-  return { roots, aggregate };
+  return { roots, aggregate, ...(opts?.docRoots ? { missingRoots } : {}) };
 }
