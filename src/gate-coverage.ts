@@ -62,10 +62,13 @@ export function collectUnprovenParamEmissions(mapping: FaiMapping): UnprovenEmis
   return out;
 }
 
-/** 账本自身不变量：unproven 必须为 0，且四桶恰好覆盖全部目标。 */
-export function checkGateLedgerInvariants(mapping: FaiMapping): UnprovenEmission[] {
-  const findings = collectUnprovenParamEmissions(mapping);
-  const gs = mapping.gateSummary;
+/**
+ * 仅凭 gateSummary 的账本不变量（unproven=0，四桶互斥且和为 targets）。
+ * 离线 census 在只有 rows.jsonl（无完整 mapping.json 归档）时复用本函数；
+ * `checkGateLedgerInvariants` 也调用它，保证口径单一。
+ */
+export function checkGateSummaryInvariants(gs: FaiMapping['gateSummary']): UnprovenEmission[] {
+  const findings: UnprovenEmission[] = [];
   if (!gs) return findings;
   if (gs.unproven !== 0) {
     findings.push({
@@ -86,4 +89,9 @@ export function checkGateLedgerInvariants(mapping: FaiMapping): UnprovenEmission
     });
   }
   return findings;
+}
+
+/** 账本自身不变量：unproven 必须为 0，且四桶恰好覆盖全部目标。 */
+export function checkGateLedgerInvariants(mapping: FaiMapping): UnprovenEmission[] {
+  return [...collectUnprovenParamEmissions(mapping), ...checkGateSummaryInvariants(mapping.gateSummary)];
 }

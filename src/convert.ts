@@ -1132,6 +1132,11 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         });
         gateCertificates.delete(src.name);
         rootGateCerts.delete(src.name);
+        // N5（2026-12-28，library/101 + library2/048 桶和违规）：同一对象可能先被判
+        // internal（no-output）、后在 runtimeError/重生成后路径被冻结；若不从
+        // internal 集合移除就会同时计入 fallback 与 internal，导致
+        // certified+fallback+internal > targets。冻结即归 fallback 桶。
+        gateInternalNames.delete(src.name);
         gateFrozenNames.add(src.name);
         return true;
       };
@@ -1210,6 +1215,9 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
             if (r.certificate?.ok) {
               rootGateCerts.set(src.name, r.certificate);
               rootGateFailures.delete(src.name);
+              // 同理：曾经 no-output 的内部特征若在重生成后成为可认证输出，
+              // 归 certified 桶，从 internal 移除，保持四桶互斥。
+              gateInternalNames.delete(src.name);
               continue;
             }
             if (r.certificate) rootGateFailures.set(src.name, r.certificate);
