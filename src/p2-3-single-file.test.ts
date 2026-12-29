@@ -79,7 +79,10 @@ describe.skipIf(!existsSync(CORPUS))('P2-3 single-file acceptance (real FreeCAD 
         `pythonBaked=${summary.counts.pythonBaked} preservedOnly=${summary.counts.preservedOnly} ` +
         `gapCount=${summary.gaps.length}` +
         (summary.gaps.length ? ` gapTypes=${JSON.stringify(summary.gaps.map((g) => g.type))}` : ''));
-    });
+      // 与下面的端到端用例同口径：Doors_windows（1008 对象）单次转换实测可超
+      // 默认 5 分钟（2026-12-29 并行负载下 359s），按 SLOW_TEST_TIMEOUT_MS 放宽，
+      // 避免把真实耗时误判成超时失败。
+    }, SLOW_TEST_TIMEOUT_MS);
 
     it.skipIf(!available)(
       `${c.name}: runs end-to-end (cliRun + STEP) when conversion is gap-free`,

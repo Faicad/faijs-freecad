@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pruneSourceToVars, stripBrepTriangulations } from '../scripts/candidate-root-brep.js';
+import { injectRootKeeps, moduleImportVarsByName, pruneSourceToVars, stripBrepTriangulations } from '../scripts/candidate-root-brep.js';
 
 const SAMPLE = `DBRep_DrawableShape
 
@@ -115,5 +115,44 @@ describe('N10 pruneSourceToVars', () => {
     const out2 = pruneSourceToVars(src.replace('let live = cad.place(a)', 'let live = cad.cylinder({ radius: 1, height: 1 })'), new Set(['live']));
     expect(out2).not.toContain('let a =');
     expect(out2).not.toContain('a.keep();');
+  });
+});
+
+describe('P3-1 injectRootKeeps (doc-root intermediates)', () => {
+  const SOURCE = [
+    'let Pad = cad.extrude(Sketch, [0,0,7]); // s1 Pad',
+    'let Pocket_cut = cad.extrude(Sketch001, { length: 4.5 }); // s3 Pocket',
+    'let Pocket = cad.boolean([Pad], [Pocket_cut], "cut"); // s4 Pocket',
+    'let Tail = cad.import_brep({ asset: "T" }); // s7 Tail',
+    'let assembly = cad.compound({ members: [Pad, Pocket, Tail] }); // s8',
+  ].join('\n');
+
+  it('pins pruned intermediate doc roots with keep() so the runtime does not dispose them (library/011)', () => {
+    const pinned = injectRootKeeps(SOURCE, new Set(['Pocket']));
+    expect(pinned).toMatch(/let Pocket = [^\n]*\nPocket\.keep\(\);/);
+    expect(pinned).not.toContain('Pad.keep();');
+    const pruned = pruneSourceToVars(pinned, new Set(['Pocket']));
+    expect(pruned).not.toBeNull();
+    expect(pruned).toContain('let Pad =');
+    expect(pruned).toContain('Pocket.keep();');
+    // 聚合 compound 被裁掉后 Pocket 已无后续消费者，keep() 是它留在 brepSolids 里的唯一保障
+    expect(pruned).not.toContain('assembly');
+  });
+});
+
+describe('P3-1 moduleImportVarsByName (Body-module doc roots)', () => {
+  it('maps module-local bare imports back to their source object name (qq/尝试9 (1))', () => {
+    const main = [
+      "import { assembly } from './BodyBottom.faijs'; // module BodyBottom",
+      'let product = cad.compound({ members: [assembly] });',
+    ].join('\n');
+    const body = [
+      'let SubtractivePipe003 = cad.import_brep({ asset: "PartShape29" }); // s7 SubtractivePipe003',
+      'let BodyBottom__chain_4 = cad.boolean([BodyBottom__chain_3], [SubtractivePipe003], "cut"); // s8 SubtractivePipe003',
+    ].join('\n');
+    const map = moduleImportVarsByName([main, body]);
+    expect(map.get('SubtractivePipe003')).toBe('SubtractivePipe003');
+    // 非 bare-import 的布尔行（无 asset、同事同名注释）不登记
+    expect(map.size).toBe(1);
   });
 });

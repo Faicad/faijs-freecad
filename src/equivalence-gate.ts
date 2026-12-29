@@ -268,6 +268,8 @@ export function compareFaceSignatures(truth: FaceSignature, candidate: FaceSigna
 }
 
 function measure(kernel: BrepEngineApi, handle: BrepHandle): GateMeasurement {
+  const tr = !!process.env.FAIJS_GATE_TRACE;
+  const tm = Date.now();
   const counts = countsOf(kernel, handle);
   let bbox: GateMeasurement['bbox'] = null;
   try {
@@ -283,14 +285,19 @@ function measure(kernel: BrepEngineApi, handle: BrepHandle): GateMeasurement {
       com = [c.x, c.y, c.z];
     } catch { com = null; }
   }
+  const tVol = Date.now();
   let area: number;
   try { area = kernel.getSurfaceArea(handle); } catch { area = 0; }
+  const tArea = Date.now();
   let length: number;
   try { length = kernel.getLength(handle); } catch { length = 0; }
+  const tLen = Date.now();
   const center: GateMeasurement['center'] = bbox
     ? [(bbox[0] + bbox[3]) / 2, (bbox[1] + bbox[4]) / 2, (bbox[2] + bbox[5]) / 2]
     : null;
   const faceSignature = faceSignatureOf(kernel, handle);
+  const tSig = Date.now();
+  if (tr) console.error(`[gate-trace] measure faces=${counts.faces} solids=${counts.solids} volCom=${tVol - tm} area=${tArea - tVol} len=${tLen - tArea} sig=${tSig - tLen} total=${tSig - tm}`);
   return { volume, area, length, bbox, center, com, counts, faceSignature };
 }
 
@@ -581,7 +588,12 @@ export async function certifyGeneratedProduct(
     const pruned = pruneSourceToVars(gateMainSource, new Set(targetVars));
     if (pruned !== null) gateMainSource = pruned;
   }
+  const gateTrace = !!process.env.FAIJS_GATE_TRACE;
+  const tExec0 = Date.now();
   const exec = await executeGeneratedProduct({ ...input, mainSource: gateMainSource });
+  if (gateTrace) {
+    console.error(`[gate-trace] exec pruned=${gateMainSource !== input.mainSource} mainLen=${gateMainSource.length}/${input.mainSource.length} modules=${input.modules.length} targets=${input.sources.length} ms=${Date.now() - tExec0} failed=${exec.failed ?? ''}`);
+  }
   if (exec.failed || !exec.outputs) {
     const runtimeError = exec.failed ?? 'runtime-no-outputs';
     return {
@@ -644,6 +656,7 @@ export async function certifyGeneratedProduct(
       continue;
     }
     try {
+      const tPair0 = Date.now();
       const certificate = evaluateHandlePair({
         kernel,
         srcHandle,
@@ -655,6 +668,9 @@ export async function certifyGeneratedProduct(
         crossKernelPolicy: s.crossKernelPolicy ?? input.crossKernelPolicy,
         translatorVersion: input.translatorVersion,
       });
+      if (gateTrace) {
+        console.error(`[gate-trace] cert ${s.name} ok=${certificate.ok} reason=${String(certificate.reason ?? '').slice(0, 90)} ms=${Date.now() - tPair0} srcLen=${s.sourceBrepText.length}`);
+      }
       results.push({ name: s.name, variable: s.variable, certificate });
     } finally {
       try { kernel.release(srcHandle); } catch { /* 源句柄释放失败不影响证书 */ }
@@ -708,11 +724,50 @@ function pointToFaceDist(kernel: WitnessKernel, face: BrepHandle, p: BrepVec3): 
   }
 }
 
-/** 点到面集的最小距离（逐面投影）；所有面投影都不可用返回 null。 */
-function pointToFacesDist(kernel: WitnessKernel, faces: readonly BrepHandle[], p: BrepVec3): number | null {
+/**
+ * P3-1 性能（library2/068 根 gate 超时）：点→面集最近距离的精确剪枝。
+ *
+ * 顶点贴面循环是 O(V×F) 次 `projectPointOnFace`；多实体 compound（33 目标里
+ * 的根 Compound：数千面 × 数千顶点）会把单次证书拖到分钟级。面的 AABB 是面
+ * 的保守外包（face ⊆ box），点到 AABB 的距离是点到该面的真实距离下界：若下界
+ * 已 ≥ 当前最优 best，该面不可能改进 best，跳过不改变最小值。数值结果与逐面
+ * 穷举完全一致（best ≤ 1e-15 早停也保留）。
+ */
+interface FaceAabb {
+  xmin: number; ymin: number; zmin: number; xmax: number; ymax: number; zmax: number;
+}
+
+function faceAabbsOf(kernel: BrepEngineApi, faces: readonly BrepHandle[]): (FaceAabb | null)[] {
+  return faces.map((f) => {
+    try {
+      const b = kernel.getBoundingBox(f, false);
+      const v = [b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax];
+      if (!v.every((x) => Number.isFinite(x))) return null;
+      return { xmin: b.xmin, ymin: b.ymin, zmin: b.zmin, xmax: b.xmax, ymax: b.ymax, zmax: b.zmax };
+    } catch {
+      return null;
+    }
+  });
+}
+
+function aabbLowerBoundDist(b: FaceAabb | null, p: BrepVec3): number {
+  if (!b) return 0; // 无 AABB 时退化为不剪枝
+  const dx = p.x < b.xmin ? b.xmin - p.x : p.x > b.xmax ? p.x - b.xmax : 0;
+  const dy = p.y < b.ymin ? b.ymin - p.y : p.y > b.ymax ? p.y - b.ymax : 0;
+  const dz = p.z < b.zmin ? b.zmin - p.z : p.z > b.zmax ? p.z - b.zmax : 0;
+  return Math.hypot(dx, dy, dz);
+}
+
+function pointToFacesDistPruned(
+  kernel: WitnessKernel,
+  faces: readonly BrepHandle[],
+  boxes: readonly (FaceAabb | null)[],
+  p: BrepVec3,
+): number | null {
   let best: number | null = null;
-  for (const f of faces) {
-    const d = pointToFaceDist(kernel, f, p);
+  for (let i = 0; i < faces.length; i++) {
+    if (best !== null && aabbLowerBoundDist(boxes[i] ?? null, p) >= best) continue;
+    const d = pointToFaceDist(kernel, faces[i]!, p);
     if (d === null) continue;
     if (best === null || d < best) best = d;
     if (best <= 1e-15) break;
@@ -773,10 +828,10 @@ function pairWitnessFaces(
   scale: number,
 ): { pairs: WitnessFacePair[]; unmatched: number; maxAreaRel: number; maxComDist: number } {
   const describe = (f: BrepHandle) => {
-    let type = '';
-    let area = Number.NaN;
+    let type: string;
+    let area: number;
     let com: BrepVec3 | null = null;
-    try { type = String(kernel.surfaceType(f)); } catch { /* keep empty */ }
+    try { type = String(kernel.surfaceType(f)); } catch { type = ''; }
     try { area = kernel.getSurfaceArea(f); } catch { area = Number.NaN; }
     try {
       const c = kernel.surfaceCenterOfMass(f);
@@ -891,7 +946,7 @@ function nurbsPayloadEqual(a: BrepNurbsSurfaceData, b: BrepNurbsSurfaceData, sca
  * 这类面的 bbox 可能由控制多边形给出（保守外扩），bbox 门不过时必须单独归因。
  */
 function isUntrimmedSensitiveFace(kernel: BrepEngineApi, face: BrepHandle): boolean {
-  let typ = '';
+  let typ: string;
   try { typ = String(kernel.surfaceType(face)); } catch { return false; }
   if (!isSensitiveSurfaceType(typ)) return false;
   const bs = nurbsPayloadOf(kernel, face);
@@ -974,8 +1029,11 @@ function evaluateStructuralWitnessOf(
     nurbsDataEqual: null,
   };
   const wk = kernel as WitnessKernel;
+  const wTrace = !!process.env.FAIJS_GATE_TRACE;
+  const wT0 = Date.now();
   const truthFaces = safeSubShapes(kernel, srcHandle, 'face');
   const candFaces = safeSubShapes(kernel, candHandle, 'face');
+  if (wTrace) console.error(`[gate-trace] witness faces=${truthFaces.length}/${candFaces.length} t=${Date.now() - wT0}`);
   w.faces.truth = truthFaces.length;
   w.faces.candidate = candFaces.length;
   let untrimmed = 0;
@@ -1007,6 +1065,7 @@ function evaluateStructuralWitnessOf(
     return w;
   }
   const pairing = pairWitnessFaces(kernel, truthFaces, candFaces, scale);
+  if (wTrace) console.error(`[gate-trace] witness pairing ms=${Date.now() - wT0} pairs=${pairing.pairs.length} unmatched=${pairing.unmatched}`);
   w.faces.unmatched = pairing.unmatched;
   w.faces.maxAreaRel = pairing.maxAreaRel;
   w.faces.maxComDist = pairing.maxComDist;
@@ -1016,6 +1075,7 @@ function evaluateStructuralWitnessOf(
   }
   const tv = safeSubShapes(kernel, srcHandle, 'vertex');
   const cv = safeSubShapes(kernel, candHandle, 'vertex');
+  if (wTrace) console.error(`[gate-trace] witness vertices tv=${tv.length} cv=${cv.length} t=${Date.now() - wT0}`);
   w.vertices.truth = tv.length;
   w.vertices.candidate = cv.length;
   if (tv.length > GATE_WITNESS_VERTEX_CAP || cv.length > GATE_WITNESS_VERTEX_CAP) {
@@ -1023,17 +1083,22 @@ function evaluateStructuralWitnessOf(
     return w;
   }
   const geomTol = GATE_WITNESS_SAMPLE_REL_TOL * scale;
+  // 顶点贴面：面 AABB 下界剪枝（结果与穷举逐面投影等价，见 pointToFacesDistPruned）。
+  const tBox0 = Date.now();
+  const truthBoxes = faceAabbsOf(kernel, truthFaces);
+  const candBoxes = faceAabbsOf(kernel, candFaces);
+  if (wTrace) console.error(`[gate-trace] witness aabb ms=${Date.now() - tBox0} truth=${truthBoxes.length} cand=${candBoxes.length}`);
   for (const v of tv) {
     let p: BrepVec3;
     try { p = kernel.vertexPosition(v); } catch { w.reason = 'vertex-position-unavailable'; return w; }
-    const d = pointToFacesDist(wk, candFaces, p);
+    const d = pointToFacesDistPruned(wk, candFaces, candBoxes, p);
     if (d === null) { w.reason = 'point-projection-unavailable'; return w; }
     if (d > w.vertices.maxTruthToCandidate) w.vertices.maxTruthToCandidate = d;
   }
   for (const v of cv) {
     let p: BrepVec3;
     try { p = kernel.vertexPosition(v); } catch { w.reason = 'vertex-position-unavailable'; return w; }
-    const d = pointToFacesDist(wk, truthFaces, p);
+    const d = pointToFacesDistPruned(wk, truthFaces, truthBoxes, p);
     if (d === null) { w.reason = 'point-projection-unavailable'; return w; }
     if (d > w.vertices.maxCandidateToTruth) w.vertices.maxCandidateToTruth = d;
   }
@@ -1044,6 +1109,7 @@ function evaluateStructuralWitnessOf(
     w.reason = 'vertices-off-surface';
     return w;
   }
+  if (wTrace) console.error(`[gate-trace] witness vertex-surface ms=${Date.now() - wT0} tv=${w.vertices.maxTruthToCandidate} cv=${w.vertices.maxCandidateToTruth}`);
   for (const pair of pairing.pairs) {
     const st = surfaceSampleMaxDist(kernel, pair.truth, pair.candidate, GATE_WITNESS_SAMPLE_GRID);
     if (st === null) { w.reason = 'surface-sample-unavailable'; return w; }
@@ -1059,6 +1125,7 @@ function evaluateStructuralWitnessOf(
     w.reason = 'surface-sample-distance-exceeds-tolerance';
     return w;
   }
+  if (wTrace) console.error(`[gate-trace] witness surface-sample ms=${Date.now() - wT0}`);
   let sawNurbs = false;
   let allNurbsEqual = true;
   for (const pair of pairing.pairs) {
@@ -1069,8 +1136,11 @@ function evaluateStructuralWitnessOf(
     if (!nurbsPayloadEqual(a, b, scale)) allNurbsEqual = false;
   }
   w.nurbsDataEqual = sawNurbs ? allNurbsEqual : null;
+  if (wTrace) console.error(`[gate-trace] witness nurbs ms=${Date.now() - wT0} sawNurbs=${sawNurbs}`);
   w.writerRoundtrip.source = writerRoundtripCheck(wk, srcHandle, scale);
+  if (wTrace) console.error(`[gate-trace] witness writer-source ms=${Date.now() - wT0} ok=${w.writerRoundtrip.source}`);
   w.writerRoundtrip.candidate = writerRoundtripCheck(wk, candHandle, scale);
+  if (wTrace) console.error(`[gate-trace] witness writer-candidate ms=${Date.now() - wT0} ok=${w.writerRoundtrip.candidate}`);
   if (!w.writerRoundtrip.source || !w.writerRoundtrip.candidate) {
     w.reason = 'writer-roundtrip-broken';
     return w;
@@ -1123,6 +1193,7 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
       crossKernelPolicy: policy,
     };
   }
+  const trM = !!process.env.FAIJS_GATE_TRACE;
   let truth: GateMeasurement;
   let candidate: GateMeasurement;
   try {
@@ -1131,6 +1202,7 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
   } catch (e) {
     return failCertificate(base, `measurement-failed:${String((e as Error)?.message ?? e)}`);
   }
+  const tMeas = Date.now();
   const channel = channelOf(truth, input.channel);
   const topologyEqual = COUNT_KEYS.every((k) => truth.counts[k] === candidate.counts[k]);
 
@@ -1138,6 +1210,7 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
   try {
     exactFastPath = kernel.isSame(srcHandle, candHandle);
   } catch { exactFastPath = false; }
+  if (trM) console.error(`[gate-trace] eval measure+isSame done ms=${Date.now() - tMeas} exactFast=${exactFastPath}`);
   if (!exactFastPath) {
     // 同一内核文本 BREP 恒等也可作为 exact 快路径（避免浮点测量噪声）。
     try {
@@ -1145,6 +1218,7 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
       const b = kernel.toBREP?.(candHandle);
       if (a && b && a === b) exactFastPath = true;
     } catch { /* 非 occt 或导出失败走数值比较 */ }
+    if (trM) console.error(`[gate-trace] eval toBREP compare done ms=${Date.now() - tMeas} exactFast=${exactFastPath}`);
   }
 
   let delta: EquivalenceDelta = {

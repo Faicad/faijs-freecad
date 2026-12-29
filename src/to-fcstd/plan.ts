@@ -169,6 +169,9 @@ function isFaceNMarker(v: unknown): v is FaceNMarker {
   return !!e && typeof e.base === 'string' && typeof e.face === 'number';
 }
 interface VertexNMarker { $vertexN: { base: string; vertex: number } }
+// vertexN 对偶：cad.vertexN 已由 faijs 提供（P0），但 to-fcstd 目前还没有
+// vertexN 标记的发射/解析分支；保留判定函数与类型，待 to-fcstd 支持子顶点引用时接线。
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function isVertexNMarker(v: unknown): v is VertexNMarker {
   if (!v || typeof v !== 'object' || !('$vertexN' in (v as object))) return false;
   const e = (v as VertexNMarker).$vertexN;

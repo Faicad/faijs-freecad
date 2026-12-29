@@ -2092,6 +2092,40 @@ describe('M4.7 patterns (LinearPattern / PolarPattern)', () => {
     }
   });
 
+  // P3-1 回归修复（qq/qiuwang，2026-12-29）：减性原件（PartDesign::Groove）的刀体
+  // 变量 `<name>_groove` 未登记（planPatternOriginals 返回
+  // `subtractive-tool-var-missing` gap）时，Mirrored 仍带保存态 Shape（Body 链累积
+  // 体）：须按 LinearPattern/PolarPattern 同口径冻结回 shape-asset（L3′，由同核门
+  // fail-closed 认证），不得让单对象的原件计划 gap 升级为产品级 gap（那会把整件
+  // converted 打成 false）；无保存态 Shape 时保持诚实 baked。
+  it('P3-1: Mirrored with an unresolvable subtractive original falls back to its frozen Shape asset', () => {
+    const groove = obj('PartDesign::Groove', 'Groove', []);
+    const mkMir = () => obj('PartDesign::Mirrored', 'Mirrored', [
+      prop('BaseFeature', { name: 'Link', attrs: { value: '' } }),
+      linkSubProp('MirrorPlane', 'Sketch002', ['V_Axis']),
+      prop('Originals', { name: 'LinkList', attrs: { count: '1' } }, [{ name: 'Link', attrs: { value: 'Groove' } }]),
+      prop('Shape', { name: 'Part', attrs: { file: 'PartShape9.brp' } }),
+    ]);
+    const sk = obj('Sketcher::SketchObject', 'Sketch002', []);
+    const mir = mkMir();
+    const v = translateObject(
+      mir, (dep) => (dep === 'Groove' ? 'Groove' : undefined), [sk, groove, mir],
+      new Set(['Mirrored']), undefined, undefined, undefined, undefined, undefined, undefined,
+      () => undefined, // lookupVar：Groove_groove 未登记
+    );
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.reason).toBe('shape-asset: mirrored-subtractive-tool-var-missing:Groove_groove fallback');
+      expect(v.calls.some((c) => c.op === 'cad.import_brep')).toBe(true);
+    }
+    const bare = mkMir();
+    const v2 = translateObject(
+      bare, (dep) => (dep === 'Groove' ? 'Groove' : undefined), [sk, groove, bare],
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, () => undefined,
+    );
+    expect(v2).toMatchObject({ kind: 'baked', reason: 'mirrored-subtractive-tool-var-missing:Groove_groove' });
+  });
+
   // FC 口径（FeatureMirrored.cpp `axisOfSketch`）：被引用轴**位于镜像面内**，
   // 法向是 sketch 内的另一条轴——H_Axis→getAxis(V_Axis)、V_Axis→getAxis(H_Axis)。
   // 033 实测确证：MirrorPlane=Sketch011 H_Axis（placement 恒等）时真值只与

@@ -178,7 +178,9 @@ const CASES: Case[] = [
     // unresolvable / chained-dressup / FeatureBase carriers), so the honest-gap
     // assertion is obsolete and the case is promoted to a full-run assertion.
     // 2026-12-28 (N4): the Draft Shape2DView 本身是文档层根 ⇒ 整链静态冻结，
-    // 不再发射任何 spline 段（见下）。
+    // 不再发射 Draft 本体的 spline 段（见下）。
+    // 2026-12-29 (P3-1): 同文档的非 Draft 平面线框 `path4` 由 wire tier 重建为
+    // `cad.sketchOnPlane(as:'wire')`，带真实 NURBS 数据的 18 个 spline 段。
     frozenDraftRoot: true,
   },
   {
@@ -212,9 +214,15 @@ describe.skipIf(!existsSync(CORPUS))('A2 parametric Draft edges (real FreeCAD do
         expect(src).not.toMatch(/pen\.polyline/);
         expect(src).not.toMatch(/cad\.draw\(/);
         if (c.frozenDraftRoot) {
-          // N4：文档根 Draft 冻结为源 BREP（保存态即精确曲线集合），spline 发射
-          // 不再出现；该夹具只保留「无采样折线 + 根冻结」的可判事实。
-          expect((src.match(/"kind":"spline"/g) ?? []).length).toBe(0);
+          // N4：文档根 Draft 冻结为源 BREP（保存态即精确曲线集合），Draft 本体的
+          // spline 发射不再出现——该夹具保留「无采样折线 + 根冻结」的可判事实。
+          // P3-1（2026-12-29）：同文档里非 Draft 的平面线框 `path4`（18 bspline
+          // 边）由 wire tier 以 `cad.sketchOnPlane(as:'wire')` 参数化重建（surface
+          // 通道同核证书），因此允许且仅允许这 18 个带真实 NURBS 数据的 spline 段。
+          expect((src.match(/"kind":"spline"/g) ?? []).length).toBe(18);
+          expect(src).toMatch(/"kind":"spline","degree":\d+,"poles":\[/);
+          expect(src).toMatch(/"knots":\[/);
+          expect(src).toMatch(/"multiplicities":\[/);
           expect(src).toContain('let Shape2DView = cad.import_brep({ asset: "PartShape39" })');
           return;
         }

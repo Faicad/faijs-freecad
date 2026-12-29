@@ -1141,7 +1141,9 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       rootOverrides.size > 0 ? rootOverrides : undefined,
       subtractiveToolRebuilds,
     );
+    const tGen0 = Date.now();
     gen = runGenerate();
+    if (process.env.FAIJS_GATE_TRACE) console.error(`[gate-trace] initial runGenerate ms=${Date.now() - tGen0} mainLen=${gen.code.length} modules=${gen.files.length}`);
 
     // P3 conversion-time gate (published faijs/occt-wasm runtime):
     // execute the generated product once, certify every shape-bearing solid
@@ -1157,6 +1159,10 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
     // an earlier pass are cleared whenever regeneration changes the product.
     {
       const GATE_MAX_PASSES = 16;
+      // solid 通道门目标的源 BREP 文本预算（字符≈字节）：超过则静态 fail-closed
+      // 冻结 L3′，不做 GProp 同核测量（依据见 gateSources 构建处注释；068 根
+      // Compound 1.73MB / 903 面实测单侧 measure 197s，1.08MB 的 Fusion 仅 ~6s）。
+      const GATE_SOLID_SOURCE_BUDGET_CHARS = 1_500_000;
       const gateAttempted = new Set<string>();
       // N4 lifted（2026-12-28）：文档根与复合成员不再无条件冻结为 L3′，而是与
       // 其它有保存态的形状对象一样进入同核等价门：几何/拓扑通过证书 → 保留参数化；
@@ -1221,6 +1227,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         // without a `.brp`, e.g. library2/085 Rustic hinge).
         const byName = new Map(gen.objects.map((o) => [o.name, o]));
         const rootVarMap = generatedRootVariableMap(gen.code);
+        let preFrozen = false;
         const gateSources: {
           name: string; variable: string; sourceBrepText: string;
           shapeFile: string; overrideOut: string;
@@ -1257,14 +1264,35 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           if (!genObj || genObj.calls?.some((c) => c.op === 'cad.import_brep')) continue;
           const text = memberText(unpacked.value, shapeFile);
           if (!text) continue;
-          gateSources.push({
+          // P3-1：平面 wire 是无实体根/复合成员，同核比较必须走 surface
+          // 通道（默认 solid 通道会因体积缺失把刚通过排练的 wire 冻结回 L3′）。
+          const channel = partFeatureRebuilds.get(name)?.tier === 'wire' ? 'surface' as const : undefined;
+          const src = {
             name, variable, sourceBrepText: text, shapeFile, overrideOut,
-            // P3-1：平面 wire 是无实体根/复合成员，同核比较必须走 surface
-            // 通道（默认 solid 通道会因体积缺失把刚通过排练的 wire 冻结回 L3′）。
-            channel: partFeatureRebuilds.get(name)?.tier === 'wire' ? 'surface' : undefined,
+            channel,
             crossKernelPolicy: crossKernelPolicyForReason(genObj.reason),
-          });
+          };
           gateAttempted.add(name);
+          // P3-1（library2/068，2026-12-29）：solid 通道的门内测量走 OCCT GProp
+          // （getVolume/getCenterOfMass/getSurfaceArea + 逐面 faceSignature），
+          // occt-wasm 实测 ≈120ms/面。068 的根 `Compound`（保存态 BREP 1.73MB、
+          // 903 面/22 solid）单侧 measure 197s，truth+candidate 396s 后仍判失败
+          // （candidate 908 面，拓扑多 5 面）→ 冻结→重生成再跑一整轮 ≈12 分钟，
+          // 必然撑爆转换预算。这里做**静态**（与超时无关、确定性）预算裁决：源
+          // BREP 文本超预算的 solid 通道目标直接 fail-closed 冻结 L3′，不进昂贵
+          // 的门测量；surface 通道（平面 wire/面重建）只做长度/面积测量，不受限。
+          if (channel === undefined && text.length > GATE_SOLID_SOURCE_BUDGET_CHARS) {
+            freezeRoot(src, `equivalence-gate:source-over-budget:bytes=${text.length}`);
+            preFrozen = true;
+            continue;
+          }
+          gateSources.push(src);
+        }
+        if (preFrozen) {
+          // 预算冻结改变了发射（该目标改为 L3′ import）：先重生成，再在下一轮
+          // 以新的产物做门测量（超预算目标已成 import，不再是门目标）。
+          gen = runGenerate();
+          continue;
         }
         if (gateSources.length === 0) break;
         if (pass >= GATE_MAX_PASSES) {
@@ -1276,6 +1304,8 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         }
         let runtimeError: string | undefined;
         let results: Awaited<ReturnType<typeof certifyGeneratedProduct>>['results'] = [];
+        const gateTrace = !!process.env.FAIJS_GATE_TRACE;
+        const tGatePass0 = Date.now();
         try {
           const gate = await certifyGeneratedProduct({
             mainSource: gen.code,
@@ -1292,6 +1322,9 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           results = gate.results;
         } catch (e) {
           runtimeError = `gate-threw:${String((e as Error)?.message ?? e).slice(0, 200)}`;
+        }
+        if (gateTrace) {
+          console.error(`[gate-trace] pass=${pass} sources=${gateSources.length} certifyMs=${Date.now() - tGatePass0} runtimeError=${runtimeError ?? ''}`);
         }
         let changed = false;
         if (runtimeError) {
@@ -1345,7 +1378,9 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           }
         }
         if (!changed) break;
+        const tGenRegen = Date.now();
         gen = runGenerate();
+        if (gateTrace) console.error(`[gate-trace] regen after pass=${pass} ms=${Date.now() - tGenRegen}`);
         // Certificates issued against the previous generated product are stale:
         // freezing one root changes downstream outputs, so every surviving
         // parametric object is re-certified on the regenerated product.

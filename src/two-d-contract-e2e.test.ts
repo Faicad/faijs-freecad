@@ -104,13 +104,16 @@ describe('2D/surface/empty 文档产物契约 (modelKind)', () => {
     expect(main).toContain('cad.import_brep({ asset: "PartShape" })');
     expect(main).toContain('cad.compound({ members: [Path006, Path, Path001, Path002, Path003, Path004, Path005] })');
     const mapping = JSON.parse(dec.decode(members.get('mapping.json'))) as {
-      objects: { name: string; disposition: string; parametricLevel?: string }[];
+      objects: { name: string; disposition: string; parametricLevel?: string; reason?: string }[];
       gateSummary?: { certified: number; fallback: number; unproven: number };
     };
     const l3 = mapping.objects.filter((o) => o.parametricLevel === 'L3-prime').length;
-    // N4 lifted 后部分根/复合成员由等价门认证为参数化，L3′ 由 20 降为 17；
-    // 其余未过证书者继续 fail-closed 回退，unproven 恒 0。
-    expect(l3).toBe(17);
+    // N4 lifted 后部分根/复合成员由等价门认证为参数化；P3-1（2026-12-29，平面
+    // wire tier）再把 14 个纯线框 Part::Feature 以 `cad.sketchOnPlane` 重建
+    // （`brep-rebuilt:wire`，surface 通道同核证书），L3′ 由 17 降为 3（仅剩
+    // 3 个非线框 shape-asset）；其余未过证书者继续 fail-closed 回退，unproven 恒 0。
+    expect(l3).toBe(3);
+    expect(mapping.objects.filter((o) => o.reason === 'brep-rebuilt:wire').length).toBe(14);
     expect(mapping.gateSummary?.unproven).toBe(0);
     expect(mapping.objects.find((o) => o.name === 'Projection_Object_cs')).toMatchObject({
       disposition: 'preserved-only',

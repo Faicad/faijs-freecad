@@ -126,6 +126,25 @@ describe('checkParametricPurity (P1 G1 gate)', () => {
     expect(violations.length).toBe(1);
     expect(violations[0]!.reason).toContain('beyond call plan');
   });
+
+  // 2026-12-29（P3-1 回归修复 qq/齿轮）：多 Body 文档的 `model/*.faijs` 模块会
+  // 逐字 re-emit 它消费的共享 import_brep 语句（带各自不同的 `// sN` 尾注释）。
+  // E1 兜底按语句去重后计数：同一条计划内 import 跨模块重复不得误报。
+  it('does not flag a planned import_brep statement re-emitted verbatim across modules', () => {
+    const violations = checkParametricPurity({
+      calls: [call('cad.import_brep', 'FrozenPart', { asset: 'PartShape' })],
+      memberNames: ['model/main.faijs', 'model/Body001.faijs', 'model/Body002.faijs'],
+      modelTexts: [
+        'let FrozenPart = cad.import_brep({ asset: "PartShape" }); // s0 FrozenPart\n',
+        'let FrozenPart = cad.import_brep({ asset: "PartShape" }); // s0 FrozenPart\nlet Body001_out = cad.box({}); // s1\n',
+        'let FrozenPart = cad.import_brep({ asset: "PartShape" }); // s1 FrozenPart\n',
+      ],
+      mapping: mappingOf(mappingEntry({ name: 'FrozenPart', reason: 'shape-asset' })),
+    });
+    // 未登记 L3′ 的 import 仍按对象记违规（collectL3PrimeViolations），但不得
+    // 因跨模块重复出现而再报产品级 `beyond call plan`。
+    expect(violations.every((v) => !v.reason.includes('beyond call plan'))).toBe(true);
+  });
 });
 
 describe('annotateParametricLevels (P1 ledger marking)', () => {

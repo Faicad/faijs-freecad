@@ -110,7 +110,7 @@ function readEdgeSamples(kernel: WireKernel, edge: number, curveKind: string): {
     points.push({ x: p.x, y: p.y, z: p.z });
   }
   if (curveKind === 'bezier' || curveKind === 'bspline') {
-    let nr: ReturnType<NonNullable<WireKernel['getNurbsCurveData']>> = null;
+    let nr: ReturnType<NonNullable<WireKernel['getNurbsCurveData']>>;
     try {
       nr = kernel.getNurbsCurveData?.(edge) ?? null;
     } catch {
@@ -152,7 +152,7 @@ export function analyzePlanarWireShape(kernel: WireKernel, handle: number): Wire
   // keeps one contour chain per wire; reject any loose edge not covered by a
   // wire (otherwise emission would silently drop geometry) and reject an
   // edge-only compound (same topology mismatch as a bare edge).
-  let wires: number[] = [];
+  let wires: number[];
   try {
     wires = kernel.getSubShapes(handle, 'wire');
   } catch {
@@ -164,7 +164,7 @@ export function analyzePlanarWireShape(kernel: WireKernel, handle: number): Wire
   const groups: number[][] = [];
   let coveredEdges = 0;
   for (const w of wires) {
-    let es: number[] = [];
+    let es: number[];
     try {
       es = kernel.getSubShapes(w, 'edge');
     } catch {

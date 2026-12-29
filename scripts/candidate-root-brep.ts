@@ -216,6 +216,27 @@ function staticRootKind(
   return isStaticGraphVar(variable, decls, assetsDir) ? 'compound' : null;
 }
 
+export function moduleImportVarsByName(sources: readonly string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const s of sources) {
+    for (const mm of s.matchAll(/^let\s+(\w+)\s*=\s*cad\.import_brep\(\{\s*asset:\s*"([^"]+)"\s*\}\);\s*\/\/\s*s\d+\s+([^\s]+)/gm)) {
+      if (!out.has(mm[3]!)) out.set(mm[3]!, mm[1]!);
+    }
+  }
+  return out;
+}
+
+/** Insert `<var>.keep();` right after each top-level declaration of `vars`. */
+export function injectRootKeeps(source: string, vars: ReadonlySet<string>): string {
+  const patched: string[] = [];
+  for (const line of source.split('\n')) {
+    patched.push(line);
+    const m = /^(?:let|const)\s+(\w+)\s*=/.exec(line);
+    if (m && vars.has(m[1]!)) patched.push(`${m[1]}.keep();`);
+  }
+  return patched.join('\n');
+}
+
 export async function exportCandidateRootBreps(
   projectRoot: string,
   entryAbs: string,
@@ -250,6 +271,12 @@ export async function exportCandidateRootBreps(
     return sources.some((s) => re.test(s));
   };
   const assetsDir = join(projectRoot, 'assets');
+  // P3-1: doc roots that live inside a Body module (e.g. a frozen subtractive
+  // tool referenced as root by doc-semantics, qq/尝试9 (1) SubtractivePipe003).
+  // Module-local `let v = cad.import_brep(...)` lines keep their `// sN Name`
+  // source-object comment, so a pass-through root can still be exported as the
+  // raw source member without being declared in the entry file.
+  const moduleVarBySource = moduleImportVarsByName(sources);
   const staticDecls = opts?.docRoots && opts.docRoots.length > 0
     ? parseStaticDecls(source)
     : new Map<string, StaticDecl>();
@@ -326,7 +353,14 @@ export async function exportCandidateRootBreps(
         runtimeVars.add(v);
       }
       if (hasPassRoot && runtimeVars.size > 0 && allResolved && hasTopLevelDeclarations(source, runtimeVars)) {
-        const pruned = pruneSourceToVars(source, runtimeVars);
+        // P3-1: runtime roots that are intermediates (e.g. a Pad/Pocket later
+        // consumed by a boolean / aggregate compound that pruning drops) are
+        // auto-disposed by the runtime once their last consumer is gone, so
+        // they would surface as missingRoots:no-brep. Pin every runtime root
+        // with `.keep()` before pruning (the non-pruned branch below does the
+        // same for all doc roots).
+        const pinned = injectRootKeeps(source, runtimeVars);
+        const pruned = pruneSourceToVars(pinned, runtimeVars);
         if (pruned !== null) { execSource = pruned; partialPruned = true; }
       }
       if (!partialPruned) {
@@ -336,15 +370,7 @@ export async function exportCandidateRootBreps(
           if (!v) continue;
           if (new RegExp(`^(?:let|const)\\s+${v}\\s*=`, 'm').test(source)) keepVars.add(v);
         }
-        if (keepVars.size > 0) {
-          const patched: string[] = [];
-          for (const line of source.split('\n')) {
-            patched.push(line);
-            const m = /^(?:let|const)\s+(\w+)\s*=/.exec(line);
-            if (m && keepVars.has(m[1]!)) patched.push(`${m[1]}.keep();`);
-          }
-          execSource = patched.join('\n');
-        }
+        if (keepVars.size > 0) execSource = injectRootKeeps(source, keepVars);
       }
     }
     const res = await runtime.execute(execSource, { entryKey, topology: 'off' } as never);
@@ -454,6 +480,24 @@ export async function exportCandidateRootBreps(
             emptyShape: true,
           });
           continue;
+        }
+        const mv = moduleVarBySource.get(name);
+        const mpt = mv ? opts?.passThrough?.get(name) : undefined;
+        if (mv && mpt && isBareImport(mv, mpt.asset)) {
+          const assetPath = join(assetsDir, `${mpt.asset}.brp`);
+          if (existsSync(assetPath)) {
+            const raw = readFileSync(assetPath);
+            const fileBase = `root-${name.replace(/[^A-Za-z0-9_.-]/g, '_')}`;
+            const file = `roots/${stem}/${fileBase}.brp`;
+            writeFileSync(join(outDir, file), raw);
+            roots.push({
+              name, variable: mv, file,
+              sha256: createHash('sha256').update(raw).digest('hex'),
+              byteExact: true,
+              sourceShapeMember: mpt.sourceMember,
+            });
+            continue;
+          }
         }
         missingRoots.push(`${name}:no-variable`); continue;
       }

@@ -5443,14 +5443,13 @@ export function translateObject(
       }
       const mirPlan = planPatternOriginals(obj, docObjects, inputVar, lookupVar);
       if ('gap' in mirPlan) {
-        if (mirPlan.gap === 'missing-source' && shapeCarriers?.has(obj.name)) {
-          return {
-            kind: 'translated',
-            calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
-            reason: 'shape-asset: mirrored-missing-source fallback',
-          };
-        }
-        return { kind: 'baked', reason: `mirrored-${mirPlan.gap}` };
+        // 2026-12-29（P3-1 回归修复，qq/qiuwang）：原件计划不可解析（如减性原件
+        // PartDesign::Groove 的刀体变量 `<name>_groove` 未登记 →
+        // subtractive-tool-var-missing）时，Mirrored 仍带有保存态 Shape（Body 链
+        // 累积体）：与 LinearPattern/PolarPattern 同口径冻结回 shape-asset（L3′，
+        // 同核门 fail-closed 认证），不得让不可解析的原件计划升级为产品级 gap
+        // （那会把整件 converted 打成 false）。无保存态 Shape 时仍诚实 baked。
+        return frozenShapeFallback(obj, shapeCarriers, `mirrored-${mirPlan.gap}`);
       }
       const mirBaseVar = patternBaseVar(obj, inputVar);
       if (!mirBaseVar) return { kind: 'baked', reason: 'mirrored-base-unresolvable' };

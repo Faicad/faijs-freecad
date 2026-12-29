@@ -116,8 +116,16 @@ export function checkParametricPurity(input: ParametricPurityInput): PurityViola
 
   // E1 backstop — the shipped sources must not reach for the freecad/ shadow
   // or contain an import_brep the call plan does not know about.
+  //
+  // 跨模块 re-emit 去重（2026-12-29，P3-1 回归修复 qq/齿轮）：多 Body 文档的
+  // 每个 `model/*.faijs` 模块都会在本地重新发射它消费的共享 producer 调用
+  // （codegen Interleave re-emit），同一条
+  // `let X = cad.import_brep({ asset: "..." });` 会在多个模块里逐字重复。E1 兜底
+  // 只关心「发射了计划之外的 import」，所以按语句文本（到 `;` 为止，不含各模块
+  // 各自的 `// sN` 尾注释、折叠空白）去重后再与计划条数比较；否则一个 3 模块
+  // 产品 17 条计划 import 会被数成 27 条而误判为 brep-dependency gap。
   const plannedImportBrep = input.calls.filter((c) => FROZEN_LOAD_OPS.has(c.op)).length;
-  let emittedImportBrep = 0;
+  const emittedImportStatements = new Set<string>();
   for (const text of input.modelTexts) {
     if (text.includes('freecad/')) {
       violations.push({
@@ -127,9 +135,15 @@ export function checkParametricPurity(input: ParametricPurityInput): PurityViola
       });
     }
     const re = /\bcad\.import_brep\s*\(/g;
-    while (re.exec(text) !== null) emittedImportBrep++;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      const stmtStart = Math.max(text.lastIndexOf('\n', m.index), text.lastIndexOf(';', m.index)) + 1;
+      const semi = text.indexOf(';', m.index);
+      const stmt = (semi >= 0 ? text.slice(stmtStart, semi) : text.slice(stmtStart)).replace(/\s+/g, ' ').trim();
+      emittedImportStatements.add(stmt);
+    }
   }
-  if (emittedImportBrep > plannedImportBrep) {
+  if (emittedImportStatements.size > plannedImportBrep) {
     violations.push({
       name: '*model*',
       type: '*product*',
