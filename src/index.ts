@@ -21,6 +21,26 @@ export { parseSketchObject, parseGeometryList, parseConstraintList, CONSTRAINT_N
 export type { ConstraintType, GeoId, GeoRef, PointPos, SketchCon, SketchGeom, ParsedSketch, SketchGeomMeta, ParsedSketchGeom, ParsedSketchWithMeta } from './sketch-parse.js';
 export { parseExpressionEngine } from './expressions.js';
 export type { ExpressionBinding } from './expressions.js';
+export {
+  parseStringHasherTable,
+  parseShapeMap,
+  parseShadowEvidence,
+  readFcstdElementMap,
+  collectElementMapRows,
+  classifyMappedName,
+  resolveStringId,
+} from './fcstd-element-map.js';
+export type {
+  ElementMapParseResult,
+  StringHasherTable,
+  StringHasherEntry,
+  ShapeMapFile,
+  ShapeMap,
+  ElementMapName,
+  ElementMapWitness,
+  ElementMapRow,
+  ShadowEvidence,
+} from './fcstd-element-map.js';
 // The `.fai` container layer is NOT re-exported here: it is faijs' own
 // container format, owned by core (`@faicad/faijs/io/fai-zip`). This package
 // only reads FCStd and converts it, so it depends on the container layer

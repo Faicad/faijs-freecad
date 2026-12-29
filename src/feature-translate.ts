@@ -1548,6 +1548,85 @@ function normalize3(v: [number, number, number]): [number, number, number] {
 }
 
 /**
+ * One entry of an `App::PropertyLinkSub` / `App::PropertyLinkSubList` with its
+ * optional TNaming `shadow` preserved. `shadow` is the persistent ElementMap
+ * evidence (`;#... .Face1`) that S0 reads offline; callers that only need the
+ * legacy `{ obj, subs }` view use `propLinkSub`.
+ */
+export interface LinkSubEntry {
+  obj: string;
+  sub?: string;
+  shadow?: string;
+  /** Serialized container that produced this entry. */
+  container: 'LinkSub' | 'LinkSubList';
+}
+
+function linkSubEntriesOf(el: FcstdProperty, container: 'LinkSub' | 'LinkSubList'): LinkSubEntry[] {
+  const target = el.attributes['value'] ?? el.attributes['obj'];
+  if (target && target.length > 0) {
+    const out: LinkSubEntry[] = [];
+    for (const child of el.children) {
+      const sub = child.attributes['value'] ?? child.attributes['sub'];
+      if (sub !== undefined || child.attributes['shadow'] !== undefined) {
+        out.push({
+          obj: target,
+          ...(sub !== undefined ? { sub } : {}),
+          ...(child.attributes['shadow'] !== undefined
+            ? { shadow: child.attributes['shadow'] }
+            : {}),
+          container,
+        });
+      }
+    }
+    return out;
+  }
+  const out: LinkSubEntry[] = [];
+  for (const link of el.children) {
+    if (link.tagName !== 'Link' && link.tagName !== 'LinkSub') continue;
+    const linkTarget = link.attributes['value'] ?? link.attributes['obj'];
+    if (!linkTarget || linkTarget.length === 0) continue;
+    // `<Link obj="X" sub="Y" shadow="..."/>` or nested `<Sub>` children.
+    const nested = link.children.filter((c) => c.tagName === 'Sub' || c.tagName === 'Link');
+    if (nested.length > 0 && link.attributes['sub'] === undefined) {
+      for (const c of nested) {
+        const sub = c.attributes['value'] ?? c.attributes['sub'];
+        if (sub !== undefined || c.attributes['shadow'] !== undefined) {
+          out.push({
+            obj: linkTarget,
+            ...(sub !== undefined ? { sub } : {}),
+            ...(c.attributes['shadow'] !== undefined ? { shadow: c.attributes['shadow'] } : {}),
+            container: 'LinkSubList',
+          });
+        }
+      }
+      continue;
+    }
+    const sub = link.attributes['sub'];
+    out.push({
+      obj: linkTarget,
+      ...(sub !== undefined ? { sub } : {}),
+      ...(link.attributes['shadow'] !== undefined ? { shadow: link.attributes['shadow'] } : {}),
+      container: 'LinkSubList',
+    });
+  }
+  return out;
+}
+
+/**
+ * Read all entries of an `App::PropertyLinkSub` / `App::PropertyLinkSubList`,
+ * keeping every link and its `shadow` attribute. S0 uses this read-only view to
+ * correlate `<Sub shadow>` values with `Shape.Map.txt` Evidence; it does not
+ * alter conversion behavior.
+ */
+export function propLinkSubEntries(obj: FcstdObject, name: string): LinkSubEntry[] | undefined {
+  const el = obj.properties.get(name)?.children[0];
+  if (!el) return undefined;
+  const container: 'LinkSub' | 'LinkSubList' = el.tagName === 'LinkSubList' ? 'LinkSubList' : 'LinkSub';
+  const entries = linkSubEntriesOf(el, container);
+  return entries.length > 0 ? entries : undefined;
+}
+
+/**
  * Read an `App::PropertyLinkSub` / `App::PropertyLinkSubList`: the target object
  * name plus its sub-element names. FreeCAD serializes a single link as
  * `<LinkSub value="Pad001" count="2"><Sub value="Edge17"/><Sub value="Edge18"/></LinkSub>`,
@@ -1555,24 +1634,18 @@ function normalize3(v: [number, number, number]): [number, number, number] {
  * `<LinkSubList count="1"><Link obj="Pad" sub="Face3"/></LinkSubList>`.
  */
 function propLinkSub(obj: FcstdObject, name: string): { obj: string; subs: string[] } | undefined {
-  const el = obj.properties.get(name)?.children[0];
-  if (!el) return undefined;
-  let target = el.attributes['value'] ?? el.attributes['obj'];
-  if (!target || target.length === 0) {
-    // LinkSubList wrapper: unwrap the first `<Link obj="X" sub="Y"/>` entry.
-    const first = el.children.find((c) => c.tagName === 'Link' || c.tagName === 'LinkSub');
-    if (!first) return undefined;
-    target = first.attributes['value'] ?? first.attributes['obj'];
-    const sub = first.attributes['sub'];
-    if (target && target.length > 0) return { obj: target, subs: sub ? [sub] : [] };
-    return undefined;
-  }
+  const entries = propLinkSubEntries(obj, name);
+  if (!entries || entries.length === 0) return undefined;
+  const first = entries[0]!;
+  // Preserve the historical LinkSubList behavior: only the first `<Link>`
+  // entry was returned; LinkSub keeps every `<Sub>` under its one target.
+  const relevant =
+    first.container === 'LinkSub' ? entries : entries.filter((e) => e.obj === first.obj).slice(0, 1);
   const subs: string[] = [];
-  for (const sub of el.children) {
-    const v = sub.attributes['value'] ?? sub.attributes['sub'];
-    if (v) subs.push(v);
+  for (const e of relevant) {
+    if (e.sub) subs.push(e.sub);
   }
-  return { obj: target, subs };
+  return { obj: first.obj, subs };
 }
 
 /**
