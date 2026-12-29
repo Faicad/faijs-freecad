@@ -1214,6 +1214,69 @@ const sw = cad.sweep(sec, sp)
     expect(v.problems).toEqual([]);
   }, 180000);
 
+  itf('sketchOnPlane as:wire 多 line 开放轮廓（2 条分离线 / 3 段）→ 全部几何写入 SketchObject，FreeCAD 重算通过', async () => {
+    const code = `const w = cad.sketchOnPlane({
+  contours: [
+    { closed: false, segments: [{ kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 }] },
+    { closed: false, segments: [
+      { kind: 'line', x1: 50, y1: 50, x2: 60, y2: 50 },
+      { kind: 'line', x1: 60, y1: 50, x2: 60, y2: 60 },
+    ] },
+  ],
+  plane: { name: 'XY' },
+  as: 'wire',
+})`;
+    const res = await convertFaijsToFcstd(code, { label: 'wire-multi-line' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject']);
+    // 两个 contour 的全部 3 条线都写进草图（不得只取第一条）
+    expect(res.documentXml.match(/Part::GeomLineSegment/g) ?? []).toHaveLength(3);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    requireRan(v);
+    expect(v.problems).toEqual([]);
+  }, 180000);
+
+  itf('sketchOnPlane as:wire 多 bspline 开放轮廓（2 条分离三次样条）→ 2× Part::GeomBSplineCurve，FreeCAD 重算通过', async () => {
+    const code = `const w = cad.sketchOnPlane({
+  contours: [
+    { closed: false, segments: [
+      { kind: 'spline', degree: 2, poles: [0, 0, 5, 10, 10, 0], knots: [0, 1], multiplicities: [3, 3], periodic: false, first: 0, last: 1, x1: 0, y1: 0, x2: 10, y2: 0 },
+    ] },
+    { closed: false, segments: [
+      { kind: 'spline', degree: 2, poles: [50, 50, 55, 60, 60, 50], knots: [0, 1], multiplicities: [3, 3], periodic: false, first: 0, last: 1, x1: 50, y1: 50, x2: 60, y2: 50 },
+    ] },
+  ],
+  plane: { name: 'XY' },
+  as: 'wire',
+})`;
+    const res = await convertFaijsToFcstd(code, { label: 'wire-multi-bspline' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => n.type)).toEqual(['Sketcher::SketchObject']);
+    expect(res.documentXml.match(/Part::GeomBSplineCurve/g) ?? []).toHaveLength(2);
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    requireRan(v);
+    expect(v.problems).toEqual([]);
+  }, 180000);
+
+  itf('contour spline 非全 1 rational / 裁剪超域 → 静态 gap（不静默降级）', async () => {
+    const rational = `const w = cad.sketchOnPlane({
+  contours: [{ closed: false, segments: [
+    { kind: 'spline', degree: 2, poles: [0, 0, 5, 10, 10, 0], knots: [0, 1], multiplicities: [3, 3], periodic: false, weights: [1, 0.8, 1], first: 0, last: 1, x1: 0, y1: 0, x2: 10, y2: 0 },
+  ] }],
+  plane: { name: 'XY' },
+  as: 'wire',
+})`;
+    let err: unknown;
+    try { await convertFaijsToFcstd(rational); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(FcGapError);
+    expect((err as FcGapError).gaps[0]?.reason).toBe('contour-spline-rational-unsupported');
+    const trimmed = rational.replace(', weights: [1, 0.8, 1]', '').replace('first: 0, last: 1', 'first: 0, last: 0.5');
+    let err2: unknown;
+    try { await convertFaijsToFcstd(trimmed); } catch (e) { err2 = e; }
+    expect(err2).toBeInstanceOf(FcGapError);
+    expect((err2 as FcGapError).gaps[0]?.reason).toBe('contour-spline-trim-unsupported');
+  }, 180000);
+
   itf('外观 setColor/setOpacity/setAppearance → GuiDocument.xml（ShapeColor/Transparency），FreeCAD 重算仍通过', async () => {
     const code = `const b = cad.box(20, 20, 10)
 const c = b.setColor('#ff0000')

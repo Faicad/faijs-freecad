@@ -25,7 +25,7 @@ import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { LeafParam } from './params.js';
 import type { Contour, SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 import { hasConstraintClosedLoop, openChainIsContinuous, orientSplinesAndConstraints } from './sketch-loop-topology.js';
-import { openWireContour } from './sketch-open-wire.js';
+import { openWireContours } from './sketch-open-wire.js';
 import { compensateFullEllipseAngles } from './sketch-ellipse-frame.js';
 import { type Placement, isIdentityPlacement, invertApplyPlacement, placementOf, placementOfProp, planeBasis, composePlacement, invertPlacement } from './placement.js';
 import { isNonModelingType } from './structural-types.js';
@@ -762,15 +762,16 @@ export function generateModel(
       // G1-open fallback（2026-12-21，fixtures/bench freecad-4f4363246f Sketch001 /
       // freecad-686f17ce17 Sketch001·003·009·011）：provablyOpen 但**书写顺序不是
       // 链序**（`openChainIsContinuous` 为假）的开口草图，几何上仍是一条连续导线
-      // （FreeCAD 实测 1 条 open wire）。把 canonical 图元按共享端点重排成一条
-      // 开口轮廓，走 Draft 分支同一发射口径（`cad.sketchOnPlane` + `as:'wire'`）。
-      // 图元坐标取 FCStd 落盘的求解后坐标（死几何，与 A5 `cad.profile` 回退同级：
-      // 开口链没有 closed-loop 的重解语义，且重排会打乱约束索引）。重排不出单条
-      // 开口轮廓（断续 / 多岛 / 闭合）⇒ 返回 undefined，保留原 gap。
+      // 或若干条互不相连的开口曲线（多岛/分离曲线，P1-9 2026-12-29）。把
+      // canonical 图元按共享端点重排成全部开口轮廓，走 Draft 分支同一发射口径
+      // （`cad.sketchOnPlane` + `as:'wire'`，多 contour → wire compound，单对象
+      // 仍是单变量）。图元坐标取 FCStd 落盘的求解后坐标（死几何，与 A5
+      // `cad.profile` 回退同级：开口链没有 closed-loop 的重解语义，且重排会打乱
+      // 约束索引）。任一图元无法精确表达或重排后闭合 ⇒ 返回 undefined，保留原 gap。
       if (inputs && provablyOpen && !closedProfileRefs.has(name) &&
         !openChainIsContinuous(inputs.geoms)) {
-        const openContour = openWireContour(inputs.geoms);
-        if (openContour) {
+        const openSet = openWireContours(inputs.geoms);
+        if (openSet) {
           openSketchNames.add(name);
           const v = emitVar(name);
           variables.set(name, v);
@@ -790,7 +791,7 @@ export function generateModel(
             // 照常参与——见 CadCall.profileOnly。
             profileOnly: true,
             params: {
-              contours: prepareContoursForEmission([{ segments: openContour.segments, closed: false }]),
+              contours: prepareContoursForEmission(openSet.contours),
               plane,
               as: 'wire',
             },
@@ -806,7 +807,9 @@ export function generateModel(
           if (plane) frameCarriers.add(name);
           results.push({
             name, type: obj.type, variable: v, calls: [wireCall], disposition: 'translated',
-            reason: `sketch-open-wire(${openContour.segments.length} segs)`,
+            reason: `sketch-open-wire(${openSet.contours.length} contours, ${
+              openSet.contours.reduce((n, c) => n + c.segments.length, 0)
+            } segs)`,
             sketch: verdict,
           });
           continue;

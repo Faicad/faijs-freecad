@@ -55,14 +55,18 @@ function geometryXml(g: import('@faicad/faijs/sketch').FcstdSketchGeom): string 
       break;
     case 'bspline': {
       type = 'Part::GeomBSplineCurve';
-      // knots 是展开的节点向量（重复次数展开）→ 按连续相同值合并成 Value/Mult
+      // knots 是展开的节点向量（重复次数展开）→ 按连续严格相等值合并成 Value/Mult。
+      // P1-9（2026-12-29）：KnotsCount 必须是**去重后的节点数**（与 FreeCAD
+      // BSplineCurve 的 KnotsCount 语义一致，等于实际写出的 <Knot> 个数）；
+      // 此前误写展开长度，FreeCAD 读取时按 KnotsCount 找 <Knot> 直到文档结尾，
+      // 整份 Document.xml 判 Invalid（End of document reached），草图 Shape 为空。
       const pairs: { v: number; m: number }[] = [];
       for (const k of g.knots) {
         const last = pairs[pairs.length - 1];
-        if (last && Math.abs(last.v - k) < 1e-12) last.m += 1;
+        if (last && last.v === k) last.m += 1;
         else pairs.push({ v: k, m: 1 });
       }
-      body = `<BSplineCurve PolesCount="${g.poles.length}" KnotsCount="${g.knots.length}" Degree="${g.degree}" IsPeriodic="${g.periodic ? 1 : 0}">`
+      body = `<BSplineCurve PolesCount="${g.poles.length}" KnotsCount="${pairs.length}" Degree="${g.degree}" IsPeriodic="${g.periodic ? 1 : 0}">`
         + g.poles.map((p) => `<Pole X="${num(p.x)}" Y="${num(p.y)}" Z="${num(0)}" Weight="${num((p as { weight?: number }).weight ?? 1)}"/>`).join('')
         + pairs.map((k) => `<Knot Value="${num(k.v)}" Mult="${k.m}"/>`).join('')
         + `</BSplineCurve>`;
