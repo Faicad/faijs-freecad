@@ -19,10 +19,90 @@ import { asPartName } from '@faicad/faijs/identity';
 import { createNodePorts } from '@faicad/faijs/node';
 import { brepOf } from '@faicad/faijs/shape';
 import type { BrepEngineApi, BrepHandle } from '@faicad/faijs/brep/engine/primitives';
+import type { BrepNurbsSurfaceData, BrepVec3 } from '@faicad/faijs/brep/engine/types';
 
-export const GATE_VERSION = 'equivalence-gate/1';
+export const GATE_VERSION = 'equivalence-gate/2';
 export const GATE_TOLERANCE = 1e-8;
 export const GATE_SCHEMA_VERSION = 1;
+/**
+ * P3（plans/2026-12-29-p1-5-surface-filling-blockers.md §5.3）:
+ * 跨内核敏感曲面的结构化几何恒等见证（structural-witness）参数。
+ * - NURBS 控制点/权值/节点载荷比较的归一化容差（诊断 + 快路径证据）；
+ * - 双向表面采样 / 顶点贴面的相对容差（与 FreeCAD v2 `geomIdentitySurf` 的
+ *   `1e-6 * scale` 同口径，不是放宽 judge，而是 freecad-free 的同核结构证据）；
+ * - 面配对（曲面类型 + GProp 面积 + 质心）的容差（与 v2 `_pair_faces` 同口径）；
+ * - bbox size/center 的相对容差（与 v2 geo_gates 的 1e-5 同口径）。
+ */
+export const GATE_WITNESS_REL_TOL = 1e-12;
+export const GATE_WITNESS_SAMPLE_REL_TOL = 1e-6;
+export const GATE_WITNESS_PAIR_AREA_REL_TOL = 1e-3;
+export const GATE_WITNESS_PAIR_COM_REL_TOL = 1e-4;
+export const GATE_WITNESS_BBOX_REL_TOL = 1e-5;
+export const GATE_WITNESS_SAMPLE_GRID = 8;
+export const GATE_WITNESS_VERTEX_CAP = 400;
+
+/**
+ * 跨内核敏感对象的判定策略：
+ * - `reject`（默认，归因前 fail-closed 保底）：测量前直接 FAIL 回退 L3′；
+ * - `structural-witness`：只对按 translator reason 白名单（见
+ *   {@link crossKernelPolicyForReason}）启用的对象生效，用结构化几何恒等证据
+ *   （一对一配对 + 顶点贴面 + 双向表面采样 + 写出可逆性 + bbox 门）替代聚合标量。
+ */
+export type CrossKernelPolicy = 'reject' | 'structural-witness';
+
+/**
+ * 启用 `structural-witness` 的唯一入口：按 translator reason 白名单，
+ * **禁止**按样本文件名或单样本特判。目前只有 P2 `Surface::Filling` 的
+ * `filling-fillSurface` 在册；归因成立前默认 `'reject'` 不变。
+ */
+export function crossKernelPolicyForReason(reason: string | undefined): CrossKernelPolicy {
+  if (typeof reason === 'string' && reason.startsWith('filling-fillSurface')) return 'structural-witness';
+  return 'reject';
+}
+
+/** structural-witness 判据的结构化见证（写入证书 `crossKernelWitness`）。 */
+export interface CrossKernelWitness {
+  policy: 'structural-witness';
+  ok: boolean;
+  /** 失败时的具体子判据（`witness` 前缀由 reason 统一加）。 */
+  reason: string;
+  /** 配对尺度 = 源 bbox 最大边长（与 v2 `scale` 同义）。 */
+  scale: number;
+  faces: {
+    truth: number;
+    candidate: number;
+    unmatched: number;
+    maxAreaRel: number;
+    maxComDist: number;
+  };
+  vertices: {
+    truth: number;
+    candidate: number;
+    maxTruthToCandidate: number;
+    maxCandidateToTruth: number;
+  };
+  surfaceSample: {
+    grid: number;
+    maxTruthToCandidate: number;
+    maxCandidateToTruth: number;
+  };
+  bbox: {
+    maxSizeRel: number;
+    maxCenterRel: number;
+    untrimmedSensitiveFaces: number;
+  };
+  writerRoundtrip: {
+    source: boolean;
+    candidate: boolean;
+  };
+  /**
+   * 成对敏感面的 NURBS 载荷（degree/poles/weights/knots/multiplicities）是否
+   * 逐项在 {@link GATE_WITNESS_REL_TOL} 内相等。`null` 表示数据不可读/非
+   * NURBS 面；`false` 本身不作为否决量（同一几何可有不同参数化/节点切分，
+   * 见 §1.3 接缝相位实证），否决由采样距离等几何证据裁决。
+   */
+  nurbsDataEqual: boolean | null;
+}
 /**
  * Face-signature scan cap (P3-1). `surfaceType`/`getSurfaceArea` per face is
  * more expensive than the aggregate invariants, so very large faces sets are
@@ -105,6 +185,10 @@ export interface EquivalenceCertificate {
   delta: EquivalenceDelta | null;
   topologyEqual: boolean;
   sensitive: { crossKernelSensitive: boolean; reasons: string[] };
+  /** P3：本次判定采用的跨内核策略（缺省 reject）。 */
+  crossKernelPolicy?: CrossKernelPolicy;
+  /** P3：`structural-witness` 策略下的结构化几何恒等见证。 */
+  crossKernelWitness?: CrossKernelWitness;
 }
 
 export interface CertifyEmissionInput {
@@ -118,6 +202,8 @@ export interface CertifyEmissionInput {
   channel?: GateChannel;
   /** 默认 true：检测到 B-spline/NURBS 等跨内核敏感曲面时直接拒绝参数化。 */
   rejectCrossKernelSensitive?: boolean;
+  /** P3：跨内核策略（默认 `'reject'`；按 translator reason 白名单启用见 {@link crossKernelPolicyForReason}）。 */
+  crossKernelPolicy?: CrossKernelPolicy;
   translatorVersion?: string;
   /** 可选宿主端口（例如测试/转换器注入 assets/events）。 */
   ports?: HostPorts;
@@ -330,6 +416,7 @@ export async function certifyEmission(input: CertifyEmissionInput): Promise<Equi
     tolerance,
     channel: input.channel,
     rejectCrossKernelSensitive: input.rejectCrossKernelSensitive,
+    crossKernelPolicy: input.crossKernelPolicy,
     translatorVersion: input.translatorVersion,
   });
 }
@@ -453,6 +540,8 @@ export interface GeneratedProductGateSource {
   variable: string;
   sourceBrepText: string;
   channel?: GateChannel;
+  /** P3：该目标的跨内核策略（缺省继承输入级策略，再缺省 `'reject'`）。 */
+  crossKernelPolicy?: CrossKernelPolicy;
 }
 
 export interface GeneratedProductGateResult {
@@ -466,6 +555,8 @@ export interface CertifyGeneratedProductInput extends ExecuteGeneratedProductInp
   sources: readonly GeneratedProductGateSource[];
   tolerance?: number;
   rejectCrossKernelSensitive?: boolean;
+  /** P3：输入级跨内核策略（逐目标 `crossKernelPolicy` 优先）。 */
+  crossKernelPolicy?: CrossKernelPolicy;
   translatorVersion?: string;
 }
 
@@ -561,6 +652,7 @@ export async function certifyGeneratedProduct(
         tolerance,
         channel: s.channel,
         rejectCrossKernelSensitive: input.rejectCrossKernelSensitive,
+        crossKernelPolicy: s.crossKernelPolicy ?? input.crossKernelPolicy,
         translatorVersion: input.translatorVersion,
       });
       results.push({ name: s.name, variable: s.variable, certificate });
@@ -579,12 +671,419 @@ interface HandlePairGateInput {
   tolerance: number;
   channel?: GateChannel;
   rejectCrossKernelSensitive?: boolean;
+  crossKernelPolicy?: CrossKernelPolicy;
   translatorVersion?: string;
+}
+
+type WitnessKernel = BrepEngineApi & {
+  projectPointOnFace?: (face: BrepHandle, point: BrepVec3) => BrepVec3;
+  fromBREP?: (data: string) => BrepHandle;
+};
+
+function isSensitiveSurfaceType(typ: string): boolean {
+  return /bspline|nurbs|bezier|interpolation|offset/i.test(typ);
+}
+
+function vecDist(a: BrepVec3, b: BrepVec3): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
+function safeSubShapes(kernel: BrepEngineApi, handle: BrepHandle, kind: 'face' | 'vertex'): BrepHandle[] {
+  try {
+    return kernel.getSubShapes(handle, kind);
+  } catch {
+    return [];
+  }
+}
+
+function pointToFaceDist(kernel: WitnessKernel, face: BrepHandle, p: BrepVec3): number | null {
+  const proj = kernel.projectPointOnFace;
+  if (typeof proj !== 'function') return null;
+  try {
+    const q = proj.call(kernel, face, p);
+    if (!q || !Number.isFinite(q.x) || !Number.isFinite(q.y) || !Number.isFinite(q.z)) return null;
+    return vecDist(p, q);
+  } catch {
+    return null;
+  }
+}
+
+/** 点到面集的最小距离（逐面投影）；所有面投影都不可用返回 null。 */
+function pointToFacesDist(kernel: WitnessKernel, faces: readonly BrepHandle[], p: BrepVec3): number | null {
+  let best: number | null = null;
+  for (const f of faces) {
+    const d = pointToFaceDist(kernel, f, p);
+    if (d === null) continue;
+    if (best === null || d < best) best = d;
+    if (best <= 1e-15) break;
+  }
+  return best;
+}
+
+/**
+ * `fromFace` 的参数域 (grid+1)^2 均匀采样（含边界），每点到 `toFace` 表面的距离取最坏值。
+ * 与 FreeCAD v2 `_surface_sample_dist` 同口径（独立于 GProp 积分的表面恒等证据）。
+ */
+function surfaceSampleMaxDist(
+  kernel: BrepEngineApi,
+  fromFace: BrepHandle,
+  toFace: BrepHandle,
+  grid: number,
+): number | null {
+  const wk = kernel as WitnessKernel;
+  let b: { uMin: number; uMax: number; vMin: number; vMax: number };
+  try {
+    b = kernel.uvBounds(fromFace);
+  } catch {
+    return null;
+  }
+  let worst = 0;
+  let sampled = 0;
+  for (let i = 0; i <= grid; i++) {
+    for (let j = 0; j <= grid; j++) {
+      const u = b.uMin + ((b.uMax - b.uMin) * i) / grid;
+      const v = b.vMin + ((b.vMax - b.vMin) * j) / grid;
+      let p: BrepVec3;
+      try {
+        p = kernel.pointOnSurface(fromFace, u, v);
+      } catch {
+        continue;
+      }
+      const d = pointToFaceDist(wk, toFace, p);
+      if (d === null) return null;
+      sampled++;
+      if (d > worst) worst = d;
+    }
+  }
+  return sampled > 0 ? worst : null;
+}
+
+interface WitnessFacePair {
+  truth: BrepHandle;
+  candidate: BrepHandle;
+  areaRel: number;
+  comDist: number;
+}
+
+/** 一对一贪心面配对：同曲面类型 + GProp 面积相对差 ≤ tol + 质心距离 ≤ tol*scale。 */
+function pairWitnessFaces(
+  kernel: BrepEngineApi,
+  truthFaces: readonly BrepHandle[],
+  candFaces: readonly BrepHandle[],
+  scale: number,
+): { pairs: WitnessFacePair[]; unmatched: number; maxAreaRel: number; maxComDist: number } {
+  const describe = (f: BrepHandle) => {
+    let type = '';
+    let area = Number.NaN;
+    let com: BrepVec3 | null = null;
+    try { type = String(kernel.surfaceType(f)); } catch { /* keep empty */ }
+    try { area = kernel.getSurfaceArea(f); } catch { area = Number.NaN; }
+    try {
+      const c = kernel.surfaceCenterOfMass(f);
+      if (Number.isFinite(c.x) && Number.isFinite(c.y) && Number.isFinite(c.z)) com = c;
+    } catch { com = null; }
+    return { f, type, area, com, used: false };
+  };
+  const cand = candFaces.map(describe);
+  const pairs: WitnessFacePair[] = [];
+  let unmatched = 0;
+  let maxAreaRel = 0;
+  let maxComDist = 0;
+  for (const tf of truthFaces) {
+    const t = describe(tf);
+    let best = -1;
+    let bestScore = Number.POSITIVE_INFINITY;
+    let bestAr = 0;
+    let bestCd = 0;
+    if (t.type && t.com && Number.isFinite(t.area)) {
+      for (let i = 0; i < cand.length; i++) {
+        const c = cand[i]!;
+        if (c.used || c.type !== t.type || !c.com || !Number.isFinite(c.area)) continue;
+        const ar = Math.abs(c.area - t.area) / Math.max(Math.abs(t.area), 1e-12);
+        const cd = vecDist(c.com, t.com);
+        if (ar <= GATE_WITNESS_PAIR_AREA_REL_TOL && cd <= GATE_WITNESS_PAIR_COM_REL_TOL * scale) {
+          const score = ar + cd / scale;
+          if (score < bestScore) {
+            bestScore = score;
+            best = i;
+            bestAr = ar;
+            bestCd = cd;
+          }
+        }
+      }
+    }
+    if (best < 0) {
+      unmatched++;
+      continue;
+    }
+    cand[best]!.used = true;
+    pairs.push({ truth: tf, candidate: cand[best]!.f, areaRel: bestAr, comDist: bestCd });
+    maxAreaRel = Math.max(maxAreaRel, bestAr);
+    maxComDist = Math.max(maxComDist, bestCd);
+  }
+  return { pairs, unmatched, maxAreaRel, maxComDist };
+}
+
+function nurbsPayloadOf(kernel: BrepEngineApi, face: BrepHandle): BrepNurbsSurfaceData | null {
+  if (typeof kernel.surfaceData !== 'function') return null;
+  let sd: unknown;
+  try {
+    sd = kernel.surfaceData(face);
+  } catch {
+    return null;
+  }
+  const bs = (sd as { bspline?: BrepNurbsSurfaceData } | undefined)?.bspline;
+  if (!bs || !Number.isFinite(bs.degreeU) || !Number.isFinite(bs.degreeV)) return null;
+  if (!Array.isArray(bs.knotsU) || !Array.isArray(bs.knotsV) || !Array.isArray(bs.poles)) return null;
+  return bs;
+}
+
+function arrEqualRel(a: readonly number[], b: readonly number[], scale: number): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!;
+    const y = b[i]!;
+    if (Math.abs(x - y) > GATE_WITNESS_REL_TOL * Math.max(Math.abs(x), Math.abs(y), scale)) return false;
+  }
+  return true;
+}
+
+function nurbsPayloadEqual(a: BrepNurbsSurfaceData, b: BrepNurbsSurfaceData, scale: number): boolean {
+  if (a.degreeU !== b.degreeU || a.degreeV !== b.degreeV) return false;
+  if (a.periodicU !== b.periodicU || a.periodicV !== b.periodicV) return false;
+  if (!arrEqualRel(a.knotsU, b.knotsU, 1) || !arrEqualRel(a.knotsV, b.knotsV, 1)) return false;
+  if (!arrEqualRel(a.multiplicitiesU, b.multiplicitiesU, 1)) return false;
+  if (!arrEqualRel(a.multiplicitiesV, b.multiplicitiesV, 1)) return false;
+  if (a.poles.length !== b.poles.length) return false;
+  for (let i = 0; i < a.poles.length; i++) {
+    const pa = a.poles[i]!;
+    const pb = b.poles[i]!;
+    if (!Array.isArray(pa) || !Array.isArray(pb) || pa.length !== pb.length) return false;
+    for (let j = 0; j < pa.length; j++) {
+      const x = pa[j]!;
+      const y = pb[j]!;
+      if (Math.abs(x.x - y.x) > GATE_WITNESS_REL_TOL * Math.max(Math.abs(x.x), Math.abs(y.x), scale)) return false;
+      if (Math.abs(x.y - y.y) > GATE_WITNESS_REL_TOL * Math.max(Math.abs(x.y), Math.abs(y.y), scale)) return false;
+      if (Math.abs(x.z - y.z) > GATE_WITNESS_REL_TOL * Math.max(Math.abs(x.z), Math.abs(y.z), scale)) return false;
+    }
+  }
+  const wa = a.weights;
+  const wb = b.weights;
+  if ((wa === undefined) !== (wb === undefined)) return false;
+  if (wa && wb) {
+    if (wa.length !== wb.length) return false;
+    for (let i = 0; i < wa.length; i++) {
+      const ra = wa[i]!;
+      const rb = wb[i]!;
+      if (!Array.isArray(ra) || !Array.isArray(rb) || ra.length !== rb.length) return false;
+      for (let j = 0; j < ra.length; j++) {
+        const x = ra[j]!;
+        const y = rb[j]!;
+        if (Math.abs(x - y) > GATE_WITNESS_REL_TOL * Math.max(Math.abs(x), Math.abs(y), 1)) return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * 未裁剪敏感面：uvBounds 覆盖 knots 首尾自然参数域（pcurve 裁剪信息不存在/等同整面）。
+ * 这类面的 bbox 可能由控制多边形给出（保守外扩），bbox 门不过时必须单独归因。
+ */
+function isUntrimmedSensitiveFace(kernel: BrepEngineApi, face: BrepHandle): boolean {
+  let typ = '';
+  try { typ = String(kernel.surfaceType(face)); } catch { return false; }
+  if (!isSensitiveSurfaceType(typ)) return false;
+  const bs = nurbsPayloadOf(kernel, face);
+  if (!bs || bs.knotsU.length === 0 || bs.knotsV.length === 0) return false;
+  let uv: { uMin: number; uMax: number; vMin: number; vMax: number };
+  try { uv = kernel.uvBounds(face); } catch { return false; }
+  const u0 = bs.knotsU[0]!;
+  const u1 = bs.knotsU[bs.knotsU.length - 1]!;
+  const v0 = bs.knotsV[0]!;
+  const v1 = bs.knotsV[bs.knotsV.length - 1]!;
+  const uTol = 1e-9 * Math.max(1, Math.abs(u1 - u0));
+  const vTol = 1e-9 * Math.max(1, Math.abs(v1 - v0));
+  const uFull = uv.uMin <= u0 + uTol && uv.uMax >= u1 - uTol;
+  const vFull = uv.vMin <= v0 + vTol && uv.vMax >= v1 - vTol;
+  return uFull && vFull;
+}
+
+/** 写出可逆性（writer witness）：toBREP→fromBREP 后拓扑计数/面类型/表面采样仍一致。 */
+function writerRoundtripCheck(kernel: WitnessKernel, handle: BrepHandle, scale: number): boolean {
+  if (typeof kernel.toBREP !== 'function' || typeof kernel.fromBREP !== 'function') return false;
+  let text: string | undefined;
+  try { text = kernel.toBREP(handle); } catch { return false; }
+  if (typeof text !== 'string' || text.length === 0) return false;
+  let re: BrepHandle | undefined;
+  try { re = kernel.fromBREP(text); } catch { return false; }
+  if (re === undefined) return false;
+  try {
+    const ca = countsOf(kernel, handle);
+    const cb = countsOf(kernel, re);
+    if (!COUNT_KEYS.every((k) => ca[k] === cb[k])) return false;
+    const fa = safeSubShapes(kernel, handle, 'face');
+    const fb = safeSubShapes(kernel, re, 'face');
+    if (fa.length === 0 || fa.length !== fb.length) return false;
+    const pairing = pairWitnessFaces(kernel, fa, fb, scale);
+    if (pairing.unmatched > 0 || pairing.pairs.length !== fa.length) return false;
+    const tol = GATE_WITNESS_SAMPLE_REL_TOL * scale;
+    for (const pair of pairing.pairs) {
+      const d1 = surfaceSampleMaxDist(kernel, pair.truth, pair.candidate, 4);
+      const d2 = surfaceSampleMaxDist(kernel, pair.candidate, pair.truth, 4);
+      if (d1 === null || d2 === null || d1 > tol || d2 > tol) return false;
+    }
+    return true;
+  } finally {
+    try { kernel.release(re); } catch { /* 忽略释放失败 */ }
+  }
+}
+
+/**
+ * P3 结构化几何恒等见证：取代「GProp 聚合标量 1e-8 + 一刀切拒绝敏感曲面」。
+ * 判据顺序：bbox 门（未裁剪敏感面单独归因）→ 面计数/一对一配对 → 顶点贴面 →
+ * 成对双向表面采样 → 写出可逆性。全部通过才 `ok:true`；NURBS 载荷比较只作
+ * 诊断/快证据记录（同一几何可有不同参数化，见 §1.3 接缝相位实证）。
+ */
+function evaluateStructuralWitnessOf(
+  kernel: BrepEngineApi,
+  srcHandle: BrepHandle,
+  candHandle: BrepHandle,
+  truth: GateMeasurement,
+  candidate: GateMeasurement,
+  delta: EquivalenceDelta,
+): CrossKernelWitness {
+  const tSize = truth.bbox
+    ? [truth.bbox[3] - truth.bbox[0], truth.bbox[4] - truth.bbox[1], truth.bbox[5] - truth.bbox[2]]
+    : null;
+  const scale = tSize ? Math.max(tSize[0]!, tSize[1]!, tSize[2]!, 1e-9) : 1;
+  const w: CrossKernelWitness = {
+    policy: 'structural-witness',
+    ok: false,
+    reason: '',
+    scale,
+    faces: { truth: 0, candidate: 0, unmatched: 0, maxAreaRel: 0, maxComDist: 0 },
+    vertices: { truth: 0, candidate: 0, maxTruthToCandidate: 0, maxCandidateToTruth: 0 },
+    surfaceSample: { grid: GATE_WITNESS_SAMPLE_GRID, maxTruthToCandidate: 0, maxCandidateToTruth: 0 },
+    bbox: {
+      maxSizeRel: delta.size ? Math.max(...delta.size) : Number.POSITIVE_INFINITY,
+      maxCenterRel: delta.center ? Math.max(...delta.center) : Number.POSITIVE_INFINITY,
+      untrimmedSensitiveFaces: 0,
+    },
+    writerRoundtrip: { source: false, candidate: false },
+    nurbsDataEqual: null,
+  };
+  const wk = kernel as WitnessKernel;
+  const truthFaces = safeSubShapes(kernel, srcHandle, 'face');
+  const candFaces = safeSubShapes(kernel, candHandle, 'face');
+  w.faces.truth = truthFaces.length;
+  w.faces.candidate = candFaces.length;
+  let untrimmed = 0;
+  for (const f of [...truthFaces, ...candFaces]) {
+    if (isUntrimmedSensitiveFace(kernel, f)) untrimmed++;
+  }
+  w.bbox.untrimmedSensitiveFaces = untrimmed;
+  if (!truth.bbox || !candidate.bbox || !delta.size || !delta.center) {
+    w.reason = 'bbox-unavailable';
+    return w;
+  }
+  if (
+    w.bbox.maxSizeRel > GATE_WITNESS_BBOX_REL_TOL
+    || w.bbox.maxCenterRel > GATE_WITNESS_BBOX_REL_TOL
+  ) {
+    w.reason = untrimmed > 0 ? 'untrimmed-face-bbox-risk' : 'bbox-delta-exceeds-tolerance';
+    return w;
+  }
+  if (truth.counts.solids !== candidate.counts.solids) {
+    w.reason = 'solid-count-mismatch';
+    return w;
+  }
+  if (truthFaces.length === 0) {
+    w.reason = 'no-faces';
+    return w;
+  }
+  if (truthFaces.length !== candFaces.length) {
+    w.reason = 'face-count-mismatch';
+    return w;
+  }
+  const pairing = pairWitnessFaces(kernel, truthFaces, candFaces, scale);
+  w.faces.unmatched = pairing.unmatched;
+  w.faces.maxAreaRel = pairing.maxAreaRel;
+  w.faces.maxComDist = pairing.maxComDist;
+  if (pairing.unmatched > 0 || pairing.pairs.length !== truthFaces.length) {
+    w.reason = 'faces-unpaired';
+    return w;
+  }
+  const tv = safeSubShapes(kernel, srcHandle, 'vertex');
+  const cv = safeSubShapes(kernel, candHandle, 'vertex');
+  w.vertices.truth = tv.length;
+  w.vertices.candidate = cv.length;
+  if (tv.length > GATE_WITNESS_VERTEX_CAP || cv.length > GATE_WITNESS_VERTEX_CAP) {
+    w.reason = 'vertex-cap-exceeded';
+    return w;
+  }
+  const geomTol = GATE_WITNESS_SAMPLE_REL_TOL * scale;
+  for (const v of tv) {
+    let p: BrepVec3;
+    try { p = kernel.vertexPosition(v); } catch { w.reason = 'vertex-position-unavailable'; return w; }
+    const d = pointToFacesDist(wk, candFaces, p);
+    if (d === null) { w.reason = 'point-projection-unavailable'; return w; }
+    if (d > w.vertices.maxTruthToCandidate) w.vertices.maxTruthToCandidate = d;
+  }
+  for (const v of cv) {
+    let p: BrepVec3;
+    try { p = kernel.vertexPosition(v); } catch { w.reason = 'vertex-position-unavailable'; return w; }
+    const d = pointToFacesDist(wk, truthFaces, p);
+    if (d === null) { w.reason = 'point-projection-unavailable'; return w; }
+    if (d > w.vertices.maxCandidateToTruth) w.vertices.maxCandidateToTruth = d;
+  }
+  if (
+    w.vertices.maxTruthToCandidate > geomTol
+    || w.vertices.maxCandidateToTruth > geomTol
+  ) {
+    w.reason = 'vertices-off-surface';
+    return w;
+  }
+  for (const pair of pairing.pairs) {
+    const st = surfaceSampleMaxDist(kernel, pair.truth, pair.candidate, GATE_WITNESS_SAMPLE_GRID);
+    if (st === null) { w.reason = 'surface-sample-unavailable'; return w; }
+    if (st > w.surfaceSample.maxTruthToCandidate) w.surfaceSample.maxTruthToCandidate = st;
+    const sc = surfaceSampleMaxDist(kernel, pair.candidate, pair.truth, GATE_WITNESS_SAMPLE_GRID);
+    if (sc === null) { w.reason = 'surface-sample-unavailable'; return w; }
+    if (sc > w.surfaceSample.maxCandidateToTruth) w.surfaceSample.maxCandidateToTruth = sc;
+  }
+  if (
+    w.surfaceSample.maxTruthToCandidate > geomTol
+    || w.surfaceSample.maxCandidateToTruth > geomTol
+  ) {
+    w.reason = 'surface-sample-distance-exceeds-tolerance';
+    return w;
+  }
+  let sawNurbs = false;
+  let allNurbsEqual = true;
+  for (const pair of pairing.pairs) {
+    const a = nurbsPayloadOf(kernel, pair.truth);
+    const b = nurbsPayloadOf(kernel, pair.candidate);
+    if (!a || !b) continue;
+    sawNurbs = true;
+    if (!nurbsPayloadEqual(a, b, scale)) allNurbsEqual = false;
+  }
+  w.nurbsDataEqual = sawNurbs ? allNurbsEqual : null;
+  w.writerRoundtrip.source = writerRoundtripCheck(wk, srcHandle, scale);
+  w.writerRoundtrip.candidate = writerRoundtripCheck(wk, candHandle, scale);
+  if (!w.writerRoundtrip.source || !w.writerRoundtrip.candidate) {
+    w.reason = 'writer-roundtrip-broken';
+    return w;
+  }
+  w.ok = true;
+  w.reason = '';
+  return w;
 }
 
 /** Core same-kernel comparison of two BREP handles (source vs candidate). */
 export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCertificate {
   const { kernel, srcHandle, candHandle, tolerance } = input;
+  const policy: CrossKernelPolicy = input.crossKernelPolicy ?? 'reject';
   const base = {
     sourceBrepSha256: input.sourceBrepSha256,
     channel: input.channel ?? 'solid' as GateChannel,
@@ -601,7 +1100,11 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
     crossKernelSensitive: sensitive.crossKernelSensitive || sensitiveSrc.crossKernelSensitive,
     reasons: [...new Set([...sensitive.reasons, ...sensitiveSrc.reasons])].sort(),
   };
-  if (input.rejectCrossKernelSensitive !== false && mergedSensitive.crossKernelSensitive) {
+  if (
+    policy !== 'structural-witness'
+    && input.rejectCrossKernelSensitive !== false
+    && mergedSensitive.crossKernelSensitive
+  ) {
     return {
       schemaVersion: GATE_SCHEMA_VERSION,
       gateVersion: GATE_VERSION,
@@ -617,6 +1120,7 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
       delta: null,
       topologyEqual: false,
       sensitive: mergedSensitive,
+      crossKernelPolicy: policy,
     };
   }
   let truth: GateMeasurement;
@@ -706,11 +1210,20 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
     exactFastPath,
     sourceFingerprint: fingerprint(truth),
     candidateFingerprint: fingerprint(candidate),
+    crossKernelPolicy: policy,
   };
 
   let pass: boolean;
   let reason = '';
-  if (channel === 'empty') {
+  let witness: CrossKernelWitness | undefined;
+  const witnessMode = policy === 'structural-witness' && mergedSensitive.crossKernelSensitive;
+  if (witnessMode) {
+    // P3：跨内核敏感对象走结构化几何恒等见证；exactFastPath 不得绕过
+    // （判据只看见证结果，不看 isSame / BREP 文本相等）。
+    witness = evaluateStructuralWitnessOf(kernel, srcHandle, candHandle, truth, candidate, delta);
+    pass = witness.ok;
+    if (!pass) reason = `cross-kernel-witness:${witness.reason}`;
+  } else if (channel === 'empty') {
     const bothEmpty = COUNT_KEYS.every((k) => truth.counts[k] === 0 && candidate.counts[k] === 0);
     pass = bothEmpty;
     reason = bothEmpty ? '' : 'empty-channel-count-mismatch';
@@ -753,7 +1266,7 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
       && delta.center !== null && Math.max(...delta.center) <= tolerance;
     if (!pass) reason = `${channel}-delta-exceeds-tolerance:${JSON.stringify({ tolerance, topologyEqual, ...delta })}`;
   }
-  if (exactFastPath && !mergedSensitive.crossKernelSensitive) {
+  if (!witnessMode && exactFastPath && !mergedSensitive.crossKernelSensitive) {
     pass = true;
     reason = '';
   }
@@ -763,6 +1276,7 @@ export function evaluateHandlePair(input: HandlePairGateInput): EquivalenceCerti
     ...baseOut,
     ok: pass,
     verdict: pass ? 'PASS' : 'FAIL',
+    ...(witness ? { crossKernelWitness: witness } : {}),
     ...(pass ? {} : { reason }),
   };
 }

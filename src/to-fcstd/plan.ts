@@ -55,7 +55,7 @@ const MODELING_CALLEES = new Set([
   'wireFromEdges', 'wire', 'faceFromWire', 'makeSolid', 'reverseSurfaceU', 'outerWire', 'faceOnSurface', 'nonPlanarFace', 'liftCurve2d',
   'locate', 'offset', 'heal', 'simplify', 'fixShape', 'healSolid', 'fixSelfIntersection', 'autoHeal',
   'complexExtrude', 'twistExtrude', 'roof', 'boss', 'thread', 'convexHull', 'makeBaseBox', 'ellipsoid',
-  'import_step', 'fromMesh',
+  'import_step', 'fromMesh', 'fillSurface',
 ]);
 
 /**
@@ -76,7 +76,7 @@ const REGISTERED_COMPUTED_CALLEES = new Set([
   'sketch', 'sketchOnFace', 'sketchOnSurface', 'halfSpace', 'fai_extrude', 'text', 'removeHolesFromFace',
   'rotate', 'locate', 'offset', 'heal', 'simplify', 'fixShape', 'healSolid', 'fixSelfIntersection',
   'complexExtrude', 'twistExtrude', 'roof', 'boss', 'thread', 'convexHull', 'makeBaseBox', 'ellipsoid',
-  'sweep', 'loft',
+  'sweep', 'loft', 'fillSurface',
   'fromMesh',
 ]);
 

@@ -1,0 +1,186 @@
+import { describe, it, expect } from 'vitest';
+import { createRuntime } from '@faicad/faijs/cad-runtime/runtime';
+import type { HostPorts } from '@faicad/faijs/cad-runtime/ports';
+import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
+import { asPartName } from '@faicad/faijs/identity';
+import {
+  evaluateHandlePair,
+  crossKernelPolicyForReason,
+  GATE_VERSION,
+  GATE_TOLERANCE,
+  GATE_WITNESS_REL_TOL,
+  GATE_WITNESS_SAMPLE_REL_TOL,
+} from './equivalence-gate';
+import type { BrepEngineApi, BrepHandle } from '@faicad/faijs/brep/engine/primitives';
+
+/** 3x3 二次 B-spline 曲面（完整参数域、未裁剪）的构造源码。 */
+function nurbsSrc(centerZ: number, centerX = 0): string {
+  return `let part0 = cad.nurbsSurface({
+    degreeU: 2, degreeV: 2,
+    poles: [
+      [[-5, -5, 0], [0, -5, 0], [5, -5, 0]],
+      [[-5, 0, 0], [${centerX}, 0, ${centerZ}], [5, 0, 0]],
+      [[-5, 5, 0], [0, 5, 0], [5, 5, 0]],
+    ],
+    knotsU: [0, 1], knotsV: [0, 1],
+    multiplicitiesU: [3, 3], multiplicitiesV: [3, 3],
+  });`;
+}
+
+interface HandleInfo {
+  kernel: BrepEngineApi;
+  handle: BrepHandle;
+  text: string;
+}
+
+async function handleOf(source: string, varName = 'part0'): Promise<HandleInfo> {
+  await initOcctWasm();
+  const rt = createRuntime({ events: { emit: () => {} } } as HostPorts);
+  const res = await rt.execute(source);
+  expect(res.failedAt).toBeUndefined();
+  const entry = res.brepSolids?.get(asPartName(varName));
+  expect(entry).toBeTruthy();
+  const toBrep = entry!.kernel.toBREP;
+  expect(toBrep).toBeTruthy();
+  return {
+    kernel: entry!.kernel as unknown as BrepEngineApi,
+    handle: entry!.solid as unknown as BrepHandle,
+    text: toBrep!(entry!.solid)!,
+  };
+}
+
+/** 以 Proxy 包装真实内核，只覆写指定方法（其余绑定到原内核）。 */
+function wrapKernel(kernel: BrepEngineApi, overrides: Record<string, unknown>): BrepEngineApi {
+  return new Proxy(kernel, {
+    get(target, prop, receiver) {
+      if (typeof prop === 'string' && prop in overrides) return overrides[prop];
+      const v = Reflect.get(target, prop, receiver);
+      return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+    },
+  }) as unknown as BrepEngineApi;
+}
+
+function runPair(
+  src: HandleInfo,
+  cand: HandleInfo,
+  kernel: BrepEngineApi = src.kernel,
+  extra: { crossKernelPolicy?: 'reject' | 'structural-witness' } = {},
+) {
+  return evaluateHandlePair({
+    kernel,
+    srcHandle: src.handle,
+    candHandle: cand.handle,
+    sourceBrepSha256: 'x',
+    tolerance: GATE_TOLERANCE,
+    channel: 'surface',
+    ...extra,
+  });
+}
+
+describe('P3 structural-witness gate', () => {
+  const WITNESS = { crossKernelPolicy: 'structural-witness' as const };
+
+  it('gate version bumped to /2 and witness policy allowlist is by translator reason only', () => {
+    expect(GATE_VERSION).toBe('equivalence-gate/2');
+    expect(GATE_WITNESS_REL_TOL).toBe(1e-12);
+    expect(GATE_WITNESS_SAMPLE_REL_TOL).toBe(1e-6);
+    expect(crossKernelPolicyForReason('filling-fillSurface')).toBe('structural-witness');
+    expect(crossKernelPolicyForReason('filling-fillSurface (sheet)')).toBe('structural-witness');
+    expect(crossKernelPolicyForReason('shape-asset: fallback')).toBe('reject');
+    expect(crossKernelPolicyForReason(undefined)).toBe('reject');
+    expect(crossKernelPolicyForReason('rebuilt: filling-fillSurface')).toBe('reject');
+  });
+
+  it('default reject policy is unchanged: identical bspline surfaces fail before measuring', async () => {
+    const a = await handleOf(nurbsSrc(0));
+    const cert = runPair(a, a);
+    expect(cert.ok).toBe(false);
+    expect(cert.verdict).toBe('FAIL');
+    expect(cert.reason).toMatch(/^cross-kernel-sensitive:.*bspline/);
+    expect(cert.crossKernelPolicy).toBe('reject');
+    expect(cert.truth).toBeNull();
+    expect(cert.crossKernelWitness).toBeUndefined();
+  });
+
+  it('structural-witness: identical bspline surfaces PASS with geometric identity witness', async () => {
+    const a = await handleOf(nurbsSrc(0));
+    const b = await handleOf(nurbsSrc(0));
+    const cert = runPair(a, b, a.kernel, WITNESS);
+    expect(cert.ok).toBe(true);
+    expect(cert.verdict).toBe('PASS');
+    expect(cert.crossKernelPolicy).toBe('structural-witness');
+    expect(cert.sensitive.crossKernelSensitive).toBe(true);
+    const w = cert.crossKernelWitness!;
+    expect(w.ok).toBe(true);
+    expect(w.reason).toBe('');
+    expect(w.faces.truth).toBe(1);
+    expect(w.faces.unmatched).toBe(0);
+    expect(w.surfaceSample.maxTruthToCandidate).toBeLessThanOrEqual(GATE_WITNESS_SAMPLE_REL_TOL * w.scale);
+    expect(w.surfaceSample.maxCandidateToTruth).toBeLessThanOrEqual(GATE_WITNESS_SAMPLE_REL_TOL * w.scale);
+    expect(w.vertices.maxTruthToCandidate).toBeLessThanOrEqual(GATE_WITNESS_SAMPLE_REL_TOL * w.scale);
+    expect(w.writerRoundtrip).toEqual({ source: true, candidate: true });
+    expect(w.nurbsDataEqual).toBe(true);
+  });
+
+  it('structural-witness FAILs a perturbed control point (geometry differs)', async () => {
+    const a = await handleOf(nurbsSrc(0));
+    const b = await handleOf(nurbsSrc(1));
+    const cert = runPair(a, b, a.kernel, WITNESS);
+    expect(cert.ok).toBe(false);
+    expect(cert.reason).toMatch(/^cross-kernel-witness:/);
+    expect(cert.crossKernelWitness!.ok).toBe(false);
+    // 完整参数域（未裁剪）敏感面的 bbox 差单独归因
+    expect(cert.reason).toBe('cross-kernel-witness:untrimmed-face-bbox-risk');
+    expect(cert.crossKernelWitness!.nurbsDataEqual).toBeNull();
+
+    // 仅内极点横移：平面方片几何点集不变、仅参数化不同（§1.3 同几何不同参数化）
+    // → 结构化见证 PASS，同时记录 nurbsDataEqual=false（载荷比较不是必要判据）。
+    const c = await handleOf(nurbsSrc(0, 1));
+    const cert2 = runPair(a, c, a.kernel, WITNESS);
+    expect(cert2.ok).toBe(true);
+    expect(cert2.crossKernelWitness!.ok).toBe(true);
+    expect(cert2.crossKernelWitness!.nurbsDataEqual).toBe(false);
+  });
+
+  it('structural-witness FAILs topology mismatch (face count differs)', async () => {
+    const a = await handleOf(nurbsSrc(0));
+    const b = await handleOf(`let s = cad.nurbsSurface({
+      degreeU: 2, degreeV: 2,
+      poles: [
+        [[-5, -5, 0], [0, -5, 0], [5, -5, 0]],
+        [[-5, 0, 0], [0, 0, 0], [5, 0, 0]],
+        [[-5, 5, 0], [0, 5, 0], [5, 5, 0]],
+      ],
+      knotsU: [0, 1], knotsV: [0, 1],
+      multiplicitiesU: [3, 3], multiplicitiesV: [3, 3],
+    }); let part0 = cad.compound([s, s]);`);
+    const cert = runPair(a, b, a.kernel, WITNESS);
+    expect(cert.ok).toBe(false);
+    expect(cert.crossKernelWitness!.faces.candidate).toBe(2);
+    expect(cert.reason).toBe('cross-kernel-witness:face-count-mismatch');
+  });
+
+  it('exactFastPath cannot bypass: isSame=true + identical BREP text still judged by witness', async () => {
+    const a = await handleOf(nurbsSrc(0));
+    const b = await handleOf(nurbsSrc(1));
+    // 覆写 isSame 恒真；toBREP 返回同一文本使 exactFastPath 也为真
+    const k = wrapKernel(a.kernel, {
+      isSame: () => true,
+      toBREP: () => a.text,
+    });
+    const cert = runPair(a, b, k, WITNESS);
+    expect(cert.exactFastPath).toBe(true);
+    expect(cert.ok).toBe(false);
+    expect(cert.reason).toMatch(/^cross-kernel-witness:/);
+  });
+
+  it('writer roundtrip witness FAILs when toBREP/fromBREP is not reversible', async () => {
+    const a = await handleOf(nurbsSrc(0));
+    const box = await handleOf('let part0 = cad.box(2, 2, 2);');
+    const k = wrapKernel(a.kernel, { toBREP: () => box.text });
+    const cert = runPair(a, a, k, WITNESS);
+    expect(cert.ok).toBe(false);
+    expect(cert.reason).toBe('cross-kernel-witness:writer-roundtrip-broken');
+    expect(cert.crossKernelWitness!.writerRoundtrip).toEqual({ source: false, candidate: false });
+  });
+});

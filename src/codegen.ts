@@ -3967,6 +3967,14 @@ function containsJsExpr(v: unknown): boolean {
  */
 function renderCadCall(c: CadCall): string {
   const params = c.params ?? {};
+  if (c.op === 'cad.fillSurface') {
+    // P2：fillSurface 的原生签名是 (boundary, options?)，不是 (inputs…, params 对象)：
+    // `inputs` 只承载消费关系（noPositionalArgs），这里按位置渲染 boundary/options。
+    const { boundary, options } = params;
+    const args: string[] = [renderValue(boundary)];
+    if (options !== undefined) args.push(renderValue(options));
+    return `cad.fillSurface(${args.join(', ')})`;
+  }
   if (c.op === 'cad.subtract' && params.clearance !== undefined) {
     const [base, tool] = c.inputs;
     if (base !== undefined && tool !== undefined) {

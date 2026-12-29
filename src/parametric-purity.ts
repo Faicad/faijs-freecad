@@ -52,7 +52,7 @@ export const BREPPENDENCY_FAMILY = 'brep-dependency';
 const FROZEN_LOAD_OPS: ReadonlySet<string> = new Set(['cad.import_brep']);
 
 /** L2 解析重建 / 几何固化 op —— 合法过渡，账本必须标 `rebuilt`。 */
-const REBUILT_OPS: ReadonlySet<string> = new Set(['cad.profile', 'cad.sketchOnPlane']);
+const REBUILT_OPS: ReadonlySet<string> = new Set(['cad.profile', 'cad.sketchOnPlane', 'cad.fillSurface']);
 
 /** 纯度门禁输入：全部为转换期静态事实。 */
 export interface ParametricPurityInput {

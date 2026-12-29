@@ -810,6 +810,8 @@ const WHITELIST = new Set([
   // referenced shape. Sub-element binders stay on their frozen shape asset
   // (faijs has no static sub-edge/face extractor).
   'PartDesign::FeatureBase',
+  // P2（2026-12-29）：Surface::Filling → cad.fillSurface（边界直接导入态选边）。
+  'Surface::Filling',
 ]);
 
 /**
@@ -852,7 +854,11 @@ export const LINK_INPUT_PROPS = [
  * list: their `<Link value="...">` entries sit one level deeper, so reading
  * them as a single link silently yielded nothing.
  */
-export const LINK_LIST_INPUT_PROPS = ['Shapes', 'Links', 'Sections', 'Originals'] as const;
+export const LINK_LIST_INPUT_PROPS = [
+  'Shapes', 'Links', 'Sections', 'Originals',
+  // P2：Surface::Filling 的边界/自由边/点引用（LinkSubList）必须排在目标对象之后翻译
+  'BoundaryEdges', 'UnboundEdges', 'Points',
+] as const;
 
 /**
  * True when the object type is on the M4.1 translation whitelist.
@@ -6072,9 +6078,150 @@ export function translateObject(
         }],
       };
     }
+    case 'Surface::Filling': {
+      // P2（plans/2026-12-29-p1-5-surface-filling-blockers.md §4）：Surface::Filling →
+      // cad.fillSurface。所选边/支撑面必须是「直接导入变量」的保存态句柄（与 P1
+      // 同一静态编号可证明性口径，cad.edgeN/faceN 序号 = 目标 .brp 枚举序）。
+      // 未映射的 SubShape 型属性（Unbound*/Points/InitialFace/Free*）按 reason 回退，
+      // 绝不静默丢弃，也不运行期试错。
+      const fail = (reason: string) => frozenShapeFallback(obj, shapeCarriers, `filling-${reason}`);
+      const boundaryEdges = propLinkSubListEntries(obj, 'BoundaryEdges');
+      if (!boundaryEdges || boundaryEdges.length === 0) return fail('unsupported-link-sub');
+      for (const unsupported of ['UnboundEdges', 'UnboundFaces', 'Points', 'FreeFaces', 'FreeOrder', 'UnboundOrder'] as const) {
+        const p = obj.properties.get(unsupported);
+        if (!p) continue;
+        const kind = unsupported === 'UnboundEdges' || unsupported === 'Points' || unsupported === 'FreeFaces'
+          ? (propLinkSubListEntries(obj, unsupported)?.length ?? 1)
+          : unsupported === 'UnboundFaces'
+            ? (propStringListEntries(obj, unsupported)?.some((s) => s.length > 0) ? 1 : 0)
+            : (propIntegerListEntries(obj, unsupported)?.length ?? 1);
+        if (kind > 0) return fail(`unsupported-property:${unsupported}`);
+      }
+      const initialFaceEl = obj.properties.get('InitialFace')?.children[0];
+      if (initialFaceEl && ((initialFaceEl.attributes['value'] ?? '').length > 0 || initialFaceEl.children.length > 0)) {
+        return fail('unsupported-property:InitialFace');
+      }
+      const boundaryFaces = propStringListEntries(obj, 'BoundaryFaces');
+      const boundaryOrder = propIntegerListEntries(obj, 'BoundaryOrder');
+      if (!boundaryFaces || !boundaryOrder) return fail('unsupported-property:BoundaryFaces');
+      if (boundaryFaces.length !== boundaryEdges.length || boundaryOrder.length !== boundaryEdges.length) {
+        return fail('unsupported-property:BoundaryFaces');
+      }
+      // FreeCAD 默认求解参数（FeatureFilling.cpp）逐项映射到 fillSurface options；非法值回退。
+      const numericSpec: [string, string, number, boolean][] = [
+        ['Degree', 'degree', 3, true],
+        ['PointsOnCurve', 'pointsOnCurve', 15, true],
+        ['Iterations', 'iterations', 2, true],
+        ['Tolerance2d', 'tolerance2d', 1e-5, false],
+        ['Tolerance3d', 'tolerance3d', 1e-4, false],
+        ['TolAngular', 'toleranceAngular', 0.01, false],
+        ['TolCurvature', 'toleranceCurvature', 0.1, false],
+        ['MaximumDegree', 'maxDegree', 8, true],
+        ['MaximumSegments', 'maxSegments', 9, true],
+      ];
+      const options: Record<string, number | boolean> = {};
+      for (const [fcName, faKey, def, integer] of numericSpec) {
+        const raw = propNum(obj, fcName) ?? def;
+        if (!Number.isFinite(raw) || !(raw > 0) || (integer && !Number.isInteger(raw))) {
+          return fail(`unsupported-property:${fcName}`);
+        }
+        options[faKey] = raw;
+      }
+      options.anisotropy = propBool(obj, 'Anisotropy');
+      const boundary: JsExpr[] = [];
+      const consumed: string[] = [];
+      for (let i = 0; i < boundaryEdges.length; i++) {
+        const e = boundaryEdges[i]!;
+        const edgeMatch = /^Edge([1-9][0-9]*)$/.exec(e.sub);
+        if (!edgeMatch) return fail('unsupported-link-sub');
+        const order = boundaryOrder[i]!;
+        if (order !== 0 && order !== 1 && order !== 2) return fail(`unsupported-boundary-order:${order}`);
+        const targetVar = inputVar(e.obj);
+        if (!targetVar) return fail(`missing-target:${e.obj}`);
+        if (isDirectImportVar?.(targetVar) !== true) return fail(`target-ordinal-unproven:${e.obj}`);
+        if (!consumed.includes(targetVar)) consumed.push(targetVar);
+        const nEdge = Number(edgeMatch[1]);
+        const faceStr = boundaryFaces[i] ?? '';
+        if (faceStr === '') {
+          if (order !== 0) return fail(`unsupported-boundary-order:${order}`);
+          boundary.push(jsExpr(`cad.edgeN(${targetVar}, ${nEdge})`));
+          continue;
+        }
+        const faceMatch = /^Face([1-9][0-9]*)$/.exec(faceStr);
+        if (!faceMatch) return fail('unsupported-link-sub');
+        // fillSurface 契约：supportFace 与 G0 互斥（有支撑面只接受 G1/G2）。
+        if (order === 0) return fail('unsupported-boundary-order:0-with-support-face');
+        const cont = order === 1 ? 'G1' : 'G2';
+        const nFace = Number(faceMatch[1]);
+        boundary.push(jsExpr(
+          `{ edge: cad.edgeN(${targetVar}, ${nEdge}), supportFace: cad.faceN(${targetVar}, ${nFace}), continuity: '${cont}' }`,
+        ));
+      }
+      return {
+        kind: 'translated',
+        calls: [{
+          out, op: 'cad.fillSurface', source: obj.name,
+          // inputs 仅承载消费关系（DCE/根过滤），不渲染为位置实参：
+          // codegen.renderCadCall 对 cad.fillSurface 按 `(boundary, options)` 渲染。
+          inputs: consumed, noPositionalArgs: true,
+          params: { boundary, options },
+        }],
+        reason: 'filling-fillSurface',
+      };
+    }
     default:
       return { kind: 'baked', reason: `type-not-implemented: ${obj.type}` };
   }
+}
+
+/** App::PropertyLinkSubList → `{obj,sub}[]`（`<Link obj sub/>` 项）；形态不符返回 undefined。 */
+function propLinkSubListEntries(obj: FcstdObject, name: string): { obj: string; sub: string }[] | undefined {
+  const prop = obj.properties.get(name);
+  if (!prop) return [];
+  const list = prop.children[0];
+  if (!list) return [];
+  if (list.tagName !== 'LinkSubList') return undefined;
+  const out: { obj: string; sub: string }[] = [];
+  for (const c of list.children) {
+    if (c.tagName !== 'Link' && c.tagName !== 'LinkSub') return undefined;
+    const target = c.attributes['obj'] ?? c.attributes['value'];
+    if (!target) return undefined;
+    out.push({ obj: target, sub: c.attributes['sub'] ?? '' });
+  }
+  return out;
+}
+
+/** App::PropertyStringList → string[]；形态不符返回 undefined。 */
+function propStringListEntries(obj: FcstdObject, name: string): string[] | undefined {
+  const prop = obj.properties.get(name);
+  if (!prop) return [];
+  const list = prop.children[0];
+  if (!list) return [];
+  if (list.tagName !== 'StringList') return undefined;
+  const out: string[] = [];
+  for (const c of list.children) {
+    if (c.tagName !== 'String') return undefined;
+    out.push(c.attributes['value'] ?? '');
+  }
+  return out;
+}
+
+/** App::PropertyIntegerList → number[]；形态不符/非整数返回 undefined。 */
+function propIntegerListEntries(obj: FcstdObject, name: string): number[] | undefined {
+  const prop = obj.properties.get(name);
+  if (!prop) return [];
+  const list = prop.children[0];
+  if (!list) return [];
+  if (list.tagName !== 'IntegerList') return undefined;
+  const out: number[] = [];
+  for (const c of list.children) {
+    if (c.tagName !== 'I' && c.tagName !== 'Integer') return undefined;
+    const raw = c.attributes['v'] ?? c.attributes['value'];
+    const n = Number(raw);
+    if (raw === undefined || !Number.isInteger(n)) return undefined;
+    out.push(n);
+  }
+  return out;
 }
 
 function propLinkList(obj: FcstdObject, name: string): string[] {

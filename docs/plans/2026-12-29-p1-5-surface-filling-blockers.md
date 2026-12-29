@@ -132,7 +132,7 @@ export function vertexN(shape: Shape, n: number): Shape
 2. **目标可引用性**：目标对象必须已在本对象之前生成为 faijs 变量（变量名走现有 `codegen` 命名）；缺失/循环引用 → 回退 `<feature>-missing-target`。
 3. **编号可证明性（硬前置，静态判定）**：
    - **允许**：目标对象的发射结果是 `cad.import_brep` 直接导入**与该目标保存态完全相同的 `.brp` 资产字节**（L3′），且 Placement 处理不改变子形状枚举序。注意带非恒等 Placement 的目标，codegen 会发 `cad.place(import_brep(...))`，而 `cad.place` 走 `kernel.transform`（`BRepBuilderAPI_Transform`）；**不得默认信任「Placement 不改变枚举顺序」**，须做下一条的统一几何签名比对。
-     - **实施口径（2026-12-29，P1 已落地）**：当前只接受**未被 `cad.place` 包装**的直接导入变量——即 `codegen.ts` 的 `isDirectImportVar(v)` 为真：`v` 是某对象 `cad.import_brep` 单语句结果变量（`results` 中该变量的最后一条 `disposition===
+     - **实施口径（2026-12-29，P1 已落地）**：当前只接受**未被 `cad.place` 包装**的直接导入变量——即 `codegen.ts` 的 `isDirectImportVar(v)` 为真：`v` 是某对象 `cad.import_brep` 单语句结果变量（`results` 中该变量的最后一条 `disposition==='translated'` 且仅一条 `cad.import_brep` call），或属 `frozenCallOverrides`；`cad.place(import_brep(...))` 的结果变量不被视为直接导入，落回 `<feature>-target-ordinal-unproven`。带非恒等 Placement 目标的「几何签名序列比对」尚未实现，留待扩展。
    - **需证明后允许**：目标走 L1/L2 参数化。转换期比较「候选目标 `getSubShapes` 子形状几何签名序列」与「源目标 `.brp` 子形状几何签名序列」：数量一致、逐序号（曲线/曲面类型 + 端点/中心 + 长度/面积 + orientation）在 `GATE_TOLERANCE` 内一致才允许引用。
    - **禁止**：其他参数化布尔/特征链或未生成变量 → 回退 `<feature>-target-ordinal-unproven`。
 4. **生成表达式**：`cad.edgeN(vTarget, N)` / `cad.faceN(vTarget, N)` / `cad.vertexN(vTarget, N)`；不在生成脚本里做 `try/catch`、运行期查表或 Selection 转换。
@@ -189,7 +189,7 @@ let Chamfer = cad.chamfer(vBase, { edges: [cad.edgeN(vBase, 3)], type: 'equal', 
 
 ### 4.1 前提与总体规则
 
-- 依赖 P0（`edgeN/faceN/vertexN` + §2.3）；不依赖 P1。**但按现行 gate 策略，P2 现在无法产出任何转换样本**：`equivalence-gate.ts` 的 `rejectCrossKernelSensitive` 默认 `true`，源 Filling 保存态面 97/97 是 `bspline` → `sensitivityOf()` 在测量前即 FAIL（`cross-kernel-sensitive:surface:bspline`），P2 发射会被转换期等价门 100% 打回 L3′。故 P2 的「可过门」前置实为 §5.3 的 `structural-witness` 判据 + 按 reason `filling-fillSurface` 启用；P2 应与 P3 判据升级同批落地（原文「不依赖 P3」不成立，已据实修正）。
+- 依赖 P0（`edgeN/faceN/vertexN` + §2.3）；不依赖 P1。**按现行 gate 策略，P2 现在无法产出任何转换样本**：`equivalence-gate.ts` 的 `rejectCrossKernelSensitive` 默认 `true`，源 Filling 保存态面 97/97 是 `bspline` → `sensitivityOf()` 在测量前即 FAIL（`cross-kernel-sensitive:surface:bspline`），P2 发射会被转换期等价门 100% 打回 L3′。故 P2 的「可过门」前置实为 §5.3 的 `structural-witness` 判据 + 按 reason `filling-fillSurface` 启用；**已随 P3 判据升级同批落地（见 §8.3/§8.4）**。
 - `cad.fillSurface` 是**重新求解**的自由曲面，结果不与保存态逐位相同；因此每个候选必须经 §2.3.5 排练门 + FreeCAD v2 复核。同核 gate 与 v2 任一 FAIL 即静态回退 L3′，不得降低门槛。
 - 账本：`parametricLevel: 'rebuilt'`、reason `filling-fillSurface`（**不计入 L1 覆盖率**）；回退记 `shape-asset` 及具体 reason。
 
@@ -206,7 +206,7 @@ let Chamfer = cad.chamfer(vBase, { edges: [cad.edgeN(vBase, 3)], type: 'equal', 
 | `FreeFaces` / `FreeOrder` | 同 `Boundary*` 形态 | 语料为 0，但仍须显式检查非空即回退 `filling-unsupported-property:<name>` |
 | 数值属性 | `Degree=3`、`PointsOnCurve=15`、`Iterations=2`、`Tolerance2d=1e-5`、`Tolerance3d=1e-4`、`TolAngular=0.01`、`TolCurvature=0.1`、`MaximumDegree=8`、`MaximumSegments=9`、`Anisotropy=false` | 语料全部为默认且与 `cad.fillSurface(options)` 默认一致；`TolAngular=0.01` **已是弧度**，无需度数换算。非默认值须逐项核对单位后映射，否则回退 `filling-unsupported-property:<name>` |
 
-连续性校验须与 `fillSurface` 契约一致：`supportFace` 与 `continuity:'G0'` 互斥，`continuity:'G1'/'G2'` 必须有 `supportFace`。
+连续性校验须与 `fillSurface` 契约一致：`supportFace` 与 `continuity:'G0'` 互斥，`continuity:'G1'/'G2'` 必须有 `supportFace`。**实施口径（2026-12-29）**：`BoundaryFaces[i]` 非空而 `BoundaryOrder[i]=0`（语料 4 边）→ 回退 reason `filling-unsupported-boundary-order:0-with-support-face`；`BoundaryFaces[i]` 为空而 order≠0 → 回退 `filling-unsupported-boundary-order:<v>`。数值属性实现为**全部 10 项显式写入 options**（非法/非正/非整数回退 `filling-unsupported-property:<Name>`），不依赖缺省值。另有三项实施必备（文档原稿未列）：(a) `WHITELIST` 须加入 `Surface::Filling`，否则 `!isWhitelisted()` 的 `shape-asset` 分支先于 switch 拦截；(b) `LINK_LIST_INPUT_PROPS` 须加入 `BoundaryEdges/UnboundEdges/Points`，否则 Kahn 依赖序可能把 Filling 排在目标对象之前；(c) codegen `renderCadCall` 须对 `cad.fillSurface` 按原生 `(boundary, options?)` 位置渲染（调用 `params` 为 `{ boundary, options }`，`inputs` 只承载消费关系并设 `noPositionalArgs: true`）。
 
 **生成形态**：
 
@@ -264,6 +264,7 @@ const f = cad.fillSurface(
 - `exactFastPath` 口径：敏感对象**不得**用 `exactFastPath` 绕过量测；必须走完整判据（几何恒等证据 + channel 判据）才可 PASS。
 - **读取入口（纠正旧版错误）**：B-spline/NURBS 参数读取用 `BrepEngineApi.surfaceData(face)` 与 `curveData(edge)` / `getNurbsCurveData(edge)`；`packages/core/src/occt-kernel/topologyExt.ts` 的 `getSurfaceParams` 只处理解析面（对 bspline 返回 `null`）、`getCurveParams` 对 bspline 不读 knots/poles，**不可作为本判据入口**。
 - 启用白名单按 translator reason（如 `filling-fillSurface`），**禁止按样本文件名或单个样本白名单**；拓扑计数全等的适用域与 solid 通道「允许面/边切分数不同」（`equivalence-gate.ts:718`）的差异须在注释中标明；writer witness 只验写出可逆性，是必要非充分条件，跨内核等价最终仍由 FreeCAD v2 裁决（含其 `geomIdentity/geomIdentitySurf` 见证）。
+- **实施口径（2026-12-29，已落地）**：`GATE_VERSION = 'equivalence-gate/2'`；白名单入口为 `crossKernelPolicyForReason(reason)`（仅 `filling-fillSurface*` → `'structural-witness'`，其余 `'reject'`），`convert.ts` 逐目标按 `genObj.reason` 取策略传入 `generateProductGateSources().crossKernelPolicy`。**修正 §5.2 第 3 条**：NURBS 载荷逐项比较（`GATE_WITNESS_REL_TOL=1e-12`）记录为见证诊断字段 `nurbsDataEqual`，**不是必要否决量**——同一几何可有不同参数化/节点切分（单测：平面 B-spline 方片内极点横移仅重参数化 → `nurbsDataEqual=false` 但采样恒等 → PASS）；硬判据为：bbox 门（未裁剪敏感面 bbox 差单独归因 `untrimmed-face-bbox-risk`）、面数相等 + 一对一配对（类型+GProp 面积 1e-3+质心 1e-4·scale）、顶点贴面（1e-6·scale，顶点数 >400 回退 `vertex-cap-exceeded`）、成对双向表面采样 8×8 含边界（1e-6·scale）、`toBREP→fromBREP` 写出可逆性；`exactFastPath` 在敏感对象上不参与通过判定。sensitivity 判定沿用 `sensitivityOf` 扫描面类型（含 `bspline|nurbs|bezier|interpolation|offset`）。**未做**：§5.2 第 1/2/4/5 条的同字节双内核读数基线与调用参数对齐对照表；pcurve 读取接口未补。
 
 ### 5.4 P3 验收
 
@@ -338,8 +339,8 @@ const f = cad.fillSurface(
     - `fixtures/library/053.FCStd`：`Fillet003` 为 L3′ 导入、`Fillet004 = cad.fillet(Fillet003, { edges: [cad.edgeN(Fillet003, 3)], radius: 75 })`，worker `status: pass`（roots 1 / matched 1）；
     - 两个样本均 `ok true gaps 0`，`cad.import_brep` 数未升（转换期等价门把 Fillet 认证为参数化，未被冻结 override 改写）。
   - 未做全量 387 样本重跑（耗时），故 P1 带来的净 import 下降总数尚未统计；需在发版后跑全量 `scripts/roundtrip-gate.mjs` + `scripts/fcstd-parity-full.mjs`（FreeCAD 1.1.4）补数据并追加 `scripts/roundtrip-pass.txt`。
-- **P2（`Surface::Filling`）未实施**：见 §4.1 修订——现行 gate 默认 `rejectCrossKernelSensitive` 会把 97/97 bspline 源面在测量前直接打回，P2 发射当前不可能通过转换期等价门，故与 P3 判据升级同批落地，本轮不写死代码。
-- **P3 未启动**（独立工程线）。
+- **P2（`Surface::Filling` → `cad.fillSurface`）已实施**（未提交，见 §8.3）。
+- **P3（`structural-witness` 门禁判据）已实施**（未提交，见 §8.4）；§5.2 的同字节双内核读数基线与调用参数对齐对照表未做。
 
 ### 8.2 本轮发现并已回写的文档事实修正
 
@@ -351,3 +352,30 @@ const f = cad.fillSurface(
 6. §4.1「P2 不依赖 P3」不成立：P2 可过门前置是 P3 的 `structural-witness` 判据启用。
 7. §7.1.3「把 `edgeN/faceN/vertexN` 登记进 `MODELING_CALLEES`/`REGISTERED_COMPUTED_CALLEES`」错误：它们是非建模引用标记，应按 `edgeRef/faceRef` 先例登记（否则 `roundtrip-gate` worker 报 `edgeN:unknown-op:edgeN` 并 skip，library/020 实证）。
 8. §2.2 验收项实施覆盖差异：`fillSurface` `supportFace` 传参未单测；`boss-solid.brp` 无跨 wire 边特例。
+
+### 8.3 P2 实施记录（`Surface::Filling` → `cad.fillSurface`，未提交）
+
+- `src/feature-translate.ts`：`WHITELIST` 加 `Surface::Filling`；`LINK_LIST_INPUT_PROPS` 加 `BoundaryEdges/UnboundEdges/Points`；新增 `surface::Filling` 分支 + `propLinkSubListEntries/propStringListEntries/propIntegerListEntries` 读取器。映射：`BoundaryEdges[i]` + `BoundaryFaces[i]` + `BoundaryOrder[i]`（0→无支撑裸 edge，1→G1+supportFace，2→G2+supportFace；`supportFace = cad.faceN(同目标变量, FaceN)`）；数值 10 项显式写入 options；`inputs` 为去重后的目标变量、`noPositionalArgs: true`、`params: { boundary, options }`、`reason: 'filling-fillSurface'`。静态回退（全部落 `frozenShapeFallback`，reason 前缀 `shape-asset: filling-... fallback`）：`unsupported-link-sub`、`unsupported-property:<Name>`（UnboundEdges/UnboundFaces/Points/FreeFaces/FreeOrder/UnboundOrder/InitialFace/BoundaryFaces 长度不符）、`unsupported-boundary-order:<v>`（含 `0-with-support-face`）、`missing-target:<obj>`、`target-ordinal-unproven:<obj>`（`isDirectImportVar(var) !== true`）。
+- `src/codegen.ts`：`renderCadCall` 对 `cad.fillSurface` 特判渲染 `cad.fillSurface(<boundary>, <options>)`（原生位置签名，避免默认 `params` 对象被打包成第一个实参）。
+- `src/to-fcstd/plan.ts`：`fillSurface` 加入 `MODELING_CALLEES` 与 `REGISTERED_COMPUTED_CALLEES`（按 op 级 computed `Part::Feature` 快照落盘）。
+- `src/parametric-purity.ts`：`REBUILT_OPS` 加 `cad.fillSurface` → 账本 `parametricLevel: 'rebuilt'`（不计入 L1）。
+- `src/filling-fillSurface.test.ts`：5 项单测（属性映射 + 多目标 + G1 supportFace；5 类回退 reason；目标非直接导入回退；codegen 渲染 `cad.fillSurface([...], {...})` 且证明冻结目标；参数化目标保持 fail-closed 冻结）。
+- 语料普查（`parseDocumentXml`，25 文件 / 97 对象）：结构上可映射 70/97；回退 19（`Unbound*/Points/InitialFace` 等属性非空，其中 6 InitialFace、13 UnboundEdges 有重叠）、4 `support-face + order 0`、4 `order 3 (C1)`。
+- 真实样本（`scripts/roundtrip-gate-worker.mjs`，本地 faijs junction + dist）：`qq/devsurface`、`qq/devre`、`qq/doorsurface`、`qq/NewMI`、`qq/ship`、`qq/启明星`、`qq/01`、`qq/02` 全 `status: pass`；`devsurface` 终产物 7 个 `cad.fillSurface(` + 1 个冻结 import（InitialFace 回退），`devre` 6 个 fillSurface + 2 个冻结 import。`fixtures/library` 与 `fixtures/library2` 均无 `Surface::Filling` 对象 → CI 清单 `scripts/roundtrip-pass.txt` 无新增项；全部 Filling 样本在 `fixtures/qq`。
+- **未做**：§4.3 的 `scripts/fcstd-parity-full.mjs` FreeCAD 1.1.4 v2 复核与 `gate_false_pass` 统计；未跑全量 387 样本。
+
+### 8.4 P3 实施记录（`structural-witness` 门禁判据，未提交）
+
+- `src/equivalence-gate.ts`：`GATE_VERSION='equivalence-gate/2'`；新增 `CrossKernelPolicy`、`crossKernelPolicyForReason`、`CrossKernelWitness` 与常量 `GATE_WITNESS_REL_TOL=1e-12`、`GATE_WITNESS_SAMPLE_REL_TOL=1e-6`、`GATE_WITNESS_PAIR_AREA_REL_TOL=1e-3`、`GATE_WITNESS_PAIR_COM_REL_TOL=1e-4`、`GATE_WITNESS_BBOX_REL_TOL=1e-5`、`GATE_WITNESS_SAMPLE_GRID=8`、`GATE_WITNESS_VERTEX_CAP=400`；`CertifyEmissionInput/HandlePairGateInput/GeneratedProductGateSource/CertifyGeneratedProductInput` 增加可选 `crossKernelPolicy`，证书增加 `crossKernelPolicy`/`crossKernelWitness`。默认 `'reject'` 路径逐字不变；仅 `policy==='structural-witness' && crossKernelSensitive` 时走 `evaluateStructuralWitnessOf`，`exactFastPath` 不参与该模式的通过判定。判据见 §5.3 实施口径。
+- `src/rebuild/rehearse-calls.ts`：`RehearseCallsInput` 增加并透传 `crossKernelPolicy`。
+- `src/convert.ts`：`gateSources` 逐目标记录 `crossKernelPolicyForReason(genObj.reason)`；通过 `generateProductGateSources({ crossKernelPolicy })` 透传。
+- `src/equivalence-gate-witness.test.ts`：7 项单测（version/白名单；默认 reject 不回归；一致 B-spline 表面 PASS 且见证各项通过/`nurbsDataEqual=true`；控制点 z 扰动 FAIL 且未裁剪 bbox 差归因 `untrimmed-face-bbox-risk`；仅内极点横移（同几何不同参数化）PASS 且 `nurbsDataEqual=false`；面数失配 `face-count-mismatch` FAIL；`isSame=true` + 同一 BREP 文本（`exactFastPath=true`）仍按见证 FAIL；`toBREP` 不可逆 → `writer-roundtrip-broken` FAIL）。
+- 既有测试回归：`feature-translate.test.ts` 208、`codegen.test.ts` 78、`to-fcstd.test.ts` 109、`equivalence-gate.test.ts`、`parametric-purity.test.ts`、`gate-coverage.test.ts` 全绿；`tsc --noEmit` / `npm run build` 通过。
+- **未做**：§5.2 第 1/2/4/5 条（双内核同字节读数基线、`toBREP` 三角化/`optimalBoundingBox`/GProp 参数对齐对照表、STEP 真值通道归因、pcurve 接口）。
+
+### 8.5 追加文档事实修正（§8.3/§8.4 实施中）
+
+9. §4.1 更新为「P2 已随 P3 判据同批落地」；§4.2 补记 `support-face+G0` 专用 reason、数值全量显式写入 options、以及三项实施必备（`WHITELIST`、`LINK_LIST_INPUT_PROPS`、`renderCadCall` 位置渲染）。
+10. §4.3「P2 不改写 import 数」观测口径：`tests` 未跑 `fcstd-parity-full.mjs`，`roundtrip-pass.txt` 无新增（library/library2 无 Filling 样本）。
+11. §5.2 第 3 条「几何载荷逐项比较（1e-12）」由必要判据降为诊断/快证据（`nurbsDataEqual`），原因见 §5.3 实施口径。
+12. §7.1.3 补记 `fillSurface` 实为登记进 `MODELING_CALLEES` + `REGISTERED_COMPUTED_CALLEES`（op 级 computed `Part::Feature`），与 `edgeN/faceN/vertexN` 的非建模引用标记分开。

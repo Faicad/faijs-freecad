@@ -63,7 +63,7 @@ import { effectivePlacement } from './attachment.js';
 import { buildFaiZip } from './build-fai-zip.js';
 import { annotateParametricLevels, checkParametricPurity } from './parametric-purity.js';
 import { brepAssetLooksLoadable, brepAssetHasSolid, makeProvenance, L3_PRIME_LEVEL } from './l3-prime.js';
-import { certifyGeneratedProduct, type EquivalenceCertificate } from './equivalence-gate.js';
+import { certifyGeneratedProduct, crossKernelPolicyForReason, type EquivalenceCertificate } from './equivalence-gate.js';
 import type { GateSummary } from './container.js';
 import { isOk } from '@faicad/faijs/api/result';
 import { readZipEntries } from '@faicad/faijs/io/zip';
@@ -1201,6 +1201,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         const gateSources: {
           name: string; variable: string; sourceBrepText: string;
           shapeFile: string; overrideOut: string;
+          crossKernelPolicy: ReturnType<typeof crossKernelPolicyForReason>;
         }[] = [];
         for (const obj of doc.value.objects) {
           const name = obj.name;
@@ -1232,7 +1233,10 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           if (!genObj || genObj.calls?.some((c) => c.op === 'cad.import_brep')) continue;
           const text = memberText(unpacked.value, shapeFile);
           if (!text) continue;
-          gateSources.push({ name, variable, sourceBrepText: text, shapeFile, overrideOut });
+          gateSources.push({
+            name, variable, sourceBrepText: text, shapeFile, overrideOut,
+            crossKernelPolicy: crossKernelPolicyForReason(genObj.reason),
+          });
           gateAttempted.add(name);
         }
         if (gateSources.length === 0) break;
@@ -1252,6 +1256,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
             assets: unpacked.value.members,
             sources: gateSources.map((s) => ({
               name: s.name, variable: s.variable, sourceBrepText: s.sourceBrepText,
+              crossKernelPolicy: s.crossKernelPolicy,
             })),
             tolerance: undefined,
           });

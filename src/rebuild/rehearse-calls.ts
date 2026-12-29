@@ -25,6 +25,7 @@
 import {
   certifyEmission,
   GATE_TOLERANCE,
+  type CrossKernelPolicy,
   type EquivalenceCertificate,
   type GateChannel,
 } from '../equivalence-gate.js';
@@ -56,6 +57,8 @@ export interface RehearseCallsInput {
   channel?: GateChannel;
   /** Defaults to {@link GATE_TOLERANCE} (1e-8); callers should not loosen it. */
   tolerance?: number;
+  /** P3 跨内核策略（默认 `'reject'`）；仅按 translator reason 白名单启用。 */
+  crossKernelPolicy?: CrossKernelPolicy;
   /** Recorded on the certificate (provenance). */
   translatorVersion?: string;
   /** Extra static admission hook; return a reason string to reject the candidate. */
@@ -148,6 +151,7 @@ export async function rehearseCalls(input: RehearseCallsInput): Promise<Rehearse
     candidateVar,
     tolerance: input.tolerance ?? GATE_TOLERANCE,
     channel: input.channel,
+    crossKernelPolicy: input.crossKernelPolicy,
     translatorVersion: input.translatorVersion,
   });
   if (certificate.ok) {
