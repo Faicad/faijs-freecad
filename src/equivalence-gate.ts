@@ -669,7 +669,7 @@ export async function certifyGeneratedProduct(
         translatorVersion: input.translatorVersion,
       });
       if (gateTrace) {
-        console.error(`[gate-trace] cert ${s.name} ok=${certificate.ok} reason=${String(certificate.reason ?? '').slice(0, 90)} ms=${Date.now() - tPair0} srcLen=${s.sourceBrepText.length}`);
+        console.error(`[gate-trace] cert ${s.name} ok=${certificate.ok} reason=${String(certificate.reason ?? '').slice(0, 1200)} ms=${Date.now() - tPair0} srcLen=${s.sourceBrepText.length}`);
       }
       results.push({ name: s.name, variable: s.variable, certificate });
     } finally {

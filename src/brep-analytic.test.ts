@@ -153,6 +153,49 @@ describe('analyzePartFeatureBrp — explicit gaps (never silent)', () => {
     expect(v.solids.map((s) => s.tier)).toEqual(['prism', 'revolute']);
   });
 
+  it('P3-2 T-A: a modest multi-solid compound past the legacy TShape budget is judged per solid', () => {
+    // 12 translated boxes: TShapes = 409 (> legacy 400) while BREP stays
+    // ~22KB, so the lift envelope admits it and each member analyzes as a prism.
+    const boxHandle = kernel.fromBREP(brp('box.brp'));
+    const members = Array.from({ length: 12 }, (_, i) => kernel.translate(boxHandle, i * 15, 0, 0));
+    const makeCompound = (kernel as unknown as { makeCompound(shapes: number[]): number }).makeCompound.bind(kernel);
+    const compoundHandle = makeCompound(members);
+    expect(typeof kernel.toBREP).toBe('function');
+    const text = kernel.toBREP!(compoundHandle);
+    expect(Number(/(^|\n)TShapes\s+(\d+)/.exec(text)?.[2])).toBeGreaterThan(400);
+    expect(text.length).toBeLessThan(400_000);
+
+    const v = analyzePartFeatureBrp(kernel, text);
+    expect(v.tier).toBe('compound');
+    if (v.tier !== 'compound') return;
+    expect(v.solids).toHaveLength(12);
+    expect(v.solids.every((s) => s.tier === 'prism')).toBe(true);
+
+    for (const m of members) kernel.release(m);
+    kernel.release(boxHandle);
+    kernel.release(compoundHandle);
+  });
+
+  it('P3-2 T-A: over-budget shapes outside the lift envelope stay fast too-complex', () => {
+    // >400KB over the legacy line: refused before BREP parsing (library/092/093).
+    const heavy = analyzePartFeatureBrp(kernel, brp('two-solids.brp') + ' '.repeat(1_010_000));
+    expect(heavy.tier).toBe('gap');
+    if (heavy.tier !== 'gap') return;
+    expect(heavy.reason).toBe('too-complex');
+
+    // A single solid past the legacy line also keeps the census-stable verdict.
+    const single = analyzePartFeatureBrp(kernel, brp('box.brp') + ' '.repeat(1_010_000));
+    expect(single.tier).toBe('gap');
+    if (single.tier !== 'gap') return;
+    expect(single.reason).toBe('too-complex');
+
+    // Pathological size stays refused before loading the BREP.
+    const huge = analyzePartFeatureBrp(kernel, brp('two-solids.brp') + ' '.repeat(2_100_000));
+    expect(huge.tier).toBe('gap');
+    if (huge.tier !== 'gap') return;
+    expect(huge.reason).toBe('too-complex');
+  });
+
   it('garbage input reports brep-load-failed instead of throwing', () => {
     const v = analyzePartFeatureBrp(kernel, 'not a brep at all');
     expect(v.tier).toBe('gap');

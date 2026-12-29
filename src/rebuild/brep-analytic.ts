@@ -251,6 +251,16 @@ export type PartFeatureRebuild =
   | RebuildGap;
 
 const VOL_REL_TOL = 1e-6;
+/** T-A compound member budget: a multi-solid shape that exceeds the whole-shape
+ * TShape budget is only walked per solid when every member has at most this
+ * many faces (a deterministic static refusal otherwise). */
+const COMPOUND_SOLID_MAX_FACES = 64;
+/** Legacy whole-shape budget lift is itself bounded: only modest compounds
+ * inside this envelope are scanned per solid; bigger over-budget shapes keep
+ * the fast `too-complex` refusal without even parsing the BREP (library/092 /
+ * library/093 carry dozens of 500KB–2.4MB compounds). */
+const COMPOUND_LIFT_MAX_CHARS = 400_000;
+const COMPOUND_LIFT_MAX_TSHAPES = 1200;
 /** Face-tier constructive verification: area must match this relative. */
 const AREA_REL_TOL = 1e-6;
 /** Face-tier constructive verification: centroid must match this relative. */
@@ -306,7 +316,18 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string, o
   // 2828 TShapes). This is a deterministic convert-time complexity verdict:
   // the shape stays an explicit frozen shape-asset carrier instead.
   const tShapes = /(^|\n)TShapes\s+(\d+)/.exec(brpText);
-  if (brpText.length > 1_000_000 || (tShapes && Number(tShapes[2]) > 400)) {
+  const tShapesCount = tShapes ? Number(tShapes[2]) : 0;
+  // P3-2 T-A: a multi-solid compound may legitimately exceed the single-solid
+  // complexity budget (its members are analyzed one by one). Hard gate for
+  // pathologically large frozen shapes (library/027 15 MB / 59518 TShapes).
+  if (brpText.length > 2_000_000 || tShapesCount > 8000) {
+    return { tier: 'gap', reason: 'too-complex' };
+  }
+  const legacyTooComplex = brpText.length > 1_000_000 || tShapesCount > 400;
+  if (
+    legacyTooComplex
+    && (brpText.length > COMPOUND_LIFT_MAX_CHARS || tShapesCount > COMPOUND_LIFT_MAX_TSHAPES)
+  ) {
     return { tier: 'gap', reason: 'too-complex' };
   }
   let handle: number;
@@ -323,7 +344,24 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string, o
     // the machine-readable gap sub-reasons (tessellation-import /
     // bspline-wire / descriptive topology buckets). Every verdict is still
     // decided statically here, before any code is emitted.
-    if (solids.length === 0) return analyzeNoSolidShape(kernel, handle);
+    if (solids.length === 0) {
+      if (legacyTooComplex) return { tier: 'gap', reason: 'too-complex' };
+      return analyzeNoSolidShape(kernel, handle);
+    }
+    if (legacyTooComplex) {
+      // Single solids keep the census-stable too-complex verdict. A multi-solid
+      // compound is judged per member instead: the whole-shape TShape count
+      // comes from many small solids (library2/030 8×22 faces, library2/044
+      // 4×22 faces), none of which is pathological. The per-solid face budget
+      // is a deterministic static refusal — a shared huge solid (library/028
+      // 450-face member) is refused before any constructive walk runs.
+      if (solids.length < 2) return { tier: 'gap', reason: 'too-complex' };
+      for (const solid of solids) {
+        if (kernel.getSubShapes(solid, 'face').length > COMPOUND_SOLID_MAX_FACES) {
+          return { tier: 'gap', reason: `solid-count:${solids.length}` };
+        }
+      }
+    }
     const plans: (PrismRebuild | RevoluteRebuild | PocketPrismRebuild | StackedChamferPrismRebuild | TurnedNutRebuild | StepUnionRebuild)[] = [];
     for (const solid of solids) {
       const plan = analyzeSolidHandle(kernel, solid, emitQuantum);
