@@ -104,11 +104,12 @@ const tr = (
   docObjects: readonly FcstdObject[],
   shapeCarriers: ReadonlySet<string>,
   isDirect: (v: string) => boolean = () => true,
+  resolveSubelement?: Parameters<typeof translateObject>[20],
 ) => translateObject(
   o, inputVar, docObjects, shapeCarriers,
   undefined, undefined, undefined, undefined, undefined, undefined, undefined,
   undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-  isDirect,
+  isDirect, undefined, resolveSubelement,
 );
 
 const boundaryStrings = (call: CadCall): string[] =>
@@ -148,6 +149,37 @@ describe('P2: Surface::Filling → cad.fillSurface', () => {
       degree: 3, pointsOnCurve: 15, iterations: 2, tolerance2d: 1e-5, tolerance3d: 1e-4,
       toleranceAngular: 0.01, toleranceCurvature: 0.1, maxDegree: 8, maxSegments: 9, anisotropy: true,
     });
+  });
+
+  it('accepts a placed-import signature witness via S1 resolver and rejects a failed witness', () => {
+    const fill = fillingObj('Surface', {
+      edges: [{ obj: 'Frozen', sub: 'Edge1' }, { obj: 'Frozen', sub: 'Edge2' }],
+      faces: ['', 'Face4'],
+      orders: [0, 1],
+    });
+    const okResolver = (req: { elementType: 'edge' | 'face'; ordinal: number; targetVar: string }) => ({
+      kind: 'shape-expression' as const,
+      expr: `cad.${req.elementType}N(${req.targetVar}, ${req.ordinal})`,
+      evidence: 'placed-import-witness' as const,
+    });
+    const ok = tr(
+      fill, (d) => (d === 'Frozen' ? 'FrozenPlaceVar' : undefined), [frozen, fill], new Set(['Frozen', 'Surface']),
+      () => false, okResolver as never,
+    );
+    expect(ok.kind).toBe('translated');
+    if (ok.kind === 'translated') {
+      expect(boundaryStrings(ok.calls[0]!)).toEqual([
+        'cad.edgeN(FrozenPlaceVar, 1)',
+        "{ edge: cad.edgeN(FrozenPlaceVar, 2), supportFace: cad.faceN(FrozenPlaceVar, 4), continuity: 'G1' }",
+      ]);
+    }
+    const fail = tr(
+      fill, (d) => (d === 'Frozen' ? 'FrozenPlaceVar' : undefined), [frozen, fill], new Set(['Frozen', 'Surface']),
+      () => false,
+      (() => ({ kind: 'fallback-l3', reason: 'placed-import-witness-failed:drift' })) as never,
+    );
+    expect(fail.kind).toBe('translated');
+    if (fail.kind === 'translated') expect(fail.reason).toContain('shape-asset: filling-target-ordinal-unproven');
   });
 
   it('falls back with explicit reasons for unmapped properties and unsupported orders', () => {

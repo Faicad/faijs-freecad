@@ -59,6 +59,8 @@ import { fcstdObjectLabel } from './expressions.js';
 import { setParamContext } from './feature-translate.js';
 import { jsExpr } from './feature-translate.js';
 import type { Placement } from './placement.js';
+import { isIdentityPlacement } from './placement.js';
+import { buildPlacedImportWitness, type PlacedImportWitnessResult, type SubshapeWitnessKernel } from './subshape-witness.js';
 import { quatToMatrix } from './placement.js';
 import { effectivePlacement } from './attachment.js';
 import { buildFaiZip } from './build-fai-zip.js';
@@ -1015,6 +1017,43 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     }
   }
 
+  // S1a: conversion-time subshape witnesses for placed shape-asset targets that
+  // are actually referenced as sub-element anchors (Fillet/Chamfer Base,
+  // Surface::Filling BoundaryEdges). Only these targets pay the kernel cost.
+  const placedImportWitnesses = new Map<string, PlacedImportWitnessResult>();
+  {
+    const targets = new Set<string>();
+    for (const obj of doc.value.objects) {
+      if (obj.type === 'PartDesign::Fillet' || obj.type === 'PartDesign::Chamfer'
+        || obj.type === 'Part::Fillet' || obj.type === 'Part::Chamfer') {
+        const base = linkSubOf(obj, 'Base');
+        if (base?.obj) targets.add(base.obj);
+      } else if (obj.type === 'Surface::Filling') {
+        const list = obj.properties.get('BoundaryEdges')?.children[0];
+        for (const c of list?.children ?? []) {
+          const link = c.tagName === 'Link' || c.tagName === 'LinkSub' ? c : null;
+          if (!link) continue;
+          const target = link.attributes['obj'] ?? link.attributes['value'];
+          if (target) targets.add(target);
+        }
+      }
+    }
+    let witnessKernel: SubshapeWitnessKernel | undefined;
+    for (const targetName of targets) {
+      if (!shapeCarriers.has(targetName)) continue;
+      const target = objectsByName.get(targetName);
+      if (!target) continue;
+      const pl = placements.get(targetName);
+      if (!pl || isIdentityPlacement(pl)) continue;
+      const brpFile = shapeBrpFile(target);
+      if (!brpFile) continue;
+      const brp = memberText(unpacked.value, brpFile);
+      if (!brp) continue;
+      if (!witnessKernel) witnessKernel = (await initOcctWasm()) as unknown as SubshapeWitnessKernel;
+      placedImportWitnesses.set(targetName, buildPlacedImportWitness(witnessKernel, brp, pl));
+    }
+  }
+
   // C1/C2/C4 (2026-09-28 plan): lift the document's leaf parameters BEFORE
   // codegen — the translator must know them to keep bound properties symbolic
   // (C3), and codegen emits them as `const p_*` headers in the modules that
@@ -1140,6 +1179,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       multiSolidShapeAssets,
       rootOverrides.size > 0 ? rootOverrides : undefined,
       subtractiveToolRebuilds,
+      placedImportWitnesses,
     );
     const tGen0 = Date.now();
     gen = runGenerate();

@@ -21,6 +21,7 @@ import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { EdgeOrdinalRemap } from './edge-remap.js';
 import type { PartFeatureRebuild, PrismRebuild, RevoluteRebuild } from './rebuild/brep-analytic.js';
 import type { SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
+import type { StaticSubelementRequest, StaticSubelementVerdict } from './static-subelement-resolver.js';
 
 /** FreeCAD 属性角度以「度」序列化；faijs 0.51 起脚本面角度槽基单位是**弧度**。 */
 const DEG_TO_RAD = Math.PI / 180;
@@ -2782,6 +2783,9 @@ export function translateObject(
   /** P1-8（2026-12-29）：转换期静态验证的减性刀体重建计划（Pocket / Hole），
    *  keyed 对象名（computeSubtractiveToolPlans）。缺省/无键 ⇒ 保持原有 L3′ 回退。 */
   subtractiveToolRebuilds?: ReadonlyMap<string, SubtractiveToolPlan>,
+  /** S1：静态子元素裁决器（直接导入序 / placed-import 签名见证等）。缺省时退回
+   *  旧的 isDirectImportVar 口径，保持已有调用方行为不变。 */
+  resolveSubelement?: (req: StaticSubelementRequest) => StaticSubelementVerdict,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -5704,7 +5708,17 @@ export function translateObject(
       // EdgeN 序号即 FreeCAD 同序号（同核、同字节、同枚举序）⇒ 用 cad.edgeN 选边，
       // 跳过依赖重建链序号可预测性的冻结门。结果对错仍由转换期等价门裁决（失败冻结 L3′）。
 
-      const fDirectImport = isDirectImportVar?.(baseVar) === true;
+      // S1a：直接导入序或 placed-import 签名见证（cad.place(import_brep) 逐序号
+      // 子形状签名一致）均可作为静态子元素证明；其余情况保持 L3′ 回退。
+      const fDirectRaw = isDirectImportVar?.(baseVar) === true;
+      const fEarlyOrdinals = base ? parseEdgeSubs(base.subs) : undefined;
+      const fPlacedProven = !fDirectRaw && base && fEarlyOrdinals && fEarlyOrdinals.length > 0 && resolveSubelement
+        ? fEarlyOrdinals.every((n) => resolveSubelement({
+            targetVar: baseVar, targetName: base.obj, elementType: 'edge', ordinal: n,
+            directImport: false,
+          }).kind === 'shape-expression')
+        : false;
+      const fDirectImport = fDirectRaw || fPlacedProven;
       // G3-2h (2026-12-21, fixtures/library 053/054/057): 链式圆角（Base 本身
       // 是 PartDesign Fillet/Chamfer）不能用 edgeRef 序号忠实发射。运行期
       // `cad.edgeRef(shape, N)` 的序号来自**运行期实体**的 TopExp 枚举序，会随
@@ -5758,7 +5772,7 @@ export function translateObject(
       //  if one appears, restore the gate here.)
       if (propBool(obj, 'UseAllEdges')) return frozenShapeFallback(obj, shapeCarriers, 'fillet-all-edges-unsupported');
       if (!base || base.subs.length === 0) return frozenShapeFallback(obj, shapeCarriers, 'fillet-no-edges');
-      const ordinals = parseEdgeSubs(base.subs);
+      const ordinals = fEarlyOrdinals;
       // P1.4 (2026-09-28, Shopping Handle corpus): FreeCAD PartDesign fillets
       // may select FACES (`Face57`) — "fillet every edge of this face". cad.fillet
       // takes explicit edge ordinals and post-fillet ordinals shift, so face
@@ -5800,7 +5814,16 @@ export function translateObject(
       if (!baseVar) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-missing-base');
       // P1（2026-12-29）：同 Fillet 分支——Base 变量若是目标保存态 .brp 的直接
       // import_brep（未 place 包装），EdgeN 序号可静态证明，用 cad.edgeN 选边。
-      const chDirectImport = isDirectImportVar?.(baseVar) === true;
+      // S1a：同 Fillet——直接导入序或 placed-import 签名见证均可静态证明序号。
+      const chDirectRaw = isDirectImportVar?.(baseVar) === true;
+      const chEarlyOrdinals = base ? parseEdgeSubs(base.subs) : undefined;
+      const chPlacedProven = !chDirectRaw && base && chEarlyOrdinals && chEarlyOrdinals.length > 0 && resolveSubelement
+        ? chEarlyOrdinals.every((n) => resolveSubelement({
+            targetVar: baseVar, targetName: base.obj, elementType: 'edge', ordinal: n,
+            directImport: false,
+          }).kind === 'shape-expression')
+        : false;
+      const chDirectImport = chDirectRaw || chPlacedProven;
       // G3-2h (2026-12-21)：与 PartDesign::Fillet 分支同因——链式倒角（Base 是
       // Fillet/Chamfer）的运行期 edgeRef 枚举序不可静态预测，改为导入该特征
       // 自身冻结 `.Shape`（见上）。
@@ -6486,13 +6509,25 @@ export function translateObject(
         if (order !== 0 && order !== 1 && order !== 2) return fail(`unsupported-boundary-order:${order}`);
         const targetVar = inputVar(e.obj);
         if (!targetVar) return fail(`missing-target:${e.obj}`);
-        if (isDirectImportVar?.(targetVar) !== true) return fail(`target-ordinal-unproven:${e.obj}`);
-        if (!consumed.includes(targetVar)) consumed.push(targetVar);
+        const direct = isDirectImportVar?.(targetVar) === true;
+        const approve = (elementType: 'edge' | 'face', ordinal: number, ctor: 'cad.edgeN' | 'cad.faceN') => {
+          if (!resolveSubelement) {
+            return direct ? `${ctor}(${targetVar}, ${ordinal})` : undefined;
+          }
+          const proof = resolveSubelement({
+            targetVar, targetName: e.obj, elementType, ordinal, directImport: direct,
+          });
+          if (proof.kind !== 'shape-expression') return undefined;
+          return proof.expr;
+        };
         const nEdge = Number(edgeMatch[1]);
+        const edgeExpr = approve('edge', nEdge, 'cad.edgeN');
+        if (!edgeExpr) return fail(`target-ordinal-unproven:${e.obj}`);
+        if (!consumed.includes(targetVar)) consumed.push(targetVar);
         const faceStr = boundaryFaces[i] ?? '';
         if (faceStr === '') {
           if (order !== 0) return fail(`unsupported-boundary-order:${order}`);
-          boundary.push(jsExpr(`cad.edgeN(${targetVar}, ${nEdge})`));
+          boundary.push(jsExpr(edgeExpr));
           continue;
         }
         const faceMatch = /^Face([1-9][0-9]*)$/.exec(faceStr);
@@ -6501,8 +6536,10 @@ export function translateObject(
         if (order === 0) return fail('unsupported-boundary-order:0-with-support-face');
         const cont = order === 1 ? 'G1' : 'G2';
         const nFace = Number(faceMatch[1]);
+        const faceExpr = approve('face', nFace, 'cad.faceN');
+        if (!faceExpr) return fail(`target-ordinal-unproven:${e.obj}`);
         boundary.push(jsExpr(
-          `{ edge: cad.edgeN(${targetVar}, ${nEdge}), supportFace: cad.faceN(${targetVar}, ${nFace}), continuity: '${cont}' }`,
+          `{ edge: ${edgeExpr}, supportFace: ${faceExpr}, continuity: '${cont}' }`,
         ));
       }
       return {

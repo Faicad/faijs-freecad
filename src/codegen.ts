@@ -35,6 +35,8 @@ import type { SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
 import { shapeBrpFile } from './external-geo.js';
 import type { ModelKind } from './product-viability.js';
 import { resolveDocumentRoots } from './doc-roots.js';
+import type { PlacedImportWitnessResult } from './subshape-witness.js';
+import { resolveStaticSubelement, type StaticSubelementRequest, type StaticSubelementVerdict } from './static-subelement-resolver.js';
 
 function branchChordEnds(g: SketchGeom): [{ x: number; y: number }, { x: number; y: number }] | undefined {
   switch (g.kind) {
@@ -399,6 +401,10 @@ export function generateModel(
   /** P1-8（2026-12-29）：转换期静态验证的减性刀体计划（Pocket / Hole），
    *  keyed 对象名；透传给 translateObject，无键/缺省保持原 L3′ 回退。 */
   subtractiveToolRebuilds?: ReadonlyMap<string, SubtractiveToolPlan>,
+  /** S1：转换期 placed-import 子形状签名见证（keyed 对象名）。只有见证 ok 且
+   *  调用形态确为 `cad.place(cad.import_brep(...), P)` 时，placed 变量才被当作
+   *  序号可直接证明的目标。 */
+  placedImportWitnesses?: ReadonlyMap<string, PlacedImportWitnessResult>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1084,14 +1090,44 @@ export function generateModel(
     // 静态判据。results 已含 Kahn 顺序下先翻译的对象；若 M8.3/H13 对该对象发过
     // `cad.place`，variables 映射已改到 `__place` 变量上，baseVar 不在 results
     // 的导入变量里 ⇒ 判据为 false（保守回退，未验证的 place 后不选边）。
-    const isDirectImportVar = (v: string): boolean => {
-      if (frozenCallOverrides?.has(v)) return true;
+    const findResultByVar = (v: string) => {
       for (let r = results.length - 1; r >= 0; r--) {
         const res = results[r]!;
-        if (res.variable !== v) continue;
-        return res.disposition === 'translated' && res.calls?.length === 1 && res.calls[0]!.op === 'cad.import_brep';
+        if (res.variable === v) return res;
       }
-      return false;
+      return undefined;
+    };
+    const isDirectImportVar = (v: string): boolean => {
+      if (frozenCallOverrides?.has(v)) return true;
+      const res = findResultByVar(v);
+      return res !== undefined && res.disposition === 'translated' && res.calls?.length === 1 && res.calls[0]!.op === 'cad.import_brep';
+    };
+    // S1：placed import 必须同时满足
+    //   (1) 结果调用形态是 [cad.import_brep, cad.place(importOut)]；
+    //   (2) 转换期 OCCT 同核签名见证 ok（逐序号 source+P == placed）；
+    //   (3) cad.place 的参数与 Document Placement 逐位一致。
+    // 否则不当作可直接证明序号的变量，resolveStaticSubelement 回退 target-ordinal-unproven。
+    const placedImportProofFor = (v: string): PlacedImportWitnessResult | undefined => {
+      const placeCall = calls.find((c) => c.out === v && c.op === 'cad.place');
+      if (!placeCall || !placeCall.inputs || placeCall.inputs.length !== 1) return undefined;
+      const importOut = placeCall.inputs[0]!;
+      const importCall = calls.find((c) => c.out === importOut && c.op === 'cad.import_brep');
+      if (!importCall) return undefined;
+      const targetName = placeCall.source ?? importCall.source;
+      const witness = placedImportWitnesses?.get(targetName);
+      if (!witness?.ok) return undefined;
+      const pl = placements?.get(targetName);
+      const p = placeCall.params as { rotation?: unknown; position?: unknown } | undefined;
+      if (!pl || !p || !Array.isArray(p.rotation) || !Array.isArray(p.position)) return undefined;
+      const close = (a: unknown[], b: readonly number[]) =>
+        a.length === b.length && a.every((x, i) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x - b[i]!) < 1e-12);
+      if (!close(p.rotation, pl.q) || !close(p.position, pl.p)) return undefined;
+      return witness;
+    };
+    const resolveSubelement = (req: StaticSubelementRequest): StaticSubelementVerdict => {
+      const direct = req.directImport || isDirectImportVar(req.targetVar);
+      const placed = req.placedImportWitness ?? (direct ? undefined : placedImportProofFor(req.targetVar));
+      return resolveStaticSubelement({ ...req, directImport: direct, placedImportWitness: placed });
     };
     const verdict = translateObject(obj, (dep) => {
       // GOTCHA (test_geomop corpus, 2026-09-20): a dependency on a Body
@@ -1110,7 +1146,7 @@ export function generateModel(
       frozenSketchNames,
       multiSolidShapeAssets,
       wireProfileObjects,
-      isDirectImportVar, subtractiveToolRebuilds);
+      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`
     // 在运行期必然抛 `hasAnyTopology` false（loadBrep 拒绝空资产）。转换期静态
