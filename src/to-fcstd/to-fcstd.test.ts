@@ -922,6 +922,42 @@ const ring = cad.revolve(prof, { axis: [0, 1, 0], axisPoint: [0, 0, 0], angle: D
     expect(v.report?.['ring']?.volume).toBeCloseTo(1500 * Math.PI, 0);
   }, 180000);
 
+  itf('profile 整椭圆段 → Part::GeomEllipse，FreeCAD 重算体积与包围盒一致', async () => {
+    const tau = 2 * Math.PI;
+    const code = `const prof = cad.profile({
+  contours: [{ closed: true, segments: [
+    { kind: 'ellipse', cx: 0, cy: 0, majorRadius: 10, minorRadius: 5, angleXU: 0, startAngle: 0, endAngle: ${tau} },
+  ] }],
+})
+const body = cad.extrude(prof, 4)
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'profile-ellipse' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.documentXml).toContain('Part::GeomEllipse');
+    expect(res.documentXml).not.toContain('Part::GeomArcOfEllipse');
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    requireRan(v);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['body']?.volume).toBeCloseTo(200 * Math.PI, 1);
+  }, 180000);
+
+  itf('sketchOnPlane 椭圆弧段（旋转 + 部分扫角）→ Part::GeomArcOfEllipse，FreeCAD 重算通过', async () => {
+    const code = `const w = cad.sketchOnPlane({
+  contours: [{ closed: false, segments: [
+    { kind: 'ellipse', cx: 2, cy: -1, majorRadius: 10, minorRadius: 4, angleXU: ${Math.PI / 6}, startAngle: 0, endAngle: ${Math.PI / 2} },
+  ] }],
+  plane: { name: 'XY' },
+  as: 'wire',
+})`;
+    const res = await convertFaijsToFcstd(code, { label: 'wire-ellipse-arc' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.documentXml).toContain('Part::GeomArcOfEllipse');
+    expect(res.documentXml).not.toContain('Part::GeomEllipse');
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    requireRan(v);
+    expect(v.problems).toEqual([]);
+  }, 180000);
+
   itf('revolve(angle=参数弧度) → Part::Revolution.Angle 绑定表达式按度折算，FreeCAD 重算体积 375π', async () => {
     // faijs 0.51.2 脚本面 angle 为弧度；PropertyAngle 以求值「度」为准，
     // 提升表达式时必须整体乘 180/π，否则角度缩小 180/π 倍。

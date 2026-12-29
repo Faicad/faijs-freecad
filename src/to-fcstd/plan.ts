@@ -569,6 +569,37 @@ function contoursToCanonicalGeoms(contoursRaw: unknown): SketchGeom[] {
           const geom: SketchGeom = { kind: 'bspline', poles, knots, degree };
           geoms.push(geom);
         }
+      } else if (kind === 'ellipse') {
+        const cx = num(seg.cx, 'ellipse.cx');
+        const cy = num(seg.cy, 'ellipse.cy');
+        const majorRadius = num(seg.majorRadius, 'ellipse.majorRadius');
+        const minorRadius = num(seg.minorRadius, 'ellipse.minorRadius');
+        if (!(majorRadius > 0) || !(minorRadius > 0)) fail('contour-ellipse-nonpositive-radius');
+        if (minorRadius > majorRadius) fail('contour-ellipse-minor-exceeds-major');
+        const angleXU = num(seg.angleXU ?? 0, 'ellipse.angleXU');
+        const startAngle = num(seg.startAngle, 'ellipse.startAngle');
+        const endAngle = num(seg.endAngle, 'ellipse.endAngle');
+        // Profile 段角度是椭圆参数空间（主轴 = 0），全椭圆约定 0 → 2π。
+        // Canonical ellipse 用 a0/a1 表示 ArcOfEllipse；不写 a0/a1 才写
+        // Part::GeomEllipse（整椭圆）。方向信息（reversed）不改变曲线几何，
+        // FreeCAD 草图按几何端点重建 wire，这里取升序区间。
+        const lo = Math.min(startAngle, endAngle);
+        const hi = Math.max(startAngle, endAngle);
+        const sweep = hi - lo;
+        if (sweep <= 1e-12) fail('contour-ellipse-empty-arc');
+        if (sweep > TAU + 1e-9) fail('contour-ellipse-span-exceeds-full-turn');
+        if (sweep >= TAU - 1e-9) {
+          geoms.push({
+            kind: 'ellipse', cx, cy,
+            rx: majorRadius, ry: minorRadius, angle: angleXU,
+          });
+        } else {
+          geoms.push({
+            kind: 'ellipse', cx, cy,
+            rx: majorRadius, ry: minorRadius, angle: angleXU,
+            a0: lo, a1: hi,
+          });
+        }
       } else if (kind === 'circle') {
         geoms.push({
           kind: 'circle',
