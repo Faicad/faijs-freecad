@@ -51,6 +51,7 @@ import type { DraftDrawing } from './draft-draw.js';
 import { generateModel, groupMemberNames, isObjectVisible, type GenResult } from './codegen.js';
 import { resolveCandidateDocRoots } from './candidate-doc-roots.js';
 import { analyzePartFeatureBrp, type AnalyticKernel, type PartFeatureRebuild, type StackedChamferPrismRebuild, type TurnedNutRebuild, type StepUnionRebuild } from './rebuild/brep-analytic.js';
+import { computeSubtractiveToolPlans, type SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
 import { rehearseStackedChamferPrism, rehearseTurnedNut, rehearseStepUnion } from './rebuild/emit-rehearsal.js';
 import { collectLeafParams, sketchConstraintCandidate } from './params.js';
 import type { SketchConstraintParam } from './params.js';
@@ -894,6 +895,21 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     }
   }
 
+  // P1-8（2026-12-29）：Pocket（选面 profile / 方向偏离 / 依赖缺失 / UpToFace
+  // 实体面回退前）与 Hole 的减性刀体静态求解。转换期 kernel 读落盘 .brp 构造性
+  // 验证（AddSubShape 与切除量一致，否则派生 base−result 刀体），只把验证通过
+  // 的 plan 交给同步 translator；无 plan 的对象保持原有 L3′ 回退逐位不变。
+  const subtractiveToolRebuilds = new Map<string, SubtractiveToolPlan>();
+  if (doc.value.objects.some((o) => o.type === 'PartDesign::Hole' || o.type === 'PartDesign::Pocket')) {
+    const kernel = (await initOcctWasm()) as unknown as AnalyticKernel;
+    const plans = computeSubtractiveToolPlans(
+      kernel,
+      doc.value.objects,
+      (f) => memberText(unpacked.value, f),
+    );
+    for (const [name, plan] of plans) subtractiveToolRebuilds.set(name, plan);
+  }
+
   // G3-2b: FCStd EdgeN → rebuilt-chain ordinal remaps per PartDesign
   // fillet/chamfer (convert-time fingerprint pre-play on the frozen
   // cumulative Base .brp vs the kernel-replayed chain — edge-remap.ts).
@@ -1117,6 +1133,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       nullShapeFiles,
       multiSolidShapeAssets,
       rootOverrides.size > 0 ? rootOverrides : undefined,
+      subtractiveToolRebuilds,
     );
     gen = runGenerate();
 

@@ -8,6 +8,7 @@ import type { FcstdObject, FcstdProperty } from './document.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
 import { arcSegment, lineSegment, type DraftContour } from './draft-draw.js';
 import type { FaceRebuild, PartFeatureRebuild, PrismRebuild, StackedChamferEdgeSpec, StackedChamferPrismRebuild, TurnedNutRebuild } from './rebuild/brep-analytic.js';
+import type { SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
 import type { Placement } from './placement.js';
 
 function prop(
@@ -4366,5 +4367,107 @@ describe('P1-6 FeatureBase -> cad.clone', () => {
       expect(v.calls[0]?.op).toBe('cad.import_brep');
       expect(v.reason).toContain('featurebase-missing-base-placement');
     }
+  });
+});
+
+describe('P1-8 Pocket/Hole parametric tool rebuild (zero import_brep)', () => {
+  const lineContour = (pts: [number, number][]): DraftContour => ({
+    segments: pts.slice(0, -1).map((p, i) => lineSegment(p, pts[i + 1]!)),
+    closed: true,
+  });
+  const holeObj = () => obj('PartDesign::Hole', 'Hole', [
+    prop('BaseFeature', { name: 'Link', attrs: { value: 'Base' } }),
+  ]);
+  const baseObj = () => obj('PartDesign::Pad', 'Base', []);
+
+  it('Hole with a verified prism tool emits sketchOnPlane + extrude + subtract (reason hole-rebuilt:prism)', () => {
+    const plan: SubtractiveToolPlan = {
+      source: 'addsub',
+      plan: {
+        tier: 'prism',
+        plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+        contours: [lineContour([[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]])],
+        dir: [0, 0, -5],
+      },
+    };
+    const rebuilds = new Map<string, SubtractiveToolPlan>([['Hole', plan]]);
+    const hole = holeObj();
+    const v = translateObject(
+      hole,
+      (d) => (d === 'Base' ? 'Base' : undefined),
+      [baseObj(), hole],
+      undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, rebuilds,
+    );
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.reason).toBe('hole-rebuilt:prism');
+    expect(v.calls.map((c) => c.op)).toEqual(['cad.sketchOnPlane', 'cad.extrude', 'cad.subtract']);
+    expect(v.calls[0]!.out).toBe('Hole_cut__cap');
+    expect(v.calls[1]!.out).toBe('Hole_cut');
+    expect(v.calls[1]!.inputs).toEqual(['Hole_cut__cap']);
+    // 世界方向用 object 形态发射（{length, normal}），避免 codegen 的 sketch-frame
+    // 重定向把 [0,0,-5] 再乘 Profile 草图法向（qq/10mm Hole002 实证）。
+    expect(v.calls[1]!.literals).toBeUndefined();
+    expect(v.calls[1]!.params).toEqual({ length: 5, normal: [0, 0, -1] });
+    const cut = v.calls[2]!;
+    expect(cut.out).toBe('Hole');
+    expect(cut.inputs).toEqual(['::body-chain-base::', 'Hole_cut']);
+    expect(cut.params['fuzzyValue']).toBe(1e-6);
+  });
+
+  it('oblique prism tool emits normal extrude + shear applyMatrix (det=1)', () => {
+    const plan: SubtractiveToolPlan = {
+      source: 'addsub',
+      plan: {
+        tier: 'prism',
+        plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+        contours: [lineContour([[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]])],
+        dir: [0, 30, 5],
+      },
+    };
+    const rebuilds = new Map<string, SubtractiveToolPlan>([['Hole', plan]]);
+    const hole = holeObj();
+    const v = translateObject(
+      hole,
+      (d) => (d === 'Base' ? 'Base' : undefined),
+      [baseObj(), hole],
+      undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, rebuilds,
+    );
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.calls.map((c) => c.op)).toEqual([
+      'cad.sketchOnPlane', 'cad.extrude', 'cad.applyMatrix', 'cad.subtract',
+    ]);
+    // 先沿端帽法向（+Z * h=5）拉出正棱柱，再用剪切矩阵把 z=5 端帽平移到 dir。
+    expect(v.calls[1]!.literals).toBeUndefined();
+    expect(v.calls[1]!.params).toEqual({ length: 5, normal: [0, 0, 1] });
+    const m = v.calls[2]!.literals![0] as number[][];
+    expect(m).toHaveLength(4);
+    expect(m[3]).toEqual([0, 0, 0, 1]);
+    // 端帽 z=0 固定：L*[x,y,0] = [x,y,0]
+    expect(m[0]!.slice(0, 3)).toEqual([1, 0, 0]);
+    expect(m[1]!.slice(0, 3)).toEqual([0, 1, 6]);
+    expect(m[2]!.slice(0, 3)).toEqual([0, 0, 1]);
+    // 顶盖 z=5 平移 +30 in y：L*[0,0,5]+t = [0,30,5]
+    const y = m[1]![2]! * 5 + m[1]![3]!;
+    expect(y).toBeCloseTo(30, 6);
+  });
+
+  it('Hole without a verified plan keeps the shape-asset L3′ fallback reason', () => {
+    const hole = holeObj();
+    const v = translateObject(
+      hole,
+      (d) => (d === 'Base' ? 'Base' : undefined),
+      [baseObj(), hole],
+      new Set(['Hole']),
+    );
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.reason).toBe('shape-asset');
+    expect(v.calls[0]!.op).toBe('cad.import_brep');
   });
 });

@@ -51,6 +51,7 @@ import {
   type DraftEdge,
   type DraftLineSegment,
   type DraftSegment,
+  type DraftSplineSegment,
   type Point2,
 } from '../draft-draw.js';
 import { analyzeStackedChamferPrismSolidHandle } from './stacked-chamfer.js';
@@ -77,6 +78,10 @@ export type {
 /** Structural view of the occt wasm kernel this module reads (convert time). */
 export interface AnalyticKernel {
   fromBREP(text: string): number;
+  /** Serialize a handle back to BREP text (occt-wasm `toBREP`; used by the
+   * P1-8 derived subtractive-tool path to feed the analytic analyzer).
+   * Optional so existing test doubles keep compiling. */
+  toBREP?(shape: number): string;
   getSubShapes(shape: number, type: string): number[];
   /** TopAbs shape type of the handle ('face' | 'shell' | 'wire' | …). */
   getShapeType(shape: number): string;
@@ -98,6 +103,18 @@ export interface AnalyticKernel {
   curveType(edge: number): string;
   curveParameters(edge: number): { first: number; last: number };
   curvePointAtParam(edge: number, param: number): { x: number; y: number; z: number };
+  /** NURBS control data of the edge's basis curve (occt-wasm `getNurbsCurveData`).
+   *  Optional only so existing test doubles keep compiling; the real convert-time
+   *  kernel provides it. */
+  getNurbsCurveData?(edge: number): {
+    degree: number;
+    rational?: boolean;
+    periodic?: boolean;
+    knots: number[];
+    multiplicities: number[];
+    poles: number[];
+    weights?: number[];
+  };
   /** BRepAlgoAPI_Section with the infinite plane (origin, normal) — compound of edges. */
   sectionPlane(shape: number, origin: KVec3, normal: KVec3): number;
   /** BRepPrimAPI_MakeRevol around the axis (point, direction) by angleRad. */
@@ -277,7 +294,8 @@ function norm2pi(angle: number): number {
  * @param brpText - the raw `.brp` member text.
  * @returns the rebuild plan: verified prism/revolute/compound data, or an explicit gap.
  */
-export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): PartFeatureRebuild {
+export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string, opts?: { emitQuantum?: number }): PartFeatureRebuild {
+  const emitQuantum = opts?.emitQuantum;
   // qq 2026-12-22: very large / high-topology frozen shapes make the analytic
   // walks pathologically slow in the WASM kernel (BUICK Fillet_solid 1.1 MB /
   // 96 TShapes hung in a constructive section; 百花缭乱 Fusion_solid 19 MB /
@@ -304,7 +322,7 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
     if (solids.length === 0) return analyzeNoSolidShape(kernel, handle);
     const plans: (PrismRebuild | RevoluteRebuild | PocketPrismRebuild | StackedChamferPrismRebuild | TurnedNutRebuild | StepUnionRebuild)[] = [];
     for (const solid of solids) {
-      const plan = analyzeSolidHandle(kernel, solid);
+      const plan = analyzeSolidHandle(kernel, solid, emitQuantum);
       if (plan.tier === 'gap') {
         // A compound's gap reason stays `solid-count:N` (census-stable); a
         // single solid reports its own, more specific reason.
@@ -329,7 +347,7 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string): 
  * new verdict. The one exception (P2-R3): the blanket `not-a-prism` is
  * refined into machine-readable sub-reasons ({@link refineNotAPrism}).
  */
-function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild | RevoluteRebuild | PocketPrismRebuild | StackedChamferPrismRebuild | TurnedNutRebuild | StepUnionRebuild | RebuildGap {
+function analyzeSolidHandle(kernel: AnalyticKernel, solid: number, emitQuantum?: number): PrismRebuild | RevoluteRebuild | PocketPrismRebuild | StackedChamferPrismRebuild | TurnedNutRebuild | StepUnionRebuild | RebuildGap {
   // N10（2026-12-28，library/092/093 Part__Feature080）：B-spline/Bézier 曲面
   // 不可能被任何解析重建 tier 构造性验证（prism/revolute/pocket/stacked/turned/
   // step-union 的轮廓只接受 line/circle 解析边，重建面为 plane/cylinder/cone/
@@ -338,18 +356,33 @@ function analyzeSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild
   // 避免在 WASM 里跑完六套构造性搜索（实测 483KB、332 TShapes、4 个 bspline
   // 面的 STEP 实体单件 >150s）。多实体 compound 的 `solid-count:N` 由调用方
   // 按其既有规则改写，语义不变。
-  for (const f of kernel.getSubShapes(solid, 'face')) {
-    const st = kernel.surfaceType(f);
-    if (st === 'bspline' || st === 'bezier') return { tier: 'gap', reason: 'not-a-prism:spline-surface' };
+  // P1-8（2026-12-29）：刀体重建需要接受带 spline 端帽的棱柱（Pocket ShapeBinder /
+  // 派生刀体等）。原 N10 早退把「任意 bspline 曲面」直接判成 spline-surface；
+  // 现在只在「存在 spline 曲面且（没有平面端帽候选 或 面数很多）」时保留早退——
+  // 后者守住 N10 的 STEP 网格导入重样本（332 TShapes 的 bspline 实体 >150s）。
+  // 小面数（≤64 面）的带平面端帽实体照常走构造性搜索，搜索失败仍由
+  // refineNotAPrism 给出 census-stable 的 `not-a-prism:spline-surface`。
+  {
+    const faces = kernel.getSubShapes(solid, 'face');
+    let hasPlanar = false;
+    let hasSplineSurface = false;
+    for (const f of faces) {
+      const st = kernel.surfaceType(f);
+      if (st === 'plane') hasPlanar = true;
+      if (st === 'bspline' || st === 'bezier') hasSplineSurface = true;
+    }
+    if (hasSplineSurface && (!hasPlanar || faces.length > 64)) {
+      return { tier: 'gap', reason: 'not-a-prism:spline-surface' };
+    }
   }
-  const prism = analyzePrismSolidHandle(kernel, solid);
+  const prism = analyzePrismSolidHandle(kernel, solid, emitQuantum);
   if (prism.tier !== 'gap') return prism;
-  const revolute = analyzeRevoluteSolidHandle(kernel, solid);
+  const revolute = analyzeRevoluteSolidHandle(kernel, solid, emitQuantum);
   if (revolute.tier !== 'gap') return revolute;
   // P2-R3 Tier H (plan §3.5) — the pocket-prism walk runs after both
   // constructive refusals; a miss contributes no new verdict (like the
   // revolute attempt), the prism path's reason stays census-stable.
-  const pocket = analyzePocketPrismSolidHandle(kernel, solid);
+  const pocket = analyzePocketPrismSolidHandle(kernel, solid, emitQuantum);
   if (pocket.tier !== 'gap') return pocket;
   // P2-R4 T-A (plan §3.1, landed 2026-11-16) — the stacked-section
   // chamfered-prism walk runs LAST: it only ever sees shapes the first
@@ -723,7 +756,7 @@ function pointInLineContour(p: Point2, contour: DraftContour): boolean {
  * extrude), or refute it with an explicit gap. The handle is NOT released —
  * it is owned by the caller's shape.
  */
-function analyzePrismSolidHandle(kernel: AnalyticKernel, solid: number): PrismRebuild | RebuildGap {
+function analyzePrismSolidHandle(kernel: AnalyticKernel, solid: number, emitQuantum?: number): PrismRebuild | RebuildGap {
   const targetVol = kernel.getVolume(solid);
   if (!Number.isFinite(targetVol) || targetVol <= 0) {
     return { tier: 'gap', reason: 'degenerate-volume' };
@@ -800,8 +833,33 @@ function analyzePrismSolidHandle(kernel: AnalyticKernel, solid: number): PrismRe
           const cap = assembleCap(g);
           if (!cap) continue;
           let released = false;
+          const dirs: Vec3[] = [];
           for (const s of [1, -1]) {
-            const dir: Vec3 = [s * g.normal[0] * d, s * g.normal[1] * d, s * g.normal[2] * d];
+            dirs.push([s * g.normal[0] * d, s * g.normal[1] * d, s * g.normal[2] * d]);
+          }
+          // P1-8（斜棱柱）：端帽对是平移拷贝而非沿法向正投影时（Pocket Direction
+          // 偏离草图法向，library2/015 Pocket009：t=(0,300,15)），用两端帽质心差
+          // 作为平移候选再做同口径构造性核对。只在两端帽均为单面片段时启用
+          // （多片段组的 ref 是首片段质心，不能当整帽质心用）。
+          const other = g === ga ? gb : ga;
+          if (g.faces.length === 1 && other.faces.length === 1) {
+            try {
+              const c1 = kernel.getSurfaceCenterOfMass(cap.face);
+              const c2 = kernel.getSurfaceCenterOfMass(other.faces[0]!);
+              const t: Vec3 = [c2.x - c1.x, c2.y - c1.y, c2.z - c1.z];
+              const tl = norm3(t);
+              if (Number.isFinite(tl) && tl > 1e-6) {
+                // 只在与法向非平行时追加（正交棱柱已由法向候选覆盖）
+                const u = unit(t);
+                if (u && Math.abs(dot(u, g.normal)) < 1 - 1e-7) {
+                  dirs.push(t, [-t[0], -t[1], -t[2]]);
+                }
+              }
+            } catch {
+              // 质心读取失败：保持原有法向候选，不追加斜棱柱
+            }
+          }
+          for (const dir of dirs) {
             const cand = kernel.extrude(cap.face, dir[0], dir[1], dir[2]);
             if (!cand) continue;
             const vol = kernel.getVolume(cand);
@@ -815,7 +873,7 @@ function analyzePrismSolidHandle(kernel: AnalyticKernel, solid: number): PrismRe
             if (!(comOk && Number.isFinite(vol) && Math.abs(vol - targetVol) <= VOL_REL_TOL * Math.max(1, Math.abs(targetVol)))) {
               continue;
             }
-            const res = capContours(kernel, cap.face, g.ref, g.normal);
+            const res = capContours(kernel, cap.face, g.ref, g.normal, emitQuantum);
             if (cap.owned) kernel.release(cap.owned);
             released = true;
             if ('tier' in res) {
@@ -847,7 +905,7 @@ function analyzePrismSolidHandle(kernel: AnalyticKernel, solid: number): PrismRe
  * Verified exactly what is emitted — the same contour and axis the
  * translator re-emits as `cad.sketchOnPlane` + `cad.revolve`.
  */
-function analyzeRevoluteSolidHandle(kernel: AnalyticKernel, solid: number): RevoluteRebuild | RebuildGap {
+function analyzeRevoluteSolidHandle(kernel: AnalyticKernel, solid: number, emitQuantum?: number): RevoluteRebuild | RebuildGap {
   const targetVol = kernel.getVolume(solid);
   if (!Number.isFinite(targetVol) || targetVol <= 0) {
     return { tier: 'gap', reason: 'degenerate-volume' };
@@ -872,7 +930,7 @@ function analyzeRevoluteSolidHandle(kernel: AnalyticKernel, solid: number): Revo
   // statically and cheaply (mesh-import solids carry hundreds of facet
   // normals; walking each as an axis candidate cost 10-20s per shape).
   if (dirs.length !== 1) return { tier: 'gap', reason: 'not-revolute' };
-  const plan = tryRevoluteAxis(kernel, solid, com, targetVol, dirs[0]!);
+  const plan = tryRevoluteAxis(kernel, solid, com, targetVol, dirs[0]!, emitQuantum);
   return plan ?? { tier: 'gap', reason: 'not-revolute' };
 }
 
@@ -883,6 +941,7 @@ function tryRevoluteAxis(
   com: Vec3,
   targetVol: number,
   dir: Vec3,
+  emitQuantum?: number,
 ): RevoluteRebuild | undefined {
   // section plane through the axis: normal ⟂ dir, deterministic
   const w: Vec3 = Math.abs(dot(dir, [0, 0, 1])) < 0.9 ? [0, 0, 1] : [1, 0, 0];
@@ -957,7 +1016,7 @@ function tryRevoluteAxis(
         segments: pieces,
       });
     }
-    let contours = chainDraftEdges(kept, tol);
+    let contours = chainDraftEdges(kept, tol, emitQuantum);
     // a solid-ended profile is an OPEN chain whose two ends sit ON the
     // axis: close it along the axis (the lathe centerline segment — its
     // in-plane axis touch is proven safe at run time, taperedballnose).
@@ -1099,7 +1158,7 @@ function splitSegKeepUpper(s: DraftSegment, tol: number): DraftSegment[] {
  *  · a global constructive-op budget (extrude + cut attempts) of 512 → refuse.
  * The same shape therefore always yields the same verdict at the same cost.
  */
-function analyzePocketPrismSolidHandle(kernel: AnalyticKernel, solid: number): PocketPrismRebuild | RebuildGap {
+function analyzePocketPrismSolidHandle(kernel: AnalyticKernel, solid: number, emitQuantum?: number): PocketPrismRebuild | RebuildGap {
   const targetVol = kernel.getVolume(solid);
   if (!Number.isFinite(targetVol) || targetVol <= 0) {
     return { tier: 'gap', reason: 'degenerate-volume' };
@@ -1230,7 +1289,7 @@ function analyzePocketPrismSolidHandle(kernel: AnalyticKernel, solid: number): P
               // matched — extract the emittable plan (base cap + every shelf);
               // every source handle (baseFace, sh.f) is owned by the caller's
               // shape, the verification solid is released before returning.
-              const baseRes = capContours(kernel, baseFace, g.ref, g.normal);
+              const baseRes = capContours(kernel, baseFace, g.ref, g.normal, emitQuantum);
               if ('tier' in baseRes) {
                 contourGap ??= baseRes.reason;
                 releaseCur();
@@ -1239,7 +1298,7 @@ function analyzePocketPrismSolidHandle(kernel: AnalyticKernel, solid: number): P
               const pockets: PocketCutSpec[] = [];
               let chained = true;
               for (const sh of shelf) {
-                const res = capContours(kernel, sh.f, sh.ref, sh.normal);
+                const res = capContours(kernel, sh.f, sh.ref, sh.normal, emitQuantum);
                 if ('tier' in res) {
                   contourGap ??= res.reason;
                   chained = false;
@@ -1285,6 +1344,7 @@ function capContours(
   face: number,
   origin: Vec3,
   normal: Vec3,
+  emitQuantum?: number,
 ): { contours: DraftContour[]; xAxis: Vec3 } | { tier: 'gap'; reason: string } {
   const wires = kernel.getSubShapes(face, 'wire');
   if (wires.length === 0) return { tier: 'gap', reason: 'cap-no-wire' };
@@ -1296,14 +1356,25 @@ function capContours(
   // candidate runs (line/arc p1−p0, full-circle quarter-point run) until one
   // normalizes in-plane.
   type RawEdge = {
-    kind: 'line' | 'circle';
+    kind: 'line' | 'circle' | 'spline';
     a: { x: number; y: number; z: number };
     b: { x: number; y: number; z: number };
     full?: boolean;
     m?: { x: number; y: number; z: number };
     q1?: { x: number; y: number; z: number };
     q3?: { x: number; y: number; z: number };
+    // P1-8：bspline/bezier 边的精确 NURBS 控制数据（整条基曲线 + 本边裁剪参数）
+    degree?: number;
+    poles3?: number[];
+    knots?: number[];
+    multiplicities?: number[];
+    periodic?: boolean;
+    weights?: number[];
+    first?: number;
+    last?: number;
   };
+  const MAX_CAP_SPLINE_POLES = 2048;
+  let splinePoles = 0;
   const rawEdges: RawEdge[] = [];
   for (const w of wires) {
     const edges = kernel.getSubShapes(w, 'edge');
@@ -1335,6 +1406,44 @@ function capContours(
         } else {
           rawEdges.push({ kind: 'circle', a: p0, b: p1, m: kernel.curvePointAtParam(e, (first + last) / 2) });
         }
+      } else if (kind === 'bspline' || kind === 'bezier') {
+        // P1-8：bspline/bezier 边保留精确曲线 — 读整条基曲线的 NURBS 控制数据，
+        // 连同本边裁剪参数 (first,last) 一起交给 DraftSplineSegment（与
+        // draft-draw 的 A2 exact-curve 同口径；不细分、不逼近）。
+        const nd = kernel.getNurbsCurveData?.(e);
+        if (
+          !nd ||
+          !Number.isFinite(nd.degree) ||
+          nd.degree < 1 ||
+          nd.poles.length < 6 ||
+          nd.poles.length % 3 !== 0 ||
+          nd.knots.length === 0 ||
+          nd.knots.length !== nd.multiplicities.length
+        ) {
+          return { tier: 'gap', reason: `cap-edge-nurbs-data-unavailable:${kind}` };
+        }
+        const poleCount = nd.poles.length / 3;
+        if (nd.rational === true && (!nd.weights || nd.weights.length !== poleCount)) {
+          return { tier: 'gap', reason: 'cap-edge-spline-bad-weights' };
+        }
+        splinePoles += poleCount;
+        if (splinePoles > MAX_CAP_SPLINE_POLES) {
+          return { tier: 'gap', reason: 'cap-edge-spline-too-many-poles' };
+        }
+        rawEdges.push({
+          kind: 'spline',
+          a: p0,
+          b: p1,
+          m: kernel.curvePointAtParam(e, (first + last) / 2),
+          degree: nd.degree,
+          poles3: [...nd.poles],
+          knots: [...nd.knots],
+          multiplicities: [...nd.multiplicities],
+          periodic: nd.periodic === true,
+          ...(nd.rational === true && nd.weights ? { weights: [...nd.weights] } : {}),
+          first,
+          last,
+        });
       } else {
         return { tier: 'gap', reason: `cap-edge-curve-unsupported:${kind}` };
       }
@@ -1358,6 +1467,9 @@ function capContours(
       // a full circle's a→b run is degenerate — its quarter-point run is not
       xAxis = re.full && re.q1 ? frameFrom(re.a, re.q1) : re.m ? frameFrom(re.a, re.m) : undefined;
     }
+    if (!xAxis && re.kind === 'spline' && re.m) {
+      xAxis = frameFrom(re.a, re.m);
+    }
     if (xAxis) break;
   }
   if (!xAxis) return { tier: 'gap', reason: 'cap-frame-undetermined' };
@@ -1372,15 +1484,41 @@ function capContours(
     const b = project(re.b);
     if (re.kind === 'line') {
       allEdges.push({ a, b, segments: [lineSegment(a, b)] });
-    } else if (re.full) {
-      const half1 = arcSegment(a, project(re.q1!), project(re.m!));
-      const half2 = arcSegment(project(re.m!), project(re.q3!), b);
-      if (!half1 || !half2) {
-        return { tier: 'gap', reason: 'cap-full-circle-degenerate' };
+    } else if (re.kind === 'circle') {
+      if (re.full) {
+        const half1 = arcSegment(a, project(re.q1!), project(re.m!));
+        const half2 = arcSegment(project(re.m!), project(re.q3!), b);
+        if (!half1 || !half2) {
+          return { tier: 'gap', reason: 'cap-full-circle-degenerate' };
+        }
+        allEdges.push({ a, b, segments: [half1, half2] });
+      } else {
+        allEdges.push({ a, b, segments: [arcSegment(a, project(re.m!), b) ?? lineSegment(a, b)] });
       }
-      allEdges.push({ a, b, segments: [half1, half2] });
     } else {
-      allEdges.push({ a, b, segments: [arcSegment(a, project(re.m!), b) ?? lineSegment(a, b)] });
+      // spline：控制点按同一端帽平面框架投影为 2D，权重/节点/重数/裁剪原样保留。
+      const poles: number[] = [];
+      const p3 = re.poles3!;
+      for (let i = 0; i + 2 < p3.length; i += 3) {
+        const pt = project({ x: p3[i]!, y: p3[i + 1]!, z: p3[i + 2]! });
+        poles.push(pt[0], pt[1]);
+      }
+      const seg: DraftSplineSegment = {
+        kind: 'spline',
+        degree: re.degree!,
+        poles,
+        knots: re.knots!,
+        multiplicities: re.multiplicities!,
+        periodic: re.periodic === true,
+        ...(re.weights ? { weights: re.weights } : {}),
+        first: re.first!,
+        last: re.last!,
+        x1: a[0],
+        y1: a[1],
+        x2: b[0],
+        y2: b[1],
+      };
+      allEdges.push({ a, b, segments: [seg] });
     }
   }
   // The SAME endpoint-match convention as the Draft path (`draftTolerance`,
@@ -1391,7 +1529,7 @@ function capContours(
   // walk refused a chain the face's own topology guarantees closed.
   // 1e-5·m clears that by ~2500× while staying far under millimetre-scale
   // gaps between genuinely distinct vertices.
-  const contours = chainDraftEdges(allEdges, draftTolerance(allEdges));
+  const contours = chainDraftEdges(allEdges, draftTolerance(allEdges), emitQuantum);
   if (contours.length === 0) return { tier: 'gap', reason: 'cap-unchained' };
   if (contours.some((c) => !c.closed)) return { tier: 'gap', reason: 'cap-open-contour' };
   return { contours, xAxis };

@@ -19,7 +19,8 @@ import { parseGeometryList } from './sketch-parse.js';
 import { isNonModelingType } from './structural-types.js';
 import type { FilletEdgeEntry } from './fillet-edges.js';
 import type { EdgeOrdinalRemap } from './edge-remap.js';
-import type { PartFeatureRebuild } from './rebuild/brep-analytic.js';
+import type { PartFeatureRebuild, PrismRebuild, RevoluteRebuild } from './rebuild/brep-analytic.js';
+import type { SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
 
 /** FreeCAD 属性角度以「度」序列化；faijs 0.51 起脚本面角度槽基单位是**弧度**。 */
 const DEG_TO_RAD = Math.PI / 180;
@@ -748,6 +749,9 @@ const LOFT_POINT_SECTION_TYPES = new Set(['PartDesign::Point', 'Draft::Point']);
 /** M4.1 whitelist (plan §5.5.5 measurable types only). */
 const WHITELIST = new Set([
   'Part::Box',
+  // P1-8（2026-12-29）：PartDesign::Hole 加入白名单 —— 有静态验证刀体计划时
+  // 发射参数化刀体（sketchOnPlane + extrude/revolve + subtract）；没有计划时
+  // case 分支显式回退原有 shape-asset L3′（与加白名单前逐位一致）。
   'Part::Cylinder',
   'Part::Thickness',
   'Part::Cut',
@@ -755,6 +759,7 @@ const WHITELIST = new Set([
   'Part::Extrusion',
   'PartDesign::Pad',
   'PartDesign::Pocket',
+  'PartDesign::Hole',
   'PartDesign::Revolution',
   // P2-2 (2026-09-24): Groove is Revolution + subtractive — same Profile/
   // ReferenceAxis/Angle shape as Revolution, but cuts from the base feature
@@ -2181,6 +2186,16 @@ function planPatternOriginals(
       out.push({ name, type, additive: false, toolVar });
       continue;
     }
+    // P1-8：参数化翻译的 Hole 已发射刀体变量 `<name>_cut`；阵列原件直接复用
+    // 这把刀体，不再走下方「import base − import hole」的冻结 prelude。
+    // 没有参数化刀体的 Hole（如 library/082）保持原有冻结路径不变。
+    if (type === 'PartDesign::Hole') {
+      const holeToolVar = lookupVar?.(`${name}_cut`) ?? lookupVar?.(`${name}__tool`);
+      if (holeToolVar) {
+        out.push({ name, type, additive: false, toolVar: holeToolVar });
+        continue;
+      }
+    }
     // G1-pipe（2026-12-21）：SubtractivePipe 等类型没有 `_cut`/`_groove` 变量，
     // 但 FCStd 的 `AddSubShape` 成员就是刀体。只在**恰好一个**这类原件时支持：
     // L3′ 登记按「一对象一份资产」认证，多份 import 会让先登记的那份失去
@@ -2444,6 +2459,153 @@ function emitCircularPatternChunked(
 }
 
 /**
+ * P1-8：把静态验证过的刀体计划（prism / revolute / compound(prism|revolute…)）
+ * 发射为纯参数化 cad 调用。`toolVar` 是最终刀体变量名：
+ *  - 单 solid：prism → sketchOnPlane + extrude（斜棱柱追加 applyMatrix 剪切），
+ *    revolute → sketchOnPlane + revolve(2π)；
+ *  - 多 solid（compound）：各 solid 发到 `${toolVar}__solid${i}`，末尾 cad.union
+ *    合成一个刀体变量 `toolVar`（可直接喂给 subtract，也可被阵列原件复用）。
+ * 与 `brep-rebuilt` 完全同款发射形状：plan 的轮廓已在转换期构造性验证
+ * （体积 + 质心 1e-6），发射的就是被证明的那条链。
+ */
+function emitSubtractiveToolCalls(
+  objName: string,
+  toolVar: string,
+  entry: SubtractiveToolPlan,
+): CadCall[] {
+  const plans: (PrismRebuild | RevoluteRebuild)[] =
+    entry.plan.tier === 'compound'
+      ? (entry.plan.solids as (PrismRebuild | RevoluteRebuild)[])
+      : [entry.plan];
+  const single = plans.length === 1;
+  const calls: CadCall[] = [];
+  const memberVars: string[] = [];
+  for (let i = 0; i < plans.length; i++) {
+    const plan = plans[i]!;
+    const solidVar = single ? toolVar : `${toolVar}__solid${i}`;
+    if (plan.tier === 'prism') {
+      const capVar = single ? `${toolVar}__cap` : `${toolVar}__cap${i}`;
+      calls.push({
+        out: capVar, op: 'cad.sketchOnPlane', source: objName, inputs: [],
+        params: {
+          contours: prepareContoursForEmission(
+            plan.contours.map((c) => ({ segments: c.segments, closed: c.closed })),
+          ),
+          plane: {
+            origin: [...plan.plane.origin],
+            normal: [...plan.plane.normal],
+            xAxis: [...plan.plane.xAxis],
+          },
+        },
+      });
+      const oblique = obliqueShearOf(plan);
+      // P1-8 修正（qq/10mm Hole002 实证）：端帽在 WORLD 系、方向是已验证的世界向量。
+      // 若用 literals [[dx,dy,dz]]，codegen 的 sketch-frame 重定向（M8.3/D2）会把它
+      // 当成「草图局部 +Z 标量」再乘 Profile 草图法向——Hole002 的 Profile 法向是 -Z，
+      // 正 +9 被改写成 -Z ⇒ 刀体做在实体外、切除为空，门拒整件回退 L3′。直接用
+      // `{ length, normal: 单位方向 }` 发射世界方向，codegen 不对 object 形态重写。
+      const worldExtrude = (vec: [number, number, number]) => {
+        const len = Math.hypot(vec[0], vec[1], vec[2]);
+        return { length: len, normal: [vec[0] / len, vec[1] / len, vec[2] / len] as [number, number, number] };
+      };
+      if (oblique === undefined) {
+        calls.push({
+          out: solidVar, op: 'cad.extrude', source: objName, inputs: [capVar],
+          params: worldExtrude(plan.dir),
+        });
+      } else {
+        // 斜棱柱：先沿端帽法向 extrude，再对结果施加剪切仿射矩阵（det=1），
+        // 等价于沿任意平移向量 plan.dir 平移端帽。
+        const extVar = single ? `${toolVar}__ext` : `${toolVar}__ext${i}`;
+        calls.push(
+          {
+            out: extVar, op: 'cad.extrude', source: objName, inputs: [capVar],
+            params: worldExtrude(oblique.extrudeVec as [number, number, number]),
+          },
+          {
+            out: solidVar, op: 'cad.applyMatrix', source: objName, inputs: [extVar],
+            literals: [oblique.matrix],
+            params: {},
+          },
+        );
+      }
+    } else {
+      const profVar = single ? `${toolVar}__profile` : `${toolVar}__profile${i}`;
+      calls.push(
+        {
+          out: profVar, op: 'cad.sketchOnPlane', source: objName, inputs: [],
+          params: {
+            contours: prepareContoursForEmission(
+              plan.contours.map((c) => ({ segments: c.segments, closed: c.closed })),
+            ),
+            plane: {
+              origin: [...plan.plane.origin],
+              normal: [...plan.plane.normal],
+              xAxis: [...plan.plane.xAxis],
+            },
+          },
+        },
+        {
+          // positional input profile + { axis, axisPoint, angle } — Part::Revolution 口径。
+          out: solidVar, op: 'cad.revolve', source: objName, inputs: [profVar],
+          params: {
+            axis: [...plan.axis],
+            axisPoint: [...plan.at],
+            angle: 2 * Math.PI,
+          },
+        },
+      );
+    }
+    memberVars.push(solidVar);
+  }
+  if (!single) {
+    calls.push({ out: toolVar, op: 'cad.union', source: objName, inputs: memberVars, params: {} });
+  }
+  return calls;
+}
+
+/**
+ * 斜棱柱剪切矩阵：plan.dir 与端帽法向不平行时，返回
+ *   extrudeVec = n̂·h（先沿法向做出高 |h| 的正棱柱）
+ *   matrix = [[L, t],[0,1]]，L = I + (t_perp ⊗ n̂)/h，t = −(n̂·origin/h)·t_perp
+ * 使得端帽平面上的点不动，任意点 p 映射为 p + ((n̂·(p−origin))/h)·t_perp，
+ * 即沿 dir = h·n̂ + t_perp 平移得到斜棱柱（det(L)=1）。
+ * 正交棱柱（dir ∥ 法向）返回 undefined。
+ */
+function obliqueShearOf(
+  plan: PrismRebuild,
+): { extrudeVec: [number, number, number]; matrix: number[][] } | undefined {
+  const n = plan.plane.normal;
+  const nl = Math.hypot(n[0], n[1], n[2]);
+  if (!(nl > 0)) return undefined;
+  const u: [number, number, number] = [n[0] / nl, n[1] / nl, n[2] / nl];
+  const d = plan.dir;
+  const dl = Math.hypot(d[0], d[1], d[2]);
+  if (!(dl > 0)) return undefined;
+  const cos = (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / dl;
+  if (Math.abs(Math.abs(cos) - 1) <= 1e-6) return undefined;
+  const h = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
+  if (!Number.isFinite(h) || Math.abs(h) <= 1e-9) return undefined;
+  const tp: [number, number, number] = [d[0] - h * u[0], d[1] - h * u[1], d[2] - h * u[2]];
+  const l = [
+    1 + (tp[0] * u[0]) / h, (tp[0] * u[1]) / h, (tp[0] * u[2]) / h,
+    (tp[1] * u[0]) / h, 1 + (tp[1] * u[1]) / h, (tp[1] * u[2]) / h,
+    (tp[2] * u[0]) / h, (tp[2] * u[1]) / h, 1 + (tp[2] * u[2]) / h,
+  ];
+  const o = plan.plane.origin;
+  const off = -(u[0] * o[0] + u[1] * o[1] + u[2] * o[2]) / h;
+  return {
+    extrudeVec: [u[0] * h, u[1] * h, u[2] * h],
+    matrix: [
+      [l[0]!, l[1]!, l[2]!, tp[0] * off],
+      [l[3]!, l[4]!, l[5]!, tp[1] * off],
+      [l[6]!, l[7]!, l[8]!, tp[2] * off],
+      [0, 0, 0, 1],
+    ],
+  };
+}
+
+/**
  * M4 translate one object. `inputVar` maps a dependency object name to the
  * variable holding its geometry (sketch contours or prior solid).
  *
@@ -2544,6 +2706,9 @@ export function translateObject(
    *  （同核同字节同枚举序）。由 codegen 以**实时集合**提供（Kahn 顺序保证目标先翻译），
    *  缺省保守返回 false（走原有 edgeRef/冻结路径）。 */
   isDirectImportVar?: (varName: string) => boolean,
+  /** P1-8（2026-12-29）：转换期静态验证的减性刀体重建计划（Pocket / Hole），
+   *  keyed 对象名（computeSubtractiveToolPlans）。缺省/无键 ⇒ 保持原有 L3′ 回退。 */
+  subtractiveToolRebuilds?: ReadonlyMap<string, SubtractiveToolPlan>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -4239,6 +4404,57 @@ export function translateObject(
         calls: [{ out, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, signed]], params: {} }],
       };
     }
+    // P1-8（2026-12-29）：PartDesign::Hole translator。FreeCAD 的 Hole 没有可
+    // 投影的孔形参数链（每种 HoleCutType/螺纹变体各异），但它的保存态结果
+    // `Shape` 与基体 `BaseFeature.Shape` 让转换期能静态还原刀体：
+    // computeSubtractiveToolPlans 先验证 AddSubShape 是否等于切除量，不一致
+    // 时用 `cut(base.Shape, hole.Shape)` 派生刀体并做解析重建（prism / revolute
+    // / compound）。有验证计划 → 发射纯参数化刀体 + cad.subtract；无计划
+    // （如 library/082 ModelThread 实体螺纹）→ 保持原有 shape-asset L3′。
+    case 'PartDesign::Hole': {
+      const base = propLink(obj, 'BaseFeature');
+      const baseVar = base ? (inputVar(base) ? BODY_CHAIN_BASE : undefined) : BODY_CHAIN_BASE;
+      const explicitBaseVar = base ? inputVar(base) : undefined;
+      let supportBaseVar: string | undefined;
+      const holeProfile = profileLink(obj);
+      if (!explicitBaseVar && holeProfile && docObjects) {
+        const sk = docObjects.find((o) => o.name === holeProfile);
+        const support = sk
+          ? propLinkSub(sk, 'Support') ?? propLinkSub(sk, 'AttachmentSupport')
+          : undefined;
+        const target = support ? docObjects.find((o) => o.name === support.obj) : undefined;
+        if (target !== undefined && isSolidSupportTarget(target) && support) {
+          supportBaseVar = inputVar(support.obj);
+        }
+      }
+      if (baseVar !== undefined) {
+        const entry = subtractiveToolRebuilds?.get(obj.name);
+        if (entry) {
+          const tool = `${out}_cut`;
+          const subtractCall: CadCall = {
+            out, op: 'cad.subtract', source: obj.name,
+            inputs: [baseVar, tool],
+            params: pdCutParams({ fuzzyValue: POCKET_PRISM_FUZZY }),
+            ...((explicitBaseVar ?? supportBaseVar) !== undefined
+              ? { chainBaseRef: explicitBaseVar ?? supportBaseVar }
+              : {}),
+          };
+          return {
+            kind: 'translated',
+            reason: `hole-rebuilt:${entry.plan.tier}`,
+            calls: [...emitSubtractiveToolCalls(obj.name, tool, entry), subtractCall],
+          };
+        }
+      }
+      if (shapeCarriers?.has(obj.name)) {
+        return {
+          kind: 'translated',
+          calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+          reason: 'shape-asset',
+        };
+      }
+      return { kind: 'baked', reason: 'hole-no-base-or-tool' };
+    }
     case 'PartDesign::Pocket': {
       const profile = profileLink(obj);
       const lenSym = propScalar(obj, 'Length');
@@ -4309,12 +4525,39 @@ export function translateObject(
           supportBaseVar = inputVar(support.obj);
         }
       }
+      // P1-8（2026-12-29）：转换期静态验证过的刀体计划优先发射（零 import_brep）。
+      // 计划由 computeSubtractiveToolPlans 在转换期构造性验证（AddSubShape 与切除量
+      // 一致、或派生刀体 base−result 可分析，体积/质心 1e-6）；这里只读结果 map。
+      // 无计划 / baseVar 不可解 ⇒ 返回 undefined，原 L3′ 回退逐位保留。
+      const emitPocketToolRebuilt = (
+        reasonPrefix: 'pocket-face-profile-rebuilt' | 'pocket-tool-rebuilt',
+      ): TranslateVerdict | undefined => {
+        if (baseVar === undefined) return undefined;
+        const entry = subtractiveToolRebuilds?.get(obj.name);
+        if (!entry) return undefined;
+        const tool = `${out}_cut`;
+        const cutCall: CadCall = {
+          out, op: 'cad.subtract', source: obj.name,
+          inputs: [baseVar, tool],
+          params: pdCutParams({ fuzzyValue: POCKET_PRISM_FUZZY }),
+          ...((explicitBaseVar ?? supportBaseVar) !== undefined
+            ? { chainBaseRef: explicitBaseVar ?? supportBaseVar }
+            : {}),
+        };
+        return {
+          kind: 'translated',
+          reason: `${reasonPrefix}:${entry.plan.tier}`,
+          calls: [...emitSubtractiveToolCalls(obj.name, tool, entry), cutCall],
+        };
+      };
       // P-next (2026-09-28, Foot corpus): the profile sketch often depends on
       // SOLID FEATURE edges (Pad.Edge8) whose projection degenerates to
       // 0/1 points — the sketch bakes (external-geometry-unresolved) and the
       // pocket loses its profile. The pocket carries its frozen result Shape:
       // shape-asset fallback keeps the chain alive (D8: honest fact).
       if (!profileVar || !baseVar || (profile !== undefined && frozenSketchNames?.has(profile) === true)) {
+        const rebuiltTool = emitPocketToolRebuilt('pocket-tool-rebuilt');
+        if (rebuiltTool) return rebuiltTool;
         if (shapeCarriers?.has(obj.name)) {
           return {
             kind: 'translated',
@@ -4355,6 +4598,8 @@ export function translateObject(
       // 时保持显式 gap，绝不拿实体当轮廓赌。
       const profileObjType = profile ? docObjects?.find((o) => o.name === profile)?.type : undefined;
       if (profile && profileObjType && profileObjType !== 'Sketcher::SketchObject') {
+        const rebuiltFace = emitPocketToolRebuilt('pocket-face-profile-rebuilt');
+        if (rebuiltFace) return rebuiltFace;
         const addSubFile = obj.properties.get('AddSubShape')?.children[0]?.attributes['file'];
         if (addSubFile) {
           const asset = addSubFile.replace(/^.*[/\\]/, '').replace(/\.brp$/i, '');
@@ -4388,6 +4633,8 @@ export function translateObject(
             ? Math.abs((dir[0]! * n[0]! + dir[1]! * n[1]! + dir[2]! * n[2]!) / (dl * nl))
             : 1;
           if (dot < 1 - 1e-6) {
+            const rebuiltOblique = emitPocketToolRebuilt('pocket-tool-rebuilt');
+            if (rebuiltOblique) return rebuiltOblique;
             return {
               kind: 'translated',
               calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
@@ -4481,6 +4728,8 @@ export function translateObject(
           // UpToFace 指向非平面实体面（如 vishon Pad.Face2 圆柱面）时无法用解析
     // 平面直接发射 cad.extrude upTo plane；该 Pocket 自身保存的冻结 Shape 就是
     // FreeCAD 已算出的精确结果，直接按 shape-asset 承接 Body 链头。
+    const rebuiltUpToSolid = emitPocketToolRebuilt('pocket-tool-rebuilt');
+    if (rebuiltUpToSolid) return rebuiltUpToSolid;
     if (shapeCarriers?.has(obj.name)) {
       return {
         kind: 'translated',

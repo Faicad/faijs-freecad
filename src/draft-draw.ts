@@ -226,8 +226,9 @@ interface DraftKernel {
 // ── pure geometry helpers (no kernel; unit-tested directly) ──
 
 /** Round to the emitted-precision quantum. */
-function q(n: number): number {
-  return Math.round(n * DRAFT_QUANTUM_SCALE) / DRAFT_QUANTUM_SCALE;
+function q(n: number, quantum: number = DRAFT_QUANTUM): number {
+  if (quantum === DRAFT_QUANTUM) return Math.round(n * DRAFT_QUANTUM_SCALE) / DRAFT_QUANTUM_SCALE;
+  return Math.round(n / quantum) * quantum;
 }
 
 /** Point on a circle, by angle. */
@@ -434,19 +435,19 @@ function arcSweep(s: DraftArcSegment): number {
  * @param tol - coincidence tolerance (the chain tolerance).
  * @returns the quantized, snapped segment.
  */
-function quantizeAndSnap(raw: DraftSegment, prevEnd: Point2 | undefined, tol: number): DraftSegment {
+function quantizeAndSnap(raw: DraftSegment, prevEnd: Point2 | undefined, tol: number, quantum: number): DraftSegment {
   // A spline's control data IS the curve: rounding poles to 1e-6 would emit a
   // different curve, and its endpoint cannot be nudged onto a neighbour like a
   // line's or an arc's can. It passes through exact — see `snapContour` for why
   // no other segment in such a contour is rounded either.
   if (raw.kind === 'spline') return raw;
   if (raw.kind === 'line') {
-    const start = prevEnd ? nearest(prevEnd, [q(raw.x1), q(raw.y1)], tol) : ([q(raw.x1), q(raw.y1)] as Point2);
-    return { kind: 'line', x1: start[0], y1: start[1], x2: q(raw.x2), y2: q(raw.y2) };
+    const start = prevEnd ? nearest(prevEnd, [q(raw.x1, quantum), q(raw.y1, quantum)], tol) : ([q(raw.x1, quantum), q(raw.y1, quantum)] as Point2);
+    return { kind: 'line', x1: start[0], y1: start[1], x2: q(raw.x2, quantum), y2: q(raw.y2, quantum) };
   }
-  const cx = q(raw.cx);
-  const cy = q(raw.cy);
-  const radius = q(raw.radius);
+  const cx = q(raw.cx, quantum);
+  const cy = q(raw.cy, quantum);
+  const radius = q(raw.radius, quantum);
   let startAngle = raw.startAngle;
   if (prevEnd) {
     const own = arcPoint(cx, cy, radius, startAngle);
@@ -472,7 +473,7 @@ function nearest(target: Point2, own: Point2, tol: number): Point2 {
  * @param tol - coincidence tolerance (see {@link draftTolerance}).
  * @returns the emitted-precision segments.
  */
-export function snapContour(segments: readonly DraftSegment[], closed: boolean, tol: number): DraftSegment[] {
+export function snapContour(segments: readonly DraftSegment[], closed: boolean, tol: number, quantum: number = DRAFT_QUANTUM): DraftSegment[] {
   // A contour containing a spline is NOT quantized as a whole.
   //
   // Quantizing to 1e-6 is what makes independently-read line/arc parameters agree
@@ -486,7 +487,7 @@ export function snapContour(segments: readonly DraftSegment[], closed: boolean, 
   const out: DraftSegment[] = [];
   let prevEnd: Point2 | undefined;
   for (const raw of segments) {
-    const seg = quantizeAndSnap(raw, prevEnd, tol);
+    const seg = quantizeAndSnap(raw, prevEnd, tol, quantum);
     out.push(seg);
     prevEnd = segmentEnd(seg);
   }
@@ -556,7 +557,7 @@ function reverseEdge(e: DraftEdge): DraftEdge {
  * @param tol - endpoint-match tolerance in mm (see {@link draftTolerance}).
  * @returns the rebuilt contours, each already quantized and seam-snapped.
  */
-export function chainDraftEdges(edges: readonly DraftEdge[], tol: number): DraftContour[] {
+export function chainDraftEdges(edges: readonly DraftEdge[], tol: number, quantum: number = DRAFT_QUANTUM): DraftContour[] {
   const near = (p: Point2, r: Point2): boolean => Math.hypot(p[0] - r[0], p[1] - r[1]) <= tol;
 
   const used = new Array<boolean>(edges.length).fill(false);
@@ -623,7 +624,7 @@ export function chainDraftEdges(edges: readonly DraftEdge[], tol: number): Draft
     // Decide from the snapped run's own endpoints instead, then force the tail
     // onto the anchor so the run the run time actually builds is closed.
     const hinted = near(segmentStart(raw[0]!), segmentEnd(raw[raw.length - 1]!));
-    const snapped = snapContour(raw, hinted, tol);
+    const snapped = snapContour(raw, hinted, tol, quantum);
     const anchor = segmentStart(snapped[0]!);
     const tail = segmentEnd(snapped[snapped.length - 1]!);
     const closed = near(anchor, tail);

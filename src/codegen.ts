@@ -31,6 +31,7 @@ import { type Placement, isIdentityPlacement, invertApplyPlacement, placementOf,
 import { isNonModelingType } from './structural-types.js';
 import type { DraftDrawing } from './draft-draw.js';
 import type { PartFeatureRebuild } from './rebuild/brep-analytic.js';
+import type { SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
 import { shapeBrpFile } from './external-geo.js';
 import type { ModelKind } from './product-viability.js';
 import { resolveDocumentRoots } from './doc-roots.js';
@@ -395,6 +396,9 @@ export function generateModel(
    *  （P3-3 前是 src/freeze-overrides.ts 的按样本名硬编码清单，已删除——门的
    *  同核比较对每个有保存态 `.brp` 的对象独立给出同样裁决，见 convert.ts。） */
   frozenCallOverrides?: ReadonlyMap<string, { asset: string; source: string }>,
+  /** P1-8（2026-12-29）：转换期静态验证的减性刀体计划（Pocket / Hole），
+   *  keyed 对象名；透传给 translateObject，无键/缺省保持原 L3′ 回退。 */
+  subtractiveToolRebuilds?: ReadonlyMap<string, SubtractiveToolPlan>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1106,7 +1110,7 @@ export function generateModel(
       frozenSketchNames,
       multiSolidShapeAssets,
       wireProfileObjects,
-      isDirectImportVar);
+      isDirectImportVar, subtractiveToolRebuilds);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`
     // 在运行期必然抛 `hasAnyTopology` false（loadBrep 拒绝空资产）。转换期静态
