@@ -6,7 +6,11 @@
  * explicit fallback verdict (caller bakes / imports L3′); it never guesses an
  * ordinal or presumes runtime success.
  */
-import type { PlacedImportWitnessResult, SubshapeType } from './subshape-witness.js';
+import type {
+  OrdinalSequenceWitnessResult,
+  PlacedImportWitnessResult,
+  SubshapeType,
+} from './subshape-witness.js';
 
 export type StaticSubelementVerdict =
   | {
@@ -29,6 +33,9 @@ export interface StaticSubelementRequest {
   ordinal: number;
   directImport: boolean;
   placedImportWitness?: PlacedImportWitnessResult;
+  /** S1b: parametric L1/L2 target ordinal witness — full subshape signature
+   *  sequence equality between the emitted candidate and the saved `.brp`. */
+  parametricOrdinalWitness?: OrdinalSequenceWitnessResult;
 }
 
 function constructorFor(elementType: SubshapeType): 'cad.edgeN' | 'cad.faceN' | 'cad.vertexN' {
@@ -67,6 +74,26 @@ export function resolveStaticSubelement(req: StaticSubelementRequest): StaticSub
       kind: 'shape-expression',
       expr: `${ctor}(${req.targetVar}, ${req.ordinal})`,
       evidence: 'placed-import-witness',
+    };
+  }
+  if (req.parametricOrdinalWitness) {
+    if (!req.parametricOrdinalWitness.ok) {
+      return {
+        kind: 'fallback-l3',
+        reason: `parametric-ordinal-witness-failed:${req.parametricOrdinalWitness.reason}`,
+      };
+    }
+    const count = req.parametricOrdinalWitness.counts[req.elementType];
+    if (req.ordinal > count) {
+      return {
+        kind: 'fallback-l3',
+        reason: `parametric-ordinal-out-of-range:${req.targetName}:${req.elementType}${req.ordinal}>${count}`,
+      };
+    }
+    return {
+      kind: 'shape-expression',
+      expr: `${ctor}(${req.targetVar}, ${req.ordinal})`,
+      evidence: 'parametric-ordinal-witness',
     };
   }
   return { kind: 'fallback-l3', reason: `target-ordinal-unproven:${req.targetName}` };

@@ -28,8 +28,11 @@ export interface SubshapeWitnessKernel {
   curveParameters(edge: unknown): { first: number; last: number };
   curveLength(edge: unknown): number;
   surfaceType(face: unknown): string;
-  getSurfaceArea(shape: unknown): number;
-  surfaceCenterOfMass(face: unknown): WitnessVec3;
+  getSurfaceArea(face: unknown): number;
+  /** BrepEngineApi adapter naming. */
+  surfaceCenterOfMass?(face: unknown): WitnessVec3;
+  /** Raw occt-wasm L1 kernel naming (`getSurfaceCenterOfMass`). */
+  getSurfaceCenterOfMass?(face: unknown): WitnessVec3;
   transform(shape: unknown, matrix: number[]): unknown;
   release(shape: unknown): void;
 }
@@ -89,13 +92,23 @@ export function extractSubshapeSignatures(
     }
     const faceShapes = kernel.getSubShapes(shape, 'face');
     const faceSig: SubshapeSignature[] = [];
-    for (const face of faceShapes) {
-      faceSig.push({
-        type: 'face',
-        geometry: String(kernel.surfaceType(face)),
-        measure: Number(kernel.getSurfaceArea(face)),
-        points: [vecToTuple(kernel.surfaceCenterOfMass(face))],
-      });
+    if (faceShapes.length > 0) {
+      // BrepEngineApi 适配层用 surfaceCenterOfMass；convert.ts 直连的 occt-wasm
+      // L1 kernel 方法名是 getSurfaceCenterOfMass。两者缺一即无面签名证据（保守失败）。
+      const comFn = kernel.surfaceCenterOfMass
+        ? (f: unknown) => kernel.surfaceCenterOfMass!(f)
+        : kernel.getSurfaceCenterOfMass
+          ? (f: unknown) => kernel.getSurfaceCenterOfMass!(f)
+          : undefined;
+      if (!comFn) return { error: 'kernel has no surface center-of-mass method' };
+      for (const face of faceShapes) {
+        faceSig.push({
+          type: 'face',
+          geometry: String(kernel.surfaceType(face)),
+          measure: Number(kernel.getSurfaceArea(face)),
+          points: [vecToTuple(comFn(face))],
+        });
+      }
     }
     const vertexShapes = kernel.getSubShapes(shape, 'vertex');
     const vertexSig: SubshapeSignature[] = [];
@@ -191,6 +204,55 @@ export function placementMatrix3x4(placement: Placement): number[] {
     m[3]!, m[4]!, m[5]!, placement.p[1],
     m[6]!, m[7]!, m[8]!, placement.p[2],
   ];
+}
+
+/** S1b: parametric L1/L2 target ordinal witness — same shape as the placed witness. */
+export type OrdinalSequenceWitness = PlacedImportWitness;
+export type OrdinalSequenceWitnessResult = PlacedImportWitnessResult;
+
+/** Fail-closed cap: too many subshapes means the witness would be unbounded work. */
+export const MAX_ORDINAL_WITNESS_SUBSHAPES = 4000;
+
+/**
+ * S1b: compare the full subshape signature sequence of a parametric target's
+ * emitted candidate shape against the source object's saved `.brp` handle.
+ *
+ * Only a complete ordinal-by-ordinal equality (same counts, same geometry /
+ * measure / sample points at every index) proves that the candidate's
+ * TopExp subshape enumeration is identical to FreeCAD's saved enumeration, so
+ * `cad.edgeN/faceN/vertexN(targetVar, N)` may reuse the source ordinal N.
+ * Any mismatch / kernel error / over-cap fails closed (`ok: false`).
+ */
+export function buildOrdinalSequenceWitnessFromHandles(
+  kernel: SubshapeWitnessKernel,
+  sourceHandle: unknown,
+  candidateHandle: unknown,
+  tolerance = 1e-6,
+): OrdinalSequenceWitnessResult {
+  try {
+    const source = extractSubshapeSignatures(kernel, sourceHandle);
+    if ('error' in source) return { ok: false, reason: `source signature error: ${source.error}` };
+    const total = source.edge.length + source.face.length + source.vertex.length;
+    if (total > MAX_ORDINAL_WITNESS_SUBSHAPES) {
+      return { ok: false, reason: `subshape cap exceeded: ${total} > ${MAX_ORDINAL_WITNESS_SUBSHAPES}` };
+    }
+    const candidate = extractSubshapeSignatures(kernel, candidateHandle);
+    if ('error' in candidate) return { ok: false, reason: `candidate signature error: ${candidate.error}` };
+    const cmp = compareSubshapeSignatures(source, candidate, tolerance);
+    if (!cmp.ok) return { ok: false, reason: cmp.reason };
+    const toTokens = (sigs: SubshapeSignature[]) => sigs.map(tokenizeSignature);
+    return {
+      ok: true,
+      counts: { edge: candidate.edge.length, face: candidate.face.length, vertex: candidate.vertex.length },
+      tokens: {
+        edge: toTokens(candidate.edge),
+        face: toTokens(candidate.face),
+        vertex: toTokens(candidate.vertex),
+      },
+    };
+  } catch (e) {
+    return { ok: false, reason: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 /**

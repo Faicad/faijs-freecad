@@ -5722,10 +5722,15 @@ export function translateObject(
       const fDirectRaw = isDirectImportVar?.(baseVar) === true;
       const fEarlyOrdinals = base ? parseEdgeSubs(base.subs) : undefined;
       const fPlacedProven = !fDirectRaw && base && fEarlyOrdinals && fEarlyOrdinals.length > 0 && resolveSubelement
-        ? fEarlyOrdinals.every((n) => resolveSubelement({
-            targetVar: baseVar, targetName: base.obj, elementType: 'edge', ordinal: n,
-            directImport: false,
-          }).kind === 'shape-expression')
+        ? fEarlyOrdinals.every((n) => {
+            const proof = resolveSubelement({
+              targetVar: baseVar, targetName: base.obj, elementType: 'edge', ordinal: n,
+              directImport: false,
+            });
+            // 只认 placed-import 见证：参数化序号见证（S1b）不得置 fDirectImport，
+            // 否则会跳过下方链式/变换/减性基等 dressup 冻结门。
+            return proof.kind === 'shape-expression' && proof.evidence === 'placed-import-witness';
+          })
         : false;
       const fDirectImport = fDirectRaw || fPlacedProven;
       // G3-2h (2026-12-21, fixtures/library 053/054/057): 链式圆角（Base 本身
@@ -5807,12 +5812,25 @@ export function translateObject(
       // (G3-2i), never a silent ordinal bet.
       const remap = edgeRemaps?.get(obj.name);
       if (!fDirectImport && remap && !remap.ok) return frozenShapeFallback(obj, shapeCarriers, `fillet-edge-lineage-unresolvable: ${remap.reason}`);
-      const mapped = fDirectImport ? ordinals : ordinals.map((n) => (remap?.ok ? (remap.map.get(n) ?? n) : n));
+      // S1b：参数化 L1/L2 目标的 C2 全序列签名序号见证——候选目标（运行期同一
+      // op 链）与源保存态 .brp 逐序号子形状签名全等 ⇒ 序号即 FreeCAD 枚举序，
+      // 直接发 cad.edgeN(baseVar, ordinal)（evidence='parametric-ordinal-witness'）。
+      // 已由 edge-remap 判 ok:false 的链仍按原规则回退（上方），不借见证绕过。
+      const fParamOrdinalWitness = !fDirectImport && base && resolveSubelement
+        ? ordinals.every((n) => {
+            const proof = resolveSubelement({
+              targetVar: baseVar, targetName: base.obj, elementType: 'edge', ordinal: n, directImport: false,
+            });
+            return proof.kind === 'shape-expression' && proof.evidence === 'parametric-ordinal-witness';
+          })
+        : false;
+      const fUseEdgeN = fDirectImport || fParamOrdinalWitness;
+      const mapped = fUseEdgeN ? ordinals : ordinals.map((n) => (remap?.ok ? (remap.map.get(n) ?? n) : n));
       return {
         kind: 'translated',
         calls: [{
           out, op: 'cad.fillet', source: obj.name, inputs: [baseVar],
-          params: { edges: fDirectImport ? edgeNArgs(baseVar, mapped) : edgeRefArgs(baseVar, mapped), radius },
+          params: { edges: fUseEdgeN ? edgeNArgs(baseVar, mapped) : edgeRefArgs(baseVar, mapped), radius },
         }],
       };
     }
@@ -5827,10 +5845,14 @@ export function translateObject(
       const chDirectRaw = isDirectImportVar?.(baseVar) === true;
       const chEarlyOrdinals = base ? parseEdgeSubs(base.subs) : undefined;
       const chPlacedProven = !chDirectRaw && base && chEarlyOrdinals && chEarlyOrdinals.length > 0 && resolveSubelement
-        ? chEarlyOrdinals.every((n) => resolveSubelement({
-            targetVar: baseVar, targetName: base.obj, elementType: 'edge', ordinal: n,
-            directImport: false,
-          }).kind === 'shape-expression')
+        ? chEarlyOrdinals.every((n) => {
+            const proof = resolveSubelement({
+              targetVar: baseVar, targetName: base.obj, elementType: 'edge', ordinal: n,
+              directImport: false,
+            });
+            // 同 Fillet：只认 placed-import 见证，参数化序号见证不置 chDirectImport。
+            return proof.kind === 'shape-expression' && proof.evidence === 'placed-import-witness';
+          })
         : false;
       const chDirectImport = chDirectRaw || chPlacedProven;
       // G3-2h (2026-12-21)：与 PartDesign::Fillet 分支同因——链式倒角（Base 是
@@ -5891,8 +5913,18 @@ export function translateObject(
       // G3-2b: same cumulative-ordinal remap as the Fillet branch above.
       const chRemap = edgeRemaps?.get(obj.name);
       if (!chDirectImport && chRemap && !chRemap.ok) return frozenShapeFallback(obj, shapeCarriers, `chamfer-edge-lineage-unresolvable: ${chRemap.reason}`);
-      const chMapped = chDirectImport ? ordinals : ordinals.map((n) => (chRemap?.ok ? (chRemap.map.get(n) ?? n) : n));
-      const edges = chDirectImport ? edgeNArgs(baseVar, chMapped) : edgeRefArgs(baseVar, chMapped);
+      // S1b：同 Fillet——参数化目标的 C2 全序列签名序号见证可把选边升级为 cad.edgeN。
+      const chParamOrdinalWitness = !chDirectImport && base && resolveSubelement
+        ? ordinals.every((n) => {
+            const proof = resolveSubelement({
+              targetVar: baseVar, targetName: base.obj, elementType: 'edge', ordinal: n, directImport: false,
+            });
+            return proof.kind === 'shape-expression' && proof.evidence === 'parametric-ordinal-witness';
+          })
+        : false;
+      const chUseEdgeN = chDirectImport || chParamOrdinalWitness;
+      const chMapped = chUseEdgeN ? ordinals : ordinals.map((n) => (chRemap?.ok ? (chRemap.map.get(n) ?? n) : n));
+      const edges = chUseEdgeN ? edgeNArgs(baseVar, chMapped) : edgeRefArgs(baseVar, chMapped);
       // ChamferType enum (FeatureChamfer.cpp:55): 0 "Equal distance" (the
       // default when the property is absent, i.e. files predating it),
       // 1 "Two distances", 2 "Distance and Angle".
@@ -5971,6 +6003,19 @@ export function translateObject(
       const chLooseRemap = edgeRemaps?.get(obj.name);
       if (chLooseRemap && !chLooseRemap.ok) return frozenShapeFallback(obj, shapeCarriers, `chamfer-edge-lineage-unresolvable: ${chLooseRemap.reason}`);
       const chMappedEdges = chEntries.map((e) => (chLooseRemap?.ok ? (chLooseRemap.map.get(e.edge) ?? e.edge) : e.edge));
+      // S1b：参数化 Base 上的 Part::Chamfer 同样用全序列签名序号见证升级 cad.edgeN；
+      // 见证 ok ⇒ 候选序号 == 源枚举序，直接使用 FilletEdges 里的原始边序号。
+      const chLooseWitness = chBase && resolveSubelement
+        ? chMappedEdges.every((n) => {
+            const proof = resolveSubelement({
+              targetVar: chBaseVar, targetName: chBase, elementType: 'edge', ordinal: n, directImport: false,
+            });
+            return proof.kind === 'shape-expression' && proof.evidence === 'parametric-ordinal-witness';
+          })
+        : false;
+      const chLooseEdges = chLooseWitness
+        ? edgeNArgs(chBaseVar, chEntries.map((e) => e.edge))
+        : edgeRefArgs(chBaseVar, chMappedEdges);
       // Asymmetric size1 != size2 (two-distance chamfer): 0 corpus
       // occurrences; the Size1/Size2 face-side correspondence to
       // cad.chamfer twoDistances width1/width2 is unverified — frozen Shape.
@@ -5983,7 +6028,7 @@ export function translateObject(
         kind: 'translated',
         calls: [{
           out, op: 'cad.chamfer', source: obj.name, inputs: [chBaseVar],
-        params: { edges: edgeRefArgs(chBaseVar, chMappedEdges), type: 'equal', width: chSize },
+        params: { edges: chLooseEdges, type: 'equal', width: chSize },
       }],
     };
   }
@@ -6030,11 +6075,23 @@ export function translateObject(
       const fLooseRemap = edgeRemaps?.get(obj.name);
       if (fLooseRemap && !fLooseRemap.ok) return frozenShapeFallback(obj, shapeCarriers, `fillet-edge-lineage-unresolvable: ${fLooseRemap.reason}`);
       const fMappedEdges = fEntries.map((e) => (fLooseRemap?.ok ? (fLooseRemap.map.get(e.edge) ?? e.edge) : e.edge));
+      // S1b：同 Part::Chamfer——参数化 Base 上用全序列签名序号见证升级 cad.edgeN。
+      const fLooseWitness = fBase && resolveSubelement
+        ? fMappedEdges.every((n) => {
+            const proof = resolveSubelement({
+              targetVar: fBaseVar, targetName: fBase, elementType: 'edge', ordinal: n, directImport: false,
+            });
+            return proof.kind === 'shape-expression' && proof.evidence === 'parametric-ordinal-witness';
+          })
+        : false;
+      const fLooseEdges = fLooseWitness
+        ? edgeNArgs(fBaseVar, fEntries.map((e) => e.edge))
+        : edgeRefArgs(fBaseVar, fMappedEdges);
       return {
         kind: 'translated',
         calls: [{
           out, op: 'cad.fillet', source: obj.name, inputs: [fBaseVar],
-          params: { edges: edgeRefArgs(fBaseVar, fMappedEdges), radius: fRadius },
+          params: { edges: fLooseEdges, radius: fRadius },
         }],
       };
     }
@@ -6519,19 +6576,29 @@ export function translateObject(
         const targetVar = inputVar(e.obj);
         if (!targetVar) return fail(`missing-target:${e.obj}`);
         const direct = isDirectImportVar?.(targetVar) === true;
-        const approve = (elementType: 'edge' | 'face', ordinal: number, ctor: 'cad.edgeN' | 'cad.faceN') => {
+        const approve = (elementType: 'edge' | 'face', ordinal: number, ctor: 'cad.edgeN' | 'cad.faceN'):
+          { expr: string } | { reason: string } => {
           if (!resolveSubelement) {
-            return direct ? `${ctor}(${targetVar}, ${ordinal})` : undefined;
+            return direct
+              ? { expr: `${ctor}(${targetVar}, ${ordinal})` }
+              : { reason: `target-ordinal-unproven:${e.obj}` };
           }
           const proof = resolveSubelement({
             targetVar, targetName: e.obj, elementType, ordinal, directImport: direct,
           });
-          if (proof.kind !== 'shape-expression') return undefined;
-          return proof.expr;
+          if (proof.kind === 'shape-expression') return { expr: proof.expr };
+          // S1b：参数化目标签名序号见证失败时保留具体 reason（ledger 可归因）；
+          // 其余（无见证/placed 失败）维持既有 target-ordinal-unproven 口径。
+          return {
+            reason: proof.reason.startsWith('parametric-ordinal-witness-failed:')
+              ? proof.reason
+              : `target-ordinal-unproven:${e.obj}`,
+          };
         };
         const nEdge = Number(edgeMatch[1]);
-        const edgeExpr = approve('edge', nEdge, 'cad.edgeN');
-        if (!edgeExpr) return fail(`target-ordinal-unproven:${e.obj}`);
+        const edgeProof = approve('edge', nEdge, 'cad.edgeN');
+        if (!('expr' in edgeProof)) return fail(edgeProof.reason);
+        const edgeExpr = edgeProof.expr;
         if (!consumed.includes(targetVar)) consumed.push(targetVar);
         const faceStr = boundaryFaces[i] ?? '';
         if (faceStr === '') {
@@ -6545,8 +6612,9 @@ export function translateObject(
         if (order === 0) return fail('unsupported-boundary-order:0-with-support-face');
         const cont = order === 1 ? 'G1' : 'G2';
         const nFace = Number(faceMatch[1]);
-        const faceExpr = approve('face', nFace, 'cad.faceN');
-        if (!faceExpr) return fail(`target-ordinal-unproven:${e.obj}`);
+        const faceProof = approve('face', nFace, 'cad.faceN');
+        if (!('expr' in faceProof)) return fail(faceProof.reason);
+        const faceExpr = faceProof.expr;
         boundary.push(jsExpr(
           `{ edge: ${edgeExpr}, supportFace: ${faceExpr}, continuity: '${cont}' }`,
         ));

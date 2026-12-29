@@ -35,7 +35,7 @@ import type { SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
 import { shapeBrpFile } from './external-geo.js';
 import type { ModelKind } from './product-viability.js';
 import { resolveDocumentRoots } from './doc-roots.js';
-import type { PlacedImportWitnessResult } from './subshape-witness.js';
+import type { PlacedImportWitnessResult, OrdinalSequenceWitnessResult } from './subshape-witness.js';
 import { resolveStaticSubelement, type StaticSubelementRequest, type StaticSubelementVerdict } from './static-subelement-resolver.js';
 
 function branchChordEnds(g: SketchGeom): [{ x: number; y: number }, { x: number; y: number }] | undefined {
@@ -405,6 +405,10 @@ export function generateModel(
    *  调用形态确为 `cad.place(cad.import_brep(...), P)` 时，placed 变量才被当作
    *  序号可直接证明的目标。 */
   placedImportWitnesses?: ReadonlyMap<string, PlacedImportWitnessResult>,
+  /** S1b：参数化 L1/L2 目标的全序列子形状签名见证（keyed 对象名）。只有目标
+   *  由参数化链发射（非 direct/placed import）且见证 ok 时，才允许
+   *  `cad.edgeN/faceN/vertexN(targetVar, N)` 使用源对象序号。 */
+  parametricOrdinalWitnesses?: ReadonlyMap<string, OrdinalSequenceWitnessResult>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1127,7 +1131,12 @@ export function generateModel(
     const resolveSubelement = (req: StaticSubelementRequest): StaticSubelementVerdict => {
       const direct = req.directImport || isDirectImportVar(req.targetVar);
       const placed = req.placedImportWitness ?? (direct ? undefined : placedImportProofFor(req.targetVar));
-      return resolveStaticSubelement({ ...req, directImport: direct, placedImportWitness: placed });
+      // S1b: 参数化目标的序号见证只在 direct/placed 路径都不适用时消费；目标
+      // 名 keyed（gate 以对象名登记，与 req.targetName 同源）。
+      const parametric = direct || placed ? undefined : parametricOrdinalWitnesses?.get(req.targetName);
+      return resolveStaticSubelement({
+        ...req, directImport: direct, placedImportWitness: placed, parametricOrdinalWitness: parametric,
+      });
     };
     const verdict = translateObject(obj, (dep) => {
       // GOTCHA (test_geomop corpus, 2026-09-20): a dependency on a Body

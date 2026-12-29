@@ -60,7 +60,7 @@ import { setParamContext } from './feature-translate.js';
 import { jsExpr } from './feature-translate.js';
 import type { Placement } from './placement.js';
 import { isIdentityPlacement } from './placement.js';
-import { buildPlacedImportWitness, type PlacedImportWitnessResult, type SubshapeWitnessKernel } from './subshape-witness.js';
+import { buildPlacedImportWitness, type OrdinalSequenceWitnessResult, type PlacedImportWitnessResult, type SubshapeWitnessKernel } from './subshape-witness.js';
 import { quatToMatrix } from './placement.js';
 import { effectivePlacement } from './attachment.js';
 import { buildFaiZip } from './build-fai-zip.js';
@@ -1017,27 +1017,31 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     }
   }
 
-  // S1a: conversion-time subshape witnesses for placed shape-asset targets that
+  // S1a/S1b: conversion-time subshape witnesses for shape-asset targets that
   // are actually referenced as sub-element anchors (Fillet/Chamfer Base,
   // Surface::Filling BoundaryEdges). Only these targets pay the kernel cost.
   const placedImportWitnesses = new Map<string, PlacedImportWitnessResult>();
-  {
-    const targets = new Set<string>();
-    for (const obj of doc.value.objects) {
-      if (obj.type === 'PartDesign::Fillet' || obj.type === 'PartDesign::Chamfer'
-        || obj.type === 'Part::Fillet' || obj.type === 'Part::Chamfer') {
-        const base = linkSubOf(obj, 'Base');
-        if (base?.obj) targets.add(base.obj);
-      } else if (obj.type === 'Surface::Filling') {
-        const list = obj.properties.get('BoundaryEdges')?.children[0];
-        for (const c of list?.children ?? []) {
-          const link = c.tagName === 'Link' || c.tagName === 'LinkSub' ? c : null;
-          if (!link) continue;
-          const target = link.attributes['obj'] ?? link.attributes['value'];
-          if (target) targets.add(target);
-        }
+  // S1b：参数化 L1/L2 目标的序号见证，由转换期等价门在同一轮执行里附带产出
+  // （候选 shape 的准确来源）；先按对象名收集会被子元素引用的锚点目标。
+  const subshapeTargetNames = new Set<string>();
+  for (const obj of doc.value.objects) {
+    if (obj.type === 'PartDesign::Fillet' || obj.type === 'PartDesign::Chamfer'
+      || obj.type === 'Part::Fillet' || obj.type === 'Part::Chamfer') {
+      const base = linkSubOf(obj, 'Base');
+      if (base?.obj) subshapeTargetNames.add(base.obj);
+    } else if (obj.type === 'Surface::Filling') {
+      const list = obj.properties.get('BoundaryEdges')?.children[0];
+      for (const c of list?.children ?? []) {
+        const link = c.tagName === 'Link' || c.tagName === 'LinkSub' ? c : null;
+        if (!link) continue;
+        const target = link.attributes['obj'] ?? link.attributes['value'];
+        if (target) subshapeTargetNames.add(target);
       }
     }
+  }
+  const parametricOrdinalWitnesses = new Map<string, OrdinalSequenceWitnessResult>();
+  {
+    const targets = subshapeTargetNames;
     let witnessKernel: SubshapeWitnessKernel | undefined;
     for (const targetName of targets) {
       if (!shapeCarriers.has(targetName)) continue;
@@ -1180,6 +1184,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       rootOverrides.size > 0 ? rootOverrides : undefined,
       subtractiveToolRebuilds,
       placedImportWitnesses,
+      parametricOrdinalWitnesses,
     );
     const tGen0 = Date.now();
     gen = runGenerate();
@@ -1253,6 +1258,9 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         });
         gateCertificates.delete(src.name);
         rootGateCerts.delete(src.name);
+        // S1b：目标被冻结为 L3′ 后不再是参数化见证目标；后续生成按 direct-import
+        // 路径选序号，陈旧见证不得再被消费。
+        parametricOrdinalWitnesses.delete(src.name);
         // N5（2026-12-28，library/101 + library2/048 桶和违规）：同一对象可能先被判
         // internal（no-output）、后在 runtimeError/重生成后路径被冻结；若不从
         // internal 集合移除就会同时计入 fallback 与 internal，导致
@@ -1273,6 +1281,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           shapeFile: string; overrideOut: string;
           channel?: 'surface';
           crossKernelPolicy: ReturnType<typeof crossKernelPolicyForReason>;
+          ordinalWitness: boolean;
         }[] = [];
         for (const obj of doc.value.objects) {
           const name = obj.name;
@@ -1311,6 +1320,9 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
             name, variable, sourceBrepText: text, shapeFile, overrideOut,
             channel,
             crossKernelPolicy: crossKernelPolicyForReason(genObj.reason),
+            // S1b：只有 Fillet/Chamfer/Surface::Filling 引用的参数化锚点目标才付
+            // 全序列子形状签名比对的核开销。
+            ordinalWitness: subshapeTargetNames.has(name),
           };
           gateAttempted.add(name);
           // P3-1（library2/068，2026-12-29）：solid 通道的门内测量走 OCCT GProp
@@ -1355,6 +1367,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
               name: s.name, variable: s.variable, sourceBrepText: s.sourceBrepText,
               crossKernelPolicy: s.crossKernelPolicy,
               channel: s.channel,
+              ordinalWitness: s.ordinalWitness,
             })),
             tolerance: undefined,
           });
@@ -1367,6 +1380,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           console.error(`[gate-trace] pass=${pass} sources=${gateSources.length} certifyMs=${Date.now() - tGatePass0} runtimeError=${runtimeError ?? ''}`);
         }
         let changed = false;
+        let witnessAdded = false;
         if (runtimeError) {
           // P3-1：已经通过转换期单链排练（gateCertificates）的对象在当前
           // 多模块产品执行失败时不直接连坐冻结——先冻结其余目标重生成；若
@@ -1397,12 +1411,23 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
               // 同理：曾经 no-output 的内部特征若在重生成后成为可认证输出，
               // 归 certified 桶，从 internal 移除，保持四桶互斥。
               gateInternalNames.delete(src.name);
+              // S1b：证书 PASS 且全序列子形状签名见证 ok ⇒ 登记为参数化序号
+              // 见证；本轮结束后按新发射（cad.edgeN）重生成并重跑一次门。
+              if (r.ordinalWitness?.ok && !parametricOrdinalWitnesses.has(src.name)) {
+                parametricOrdinalWitnesses.set(src.name, r.ordinalWitness);
+                witnessAdded = true;
+              }
               continue;
             }
             if (r.certificate) rootGateFailures.set(src.name, r.certificate);
             const reason = `equivalence-gate:${r.certificate?.reason ?? r.error ?? 'no-certificate'}`;
             if (freezeRoot(src, reason)) changed = true;
           }
+        }
+        if (!changed && witnessAdded) {
+          // S1b：新登记的参数化序号见证会把下游 Fillet/Chamfer/Filling 的选边从
+          // edgeRef/回退升级为 cad.edgeN ⇒ 产物已变，必须重生成并重跑等价门。
+          changed = true;
         }
         if (!changed) {
           // Fail-closed (P3-1): a target with no verdict on this final product

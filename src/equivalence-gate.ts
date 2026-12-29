@@ -20,6 +20,11 @@ import { createNodePorts } from '@faicad/faijs/node';
 import { brepOf } from '@faicad/faijs/shape';
 import type { BrepEngineApi, BrepHandle } from '@faicad/faijs/brep/engine/primitives';
 import type { BrepNurbsSurfaceData, BrepVec3 } from '@faicad/faijs/brep/engine/types';
+import {
+  buildOrdinalSequenceWitnessFromHandles,
+  type OrdinalSequenceWitnessResult,
+  type SubshapeWitnessKernel,
+} from './subshape-witness.js';
 
 export const GATE_VERSION = 'equivalence-gate/2';
 export const GATE_TOLERANCE = 1e-8;
@@ -549,6 +554,9 @@ export interface GeneratedProductGateSource {
   channel?: GateChannel;
   /** P3：该目标的跨内核策略（缺省继承输入级策略，再缺省 `'reject'`）。 */
   crossKernelPolicy?: CrossKernelPolicy;
+  /** S1b: 该目标是 Fillet/Chamfer/Surface::Filling 的参数化子元素锚点 ⇒
+   *  证书 PASS 后追加「候选 vs 源 .brp 全序列子形状签名」序号见证。 */
+  ordinalWitness?: boolean;
 }
 
 export interface GeneratedProductGateResult {
@@ -556,6 +564,8 @@ export interface GeneratedProductGateResult {
   variable: string;
   certificate?: EquivalenceCertificate;
   error?: string;
+  /** S1b: only present when the source requested `ordinalWitness` and cert passed. */
+  ordinalWitness?: OrdinalSequenceWitnessResult;
 }
 
 export interface CertifyGeneratedProductInput extends ExecuteGeneratedProductInput {
@@ -671,7 +681,22 @@ export async function certifyGeneratedProduct(
       if (gateTrace) {
         console.error(`[gate-trace] cert ${s.name} ok=${certificate.ok} reason=${String(certificate.reason ?? '').slice(0, 1200)} ms=${Date.now() - tPair0} srcLen=${s.sourceBrepText.length}`);
       }
-      results.push({ name: s.name, variable: s.variable, certificate });
+      // S1b: 仅在证书 PASS 后提取全序列子形状签名见证（失败对象会被冻结 L3′，
+      // 见证无意义）。容差沿用 GATE_TOLERANCE（同核严格齐）。源/候选句柄都是本函数
+      // 已持有的，不重新解析也不额外释放。
+      let ordinalWitness: OrdinalSequenceWitnessResult | undefined;
+      if (s.ordinalWitness && certificate.ok) {
+        ordinalWitness = buildOrdinalSequenceWitnessFromHandles(
+          kernel as unknown as SubshapeWitnessKernel,
+          srcHandle,
+          candHandle,
+          GATE_TOLERANCE,
+        );
+        if (gateTrace) {
+          console.error(`[gate-trace] ordinalWitness ${s.name} ok=${ordinalWitness.ok} reason=${ordinalWitness.ok ? '' : ordinalWitness.reason}`);
+        }
+      }
+      results.push({ name: s.name, variable: s.variable, certificate, ...(ordinalWitness ? { ordinalWitness } : {}) });
     } finally {
       try { kernel.release(srcHandle); } catch { /* 源句柄释放失败不影响证书 */ }
     }
