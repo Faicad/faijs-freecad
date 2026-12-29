@@ -153,6 +153,28 @@ function isFaceRefMarker(v: unknown): v is FaceRefMarker {
   return !!e && typeof e.base === 'string' && typeof e.face === 'number';
 }
 
+// P1（2026-12-29）：cad.edgeN/faceN/vertexN 的拓扑序号引用标记——与 edgeRef 同口径
+// （1 起始、FreeCAD 同序号）；to-fcstd 只把它当「第 n 条边/面」的静态编号携带者，
+// 不重新解析拓扑（序号权威在转换期已按直接导入保存态静态证明）。
+interface EdgeNMarker { $edgeN: { base: string; edge: number } }
+function isEdgeNMarker(v: unknown): v is EdgeNMarker {
+  if (!v || typeof v !== 'object' || !('$edgeN' in (v as object))) return false;
+  const e = (v as EdgeNMarker).$edgeN;
+  return !!e && typeof e.base === 'string' && typeof e.edge === 'number';
+}
+interface FaceNMarker { $faceN: { base: string; face: number } }
+function isFaceNMarker(v: unknown): v is FaceNMarker {
+  if (!v || typeof v !== 'object' || !('$faceN' in (v as object))) return false;
+  const e = (v as FaceNMarker).$faceN;
+  return !!e && typeof e.base === 'string' && typeof e.face === 'number';
+}
+interface VertexNMarker { $vertexN: { base: string; vertex: number } }
+function isVertexNMarker(v: unknown): v is VertexNMarker {
+  if (!v || typeof v !== 'object' || !('$vertexN' in (v as object))) return false;
+  const e = (v as VertexNMarker).$vertexN;
+  return !!e && typeof e.base === 'string' && typeof e.vertex === 'number';
+}
+
 type ResolveResult = { ok: true; value: unknown } | { ok: false; reason: string };
 
 class LineFail extends Error {
@@ -973,6 +995,10 @@ export function planFcstd(ctx: PlanContext): FcModel {
   /** edgeRef/faceRef 语句产出的引用标记（var → marker）。 */
   const edgeRefVars = new Map<string, unknown>();
   const faceRefVars = new Map<string, unknown>();
+  /** P1：edgeN/faceN/vertexN 语句产出的拓扑序号引用标记（var → marker）。 */
+  const edgeNVars = new Map<string, unknown>();
+  const faceNVars = new Map<string, unknown>();
+  const vertexNVars = new Map<string, unknown>();
   /** 形如 `r.shape` 的派生形状路径 → 已发射节点的 ShapeRef（autoHeal 等包装返回对象）。 */
   const shapeAliasByExpr = new Map<string, ShapeRef>();
   /** 草图节点名 → 平面法向（作为默认拉伸方向）。 */
@@ -1033,6 +1059,9 @@ export function planFcstd(ctx: PlanContext): FcModel {
           }
           if (edgeRefVars.has(name)) return { ok: true, value: edgeRefVars.get(name) };
           if (faceRefVars.has(name)) return { ok: true, value: faceRefVars.get(name) };
+          if (edgeNVars.has(name)) return { ok: true, value: edgeNVars.get(name) };
+          if (faceNVars.has(name)) return { ok: true, value: faceNVars.get(name) };
+          if (vertexNVars.has(name)) return { ok: true, value: vertexNVars.get(name) };
           if (Object.prototype.hasOwnProperty.call(scalarEnv, name)) {
             const v = scalarEnv[name];
             return v === undefined ? { ok: false, reason: `unresolved-ref:${name}` } : { ok: true, value: v };
@@ -1090,6 +1119,33 @@ export function planFcstd(ctx: PlanContext): FcModel {
               return { ok: true, value: { $faceRef: { base: a0.name, face: n } } };
             }
             return { ok: false, reason: 'faceRef-bad-args' };
+          }
+          if (call.callee === 'edgeN' && Array.isArray(call.args)) {
+            const a0 = call.args[0] as { kind?: unknown; name?: unknown } | undefined;
+            const n = call.args[1];
+            if (a0 && a0.kind === 'var-ref' && typeof a0.name === 'string'
+              && typeof n === 'number' && Number.isInteger(n) && n >= 1) {
+              return { ok: true, value: { $edgeN: { base: a0.name, edge: n } } };
+            }
+            return { ok: false, reason: 'edgeN-bad-args' };
+          }
+          if (call.callee === 'faceN' && Array.isArray(call.args)) {
+            const a0 = call.args[0] as { kind?: unknown; name?: unknown } | undefined;
+            const n = call.args[1];
+            if (a0 && a0.kind === 'var-ref' && typeof a0.name === 'string'
+              && typeof n === 'number' && Number.isInteger(n) && n >= 1) {
+              return { ok: true, value: { $faceN: { base: a0.name, face: n } } };
+            }
+            return { ok: false, reason: 'faceN-bad-args' };
+          }
+          if (call.callee === 'vertexN' && Array.isArray(call.args)) {
+            const a0 = call.args[0] as { kind?: unknown; name?: unknown } | undefined;
+            const n = call.args[1];
+            if (a0 && a0.kind === 'var-ref' && typeof a0.name === 'string'
+              && typeof n === 'number' && Number.isInteger(n) && n >= 1) {
+              return { ok: true, value: { $vertexN: { base: a0.name, vertex: n } } };
+            }
+            return { ok: false, reason: 'vertexN-bad-args' };
           }
           return { ok: false, reason: `unsupported-arg-ref:${raw.kind}` };
         }
@@ -1161,6 +1217,10 @@ export function planFcstd(ctx: PlanContext): FcModel {
       } else if (isEdgeRefMarker(spec)) {
         if (spec.$edgeRef.base !== baseVar) fail(`edgeRef-base-mismatch:${spec.$edgeRef.base}`);
         collected.push(spec.$edgeRef.edge);
+      } else if (isEdgeNMarker(spec)) {
+        // P1：cad.edgeN(base, n) 的 n 即 1 起 FreeCAD 同序号（同一保存态枚举序）。
+        if (spec.$edgeN.base !== baseVar) fail(`edgeN-base-mismatch:${spec.$edgeN.base}`);
+        collected.push(spec.$edgeN.edge);
       } else {
         fail('edge-selection-unsupported');
       }
@@ -1189,6 +1249,9 @@ export function planFcstd(ctx: PlanContext): FcModel {
       } else if (isFaceRefMarker(spec)) {
         if (spec.$faceRef.base !== baseVar) fail(`faceRef-base-mismatch:${spec.$faceRef.base}`);
         collected.push(spec.$faceRef.face);
+      } else if (isFaceNMarker(spec)) {
+        if (spec.$faceN.base !== baseVar) fail(`faceN-base-mismatch:${spec.$faceN.base}`);
+        collected.push(spec.$faceN.face);
       } else {
         fail('face-selection-unsupported');
       }
@@ -3782,6 +3845,37 @@ export function planFcstd(ctx: PlanContext): FcModel {
           if (!Number.isInteger(faceNo) || faceNo < 1) fail('faceRef-bad-face');
           const v = singleOut(line);
           faceRefVars.set(v, { $faceRef: { base: baseVar, face: faceNo } });
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
+          continue;
+        }
+        case 'edgeN': {
+          // P1：cad.edgeN(shape, n) —— 1 起拓扑序号（FreeCAD EdgeN 同序号）。
+          const baseVar = shapeVar(positional[0], 'edgeN-base');
+          shapeRef(positional[0], 'edgeN-base');
+          const edgeNo = num(positional[1], 'edgeN.edge');
+          if (!Number.isInteger(edgeNo) || edgeNo < 1) fail('edgeN-bad-edge');
+          const v = singleOut(line);
+          edgeNVars.set(v, { $edgeN: { base: baseVar, edge: edgeNo } });
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
+          continue;
+        }
+        case 'faceN': {
+          const baseVar = shapeVar(positional[0], 'faceN-base');
+          shapeRef(positional[0], 'faceN-base');
+          const faceNo = num(positional[1], 'faceN.face');
+          if (!Number.isInteger(faceNo) || faceNo < 1) fail('faceN-bad-face');
+          const v = singleOut(line);
+          faceNVars.set(v, { $faceN: { base: baseVar, face: faceNo } });
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
+          continue;
+        }
+        case 'vertexN': {
+          const baseVar = shapeVar(positional[0], 'vertexN-base');
+          shapeRef(positional[0], 'vertexN-base');
+          const vNo = num(positional[1], 'vertexN.vertex');
+          if (!Number.isInteger(vNo) || vNo < 1) fail('vertexN-bad-vertex');
+          const v = singleOut(line);
+          vertexNVars.set(v, { $vertexN: { base: baseVar, vertex: vNo } });
           entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
           continue;
         }

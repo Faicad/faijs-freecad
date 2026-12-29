@@ -1625,6 +1625,17 @@ function edgeRefArgs(baseVar: string, ordinals: readonly number[]): JsExpr[] {
 }
 
 /**
+ * P0/P1（2026-12-29 plans/2026-12-29-p1-5-surface-filling-blockers.md §2.3）：
+ * FreeCAD `EdgeN` 同序号选边——仅当 baseVar **静态证明**是「直接 import_brep 该
+ * 目标自身保存态 .brp 字节、且未被 cad.place 包装」的直接导入变量时使用。
+ * 序号权威 = 同一份 BREP 字节在内核里的 TopExp 枚举序（FreeCAD 与 faijs 同核），
+ * 不存在重建链/变换引入的漂移；结果对错仍由转换期等价门裁决，失败即冻结 L3′。
+ */
+function edgeNArgs(baseVar: string, ordinals: readonly number[]): JsExpr[] {
+  return ordinals.map((n) => jsExpr(`cad.edgeN(${baseVar}, ${n})`));
+}
+
+/**
  * Parse a PartDesign ReferenceAxis reference into a 3D axis + pivot point.
  *
  * FreeCAD stores this as an `App::PropertyLinkSub` string that either names a
@@ -2522,6 +2533,11 @@ export function translateObject(
    *  wire 的对象名。P1-7：Part::Extrusion 的非草图 Base 命中它时可参数化发射
    *  `cad.extrude`（codegen 自动补 `cad.faceFromWire`），未命中保持冻结资产。 */
   wireProfileObjects?: ReadonlySet<string>,
+  /** P1（2026-12-29）：静态判定「该变量是目标对象保存态 .brp 的直接 import_brep 结果、
+   *  未被 cad.place 包装」——只有这种变量上的 FreeCAD EdgeN 序号可被静态证明
+   *  （同核同字节同枚举序）。由 codegen 以**实时集合**提供（Kahn 顺序保证目标先翻译），
+   *  缺省保守返回 false（走原有 edgeRef/冻结路径）。 */
+  isDirectImportVar?: (varName: string) => boolean,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -5329,6 +5345,12 @@ export function translateObject(
       // G3-2i：Base 变量缺失（上游未翻译/引用断裂）时不再直接 gap——该特征自身
       // 冻结 Shape 就是忠实结果，导入即可让下游链存活。
       if (!baseVar) return frozenShapeFallback(obj, shapeCarriers, 'fillet-missing-base');
+      // P1（2026-12-29，plans/2026-12-29-p1-5-surface-filling-blockers.md §2.3）：Base
+      // 变量若静态证明是「目标保存态 .brp 的直接 import_brep 变量、未 place 包装」，
+      // EdgeN 序号即 FreeCAD 同序号（同核、同字节、同枚举序）⇒ 用 cad.edgeN 选边，
+      // 跳过依赖重建链序号可预测性的冻结门。结果对错仍由转换期等价门裁决（失败冻结 L3′）。
+
+      const fDirectImport = isDirectImportVar?.(baseVar) === true;
       // G3-2h (2026-12-21, fixtures/library 053/054/057): 链式圆角（Base 本身
       // 是 PartDesign Fillet/Chamfer）不能用 edgeRef 序号忠实发射。运行期
       // `cad.edgeRef(shape, N)` 的序号来自**运行期实体**的 TopExp 枚举序，会随
@@ -5339,7 +5361,7 @@ export function translateObject(
       // `.Shape`（FCStd 保存态即 FreeCAD 显示口径、也正是真值采集口径）。
       const fBaseObj = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
       // G3-2o：Base 是实例生成式变换特征（Mirrored/Pattern…）⇒ 冻结 Shape。
-      if (fBaseObj && TRANSFORMED_DRESSUP_BASE_TYPES.has(fBaseObj.type)) {
+      if (!fDirectImport && fBaseObj && TRANSFORMED_DRESSUP_BASE_TYPES.has(fBaseObj.type)) {
         return frozenShapeFallback(obj, shapeCarriers, `fillet-transformed-base:${fBaseObj.type}`);
       }
       const fIdx = docObjects ? docObjects.indexOf(obj) : -1;
@@ -5360,7 +5382,7 @@ export function translateObject(
         (fUnstableBaseType !== undefined &&
           !fUnstableBaseType.startsWith('PartDesign::') &&
           shapeCarriers?.has(obj.name) === true);
-      if ((fBaseObj && (fBaseObj.type === 'PartDesign::Fillet' || fBaseObj.type === 'PartDesign::Chamfer')) || fSharedBaseDressup || fUnstableDressupBase) {
+      if (!fDirectImport && ((fBaseObj && (fBaseObj.type === 'PartDesign::Fillet' || fBaseObj.type === 'PartDesign::Chamfer')) || fSharedBaseDressup || fUnstableDressupBase)) {
         if (shapeCarriers?.has(obj.name)) {
           return {
             kind: 'translated',
@@ -5407,13 +5429,13 @@ export function translateObject(
       // fingerprint pre-play (edge-remap.ts); unresolvable ⇒ frozen Shape import
       // (G3-2i), never a silent ordinal bet.
       const remap = edgeRemaps?.get(obj.name);
-      if (remap && !remap.ok) return frozenShapeFallback(obj, shapeCarriers, `fillet-edge-lineage-unresolvable: ${remap.reason}`);
-      const mapped = ordinals.map((n) => (remap?.ok ? (remap.map.get(n) ?? n) : n));
+      if (!fDirectImport && remap && !remap.ok) return frozenShapeFallback(obj, shapeCarriers, `fillet-edge-lineage-unresolvable: ${remap.reason}`);
+      const mapped = fDirectImport ? ordinals : ordinals.map((n) => (remap?.ok ? (remap.map.get(n) ?? n) : n));
       return {
         kind: 'translated',
         calls: [{
           out, op: 'cad.fillet', source: obj.name, inputs: [baseVar],
-          params: { edges: edgeRefArgs(baseVar, mapped), radius },
+          params: { edges: fDirectImport ? edgeNArgs(baseVar, mapped) : edgeRefArgs(baseVar, mapped), radius },
         }],
       };
     }
@@ -5422,12 +5444,15 @@ export function translateObject(
       const baseVar = base ? inputVar(base.obj) : undefined;
       // G3-2i：同 Fillet 分支——Base 变量缺失时优先导入自身冻结 Shape。
       if (!baseVar) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-missing-base');
+      // P1（2026-12-29）：同 Fillet 分支——Base 变量若是目标保存态 .brp 的直接
+      // import_brep（未 place 包装），EdgeN 序号可静态证明，用 cad.edgeN 选边。
+      const chDirectImport = isDirectImportVar?.(baseVar) === true;
       // G3-2h (2026-12-21)：与 PartDesign::Fillet 分支同因——链式倒角（Base 是
       // Fillet/Chamfer）的运行期 edgeRef 枚举序不可静态预测，改为导入该特征
       // 自身冻结 `.Shape`（见上）。
       const chBaseObjType0 = base ? docObjects?.find((o) => o.name === base.obj)?.type : undefined;
       // G3-2o：与 PartDesign::Fillet 分支同因——变换特征 Base 的边序不可静态锚定。
-      if (chBaseObjType0 && TRANSFORMED_DRESSUP_BASE_TYPES.has(chBaseObjType0)) {
+      if (!chDirectImport && chBaseObjType0 && TRANSFORMED_DRESSUP_BASE_TYPES.has(chBaseObjType0)) {
         return frozenShapeFallback(obj, shapeCarriers, `chamfer-transformed-base:${chBaseObjType0}`);
       }
       const chIdx = docObjects ? docObjects.indexOf(obj) : -1;
@@ -5447,7 +5472,7 @@ export function translateObject(
         (chBaseObjType0 !== undefined &&
           !chBaseObjType0.startsWith('PartDesign::') &&
           shapeCarriers?.has(obj.name) === true);
-      if (chBaseObjType0 === 'PartDesign::Fillet' || chBaseObjType0 === 'PartDesign::Chamfer' || chSharedBaseDressup || chUnstableDressupBase) {
+      if (!chDirectImport && (chBaseObjType0 === 'PartDesign::Fillet' || chBaseObjType0 === 'PartDesign::Chamfer' || chSharedBaseDressup || chUnstableDressupBase)) {
         if (shapeCarriers?.has(obj.name)) {
           return {
             kind: 'translated',
@@ -5459,7 +5484,7 @@ export function translateObject(
       }
       // D2: same subtractive-base verdict as the Fillet branch above (LinearSlide).
       const chBaseObjForSub = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
-      if (base && chBaseObjForSub && (chBaseObjForSub.type === 'PartDesign::Pocket' || chBaseObjForSub.type === 'Part::Cut')) {
+      if (!chDirectImport && base && chBaseObjForSub && (chBaseObjForSub.type === 'PartDesign::Pocket' || chBaseObjForSub.type === 'Part::Cut')) {
         return frozenShapeFallback(obj, shapeCarriers, `chamfer-on-subtractive-base:${base.obj}`);
       }
       if (propBool(obj, 'UseAllEdges')) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-all-edges-unsupported');
@@ -5479,9 +5504,9 @@ export function translateObject(
       }
       // G3-2b: same cumulative-ordinal remap as the Fillet branch above.
       const chRemap = edgeRemaps?.get(obj.name);
-      if (chRemap && !chRemap.ok) return frozenShapeFallback(obj, shapeCarriers, `chamfer-edge-lineage-unresolvable: ${chRemap.reason}`);
-      const chMapped = ordinals.map((n) => (chRemap?.ok ? (chRemap.map.get(n) ?? n) : n));
-      const edges = edgeRefArgs(baseVar, chMapped);
+      if (!chDirectImport && chRemap && !chRemap.ok) return frozenShapeFallback(obj, shapeCarriers, `chamfer-edge-lineage-unresolvable: ${chRemap.reason}`);
+      const chMapped = chDirectImport ? ordinals : ordinals.map((n) => (chRemap?.ok ? (chRemap.map.get(n) ?? n) : n));
+      const edges = chDirectImport ? edgeNArgs(baseVar, chMapped) : edgeRefArgs(baseVar, chMapped);
       // ChamferType enum (FeatureChamfer.cpp:55): 0 "Equal distance" (the
       // default when the property is absent, i.e. files predating it),
       // 1 "Two distances", 2 "Distance and Angle".

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * M5 — code generation: object graph + M4 call plans → model/*.faijs.
  *
  * M5.1 topological order: Body.Group order wins where present; otherwise
@@ -1072,6 +1072,20 @@ export function generateModel(
     // passed LIVE — Kahn's order guarantees every sketch this object consumes
     // was emitted (and registered) above, so the translator can statically
     // suppress its own profile `cad.place` for already-framed sketches.
+    // P1（2026-12-29，plans/2026-12-29-p1-5-surface-filling-blockers.md §2.3）：
+    // 「变量 v 是目标对象保存态 .brp 的直接 import_brep 结果、未被 cad.place 包装」的
+    // 静态判据。results 已含 Kahn 顺序下先翻译的对象；若 M8.3/H13 对该对象发过
+    // `cad.place`，variables 映射已改到 `__place` 变量上，baseVar 不在 results
+    // 的导入变量里 ⇒ 判据为 false（保守回退，未验证的 place 后不选边）。
+    const isDirectImportVar = (v: string): boolean => {
+      if (frozenCallOverrides?.has(v)) return true;
+      for (let r = results.length - 1; r >= 0; r--) {
+        const res = results[r]!;
+        if (res.variable !== v) continue;
+        return res.disposition === 'translated' && res.calls?.length === 1 && res.calls[0]!.op === 'cad.import_brep';
+      }
+      return false;
+    };
     const verdict = translateObject(obj, (dep) => {
       // GOTCHA (test_geomop corpus, 2026-09-20): a dependency on a Body
       // CONTAINER (Part::Cut with Tool→Body) resolves against the Body's
@@ -1088,7 +1102,8 @@ export function generateModel(
       negativeSolidAssets,
       frozenSketchNames,
       multiSolidShapeAssets,
-      wireProfileObjects);
+      wireProfileObjects,
+      isDirectImportVar);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`
     // 在运行期必然抛 `hasAnyTopology` false（loadBrep 拒绝空资产）。转换期静态
@@ -1486,7 +1501,14 @@ export function generateModel(
             // cad.edgeRef base inside params.edges at the chain head — the
             // per-step shape is the wrong anchoring domain (edge ordinal 16
             // out of range [1, 6]).
-            if ((c.op === 'cad.fillet' || c.op === 'cad.chamfer') && c.inputs?.[0] !== undefined) {
+            // P1（2026-12-29）：edgeN 发射的选边锚定在「Base 变量的直接导入保存态」上
+            // （feature-translate 的 fDirectImport/chDirectImport 静态证明），Base 的
+            // 保存态 .brp 即 FreeCAD Fillet.Base.Shape 的累计形状；不得重定向到 Body
+            // 链头（链头是 union 产物，序号不再等于保存态枚举序）。保留原 base 与 edges。
+            const edgesAnchoredByEdgeN = (c.op === 'cad.fillet' || c.op === 'cad.chamfer') &&
+              Array.isArray((c.params as { edges?: unknown } | undefined)?.edges) &&
+              ((c.params as { edges: unknown[] }).edges).some((e) => isJsExpr(e) && e.__jsExpr.includes('cad.edgeN('));
+            if ((c.op === 'cad.fillet' || c.op === 'cad.chamfer') && c.inputs?.[0] !== undefined && !edgesAnchoredByEdgeN) {
               c.inputs[0] = prev;
               const edgesParam = (c.params as { edges?: unknown } | undefined)?.edges;
               if (Array.isArray(edgesParam)) {

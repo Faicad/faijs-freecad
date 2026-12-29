@@ -15,7 +15,7 @@
 |---|---|---|---|
 | **P0** | 脚本面子形状入口 | faijs 新增 `cad.edgeN/faceN/vertexN` + 测试 + 发版；转换器静态编号可证明性规则 | 无，**独立可交付** |
 | **P1** | 选边接入倒角/圆角 | 对编号可静态证明的 L3′ 目标，发射 `cad.fillet/cad.chamfer(..., { edges: [cad.edgeN(...)] })`；排练门 + 回退 | P0 |
-| **P2** | `Surface::Filling` 参数化 | FreeCAD 属性全量映射到 `cad.fillSurface`；排练门 + FreeCAD v2 复核 | P0（**不依赖 P1**） |
+| **P2** | `Surface::Filling` 参数化 | FreeCAD 属性全量映射到 `cad.fillSurface`；排练门 + FreeCAD v2 复核 | P0（不依赖 P1）；**能过门依赖 P3 判据升级**（§4.1 修订） |
 | **P3** | 跨内核差异归因与几何恒等判据（独立工程线） | 对齐调用方式与序列化参数；以结构化几何恒等证据替代 GProp 标量门槛；归因成立后再开 `crossKernelPolicy` | 与 P0/P1 **并行可启动**，不阻塞 P2 首发 |
 
 **关键次序理由**：P0/P1 解决的是通用选边问题，同时惠及 P1-5 与约 678 个因边血统不可静态解析而冻结的 `Fillet/Chamfer`；P2 是 `Surface::Filling` 的求解翻译；P3 是对跨内核数值差异的**主动归因与判据升级**——不是「差异不可解所以冻结」，也不是 P2 的前置。旧版规格把 P3 写成 P2 的前置、并把「抄保存态 B-spline 面」写成首选路径，属于主次倒置且实测不可行（见 §6.2）。
@@ -46,7 +46,7 @@
 | `UnboundFaces` 非空对象 | 2 | 支撑面约束 |
 | `Points` 引用 / 含该属性对象 | 3 / 1（`qq/02`） | 全部为 `VertexN` |
 | `InitialFace` 非空对象 | 6 | `App::PropertyLinkSub`，初值面字段 |
-| 边界引用多目标对象 | 68 | 不假设所有边来自同一上游 shape |
+| 边界引用多目标对象 | 68 | 不假设所有边来自同一上游 shape；口径 = `BoundaryEdges` 与 `UnboundEdges` 的目标对象并集 > 1（仅 `BoundaryEdges` 口径为 62） |
 | 保存态拓扑 | 97/97 | 单 face、单外环 wire、无内环；`surfaceData.kind === 'bspline'`；**均为裁剪面**（`uvBounds` 严格落在 knots 首尾内） |
 
 上游引用目标覆盖草图对象、`Part::FeaturePython`、`Sweep`、`Compound`、`Surface::Filling`、`PartDesign::SubShapeBinder`、`Part::Extrusion` 等。所有 `Surface::Filling` 目前都以冻结 `.Shape.brp` 走 `shape-asset`（L3′）。
@@ -69,7 +69,7 @@
 - 默认 `rejectCrossKernelSensitive !== false` 时在测量前直接 `FAIL` + `reason: cross-kernel-sensitive:surface:bspline`；
 - `exactFastPath`（`kernel.isSame` 或 `toBREP` 文本相等）也必须 `!mergedSensitive.crossKernelSensitive` 才可把 `pass` 置真（`equivalence-gate.ts:756`）；
 - 同核 gate 的 solid 通道比较体积/面积/尺寸/中心/质心（1e-8），surface 通道还要求 `topologyEqual`；面类型集合不一致也 fail；
-- 最终接受由 `scripts/parity-judge-fc.py` v2 在 FreeCAD 26.3.0 裁决，阈值 1e-5、surface 通道 `counts_equal`；v2 已内置 `geomIdentity` / `geomIdentitySurf` 几何恒等见证通道（2026-12-27 引入，`scripts/parity-judge-fc.py:759-857`），用面集一一对应 + 双向表面采样距离 0 证明 GProp 体积差是参数化/序列化伪影，**不是放宽阈值**。
+- 最终接受由 `scripts/parity-judge-fc.py` v2 在 FreeCAD 1.1.4 裁决，阈值 1e-5、surface 通道 `counts_equal`；v2 已内置 `geomIdentity` / `geomIdentitySurf` 几何恒等见证通道（2026-12-27 引入，`scripts/parity-judge-fc.py:759-857`），用面集一一对应 + 双向表面采样距离 0 证明 GProp 体积差是参数化/序列化伪影，**不是放宽阈值**。
 
 **跨内核差异的已有归因（说明黑名单只是 fail-closed 临时门槛，不是「不可解」结论）**：
 
@@ -89,7 +89,7 @@
 
 ## 2. P0：脚本面拓扑子形状入口（独立可交付）
 
-### 2.1 faijs API 契约（`C:\my\faijs`）
+### 2.1 faijs API 契约（`C:\my\Faicad\faijs`，faijs monorepo 兄弟目录）
 
 新建 `packages/core/src/api/subshape.ts`：
 
@@ -111,13 +111,13 @@ export function vertexN(shape: Shape, n: number): Shape
 5. 错误统一用 `faijsError(code, message, { hint })` 风格抛出（`FaijsError.code` 为开放字符串，无需新增封闭枚举）。
 6. 不得改变现有 `cad.edges/cad.faces` 的 `Selection` 语义；`getEdges/getFaces/getSolids` 保持从 `@faicad/faijs/api` 导入的现状，不挂到 `cad`。
 
-**必改文件**：新建 `packages/core/src/api/subshape.ts`；`packages/core/src/api/index.ts` 加 `export * from './subshape'`；`packages/core/src/api/api-namespace.ts` 导入并挂载到 `cad`（与 `edgeRef/faceRef` 并列）；符号表/API 文档按仓库现有生成流程同步；新建 `packages/core/test/api/subshape.test.ts`。
+**必改文件**：新建 `packages/core/src/api/subshape.ts`；`packages/core/src/api/index.ts` 加具名导出 `export { edgeN, faceN, vertexN } from './subshape'`（与 `edgeRef/faceRef` 的具名导出行并列）；`packages/core/src/api/api-namespace.ts` 导入并挂载到 `cad`（与 `edgeRef/faceRef` 并列）；符号表/API 文档按仓库现有生成流程同步；新建 `packages/core/test/api/subshape.test.ts`。
 
 ### 2.2 P0 验收测试（faijs 侧）
 
-- `cad.edgeN(box, 1)` 返回可用 Edge Shape，可传给 `cad.wireFromEdges([e])` 与 `cad.fillet(box, { edges: [e], radius })`；`cad.faceN(box, 1)` 可传给 `cad.fillSurface` 的 `supportFace`；`cad.vertexN(box, 1)` 的 `shape.kind === 'vertex'`。
+- `cad.edgeN(box, 1)` 返回可用 Edge Shape，可传给 `cad.wireFromEdges([e])` 与 `cad.fillet(box, { edges: [e], radius })`；`cad.faceN(box, 1)` 可传给 `cad.fillSurface` 的 `supportFace`；`cad.vertexN(box, 1)` 的 `shape.kind === 'vertex'`。（实施说明：`wireFromEdges`/`fillet`/`vertex` kind 与错误码已在 `packages/core/test/api/subshape.test.ts` 实测；`fillSurface` 的 `supportFace` 传参未单测，留待 P2 同批覆盖。）
 - `cad.edgeN(box, 0)` / `cad.edgeN(box, 1.5)` → `E_SUBSHAPE_BAD_ORDINAL`；`cad.edgeN(box, 999)` → `E_SUBSHAPE_OUT_OF_RANGE`；mesh-only Shape → `E_SUBSHAPE_NO_BREP`。
-- 真实 FreeCAD `.brp` 测试：逐项比较 `edgeN(shape, i)` 与 FreeCAD `shape.Edges[i-1]` 的曲线类型、首末端点、长度（容差与仓库现有 parity 一致）；至少覆盖 1 号、中间号、末号及跨 wire 的边。
+- 真实 FreeCAD `.brp` 测试：逐项比较 `edgeN(shape, i)` 与 FreeCAD `shape.Edges[i-1]` 的曲线类型、首末端点、长度（容差与仓库现有 parity 一致）；至少覆盖 1 号、中间号、末号及跨 wire 的边。（实施说明：现有 `.brp` 夹具 `boss-solid.brp` 为规则长方体，无跨 wire 特例；实测覆盖 1 号/中间号/末号 + 全量计数 faces 6 / edges 12 / vertices 8，与 FreeCAD 1.1.4 `Part.read` 真值逐项一致。跨 wire 特例待新增夹具后补测。）
 - `cad.edgeN/faceN/vertexN` 均出现在脚本符号表；`cad.edges` 仍返回 Selection，原有负向测试保留。
 
 ### 2.3 转换器静态使用规格（P0 的转换器半边，P1/P2 共用）
@@ -132,6 +132,7 @@ export function vertexN(shape: Shape, n: number): Shape
 2. **目标可引用性**：目标对象必须已在本对象之前生成为 faijs 变量（变量名走现有 `codegen` 命名）；缺失/循环引用 → 回退 `<feature>-missing-target`。
 3. **编号可证明性（硬前置，静态判定）**：
    - **允许**：目标对象的发射结果是 `cad.import_brep` 直接导入**与该目标保存态完全相同的 `.brp` 资产字节**（L3′），且 Placement 处理不改变子形状枚举序。注意带非恒等 Placement 的目标，codegen 会发 `cad.place(import_brep(...))`，而 `cad.place` 走 `kernel.transform`（`BRepBuilderAPI_Transform`）；**不得默认信任「Placement 不改变枚举顺序」**，须做下一条的统一几何签名比对。
+     - **实施口径（2026-12-29，P1 已落地）**：当前只接受**未被 `cad.place` 包装**的直接导入变量——即 `codegen.ts` 的 `isDirectImportVar(v)` 为真：`v` 是某对象 `cad.import_brep` 单语句结果变量（`results` 中该变量的最后一条 `disposition===
    - **需证明后允许**：目标走 L1/L2 参数化。转换期比较「候选目标 `getSubShapes` 子形状几何签名序列」与「源目标 `.brp` 子形状几何签名序列」：数量一致、逐序号（曲线/曲面类型 + 端点/中心 + 长度/面积 + orientation）在 `GATE_TOLERANCE` 内一致才允许引用。
    - **禁止**：其他参数化布尔/特征链或未生成变量 → 回退 `<feature>-target-ordinal-unproven`。
 4. **生成表达式**：`cad.edgeN(vTarget, N)` / `cad.faceN(vTarget, N)` / `cad.vertexN(vTarget, N)`；不在生成脚本里做 `try/catch`、运行期查表或 Selection 转换。
@@ -172,8 +173,8 @@ let Chamfer = cad.chamfer(vBase, { edges: [cad.edgeN(vBase, 3)], type: 'equal', 
 
 1. `Base` 为 `App::PropertyLinkSub`，`sub` 全为 `EdgeN`；`FaceN` 选面、`UseAllEdges` 等既有不支持条件维持原回退 reason。
 2. 目标 `vBase` 满足 §2.3.3 编号可证明性；否则保持既有 `fillet-edge-lineage-unresolvable` / `chamfer-edge-lineage-unresolvable` 回退，不 emit `edgeN`。
-3. 与 `edge-remap` 的关系：若 `edgeRemaps.get(obj.name)` 存在且 `ok:false`，**仍然直接回退**；只有重放链证明成功或目标本身是编号可证的固定 BRep 时，才允许 `edgeN` 分支。
-4. 其他参数门禁（Chamfer `twoDistances`/`distanceAngle` 的单位与范围、Fillet 半径 >0、Body 链累积体替换链头语义等）完全沿用 `feature-translate.ts` 现有规则，不在 P1 变更。
+3. 与 `edge-remap` 的关系：若 `edgeRemaps.get(obj.name)` 存在且 `ok:false`，**仍然直接回退**；只有重放链证明成功或目标本身是编号可证的固定 BRep 时，才允许 `edgeN` 分支。（实施口径：`isDirectImportVar(baseVar)` 为真时直接走 `edgeN` 分支并**跳过** `edgeRemaps` 检查——`edgeRemaps` 只刻画「保存态对参数化重放链」的序号漂移，对直接导入的固定 BRep 目标不适用；`isDirectImportVar` 为假时原 `edgeRemaps`/`ok:false` 回退逻辑一律不变。`transformed-base`、`chained-dressup`、`chamfer-on-subtractive-base` 冻结门同样仅在 `!directImport` 时生效。）
+4. 其他参数门禁（Chamfer `twoDistances`/`distanceAngle` 的单位与范围、Fillet 半径 >0、Body 链累积体替换链头语义等）完全沿用 `feature-translate.ts` 现有规则，不在 P1 变更。（实施补充：`codegen.ts` 的 G3-1 Body 累计链重定向必须跳过 `params.edges` 内含 `cad.edgeN(` 的 fillet/chamfer call——`edgeN` 选边锚定在 `Base` 变量自身的保存态 BREP 上，不得把 `inputs[0]` 与边基准改指 Body chain 头，否则序号失锚。）
 5. 候选进入 `rehearseCalls`（同核 `GATE_TOLERANCE=1e-8` + FreeCAD v2 parity）；FAIL → 静态回退 L3′ 并写 `gate-fail:<reason>`。
 
 ### 3.3 P1 验收与覆盖预期
@@ -188,7 +189,7 @@ let Chamfer = cad.chamfer(vBase, { edges: [cad.edgeN(vBase, 3)], type: 'equal', 
 
 ### 4.1 前提与总体规则
 
-- 依赖 P0（`edgeN/faceN/vertexN` + §2.3）；不依赖 P1、不依赖 P3。
+- 依赖 P0（`edgeN/faceN/vertexN` + §2.3）；不依赖 P1。**但按现行 gate 策略，P2 现在无法产出任何转换样本**：`equivalence-gate.ts` 的 `rejectCrossKernelSensitive` 默认 `true`，源 Filling 保存态面 97/97 是 `bspline` → `sensitivityOf()` 在测量前即 FAIL（`cross-kernel-sensitive:surface:bspline`），P2 发射会被转换期等价门 100% 打回 L3′。故 P2 的「可过门」前置实为 §5.3 的 `structural-witness` 判据 + 按 reason `filling-fillSurface` 启用；P2 应与 P3 判据升级同批落地（原文「不依赖 P3」不成立，已据实修正）。
 - `cad.fillSurface` 是**重新求解**的自由曲面，结果不与保存态逐位相同；因此每个候选必须经 §2.3.5 排练门 + FreeCAD v2 复核。同核 gate 与 v2 任一 FAIL 即静态回退 L3′，不得降低门槛。
 - 账本：`parametricLevel: 'rebuilt'`、reason `filling-fillSurface`（**不计入 L1 覆盖率**）；回退记 `shape-asset` 及具体 reason。
 
@@ -223,7 +224,7 @@ const f = cad.fillSurface(
 ### 4.3 P2 验收
 
 - 单测：LinkSubList / LinkSub / StringList 三种解析；`BoundaryOrder=3` 回退；`Unbound*`/`Points`/`InitialFace` 非空回退；多目标 `edgeN` 生成；目标编号不可证明回退；排练门 FAIL 回退；不新增 import 断言。
-- 真实样本：按编号顺序挑代表性样本跑 `scripts/roundtrip-gate.mjs` 与 `scripts/fcstd-parity-full.mjs`（FreeCAD 26.3.0），要求 `gate_false_pass = 0`、v2 MATCH；新增 MATCH 样本按编号顺序追加 `scripts/roundtrip-pass.txt`。
+- 真实样本：按编号顺序挑代表性样本跑 `scripts/roundtrip-gate.mjs` 与 `scripts/fcstd-parity-full.mjs`（FreeCAD 1.1.4），要求 `gate_false_pass = 0`、v2 MATCH；新增 MATCH 样本按编号顺序追加 `scripts/roundtrip-pass.txt`。
 - 若某样本因 `MakeFilling` 跨内核读数差异 FAIL，保持 L3′ 并记录 reason；**不得**为此放宽 judge 或 gate，而应把该样本交给 P3 做差异归因（调用方式 / 序列化 / 积分核 / 真值通道），定位后按 §5 修复并回灌。
 
 ---
@@ -303,7 +304,7 @@ const f = cad.fillSurface(
 
 1. **faijs 发版**：`edgeN/faceN/vertexN` 落地后发 minor 版；`faijs-freecad` 升级依赖，并同步 `src/archive-contract.ts` 的 `FAIJS_PACKAGE_VERSION` 与 `CONVERTER_VERSION`（与 `package.json` 一致，否则 `src/archive-contract.test.ts` 同步断言失败）。
 2. **编辑器/静态 API 边界**：`src/editor-op-boundary.test.ts` 与 `src/api-gotchas.test.ts` 的允许/禁止 op 列表，按实际新增的 `edgeN/faceN/vertexN`、`fillSurface`（P2）同步。
-3. **to-fcstd 侧（P1/P2 提交时必做）**：`src/to-fcstd/plan.ts` 的 `MODELING_CALLEES` / `REGISTERED_COMPUTED_CALLEES` 补登记 `edgeN`、`faceN`、`vertexN`（computed），P2 再补 `fillSurface` 与 `nurbsSurface`；否则 `scripts/roundtrip-gate.mjs` 调 `convertFaijsToFcstd` 会报 `unknown-op:*` / `unmapped-op:*` 并出 gap。补对应单测。
+3. **to-fcstd 侧（P1/P2 提交时必做，2026-12-29 修订）**：`edgeN/faceN/vertexN` **不是**建模 op，不得登记进 `MODELING_CALLEES` / `REGISTERED_COMPUTED_CALLEES`（那会把选边引用变成 computed 的 Part::Feature 形状快照节点）。正确做法是沿用 `edgeRef/faceRef` 先例：在 `src/to-fcstd/plan.ts` 增加 `edgeNVars/faceNVars/vertexNVars` 引用标记表（`$edgeN/$faceN/$vertexN`）+ `resolveOne` 的 call-ref 分支 + 语句 `case 'edgeN'/'faceN'/'vertexN'`（disposition `non-modeling`）+ `resolveEdgeNumbers` 接受 `isEdgeNMarker`（并校验 `base === baseVar`）/ `resolveFaceNumbers` 接受 `isFaceNMarker`。（P1 实施前若漏做，`roundtrip-gate` worker 会报 `edgeN:unknown-op:edgeN` 并 skip 样本——library/020 已实证。）`fillSurface`（P2）是真正的建模 op，届时再按节点类型登记 `REGISTERED_COMPUTED_CALLEES` 并补单测。
 4. **排练门（§5.3 启用时）**：`src/rebuild/rehearse-calls.ts` 的 `RehearseCallsInput` 透传 `crossKernelPolicy`。
 
 ### 7.2 按级验收顺序
@@ -313,3 +314,40 @@ const f = cad.fillSurface(
 3. **P2**：§4.3 单测与真实样本验收；新增 MATCH 按编号顺序追加 `scripts/roundtrip-pass.txt`；`gate_false_pass = 0`；账本桶平衡 `fallback + internal + proven + unproven == targets`。
 4. **P3（与 P0/P1 并行启动）**：先出 §5.2 的同字节双内核读数基线与调用方式对齐对照表，再按 §5.4 做 gate 单测（默认 reject 不回归、几何恒等 PASS、控制点/权值/节点扰动 FAIL、拓扑失配 FAIL、writer roundtrip 破坏 FAIL、未裁剪 bbox 风险 FAIL）；`exactFastPath` 在敏感对象上也不得绕过；真实样本经 v2 复判 `gate_false_pass = 0`；既有 `src/equivalence-gate*.test.ts`、`feature-translate.test.ts`、`gate-coverage.test.ts` 全绿。
 5. **文档与提交**：更新 `docs/analysis/2026-12-28-import-brep-reduction-p0-p1-1.md` 记录各级实现数据、失败 reason 分布、支持/回退样本；文档与对应代码同一 commit，推送到 `gitcode` 和 `origin` 两个远端；纯文档不单独提交。
+
+---
+
+## 8. 实施记录（2026-12-29）
+
+### 8.1 已提交
+
+- **P0（faijs，仓库 `C:\my\Faicad\faijs`，提交 `a57bf270` 已推 `gitcode` + `origin`）**：
+  - 新增 `packages/core/src/api/subshape.ts`：`edgeN/faceN/vertexN`（1 起始，`getSubShapes(handle, kind)[n-1]`），错误码 `E_SUBSHAPE_BAD_ORDINAL` / `E_SUBSHAPE_OUT_OF_RANGE`（message 含 kind、请求 n、`[1, count]`）/ `E_SUBSHAPE_NO_BREP`；
+  - `api/index.ts` 具名导出、`api-namespace.ts` 与 `edgeRef/faceRef` 并列挂载；重新生成符号表、`api-surface-snapshot`、`ops-api-inventory`、type-tests；
+  - 新增 `packages/core/test/api/subshape.test.ts`：脚本面 `cad.edgeN/faceN/vertexN` 存在性、`edgeN → wireFromEdges / fillet`、1 起句柄等价、错误码（0/-1/1.5/NaN/∞、999、mesh-only）、结构化错误码上抛、FreeCAD 1.1.4 `.brp` 真值对拍（`boss-solid.brp`：1/中间/末号，曲线类型 Line、首末端点允许首尾互换 ≤1e-5、长度 6 位小数、计数 6/12/8）；
+  - 结果：该文件 6/6 通过；faijs core `tsc --noEmit` 通过；`api-surface-snapshot --check` / `check-ops-api-inventory` / `verify-export-jsdoc` / `verify-md-wrap` 通过；`check-api-test-coverage --package=core` 通过。
+  - **未完成**：npm 发版。本机执行环境是沙箱 npm 用户配置（`npm whoami` → `ENEEDAUTH`），无法 publish；faijs 仓库 `package.json` 版本仍为 `0.54.8`，本仓 `package.json` 依赖范围仍为 `^0.54.1`、`archive-contract.ts` 常量未动（本地验证用 `node_modules/@faicad/faijs` junction 指向本地 `packages/core`，未进 git）。发版须在用户真实终端或 CI 完成后，再升级依赖并同步 `FAIJS_PACKAGE_VERSION` / `CONVERTER_VERSION`。
+- **P1（faijs-freecad）**：
+  - `src/feature-translate.ts`：`translateObject` 新增末尾可选参数 `isDirectImportVar`；Fillet/Chamfer 分支在 `isDirectImportVar(baseVar) === true` 时（跳过 `transformed-base`/`chained-dressup`/`chamfer-on-subtractive-base` 冻结门与 `edgeRemaps` 检查）发射 `cad.edgeN(baseVar, N)`；否则原逻辑逐字不变。
+  - `src/codegen.ts`：以实时 `results` 构造 `isDirectImportVar`（direct import 单语句变量或 `frozenCallOverrides` 的 `call.out`）；G3-1 Body 累计链重定向跳过 `edges` 含 `cad.edgeN(` 的 fillet/chamfer call。
+  - `src/to-fcstd/plan.ts`：按 `edgeRef/faceRef` 先例登记 `edgeN/faceN/vertexN` 引用标记（`edgeNVars/faceNVars/vertexNVars`、`resolveOne` call-ref、语句 case `non-modeling`、`resolveEdgeNumbers`/`resolveFaceNumbers` 接受 `$edgeN/$faceN` 并校验 base 一致）。
+  - `src/fillet-edgeN.test.ts`：4 项单测（Fillet 证明→edgeN；无证明→保持 `chained-dressup fallback` 的 `import_brep`；链式 Fillet 内层直接导入→outer 用 `edgeN(FrozenInner, 4/5)` 且 input 不是链头；Chamfer→edgeN + width）。
+  - 验证：`feature-translate.test.ts` 208/208、`codegen.test.ts` 78/78、`fillet-edgeN.test.ts` 4/4、`to-fcstd.test.ts` 109/109 通过；`tsc --noEmit` 通过；`npm run build` 通过。
+  - 真实样本（`scripts/roundtrip-gate-worker.mjs`，dist 构建 + 本地 faijs junction）：
+    - `fixtures/library/020.FCStd`：`Fillet003005005 = cad.fillet(Pad002001003003, { edges: [cad.edgeN(..., 31), (38), (25), (32)], radius: 2 })`，worker `status: pass`（roots 24 / matched 24）；
+    - `fixtures/library/053.FCStd`：`Fillet003` 为 L3′ 导入、`Fillet004 = cad.fillet(Fillet003, { edges: [cad.edgeN(Fillet003, 3)], radius: 75 })`，worker `status: pass`（roots 1 / matched 1）；
+    - 两个样本均 `ok true gaps 0`，`cad.import_brep` 数未升（转换期等价门把 Fillet 认证为参数化，未被冻结 override 改写）。
+  - 未做全量 387 样本重跑（耗时），故 P1 带来的净 import 下降总数尚未统计；需在发版后跑全量 `scripts/roundtrip-gate.mjs` + `scripts/fcstd-parity-full.mjs`（FreeCAD 1.1.4）补数据并追加 `scripts/roundtrip-pass.txt`。
+- **P2（`Surface::Filling`）未实施**：见 §4.1 修订——现行 gate 默认 `rejectCrossKernelSensitive` 会把 97/97 bspline 源面在测量前直接打回，P2 发射当前不可能通过转换期等价门，故与 P3 判据升级同批落地，本轮不写死代码。
+- **P3 未启动**（独立工程线）。
+
+### 8.2 本轮发现并已回写的文档事实修正
+
+1. faijs 工作副本路径是 `C:\my\Faicad\faijs`（不是 `C:\my\faijs`）。
+2. FreeCAD 实际安装版本 **1.1.4**（`FreeCAD.Version()` = `['1','1','4','20260928 ...']`），不是 `26.3.0`。
+3. §1.1「边界引用多目标对象 68」口径 = `BoundaryEdges` ∪ `UnboundEdges` 目标并集 > 1；仅 `BoundaryEdges` 为 **62**。其余 §1.1 数字经 `parseDocumentXml` 重扫复现：25 文件 / 97 对象 / 376 引用 / `BoundaryFaces` 非空 21 / `BoundaryOrder` 非零对象 14（`0`×333、`1`×4、`3`×39）/ `UnboundEdges` 20/13 / `UnboundFaces` 非空 2 / `Points` 3/1 / `InitialFace` 非空 6 / 多目标 68（上述口径）。（首轮自写扫描因 `BoundaryOrder` 子节点标签是 `<I v=...>` 而非 `<Integer value=...>` 曾误读为 0，已改用仓库 `parseDocumentXml` 复核修正。）
+4. §2.3.3 的「允许直接导入目标」需收紧为「直接导入且未被 `cad.place` 包装」（实现见 §2.3.3 实施口径段落）。
+5. §3.2 需补充：`edgeN` 分支跳过 `edgeRemaps` 检查的适用条件；codegen G3-1 Body 链重定向对 `edgeN` call 的跳过规则。
+6. §4.1「P2 不依赖 P3」不成立：P2 可过门前置是 P3 的 `structural-witness` 判据启用。
+7. §7.1.3「把 `edgeN/faceN/vertexN` 登记进 `MODELING_CALLEES`/`REGISTERED_COMPUTED_CALLEES`」错误：它们是非建模引用标记，应按 `edgeRef/faceRef` 先例登记（否则 `roundtrip-gate` worker 报 `edgeN:unknown-op:edgeN` 并 skip，library/020 实证）。
+8. §2.2 验收项实施覆盖差异：`fillSurface` `supportFace` 传参未单测；`boss-solid.brp` 无跨 wire 边特例。
