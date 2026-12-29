@@ -4272,7 +4272,89 @@ describe('P1-6 FeatureBase -> cad.clone', () => {
     }
   });
 
-  it('keeps non-identity FeatureBase on its frozen Shape asset', () => {
+  it('clones without place for a world-frame base when FeatureBase Placement equals the base', () => {
+    const pl = { Px: '0', Py: '4', Pz: '0', Q0: '0', Q1: '0', Q2: '0', Q3: '1' };
+    const fb = obj('PartDesign::FeatureBase', 'Clone', [
+      prop('BaseFeature', { name: 'Link', attrs: { value: 'Base' } }),
+      prop('Placement', { name: 'PropertyPlacement', attrs: pl }),
+      shapeProp('Clone'),
+    ]);
+    const base = obj('Part::Feature', 'Base', [
+      prop('Placement', { name: 'PropertyPlacement', attrs: pl }),
+    ]);
+    const v = translateObject(fb, (d) => (d === 'Base' ? 'Base' : undefined), [base], new Set(['Clone']));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls).toHaveLength(1);
+      expect(v.calls[0]).toMatchObject({ out: 'Clone', op: 'cad.clone', inputs: ['Base'] });
+      expect(v.reason).toBe('featurebase-clone');
+    }
+  });
+
+  it('emits cad.clone + cad.place(delta) for a world-frame base with different Placement', () => {
+    const fb = obj('PartDesign::FeatureBase', 'Clone', [
+      prop('BaseFeature', { name: 'Link', attrs: { value: 'Base' } }),
+      prop('Placement', { name: 'PropertyPlacement', attrs: { Px: '0', Py: '4', Pz: '0', Q0: '0', Q1: '0', Q2: '0', Q3: '1' } }),
+      shapeProp('Clone'),
+    ]);
+    const base = obj('Part::Feature', 'Base', [
+      prop('Placement', { name: 'PropertyPlacement', attrs: { Px: '0', Py: '3', Pz: '0', Q0: '0', Q1: '0', Q2: '0', Q3: '1' } }),
+    ]);
+    const v = translateObject(fb, (d) => (d === 'Base' ? 'Base' : undefined), [base], new Set(['Clone']));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls).toHaveLength(2);
+      expect(v.calls[0]).toMatchObject({ out: 'Clone__raw', op: 'cad.clone', inputs: ['Base'] });
+      expect(v.calls[1]).toMatchObject({ out: 'Clone', op: 'cad.place', inputs: ['Clone__raw'] });
+      const params = v.calls[1]!.params as { rotation: number[]; position: number[] };
+      expect(params.position.map((x) => Math.round(x * 1e9) / 1e9)).toEqual([0, 1, 0]);
+      expect(params.rotation.map((x) => Math.round(x * 1e9) / 1e9)).toEqual([0, 0, 0, 1]);
+      expect(v.reason).toBe('featurebase-clone-place');
+    }
+  });
+
+  it('clones without place when FeatureBase Placement equals the base Body Placement', () => {
+    const pl = { Px: '0', Py: '4', Pz: '0', Q0: '0', Q1: '0', Q2: '0', Q3: '1' };
+    const fb = obj('PartDesign::FeatureBase', 'Clone', [
+      prop('BaseFeature', { name: 'Link', attrs: { value: 'Body001' } }),
+      prop('Placement', { name: 'PropertyPlacement', attrs: pl }),
+      shapeProp('Clone'),
+    ]);
+    const base = obj('PartDesign::Body', 'Body001', [
+      prop('Placement', { name: 'PropertyPlacement', attrs: pl }),
+    ]);
+    const v = translateObject(fb, (d) => (d === 'Body001' ? 'Body001' : undefined), [base], new Set(['Clone']));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls).toHaveLength(1);
+      expect(v.calls[0]).toMatchObject({ out: 'Clone', op: 'cad.clone', inputs: ['Body001'] });
+      expect(v.reason).toBe('featurebase-clone');
+    }
+  });
+
+  it('emits cad.clone + cad.place(delta) when FeatureBase Placement differs from the base Body Placement', () => {
+    const fb = obj('PartDesign::FeatureBase', 'Clone', [
+      prop('BaseFeature', { name: 'Link', attrs: { value: 'Body001' } }),
+      prop('Placement', { name: 'PropertyPlacement', attrs: { Px: '0', Py: '4', Pz: '0', Q0: '0', Q1: '0', Q2: '0', Q3: '1' } }),
+      shapeProp('Clone'),
+    ]);
+    const base = obj('PartDesign::Body', 'Body001', [
+      prop('Placement', { name: 'PropertyPlacement', attrs: { Px: '0', Py: '3', Pz: '0', Q0: '0', Q1: '0', Q2: '0', Q3: '1' } }),
+    ]);
+    const v = translateObject(fb, (d) => (d === 'Body001' ? 'Body001' : undefined), [base], new Set(['Clone']));
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls).toHaveLength(2);
+      expect(v.calls[0]).toMatchObject({ out: 'Clone__raw', op: 'cad.clone', inputs: ['Body001'] });
+      expect(v.calls[1]).toMatchObject({ out: 'Clone', op: 'cad.place', inputs: ['Clone__raw'] });
+      const params = v.calls[1]!.params as { rotation: number[]; position: number[] };
+      expect(params.position.map((x) => Math.round(x * 1e9) / 1e9)).toEqual([0, 1, 0]);
+      expect(params.rotation.map((x) => Math.round(x * 1e9) / 1e9)).toEqual([0, 0, 0, 1]);
+      expect(v.reason).toBe('featurebase-clone-place');
+    }
+  });
+
+  it('freezes non-identity FeatureBase when the base Placement is unknown', () => {
     const fb = obj('PartDesign::FeatureBase', 'Clone', [
       prop('BaseFeature', { name: 'Link', attrs: { value: 'Body001' } }),
       prop('Placement', { name: 'PropertyPlacement', attrs: { Px: '0', Py: '4', Pz: '0', Q0: '0', Q1: '0', Q2: '0', Q3: '1' } }),
@@ -4282,7 +4364,7 @@ describe('P1-6 FeatureBase -> cad.clone', () => {
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
       expect(v.calls[0]?.op).toBe('cad.import_brep');
-      expect(v.reason).toContain('featurebase-non-identity-placement');
+      expect(v.reason).toContain('featurebase-missing-base-placement');
     }
   });
 });

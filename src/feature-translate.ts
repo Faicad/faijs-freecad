@@ -13,7 +13,7 @@ import type { FcstdObject, FcstdProperty } from './document.js';
 import { parseSketchObject } from './sketch-parse.js';
 import { parseExpressionEngine, evalWithDoc, evalWithDocExpr, type ExpressionBinding } from './expressions.js';
 import type { ParamTable } from './params.js';
-import { type Placement, applyPlacement, invertPlacement, isIdentityPlacement, placementOf, planeBasis, quatToMatrix } from './placement.js';
+import { type Placement, applyPlacement, composePlacement, invertPlacement, isIdentityPlacement, placementOf, planeBasis, quatToMatrix } from './placement.js';
 import { shapeBrpFile } from './external-geo.js';
 import { parseGeometryList } from './sketch-parse.js';
 import { isNonModelingType } from './structural-types.js';
@@ -3520,25 +3520,56 @@ export function translateObject(
       };
     }
     case 'PartDesign::FeatureBase': {
-      // P1-6 (2026-12-29): FreeCAD's legacy BaseFeature wrapper carries
-      // `BaseFeature` (normally an upstream Body — its Tip shape) plus its own
-      // Placement; its Shape is that referenced geometry transformed by the
-      // wrapper's Placement. Codegen already applies the object's Placement via
-      // cad.place, so a cad.clone of the resolved BaseFeature variable is the
-      // exact static reconstruction. Missing / self references keep the frozen
-      // shape asset (never drop the wrapper's placement).
-      if (!isIdentityPlacement(placementOf(obj))) {
-        return frozenShapeFallback(obj, shapeCarriers, 'featurebase-non-identity-placement');
-      }
+      // P1-6 (2026-12-29, revised): FreeCAD's legacy BaseFeature wrapper adopts
+      // the BaseFeature's geometry with its OWN Placement as the global frame:
+      // saved Shape = base shape transformed by Δ = P_fb ∘ P_base⁻¹. Identity
+      // is only the special case Δ = I; when P_fb = P_base a bare clone is
+      // already exact, and when they differ we emit cad.clone + cad.place(Δ)
+      // exactly like FreeCAD applies the wrapper placement. (Codegen M8.3 does
+      // NOT place PartDesign::* own Placement — ownPlacementIgnored — and
+      // FeatureBase has no sketch link, so this branch is the single place
+      // authority.) Missing / self references keep the frozen shape asset.
       const base = propLink(obj, 'BaseFeature');
       const baseVar = base && base !== obj.name ? inputVar(base) : undefined;
-      if (!baseVar) {
+      if (!baseVar || !base) {
         return frozenShapeFallback(obj, shapeCarriers, 'featurebase-missing-base');
       }
+      const fbPl = placements?.get(obj.name) ?? placementOf(obj);
+      const baseObj = docObjects?.find((o) => o.name === base);
+      // Base variable is the base object's document-framed output: for a
+      // PartDesign::Body the codegen routing wires cross-Body references to
+      // the module terminal (`<Body>_out` / `assembly`, which already carries
+      // the Body Placement); other bases resolve to variables with their own
+      // Placement baked. Either way the saved FeatureBase shape is
+      // P_fb ∘ P_base⁻¹ applied to that variable.
+      const basePl = placements?.get(base) ?? (baseObj ? placementOf(baseObj) : undefined);
+      if (!basePl) {
+        if (!isIdentityPlacement(fbPl)) {
+          return frozenShapeFallback(obj, shapeCarriers, 'featurebase-missing-base-placement');
+        }
+      }
+      const delta = basePl ? composePlacement(fbPl, invertPlacement(basePl)) : ({ p: [0, 0, 0], q: [0, 0, 0, 1] } as Placement);
+      if (isIdentityPlacement(delta)) {
+        return {
+          kind: 'translated',
+          calls: [{ out, op: 'cad.clone', source: obj.name, inputs: [baseVar], params: {} }],
+          reason: 'featurebase-clone',
+        };
+      }
+      const rawVar = `${out}__raw`;
       return {
         kind: 'translated',
-        calls: [{ out, op: 'cad.clone', source: obj.name, inputs: [baseVar], params: {} }],
-        reason: 'featurebase-clone',
+        calls: [
+          { out: rawVar, op: 'cad.clone', source: obj.name, inputs: [baseVar], params: {} },
+          {
+            out, op: 'cad.place', source: obj.name, inputs: [rawVar],
+            params: {
+              rotation: [...delta.q] as [number, number, number, number],
+              position: [...delta.p] as [number, number, number],
+            },
+          },
+        ],
+        reason: 'featurebase-clone-place',
       };
     }
     case 'Part::Compound': {

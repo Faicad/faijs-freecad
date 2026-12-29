@@ -2135,9 +2135,12 @@ export function generateModel(
     // this map to detect cross-Body references.
     const headToTerminal = new Map<string, string>();
     const headToBody = new Map<string, string>();
+    const terminalToBody = new Map<string, string>();
     for (const b of bodiesWithGeo) {
-      headToTerminal.set(chainVar.get(b)!, singleBody ? 'assembly' : `${b}_out`);
+      const termName = singleBody ? 'assembly' : `${b}_out`;
+      headToTerminal.set(chainVar.get(b)!, termName);
       headToBody.set(chainVar.get(b)!, b);
+      terminalToBody.set(termName, b);
     }
     // D4a-2 bookkeeping over the full plan: every var's defining call, and
     // which Body consumed it with a real op (NOT a terminal-alias identity).
@@ -2260,6 +2263,19 @@ export function generateModel(
       }
       return ref;
     };
+    // P1-6 (2026-12-29): a Body-home call that documents a link to ANOTHER
+    // Body container (e.g. Body003's FeatureBase Clone001 with BaseFeature =
+    // Body002) must consume that Body's module terminal — the foreign chain
+    // head is an internal var that is not exported (A-9), so importing it or
+    // re-emitting its defining call breaks (nested Clone inside Body003 used
+    // to leak Chamfer001 into Body004). Route every cross-Body chain-head
+    // reference to the foreign terminal, same as the mainPending pass below.
+    for (const arr of perBody.values()) {
+      for (const c of arr) {
+        c.inputs = c.inputs.map((i) => remapHeadFor(c, i));
+        if (c.docConsumes) c.docConsumes = c.docConsumes.map((d) => remapHeadFor(c, d));
+      }
+    }
     for (const c of mainPending) {
       // plan §3.1 (S4): 文档级消费边落到发射名——`Fusion.Base=Body` /
       // `Compound.Links=[Body]` 的 docConsumes 仍是原始对象名 `Body`，而 main
@@ -2507,7 +2523,7 @@ export function generateModel(
         // pseudo-owner here. Main vars are ALWAYS re-emitted rather than
         // imported: a Body→main import would close a cycle (main imports the
         // Body's terminal), which module-registry does not support.
-        const ob = assigned.get(ref) ?? (mainOuts.has(ref) ? 'main' : undefined);
+        const ob = assigned.get(ref) ?? (mainOuts.has(ref) ? 'main' : terminalToBody.get(ref));
         if (ob === undefined || ob === b) continue;
         if (ob !== 'main' && !consumedByOpAt.get(ref)?.has(ob)) continue; // live shape at home → importable
         const def = defByOut.get(ref);
@@ -2520,7 +2536,7 @@ export function generateModel(
       for (const c of withTerminal) {
         for (const ref of inputsOf(c)) {
           if (reemit.has(ref)) continue; // satisfied by the local re-emit
-          const ob = assigned.get(ref);
+          const ob = assigned.get(ref) ?? terminalToBody.get(ref);
           if (ob !== undefined && ob !== b) {
             if (!bodyImports.has(ob)) bodyImports.set(ob, new Set());
             bodyImports.get(ob)!.add(ref);
