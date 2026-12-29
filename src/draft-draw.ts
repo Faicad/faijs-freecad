@@ -196,7 +196,7 @@ export interface DraftDrawing {
 }
 
 /** The kernel surface this module reads (declared structurally: occt-wasm types are heavy). */
-interface DraftKernel {
+export interface DraftKernel {
   fromBREP: (s: string) => number;
   getSubShapes: (s: number, t: string) => number[];
   curveType: (e: number) => string;
@@ -675,7 +675,7 @@ function edgePolylines(wf: { points: Float32Array; edgeGroups: number[] }, mapPo
 }
 
 /** Map a kernel (world-space, placement applied) point into the drawing's 2D frame. */
-type PointMapper = (x: number, y: number, z: number) => Point2;
+export type PointMapper = (x: number, y: number, z: number) => Point2;
 
 const XY_MAPPER: PointMapper = (x, y) => [x, y];
 
@@ -695,7 +695,7 @@ export function draftPointMapper(placement?: Placement): (x: number, y: number, 
 }
 
 /** Read one edge as an analytic `DraftEdge`, or undefined when it is unreadable. */
-function readEdge(kernel: DraftKernel, edge: number, mapPoint: PointMapper = XY_MAPPER): DraftEdge | undefined {
+export function readDraftEdge(kernel: DraftKernel, edge: number, mapPoint: PointMapper = XY_MAPPER): DraftEdge | undefined {
   let kind: string;
   let params: { first: number; last: number };
   let p0: { x: number; y: number; z: number };
@@ -945,7 +945,7 @@ export async function extractDraftDrawing(
     const pieces: DraftEdge[] = [];
     for (const edge of edges) {
       try {
-        const piece = readEdge(kernel, edge, mapPoint);
+        const piece = readDraftEdge(kernel, edge, mapPoint);
         if (piece) pieces.push(piece);
       } catch {
         // One unreadable edge must not lose the object's other contours.

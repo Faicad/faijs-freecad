@@ -234,9 +234,22 @@ describe('analyzePartFeatureBrp — P2-R2 no-solid gap refinement (machine-reada
     expect(v).toEqual({ tier: 'gap', reason: 'no-solid:shell:cylinder+plane' });
   });
 
-  it('a bspline wire is the explicit Tier C gap', () => {
+  it('a planar bspline wire rebuilds as the P3-1 wire tier (no tessellation)', () => {
     const v = analyzePartFeatureBrp(kernel, brp2('wire-bspline.brp'));
-    expect(v).toEqual({ tier: 'gap', reason: 'no-solid:bspline-wire' });
+    expect(v.tier).toBe('wire');
+    if (v.tier !== 'wire') return;
+    expect(v.contours).toHaveLength(1);
+    expect(v.contours[0]!.closed).toBe(false);
+    expect(v.contours[0]!.segments).toHaveLength(1);
+    const seg = v.contours[0]!.segments[0]!;
+    expect(seg.kind).toBe('spline');
+    if (seg.kind !== 'spline') return;
+    expect(seg.degree).toBe(2);
+    expect(seg.poles).toHaveLength(6);
+    expect(seg.poles.some((n) => n !== 0)).toBe(true);
+    // frame normal is ±z for this XY-plane fixture; origin sits on the plane
+    expect(Math.abs(Math.abs(v.plane.normal[2]) - 1)).toBeLessThan(1e-9);
+    expect(v.plane.origin[2]).toBeCloseTo(0, 9);
   });
 });
 

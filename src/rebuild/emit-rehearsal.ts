@@ -51,8 +51,10 @@ import type {
   StackedChamferPrismRebuild,
   TurnedNutRebuild,
   StepUnionRebuild,
+  WireRebuild,
 } from './brep-analytic.js';
 import type { DraftArcSegment, DraftSegment } from '../draft-draw.js';
+import { prepareContoursForEmission } from '../feature-translate.js';
 import {
   certifyEmission,
   GATE_TOLERANCE,
@@ -115,11 +117,34 @@ function segmentSource(s: DraftSegment): string {
   if (s.kind === 'line') {
     return `{ kind: 'line', x1: ${num(s.x1)}, y1: ${num(s.y1)}, x2: ${num(s.x2)}, y2: ${num(s.y2)} }`;
   }
+  if (s.kind === 'spline') {
+    const poles = s.poles.map(num).join(', ');
+    const knots = s.knots.map(num).join(', ');
+    const mults = s.multiplicities.map(num).join(', ');
+    const weights = s.weights ? `, weights: [${s.weights.map(num).join(', ')}]` : '';
+    return (
+      `{ kind: 'spline', degree: ${num(s.degree)}, poles: [${poles}], ` +
+      `knots: [${knots}], multiplicities: [${mults}], periodic: ${s.periodic}${weights}, ` +
+      `first: ${num(s.first)}, last: ${num(s.last)}, ` +
+      `x1: ${num(s.x1)}, y1: ${num(s.y1)}, x2: ${num(s.x2)}, y2: ${num(s.y2)} }`
+    );
+  }
+  if ((s as { kind?: string }).kind === 'centerStartEndArc') {
+    const c = s as unknown as {
+      cx: number; cy: number; x1: number; y1: number; x2: number; y2: number;
+      direction: 'ccw' | 'cw';
+    };
+    return (
+      `{ kind: 'centerStartEndArc', cx: ${num(c.cx)}, cy: ${num(c.cy)}, ` +
+      `x1: ${num(c.x1)}, y1: ${num(c.y1)}, x2: ${num(c.x2)}, y2: ${num(c.y2)}, ` +
+      `direction: '${c.direction}' }`
+    );
+  }
   if (s.kind !== 'arc') {
     // unreachable: the stacked tier's loopSegments only ever produces
     // analytic line/arc segments (bspline edges gap upstream) — fail loudly
     // rather than render a contour this chain never verified
-    throw new Error(`rehearsal segment kind '${s.kind}' not analytic line/arc`);
+    throw new Error(`rehearsal segment kind '${(s as { kind?: string }).kind}' not analytic line/arc/spline`);
   }
   const a: DraftArcSegment = s;
   return (
@@ -536,7 +561,54 @@ export async function rehearseTurnedNut(
   return gateFinalChain(finalSrc, opts);
 }
 
-// ---- P2-R4 T-B1: the step-union (4-piece prism union) rehearsal gate -----------------
+// ---- P3-1: planar wire / edge (sketchOnPlane as:'wire') rehearsal gate -------
+
+function renderWireSource(plan: WireRebuild, tag: string): string {
+  const prepared = prepareContoursForEmission(
+    plan.contours.map((c) => ({ segments: c.segments, closed: c.closed })),
+  );
+  const contourSrc = prepared
+    .map((c) => `{ segments: [${c.segments.map((s) => segmentSource(s as DraftSegment)).join(', ')}], closed: ${c.closed} }`)
+    .join(', ');
+  return [
+    `// P3-1 wire emit rehearsal — ${tag}`,
+    `const part0 = cad.sketchOnPlane({ contours: [${contourSrc}], ` +
+      `plane: { origin: [${plan.plane.origin.map(num).join(', ')}], ` +
+      `normal: [${plan.plane.normal.map(num).join(', ')}], ` +
+      `xAxis: [${plan.plane.xAxis.map(num).join(', ')}] }, as: 'wire' })`,
+  ].join('\n');
+}
+
+/**
+ * Convert-time emit rehearsal of one planar wire / edge plan: execute the
+ * exact `sketchOnPlane(as:'wire')` emission through a real CadRuntime and
+ * compare it against the source `.brp` with the same-kernel surface channel
+ * equivalence certificate. Failure rewrites the plan to an explicit
+ * `emit-chain-unsupported:*` gap in convert.ts; no unproven wire ships.
+ */
+export async function rehearseWire(
+  plan: WireRebuild,
+  opts?: RehearsalGateOptions,
+): Promise<RehearsalOutcome> {
+  if (!opts?.sourceBrepText) return { ok: false, reason: 'missing-source-brep' };
+  await initOcctWasm();
+  const finalSrc = renderWireSource(plan, 'final');
+  const certificate = await certifyEmission({
+    sourceBrepText: opts.sourceBrepText,
+    candidateSource: finalSrc,
+    tolerance: GATE_TOLERANCE,
+    channel: 'surface',
+    translatorVersion: opts.translatorVersion,
+  });
+  if (!certificate.ok) {
+    return {
+      ok: false,
+      reason: `equivalence-gate:${certificate.reason ?? 'failed'}`,
+      certificate,
+    };
+  }
+  return { ok: true, certificate };
+}
 
 /**
  * The T-B1 chain source: per piece a `sketchOnPlane` of its closed

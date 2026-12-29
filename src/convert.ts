@@ -52,7 +52,7 @@ import { generateModel, groupMemberNames, isObjectVisible, type GenResult } from
 import { resolveCandidateDocRoots } from './candidate-doc-roots.js';
 import { analyzePartFeatureBrp, type AnalyticKernel, type PartFeatureRebuild, type StackedChamferPrismRebuild, type TurnedNutRebuild, type StepUnionRebuild } from './rebuild/brep-analytic.js';
 import { computeSubtractiveToolPlans, type SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
-import { rehearseStackedChamferPrism, rehearseTurnedNut, rehearseStepUnion } from './rebuild/emit-rehearsal.js';
+import { rehearseStackedChamferPrism, rehearseTurnedNut, rehearseStepUnion, rehearseWire } from './rebuild/emit-rehearsal.js';
 import { collectLeafParams, sketchConstraintCandidate } from './params.js';
 import type { SketchConstraintParam } from './params.js';
 import { fcstdObjectLabel } from './expressions.js';
@@ -892,6 +892,12 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         const outcome = await rehearseStepUnion(plan, gateOpts);
         if (recordOutcome(outcome)) break;
       }
+      // P3-1：平面 wire / edge 计划走 `sketchOnPlane(as:'wire')` 同核
+      // surface 通道等价证书；失败整对象 `emit-chain-unsupported:*` 回退 L3′。
+      if (rebuild.tier === 'wire') {
+        const outcome = await rehearseWire(rebuild, gateOpts);
+        recordOutcome(outcome);
+      }
     }
   }
 
@@ -1218,6 +1224,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         const gateSources: {
           name: string; variable: string; sourceBrepText: string;
           shapeFile: string; overrideOut: string;
+          channel?: 'surface';
           crossKernelPolicy: ReturnType<typeof crossKernelPolicyForReason>;
         }[] = [];
         for (const obj of doc.value.objects) {
@@ -1252,6 +1259,9 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           if (!text) continue;
           gateSources.push({
             name, variable, sourceBrepText: text, shapeFile, overrideOut,
+            // P3-1：平面 wire 是无实体根/复合成员，同核比较必须走 surface
+            // 通道（默认 solid 通道会因体积缺失把刚通过排练的 wire 冻结回 L3′）。
+            channel: partFeatureRebuilds.get(name)?.tier === 'wire' ? 'surface' : undefined,
             crossKernelPolicy: crossKernelPolicyForReason(genObj.reason),
           });
           gateAttempted.add(name);
@@ -1274,6 +1284,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
             sources: gateSources.map((s) => ({
               name: s.name, variable: s.variable, sourceBrepText: s.sourceBrepText,
               crossKernelPolicy: s.crossKernelPolicy,
+              channel: s.channel,
             })),
             tolerance: undefined,
           });
@@ -1284,7 +1295,12 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         }
         let changed = false;
         if (runtimeError) {
+          // P3-1：已经通过转换期单链排练（gateCertificates）的对象在当前
+          // 多模块产品执行失败时不直接连坐冻结——先冻结其余目标重生成；若
+          // 失败仍存在于只剩这些对象的产品，下方 !changed 的 pending 分支会
+          // 把它们整体冻结回 L3′（仍 fail-closed）。
           for (const src of gateSources) {
+            if (gateCertificates.get(src.name)?.ok) continue;
             if (freezeRoot(src, `equivalence-gate:runtime-error:${runtimeError}`)) changed = true;
           }
         } else {

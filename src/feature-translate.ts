@@ -2875,6 +2875,33 @@ export function translateObject(
           reason: 'brep-rebuilt:face',
         };
       }
+      // P3-1：无实体平面 wire / edge 重建为 `sketchOnPlane(..., as:'wire')`。
+      // 每条源 wire 一条 contour（line/arc/spline 保持曲线身份），多 wire 时
+      // faijs 返回 wire compound；convert.ts 的同核等价门已对发射链出证。
+      if (rebuild.tier === 'wire') {
+        const wireCalls: CadCall[] = [
+          {
+            out: obj.name, op: 'cad.sketchOnPlane', source: obj.name, inputs: [],
+            params: {
+              contours: prepareContoursForEmission(
+                rebuild.contours.map((c) => ({ segments: c.segments, closed: c.closed })),
+              ),
+              plane: {
+                origin: [...rebuild.plane.origin],
+                normal: [...rebuild.plane.normal],
+                xAxis: [...rebuild.plane.xAxis],
+              },
+              as: 'wire',
+            },
+          },
+        ];
+        attachDocConsumes(wireCalls);
+        return {
+          kind: 'translated',
+          calls: wireCalls,
+          reason: 'brep-rebuilt:wire',
+        };
+      }
       // A multi-solid shape rebuilds as a COMPOUND of independently verified
       // solids (any prism/revolute/pocket-prism mix): per-solid emission, then
       // cad.compound. Each member's constructive check already reproduced ITS

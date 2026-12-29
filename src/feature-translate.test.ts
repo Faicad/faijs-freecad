@@ -7,7 +7,7 @@ import { translateObject, isWhitelisted, placementPos, isJsExpr, prepareContours
 import type { FcstdObject, FcstdProperty } from './document.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
 import { arcSegment, lineSegment, type DraftContour } from './draft-draw.js';
-import type { FaceRebuild, PartFeatureRebuild, PrismRebuild, StackedChamferEdgeSpec, StackedChamferPrismRebuild, TurnedNutRebuild } from './rebuild/brep-analytic.js';
+import type { FaceRebuild, PartFeatureRebuild, PrismRebuild, StackedChamferEdgeSpec, StackedChamferPrismRebuild, TurnedNutRebuild, WireRebuild } from './rebuild/brep-analytic.js';
 import type { SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
 import type { Placement } from './placement.js';
 
@@ -3481,6 +3481,50 @@ describe('P2-R2 Part::Feature face rebuild (brep-analytic wiring)', () => {
     expect(contours).toHaveLength(2);
     expect(contours.every((c) => c.segments.length === 4)).toBe(true);
     expect(contours.every((c) => c.segments.every((s) => s.kind === 'line'))).toBe(true);
+  });
+});
+
+describe('P3-1 Part::Feature planar wire rebuild (brep-analytic wiring)', () => {
+  const partFeature = obj('Part::Feature', 'Path', []);
+  const wire: WireRebuild = {
+    tier: 'wire',
+    plane: { origin: [1, 2, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+    contours: [{
+      closed: false,
+      segments: [
+        lineSegment([0, 0], [5, 0]),
+        {
+          kind: 'spline', degree: 2, poles: [5, 0, 6, 1, 7, 0],
+          knots: [0, 1], multiplicities: [3, 3], periodic: false,
+          first: 0, last: 1, x1: 5, y1: 0, x2: 7, y2: 0,
+        },
+      ],
+    }],
+  };
+
+  it('emits ONE cad.sketchOnPlane(as:wire) preserving line + spline segments', () => {
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Path', wire]]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Path']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.reason).toBe('brep-rebuilt:wire');
+    expect(v.calls).toHaveLength(1);
+    const call = v.calls[0]!;
+    expect(call.op).toBe('cad.sketchOnPlane');
+    expect(call.out).toBe('Path');
+    expect(call.inputs).toEqual([]);
+    expect(call.params['as']).toBe('wire');
+    expect(call.params['plane']).toEqual({ origin: [1, 2, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] });
+    const contours = call.params['contours'] as DraftContour[];
+    expect(contours).toHaveLength(1);
+    expect(contours[0]!.closed).toBe(false);
+    expect(contours[0]!.segments.map((s) => s.kind)).toEqual(['line', 'spline']);
+    const spline = contours[0]!.segments[1]!;
+    if (spline.kind !== 'spline') return;
+    expect(spline.degree).toBe(2);
+    expect(spline.poles).toEqual([5, 0, 6, 1, 7, 0]);
+    expect(spline.first).toBe(0);
+    expect(spline.last).toBe(1);
   });
 });
 

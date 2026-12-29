@@ -1752,8 +1752,15 @@ export function generateModel(
       for (let j = 0; j < c.inputs.length; j++) {
         const v = c.inputs[j]!;
         const d = defByOut.get(v);
-        if (!d || d.op !== 'cad.import_brep') continue;
-        if (!wireProfileObjects.has(d.source)) continue;
+        if (!d) continue;
+        // G-wire now also accepts P3-1 parametric planar wire variables:
+        // `cad.sketchOnPlane(..., as:'wire')`, optionally wrapped once by
+        // `cad.place` for a non-identity Part::Feature Placement.
+        const isWireSource =
+          d.op === 'cad.import_brep'
+          || d.op === 'cad.place'
+          || (d.op === 'cad.sketchOnPlane' && (d.params as { as?: unknown } | undefined)?.as === 'wire');
+        if (!isWireSource || !wireProfileObjects.has(d.source)) continue;
         let fv = faceVars.get(v);
         if (fv === undefined) {
           fv = emitVar(`${v}__face`);

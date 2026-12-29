@@ -91,6 +91,7 @@
 - 与 T-O 平面合并后：**117 个对象 / 13 件产品 / 关联产品 import 上界 624**（产品：`library/015`、`library2/014`、`library2/068`、`library2/069`、`qq/NewMI`、`qq/benz`、`qq/buick022`、`qq/doorsurface`、`qq/keys`、`qq/ship`、`qq/testaglin`、`qq/龙骨扫掠`、`qq/龙骨扫掠2版（非svg）`）。
 - 曲线类型以 bspline/bezier/circle/line 为主；可走 **L2 解析重建**：静态读出平面线框的曲线参数/控制点，发射 `cad.sketchOnPlane` 开放轮廓/线框（或按 faijs 现有 line/circle/bspline/bezier 构造 API 发射 wire），替换 raw `Part::Feature` wire 的 `import_brep`。P1-7 已经能以 wire 基座构造 `faceFromWire` + Extrusion，因此先把 wire 参数化可直接消掉这批 `import_brep`，并保持下游 Extrusion 参数化。
 - 风险点：需静态判定草图/线框的闭合、共面性、轮廓顺序与方向，并与保存态 `.brp` 逐边几何签名对齐；非平面 46/15 产品中的 3D bspline wire 不在首批，保持 L3′。
+- **实施修订（2026-12-29，P3-1 落地后）**：实际落地的 `wire` tier 只接受 `top === 'wire'` 或「仅由 wire 构成且无 loose edge 的 compound」；裸 `edge` / edge-only compound（T-O 全部 18 个对象，`top === 'edge'`）不进入该 tier。原因：faijs `sketchOnPlane(..., as:'wire')` 对单条边只能返回 `wires=1` 的 wire，无法保持源 edge-only 拓扑（同核 gate `topologyEqual=false`），且 `to-fcstd` 尚无独立 edge/circleArc/nurbsCurve 根发射分支。§3.1 中“117 对象/13 产品”的合并上界按 wire/compound-of-wires 实际可覆盖子集计，edge-only 先行保留旧 gap/L3′（可作后续独立 edge tier）；`qq/keys` 的 `Slice002_child*`/`Connect*` 已确认回退 gap，不再误发 wire。
 
 ### 3.2 T-A：多实体 / 布尔组合件（第二落地）
 
@@ -118,8 +119,9 @@
 
 ## 4. 优先级建议（按“单 tier 覆盖产品数 + import 权重 + 静态可实现性”）
 
-1. **P3-1：平面 wire/edge L2 重建（T-N 平面 + T-O 平面）**
-   - 117 对象 / 13 产品 / 关联 import 上界 624；静态语义清晰、可直接复用 P1-9 sketch-open-chain 与 P1-7 wire-extrusion 路径；先拿 `library/015`、`qq/keys`、`qq/benz`、`qq/buick022` 做样板。
+1. **P3-1：平面 wire L2 重建（T-N/T-O 中的 top wire 与 compound-of-wires）**
+   - 已落地范围：仅 `wire` / compound-of-wires；T-O 的 edge-only 对象因 faijs/回环拓扑不可等价暂不纳入（§3.1 实施修订）。
+   - 静态语义清晰、复用 P1-7 wire-extrusion 与 `cad.sketchOnPlane(as:'wire')`；已验证 `library/015`、`library2/014`、`library2/069` 样板（详见 `docs/analysis/2026-12-29-p3-1-planar-wire-rebuild.md`）；`qq/keys` 的 edge-only 对象回退 gap。
    - 验收：每个样本 import 调用下降或不变、产品不升高；roundtrip PASS；FreeCAD v2 parity MATCH；新 MATCH 立即写入 `scripts/roundtrip-pass.txt`。
 2. **P3-2：T-A 多实体分解（先全解析 5 件，再 `library/092/093`、`library2/068` 混合子体）**
    - 90 对象 / 13 产品 / 关联 import 上界 281；与 P3-1 共享平面/解析子体重建器，能作为后续 P2 布尔链和 P3 T-C 的前置技术块。

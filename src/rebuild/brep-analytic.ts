@@ -65,6 +65,8 @@ import { analyzeTurnedNutSolidHandle } from './turned-nut.js';
 import type { TurnedNutRebuild } from './turned-nut.js';
 import { analyzeStepUnionSolidHandle } from './step-union.js';
 import type { StepUnionRebuild } from './step-union.js';
+import { analyzePlanarWireShape } from './wire-rebuild.js';
+import type { WireRebuild } from './wire-rebuild.js';
 
 export type {
   StackedChamferEdgeSpec,
@@ -73,6 +75,7 @@ export type {
   StackedChamferSlab,
   TurnedNutRebuild,
   StepUnionRebuild,
+  WireRebuild,
 };
 
 /** Structural view of the occt wasm kernel this module reads (convert time). */
@@ -244,6 +247,7 @@ export type PartFeatureRebuild =
   | StepUnionRebuild
   | CompoundRebuild
   | FaceRebuild
+  | WireRebuild
   | RebuildGap;
 
 const VOL_REL_TOL = 1e-6;
@@ -518,6 +522,11 @@ function analyzeNoSolidShape(kernel: AnalyticKernel, handle: number): PartFeatur
   }
   const edges = kernel.getSubShapes(handle, 'edge');
   if (edges.length > 0) {
+    // P3-1：无实体平面 wire / edge 走 L2 `wire` tier（精确 line/circle/
+    // bspline/bezier 曲线按平面投影重建为 sketchOnPlane as:'wire'）。失败保持
+    // 原有机读 gap 桶（bspline-wire / wire:<curves>），不改旧计数口径。
+    const wirePlan = analyzePlanarWireShape(kernel, handle);
+    if (wirePlan.tier === 'wire') return wirePlan;
     const curves = new Set<string>();
     for (const e of edges) curves.add(kernel.curveType(e));
     const curveKey = [...curves].sort().join('+');
