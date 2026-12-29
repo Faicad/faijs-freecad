@@ -1579,7 +1579,16 @@ function linkSubEntriesOf(el: FcstdProperty, container: 'LinkSub' | 'LinkSubList
         });
       }
     }
-    return out;
+    if (out.length > 0) return out;
+    // `<Link value="X">`（App::PropertyLink）或没有任何 <Sub> 的 `<LinkSub value="X">`：
+    // 仍是单目标整对象引用，不能返回空数组（S0 曾因此让 propLinkSub 丢失 Link 目标）。
+    const sub = el.attributes['sub'];
+    return [{
+      obj: target,
+      ...(sub !== undefined ? { sub } : {}),
+      ...(el.attributes['shadow'] !== undefined ? { shadow: el.attributes['shadow'] } : {}),
+      container,
+    }];
   }
   const out: LinkSubEntry[] = [];
   for (const link of el.children) {

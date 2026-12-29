@@ -39,6 +39,21 @@ import { featureTypeOf, resolveAxisRef, sameSideSpan, sideModeOf, sideReachPair,
 /** 一条边的指纹：两端顶点坐标（0.1 nm 量化、排序），构造史无关。 */
 export type EdgeFp = [number, number, number][];
 
+/** S2：曲线感知边身份（开放边要求端点+类型+弧长+中段采样；闭合边不依赖双顶点）。 */
+export interface CurveEdgeIdentity {
+  geometry: string;
+  length: number;
+  /** 参数域 first/mid/last 采样点（闭合边首末点相同，mid 提供相位）。 */
+  samples: [number, number, number][];
+  /** 顶点坐标（闭合圆仅 1 个缝顶点）；仅用于诊断/兼容旧指纹域。 */
+  vertices: EdgeFp;
+}
+
+/** S2 曲线感知身份匹配的输入（与 EdgeFp 解耦，便于单测）。 */
+export interface CurveEdgeMatcher {
+  sameGeometry(a: CurveEdgeIdentity, b: CurveEdgeIdentity, tol?: number): boolean;
+}
+
 /** 重映射判定（computeEdgeOrdinalRemap 的结果；失败 ⇒ 调用方对该特征 bake）。 */
 export type EdgeOrdinalRemap = { ok: true; map: Map<number, number> } | { ok: false; reason: string };
 
@@ -118,6 +133,84 @@ export function matchEdgeOrdinals(
       return { ok: false, reason: `frozen edge ${n} matched ${hits.length} replay edges (need exactly 1)` };
     }
     map.set(n, hits[0]!);
+  }
+  return { ok: true, map };
+}
+
+/** S2：从 kernel 句柄提取曲线感知边身份；kernel 不暴露曲线方法时返回 undefined。 */
+export function curveEdgeIdentity(kernel: EdgeRemapKernel, edgeHandle: unknown): CurveEdgeIdentity | undefined {
+  const k = kernel as EdgeRemapKernel & {
+    curveType?: (e: unknown) => string;
+    curveParameters?: (e: unknown) => { first: number; last: number };
+    curvePointAtParam?: (e: unknown, p: number) => { x: number; y: number; z: number };
+    curveLength?: (e: unknown) => number;
+  };
+  if (typeof k.curveType !== 'function' || typeof k.curveParameters !== 'function'
+    || typeof k.curvePointAtParam !== 'function' || typeof k.curveLength !== 'function') {
+    return undefined;
+  }
+  try {
+    const geometry = String(k.curveType(edgeHandle));
+    const { first, last } = k.curveParameters(edgeHandle);
+    const mid = first + (last - first) / 2;
+    const toTuple = (p: { x: number; y: number; z: number }): [number, number, number] =>
+      [Number(p.x.toFixed(7)), Number(p.y.toFixed(7)), Number(p.z.toFixed(7))];
+    const samples = [
+      toTuple(k.curvePointAtParam(edgeHandle, first)),
+      toTuple(k.curvePointAtParam(edgeHandle, mid)),
+      toTuple(k.curvePointAtParam(edgeHandle, last)),
+    ];
+    const length = Number(k.curveLength(edgeHandle));
+    if (!Number.isFinite(length)) return undefined;
+    return { geometry, length, samples, vertices: edgeFingerprint(kernel, edgeHandle) };
+  } catch {
+    return undefined;
+  }
+}
+
+/** S2：曲线感知身份相等（类型精确、采样点/弧长在 tol 内）。 */
+export function sameCurveEdgeIdentity(a: CurveEdgeIdentity, b: CurveEdgeIdentity, tol = 1e-6): boolean {
+  if (a.geometry !== b.geometry) return false;
+  if (!Number.isFinite(a.length) || !Number.isFinite(b.length) || Math.abs(a.length - b.length) > tol) return false;
+  if (a.samples.length !== b.samples.length) return false;
+  const pointsNear = (sa: readonly [number, number, number][], sb: readonly [number, number, number][]): boolean => {
+    if (sa.length !== sb.length) return false;
+    for (let i = 0; i < sa.length; i++) {
+      for (let j = 0; j < 3; j++) {
+        if (Math.abs(sa[i]![j] - sb[i]![j]) > tol) return false;
+      }
+    }
+    return true;
+  };
+  // 曲线方向反转（end→start）是同一几何身份：允许采样序列反向比较。
+  return pointsNear(a.samples, b.samples) || pointsNear(a.samples, [...b.samples].reverse());
+}
+
+/**
+ * S2：曲线感知边序号匹配。`only` 指定的每条冻结边必须在重放域唯一命中，
+ * 且映射结果一对一；否则 fail-closed。
+ */
+export function matchCurveEdgeOrdinals(
+  frozen: readonly (CurveEdgeIdentity | undefined)[],
+  replay: readonly (CurveEdgeIdentity | undefined)[],
+  only?: readonly number[],
+): { ok: true; map: Map<number, number> } | { ok: false; reason: string } {
+  const map = new Map<number, number>();
+  const used = new Set<number>();
+  const wanted = only ?? frozen.map((_, i) => i + 1);
+  for (const n of wanted) {
+    const fp = frozen[n - 1];
+    if (!fp) return { ok: false, reason: `frozen edge ${n} has no curve identity` };
+    const hits: number[] = [];
+    for (let j = 0; j < replay.length; j++) {
+      const rp = replay[j];
+      if (rp && sameCurveEdgeIdentity(fp, rp)) hits.push(j + 1);
+    }
+    if (hits.length !== 1) return { ok: false, reason: `frozen edge ${n} matched ${hits.length} replay edges by curve identity (need exactly 1)` };
+    const hit = hits[0]!;
+    if (used.has(hit)) return { ok: false, reason: `replay edge ${hit} matched more than one frozen edge` };
+    used.add(hit);
+    map.set(n, hit);
   }
   return { ok: true, map };
 }
@@ -1241,5 +1334,17 @@ export async function computeEdgeOrdinalRemap(deps: {
   // 没有这一步，R-C 的宽松判据会在两个不同边域之间按指纹巧合放行（094）。
   const domain = replayDomainMatches(frozenPrints, replayPrints);
   if (!domain.ok) return { ok: false, reason: domain.reason };
-  return matchEdgeOrdinals(frozenPrints, replayPrints, only);
+  const legacy = matchEdgeOrdinals(frozenPrints, replayPrints, only);
+  if (legacy.ok) return legacy;
+  // S2：端点指纹无法区分同端点不同曲线（或顺序歧义）时，尝试曲线感知身份；
+  // 闭合/退化边（顶点数 < 2）仍保持 F-2 严格守卫，不因曲线身份放行。
+  const wanted = only ?? frozenPrints.map((_, i) => i + 1);
+  if (wanted.some((n) => (frozenPrints[n - 1]?.length ?? 0) < 2)) return legacy;
+  const frozenCurves = kernel.getSubShapes(frozenShape, 'edge').map((h) => curveEdgeIdentity(kernel, h));
+  const replayCurves = kernel.getSubShapes(chain, 'edge').map((h) => curveEdgeIdentity(kernel, h));
+  if (frozenCurves.every((v) => v !== undefined) && replayCurves.every((v) => v !== undefined)) {
+    const refined = matchCurveEdgeOrdinals(frozenCurves, replayCurves, only);
+    if (refined.ok) return refined;
+  }
+  return legacy;
 }

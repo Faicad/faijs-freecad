@@ -743,3 +743,52 @@ describe('translateObject × edgeRemaps（G3-2b）', () => {
     })
   })
 })
+
+describe('S2 curve-aware edge identity', () => {
+  const line = (a:[number,number,number], b:[number,number,number], mid?:[number,number,number]) => ({
+    geometry: 'line', length: Math.hypot(b[0]-a[0], b[1]-a[1], b[2]-a[2]),
+    samples: [a, mid ?? [(a[0]+b[0])/2, (a[1]+b[1])/2, (a[2]+b[2])/2], b] as [number,number,number][],
+    vertices: [a, b] as [number,number,number][],
+  })
+  const arc = (a:[number,number,number], m:[number,number,number], b:[number,number,number]) => ({
+    geometry: 'circle', length: 2, samples: [a, m, b] as [number,number,number][], vertices: [a, b] as [number,number,number][],
+  })
+  it('disambiguates same-endpoint line vs arc by curve identity and reverse direction', async () => {
+    const { matchCurveEdgeOrdinals } = await import('./edge-remap.js')
+    const frozen = [line([0,0,0],[2,0,0]), arc([0,0,0],[1,1,0],[2,0,0])]
+    const replay = [arc([2,0,0],[1,1,0],[0,0,0]), line([2,0,0],[0,0,0])]
+    const r = matchCurveEdgeOrdinals(frozen, replay)
+    expect(r.ok).toBe(true)
+    if (r.ok) { expect(r.map.get(1)).toBe(2); expect(r.map.get(2)).toBe(1) }
+  })
+  it('keeps closed circle seam phase distinguishable and rejects ambiguity', async () => {
+    const { matchCurveEdgeOrdinals } = await import('./edge-remap.js')
+    const circle = (samples: [number,number,number][]) => ({
+      geometry: 'circle', length: 2*Math.PI*2,
+      samples, vertices: [samples[0]!] as [number,number,number][],
+    })
+    const a = circle([[2,0,0], [0,2,0], [2,0,0]])
+    const rotatedSeam = circle([[0,2,0], [-2,0,0], [0,2,0]])
+    expect(matchCurveEdgeOrdinals([a], [a]).ok).toBe(true)
+    expect(matchCurveEdgeOrdinals([a], [rotatedSeam]).ok).toBe(false)
+    expect(matchCurveEdgeOrdinals([a], [a, a]).ok).toBe(false)
+  })
+  it('extracts curve identity only when kernel exposes curve methods', async () => {
+    const { curveEdgeIdentity } = await import('./edge-remap.js')
+    const baseKernel = {
+      fromBREP: () => ({}), getSubShapes: (_s:unknown, t:string) => t === 'vertex' ? [{x:0,y:0,z:0},{x:1,y:0,z:0}] : [],
+      vertexPosition: (v:any) => v, extrude: () => ({}), translate: () => ({}), revolve: () => ({}),
+      fuse: () => ({}), cut: () => ({}), fillet: () => ({}), chamfer: () => ({}), release: () => {},
+      makeVertex: () => ({}), makeEdge: () => ({}), makeArcEdge: () => ({}), makeCircleEdge: () => ({}),
+      makeWire: () => ({}), makeFace: () => ({}), addHolesInFace: () => ({}), getBoundingBox: () => ({xmin:0,ymin:0,zmin:0,xmax:1,ymax:1,zmax:1}),
+      halfSpace: () => ({}), common: () => ({}),
+    } as any
+    expect(curveEdgeIdentity(baseKernel, {})).toBeUndefined()
+    const kernel = { ...baseKernel, curveType: () => 'line', curveParameters: () => ({first:0,last:1}),
+      curvePointAtParam: (_e:any,p:number) => ({x:p,y:0,z:0}), curveLength: () => 1 }
+    const id = curveEdgeIdentity(kernel, {})
+    expect(id?.geometry).toBe('line')
+    expect(id?.samples[0]).toEqual([0,0,0])
+    expect(id?.samples[2]).toEqual([1,0,0])
+  })
+})

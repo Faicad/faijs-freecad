@@ -343,4 +343,11 @@ describe('propLinkSubEntries keeps shadow and full link list', () => {
     expect(entries?.[2]?.shadow).toBe(';g1;SKT.Edge1');
     expect(propLinkSubEntries(obj, 'Missing')).toBeUndefined();
   });
+
+  it('keeps single App::PropertyLink / empty LinkSub targets', () => {
+    const link = objWithProperty('Sweep', 'Spine', propNode('Link', { value: 'Line' }));
+    expect(propLinkSubEntries(link, 'Spine')).toEqual([{ obj: 'Line', container: 'LinkSub' }]);
+    const emptySub = objWithProperty('Chamfer', 'Base', propNode('LinkSub', { value: 'Pad001', count: '0' }));
+    expect(propLinkSubEntries(emptySub, 'Base')).toEqual([{ obj: 'Pad001', container: 'LinkSub' }]);
+  });
 });
