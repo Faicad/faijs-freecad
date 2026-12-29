@@ -316,7 +316,11 @@ export async function exportCandidateRootBreps(
       let allResolved = true;
       let hasPassRoot = false;
       for (const name of opts.docRoots) {
-        if (rootStatic.has(name)) { hasPassRoot = true; continue; }
+        // In the runtime path staticKernel is null, so 'compound' roots
+        // cannot use the static evaluator; they must be kept in the runtime
+        // root set (otherwise pruneSourceToVars drops them and they surface
+        // as missingRoots:no-brep). Only empty/passthrough roots are non-runtime.
+        if (rootStatic.has(name) && rootStatic.get(name) !== 'compound') { hasPassRoot = true; continue; }
         const v = preMap.get(name);
         if (!v) { allResolved = false; continue; }
         runtimeVars.add(v);

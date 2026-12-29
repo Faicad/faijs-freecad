@@ -407,11 +407,25 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         continue;
       }
       const verdict = classifySketch(r.value, sk.geoms, SKETCH_T1);
-      let contours = verdict.level === 'L0' ? extractContours(r.value.geoms) : [];
+      // L0（求解结果与落盘一致）或 L1 delta-exceeds-t1（求解漂移，落盘仍是
+      // FreeCAD 的已解算真值）时，都先对比「求解闭环数」与「落盘闭环数」。
+      // 如果求解结果丢掉了落盘里存在的闭环（典型：含 ellipse 的草图求解后
+      // 断环），该草图不能当开口导线，必须静态回退到落盘的闭环轮廓。
+      const solverContoursComparable = verdict.level === 'L0' || verdict.reason === 'delta-exceeds-t1';
+      let solvedContours: Contour[] = [];
+      if (solverContoursComparable) {
+        try {
+          solvedContours = extractContours(r.value.geoms);
+        } catch {
+          solvedContours = [];
+        }
+      }
+      let contours = verdict.level === 'L0' ? solvedContours : [];
       // qq 2026-12-22: extractContours ignores single self-closed spline loops
       // (length>1 gate). Recover them so the sketch is not misread as open.
-      if (verdict.level === 'L0' && contours.length === 0) {
-        contours = selfClosedSplineContours(r.value.geoms as never) as Contour[];
+      if (solverContoursComparable && solvedContours.length === 0) {
+        solvedContours = selfClosedSplineContours(r.value.geoms as never) as Contour[];
+        if (verdict.level === 'L0') contours = solvedContours;
       }
       // Solver tolerance (~5e-7 here) is wider than contour.js JOIN_TOL (1e-7):
       // an external-geometry-pinned arc join can drift just past the join gate
@@ -421,19 +435,20 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       // solver loses loops relative to it, the runtime re-solve would emit the
       // same broken profile, so statically fall back to the stored loops (L1).
       let storedContours: Contour[] = [];
-      if (verdict.level === 'L0') {
+      if (solverContoursComparable) {
         try {
           storedContours = extractContours(sk.geoms);
         } catch {
           storedContours = [];
         }
       }
-      if (verdict.level === 'L0' && storedContours.length > contours.length) {
+      const solvedLoopCount = verdict.level === 'L0' ? contours.length : solvedContours.length;
+      if (solverContoursComparable && storedContours.length > solvedLoopCount) {
         sketchContours.set(obj.name, storedContours);
         sketchVerdict.set(obj.name, {
           ...verdict,
           level: 'L1',
-          reason: `sketch-solve-lost-loop: solved ${contours.length} vs stored ${storedContours.length}`,
+          reason: `sketch-solve-lost-loop: solved ${solvedLoopCount} vs stored ${storedContours.length}`,
           loopCount: storedContours.length,
         });
         continue;
