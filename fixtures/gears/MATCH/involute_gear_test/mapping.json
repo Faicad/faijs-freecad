@@ -1,0 +1,93 @@
+{
+  "objects": [
+    {
+      "name": "InvoluteGear",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/InvoluteGear.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/InvoluteGear.Shape.brp",
+        "sha256": "aa9821c07f5b53c1e6cfe4d5d7ed1bdfc402ead324be4f1ca7592d3266066ea1",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "InvoluteGear002",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/InvoluteGear002.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/InvoluteGear002.Shape.brp",
+        "sha256": "90cd802f19cb473d5759372201ef111fc77654f68640fd980af1173019aa90db",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "InvoluteGear003",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/InvoluteGear003.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/InvoluteGear003.Shape.brp",
+        "sha256": "47844c2313f5da7ebe9d54a8a984d981a87939838dc96917a4fc4337bccd7f54",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "InvoluteGear004",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/InvoluteGear004.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/InvoluteGear004.Shape.brp",
+        "sha256": "818e6d9e2e6bb2c23842668df3a43bce1c99f49093ea0e76ba595d3ae16c46a9",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    }
+  ],
+  "gateSummary": {
+    "targets": 0,
+    "certified": 0,
+    "fallback": 0,
+    "internal": 0,
+    "unproven": 0
+  },
+  "archive": {
+    "contractVersion": 2,
+    "source": {
+      "sha256": "bd0002fd1ce84fd5fd09015c0d65680a58a791e3330e4a7cef7e4e96cb19e6d1"
+    },
+    "converterVersion": "0.36.0",
+    "faijsVersion": "0.54.1",
+    "occtWasmVersion": "5.29.0",
+    "judgeVersion": 2
+  }
+}

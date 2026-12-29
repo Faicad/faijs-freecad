@@ -1,0 +1,383 @@
+{
+  "objects": [
+    {
+      "name": "TimingGear",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape.brp",
+        "sha256": "06b924c46adda4b360588ea5a843429777a66f4fb4ace79a241cf23b19a54e56",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Body",
+      "type": "PartDesign::Body",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum",
+      "equivalence": {
+        "schemaVersion": 1,
+        "gateVersion": "equivalence-gate/2",
+        "sourceBrepSha256": "32444dc885e2f5c27314cc0f67c526fd639c2879dbc4a888ecf244829acc9af3",
+        "channel": "solid",
+        "tolerance": 1e-8,
+        "truth": {
+          "volume": 798.6078737581892,
+          "area": 873.6146322651546,
+          "length": 2061.8314632861243,
+          "bbox": [
+            -6.500000100000002,
+            -6.5000001,
+            -0.5,
+            6.5000001,
+            6.500000100000002,
+            12.5
+          ],
+          "center": [
+            -8.881784197001252e-16,
+            8.881784197001252e-16,
+            6
+          ],
+          "com": [
+            3.087554858253147e-8,
+            -0.005985564744025594,
+            4.0023497998404345
+          ],
+          "counts": {
+            "solids": 1,
+            "shells": 1,
+            "faces": 134,
+            "wires": 139,
+            "edges": 385,
+            "vertices": 256
+          },
+          "faceSignature": {
+            "areaByKind": {
+              "cylinder": 278.87726130178714,
+              "torus": 16.717743476896302,
+              "cone": 8.146558124489363,
+              "plane": 315.65610338038636,
+              "extrusion": 254.21696598159588
+            },
+            "facesByKind": {
+              "cylinder": 10,
+              "torus": 1,
+              "cone": 1,
+              "plane": 8,
+              "extrusion": 114
+            },
+            "truncated": false
+          }
+        },
+        "candidate": {
+          "volume": 798.6078737581893,
+          "area": 873.6146322651546,
+          "length": 2061.8314632861243,
+          "bbox": [
+            -6.500000100000002,
+            -6.5000001,
+            -0.5,
+            6.5000001,
+            6.500000100000002,
+            12.5
+          ],
+          "center": [
+            -8.881784197001252e-16,
+            8.881784197001252e-16,
+            6
+          ],
+          "com": [
+            3.0875548657602154e-8,
+            -0.005985564744025336,
+            4.002349799840441
+          ],
+          "counts": {
+            "solids": 1,
+            "shells": 1,
+            "faces": 134,
+            "wires": 139,
+            "edges": 385,
+            "vertices": 256
+          },
+          "faceSignature": {
+            "areaByKind": {
+              "cylinder": 278.87726130178714,
+              "torus": 16.717743476896302,
+              "cone": 8.146558124489363,
+              "plane": 315.65610338038636,
+              "extrusion": 254.21696598159588
+            },
+            "facesByKind": {
+              "cylinder": 10,
+              "torus": 1,
+              "cone": 1,
+              "plane": 8,
+              "extrusion": 114
+            },
+            "truncated": false
+          }
+        },
+        "delta": {
+          "volume": 1.423562695251353e-16,
+          "area": 0,
+          "length": 0,
+          "size": [
+            0,
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "com": [
+            5.774667899468294e-18,
+            1.9882599534155716e-17,
+            4.782499109423764e-16
+          ],
+          "faceSignature": {
+            "kindSetsEqual": true,
+            "maxAreaRel": 0,
+            "skipped": false
+          }
+        },
+        "topologyEqual": true,
+        "sensitive": {
+          "crossKernelSensitive": false,
+          "reasons": []
+        },
+        "exactFastPath": false,
+        "sourceFingerprint": "0f839880b063962f815a95510d4881b789a391e392e5233f2404ef31e040ff5a",
+        "candidateFingerprint": "f20b886f92b1148072411b5196e6ee5bd44c3b4f318bb2b5b6fea7ee6e971f04",
+        "crossKernelPolicy": "reject",
+        "ok": true,
+        "verdict": "PASS"
+      }
+    },
+    {
+      "name": "Origin",
+      "type": "App::Origin",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "X_Axis",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Y_Axis",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Z_Axis",
+      "type": "App::Line",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XY_Plane",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "XZ_Plane",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "YZ_Plane",
+      "type": "App::Plane",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "BaseFeature",
+      "type": "PartDesign::FeatureBase",
+      "disposition": "translated",
+      "reason": "featurebase-clone",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native",
+      "gateCoverage": "consumer-root"
+    },
+    {
+      "name": "Sketch",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native",
+      "gateCoverage": "not-gate-target"
+    },
+    {
+      "name": "Pad",
+      "type": "PartDesign::Pad",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native",
+      "gateCoverage": "consumer-root"
+    },
+    {
+      "name": "LinearPattern",
+      "type": "PartDesign::LinearPattern",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native",
+      "gateCoverage": "consumer-root"
+    },
+    {
+      "name": "Sketch001",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native",
+      "gateCoverage": "not-gate-target"
+    },
+    {
+      "name": "Pad001",
+      "type": "PartDesign::Pad",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native",
+      "gateCoverage": "consumer-root"
+    },
+    {
+      "name": "Sketch002",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 5.551115123125783e-17,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native",
+      "gateCoverage": "not-gate-target"
+    },
+    {
+      "name": "Pocket",
+      "type": "PartDesign::Pocket",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native",
+      "gateCoverage": "consumer-root"
+    },
+    {
+      "name": "Chamfer",
+      "type": "PartDesign::Chamfer",
+      "disposition": "translated",
+      "reason": "shape-asset: chamfer-on-subtractive-base:Pocket fallback",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape14.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape14.brp",
+        "sha256": "cdc51b781e2df95f69575cf938e383306f090bd4774c67bf00a05a459f9e952b",
+        "l1Attempt": "PartDesign::Chamfer has no structural parameterisation path in this converter (reason: shape-asset: chamfer-on-subtractive-base:Pocket fallback)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Fillet",
+      "type": "PartDesign::Fillet",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native",
+      "gateCoverage": "consumer-root"
+    }
+  ],
+  "gateSummary": {
+    "targets": 7,
+    "certified": 1,
+    "fallback": 0,
+    "internal": 6,
+    "unproven": 0
+  },
+  "archive": {
+    "contractVersion": 2,
+    "source": {
+      "sha256": "221c849764a0ecb11e34d0506a534819674eaafecbad1c970a18fc2f2511ed9a"
+    },
+    "converterVersion": "0.36.0",
+    "faijsVersion": "0.54.1",
+    "occtWasmVersion": "5.29.0",
+    "judgeVersion": 2
+  }
+}

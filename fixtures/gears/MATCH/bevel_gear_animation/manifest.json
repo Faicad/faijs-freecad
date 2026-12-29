@@ -1,0 +1,17 @@
+{
+  "format": 3,
+  "units": "mm",
+  "models": [
+    {
+      "id": "main",
+      "entry": "model/main.faijs",
+      "label": "bevel_gear_animation"
+    }
+  ],
+  "source": {
+    "file": "bevel_gear_animation.FCStd",
+    "programVersion": "unknown",
+    "schemaVersion": 4
+  },
+  "modelKind": "solid"
+}

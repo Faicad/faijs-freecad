@@ -1,0 +1,297 @@
+{
+  "objects": [
+    {
+      "name": "Cylinder",
+      "type": "Part::Cylinder",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native",
+      "equivalence": {
+        "schemaVersion": 1,
+        "gateVersion": "equivalence-gate/2",
+        "sourceBrepSha256": "ec0435d328dc381352851782df8a6efb60b99f2d11bd8768452204e2aef395c2",
+        "channel": "solid",
+        "tolerance": 1e-8,
+        "truth": {
+          "volume": 4539.601384437251,
+          "area": 1522.1016406642548,
+          "length": 253.62830044410595,
+          "bbox": [
+            -8.5,
+            -8.5,
+            0,
+            8.5,
+            8.5,
+            20
+          ],
+          "center": [
+            0,
+            0,
+            10
+          ],
+          "com": [
+            -1.001734100367133e-16,
+            -1.8753210028322271e-16,
+            10
+          ],
+          "counts": {
+            "solids": 1,
+            "shells": 1,
+            "faces": 3,
+            "wires": 3,
+            "edges": 3,
+            "vertices": 2
+          },
+          "faceSignature": {
+            "areaByKind": {
+              "cylinder": 1068.1415022205297,
+              "plane": 453.9601384437252
+            },
+            "facesByKind": {
+              "cylinder": 1,
+              "plane": 2
+            },
+            "truncated": false
+          }
+        },
+        "candidate": {
+          "volume": 4539.601384437251,
+          "area": 1522.1016406642548,
+          "length": 253.62830044410595,
+          "bbox": [
+            -8.5,
+            -8.5,
+            0,
+            8.5,
+            8.5,
+            20
+          ],
+          "center": [
+            0,
+            0,
+            10
+          ],
+          "com": [
+            -1.001734100367133e-16,
+            -2.694316588337224e-16,
+            10.000000000000002
+          ],
+          "counts": {
+            "solids": 1,
+            "shells": 1,
+            "faces": 3,
+            "wires": 3,
+            "edges": 3,
+            "vertices": 2
+          },
+          "faceSignature": {
+            "areaByKind": {
+              "cylinder": 1068.1415022205297,
+              "plane": 453.9601384437252
+            },
+            "facesByKind": {
+              "cylinder": 1,
+              "plane": 2
+            },
+            "truncated": false
+          }
+        },
+        "delta": {
+          "volume": 0,
+          "area": 0,
+          "length": 0,
+          "size": [
+            0,
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "com": [
+            0,
+            4.094977927524985e-18,
+            8.881784197001253e-17
+          ],
+          "faceSignature": {
+            "kindSetsEqual": true,
+            "maxAreaRel": 0,
+            "skipped": false
+          }
+        },
+        "topologyEqual": true,
+        "sensitive": {
+          "crossKernelSensitive": false,
+          "reasons": []
+        },
+        "exactFastPath": false,
+        "sourceFingerprint": "a9dd3b953dc4ab6d295a69cde4e0766bd06ad5e3ddb5eb423c9cf0a0575dba91",
+        "candidateFingerprint": "0d5239c918a4c7b1050a5848a12a7910d243b26990380647bcf6e5a843ef727a",
+        "crossKernelPolicy": "reject",
+        "ok": true,
+        "verdict": "PASS"
+      }
+    },
+    {
+      "name": "InternalInvoluteGear",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape1.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape1.brp",
+        "sha256": "36aad0f5bcb84d1854697a6437e27f8478992f5ea53ace6b73274df2160da445",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Sketch",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "pending-sketch-channel",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "sketch": {
+        "level": "solved",
+        "gcs": {
+          "level": "L0",
+          "maxDelta": 0,
+          "loopCount": 1
+        }
+      },
+      "parametricLevel": "native",
+      "gateCoverage": "not-gate-target"
+    },
+    {
+      "name": "Revolve",
+      "type": "Part::Revolution",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape3.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape3.brp",
+        "sha256": "50e64b6a4f547ce96a9e7950ed0c25f778af05228c36b2c2c4fab89b4afc7f1d",
+        "l1Attempt": "Part::Revolution has no structural parameterisation path in this converter (reason: feature-translation-pending)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)",
+        "gateOutcome": "gate-fail",
+        "gateMetrics": {
+          "reason": "solid-delta-exceeds-tolerance:{\"tolerance\":1e-8,\"topologyEqual\":true,\"faceSignature\":{\"kindSetsEqual\":false,\"maxAreaRel\":null,\"skipped\":false},\"volume\":3.3718579051352405e-8,\"area\":5.765204159529874e-8,\"length\":0,\"size\":[0,0,0],\"center\":[0,0,4.05153336758587e-17],\"com\":[2.297923830477492e-18,5.272037521650543e-9,3.2136461035031905e-9]}",
+          "dVol": 3.3718579051352405e-8,
+          "dArea": 5.765204159529874e-8,
+          "dBBox": 0,
+          "dCOM": 5.272037521650543e-9,
+          "solidsEqual": true,
+          "topologyEqual": true,
+          "crossKernelSensitive": false,
+          "faceSignatureKindSetsEqual": false,
+          "faceSignatureMaxAreaRel": null,
+          "faceSignatureTruncated": false,
+          "solidsSource": 1,
+          "solidsCandidate": 1,
+          "facesSource": 5,
+          "facesCandidate": 5,
+          "edgesSource": 8,
+          "edgesCandidate": 8,
+          "verticesSource": 5,
+          "verticesCandidate": 5
+        }
+      }
+    },
+    {
+      "name": "Cut",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape4.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape4.brp",
+        "sha256": "64c1ce6d766fee13e0a364291533fccba299be244425642fd8bcf688d4313ee4",
+        "l1Attempt": "Part::Cut has no structural parameterisation path in this converter (reason: feature-translation-pending)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)",
+        "gateOutcome": "cross-kernel-sensitive",
+        "gateMetrics": {
+          "reason": "cross-kernel-sensitive:surface:bspline",
+          "dVol": null,
+          "dBBox": null,
+          "dCOM": null,
+          "solidsEqual": false,
+          "topologyEqual": false,
+          "crossKernelSensitive": true,
+          "faceSignatureKindSetsEqual": null,
+          "faceSignatureMaxAreaRel": null,
+          "faceSignatureTruncated": false
+        }
+      }
+    },
+    {
+      "name": "Cut001",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape5.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape5.brp",
+        "sha256": "c53fb8b091a1c5b1db0968233901539ece87e800a966af735d08b1f7bfdca246",
+        "l1Attempt": "Part::Cut has no structural parameterisation path in this converter (reason: feature-translation-pending)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)",
+        "gateOutcome": "cross-kernel-sensitive",
+        "gateMetrics": {
+          "reason": "cross-kernel-sensitive:surface:bspline",
+          "dVol": null,
+          "dBBox": null,
+          "dCOM": null,
+          "solidsEqual": false,
+          "topologyEqual": false,
+          "crossKernelSensitive": true,
+          "faceSignatureKindSetsEqual": null,
+          "faceSignatureMaxAreaRel": null,
+          "faceSignatureTruncated": false
+        }
+      }
+    }
+  ],
+  "gateSummary": {
+    "targets": 4,
+    "certified": 1,
+    "fallback": 3,
+    "internal": 0,
+    "unproven": 0
+  },
+  "archive": {
+    "contractVersion": 2,
+    "source": {
+      "sha256": "d7c454bf228d96f765cea519d6323dec77585391e67fdb40f259bf8ae887470d"
+    },
+    "converterVersion": "0.36.0",
+    "faijsVersion": "0.54.1",
+    "occtWasmVersion": "5.29.0",
+    "judgeVersion": 2
+  }
+}

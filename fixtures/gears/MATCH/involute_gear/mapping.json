@@ -1,0 +1,335 @@
+{
+  "objects": [
+    {
+      "name": "Page",
+      "type": "TechDraw::DrawPage",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Template",
+      "type": "TechDraw::DrawSVGTemplate",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Sketch",
+      "type": "Sketcher::SketchObject",
+      "disposition": "translated",
+      "reason": "shape-asset: sketch-fallback(external-geometry-unresolved: no links)",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Sketch.contour.json",
+        "assets/Sketch.Shape.brp"
+      ],
+      "sketch": {
+        "level": "baked",
+        "reason": "external-geometry-unresolved: no links",
+        "gcs": {
+          "level": "L2",
+          "reason": "external-geometry-unresolved: no links"
+        }
+      },
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Sketch.Shape.brp",
+        "sha256": "cf8fbffb820e43213d704a6b5b71259efe54711a8f904e189219b7be5b1dcab6",
+        "l1Attempt": "Sketcher::SketchObject has no structural parameterisation path in this converter (reason: shape-asset: sketch-fallback(external-geometry-unresolved: no links))",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Compound",
+      "type": "Part::Compound",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native",
+      "equivalence": {
+        "schemaVersion": 1,
+        "gateVersion": "equivalence-gate/2",
+        "sourceBrepSha256": "b118eafb5c9447030626ec4e2db30992841979aec6628aca9327581eda1a4e79",
+        "channel": "solid",
+        "tolerance": 1e-8,
+        "truth": {
+          "volume": 902.3644332771862,
+          "area": 833.4302331524583,
+          "length": 2020.1236835106397,
+          "bbox": [
+            -8.681762998377103,
+            -8.690942998377103,
+            -1e-7,
+            8.700122998377104,
+            8.690942998377103,
+            5.000000100000001
+          ],
+          "center": [
+            0.009180000000000632,
+            0,
+            2.5000000000000004
+          ],
+          "com": [
+            9.383309620682075e-10,
+            -1.9299341442968263e-8,
+            2.4999999999943996
+          ],
+          "counts": {
+            "solids": 1,
+            "shells": 1,
+            "faces": 152,
+            "wires": 155,
+            "edges": 453,
+            "vertices": 303
+          },
+          "faceSignature": {
+            "areaByKind": {
+              "cylinder": 4.977740632281463,
+              "plane": 370.1051433433439,
+              "extrusion": 458.34734917683295
+            },
+            "facesByKind": {
+              "cylinder": 4,
+              "plane": 6,
+              "extrusion": 142
+            },
+            "truncated": false
+          }
+        },
+        "candidate": {
+          "volume": 902.3644332771862,
+          "area": 833.4302331524583,
+          "length": 2020.1236835106397,
+          "bbox": [
+            -8.681762998377103,
+            -8.690942998377103,
+            -1e-7,
+            8.700122998377104,
+            8.690942998377103,
+            5.000000100000001
+          ],
+          "center": [
+            0.009180000000000632,
+            0,
+            2.5000000000000004
+          ],
+          "com": [
+            9.383309620682075e-10,
+            -1.9299341442968263e-8,
+            2.4999999999943996
+          ],
+          "counts": {
+            "solids": 1,
+            "shells": 1,
+            "faces": 152,
+            "wires": 155,
+            "edges": 453,
+            "vertices": 303
+          },
+          "faceSignature": {
+            "areaByKind": {
+              "cylinder": 4.977740632281463,
+              "plane": 370.1051433433439,
+              "extrusion": 458.34734917683295
+            },
+            "facesByKind": {
+              "cylinder": 4,
+              "plane": 6,
+              "extrusion": 142
+            },
+            "truncated": false
+          }
+        },
+        "delta": {
+          "volume": 0,
+          "area": 0,
+          "length": 0,
+          "size": [
+            0,
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "com": [
+            0,
+            0,
+            0
+          ],
+          "faceSignature": {
+            "kindSetsEqual": true,
+            "maxAreaRel": 0,
+            "skipped": false
+          }
+        },
+        "topologyEqual": true,
+        "sensitive": {
+          "crossKernelSensitive": false,
+          "reasons": []
+        },
+        "exactFastPath": false,
+        "sourceFingerprint": "21b0d7e2475cdc0cb6361aeda1895717fd9ba46714bbd84cce1ad4ac91d76371",
+        "candidateFingerprint": "21b0d7e2475cdc0cb6361aeda1895717fd9ba46714bbd84cce1ad4ac91d76371",
+        "crossKernelPolicy": "reject",
+        "ok": true,
+        "verdict": "PASS"
+      }
+    },
+    {
+      "name": "View001",
+      "type": "TechDraw::DrawProjGroupItem",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Detail",
+      "type": "TechDraw::DrawViewDetail",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Spreadsheet",
+      "type": "Spreadsheet::Sheet",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Sheet",
+      "type": "TechDraw::DrawViewSpreadsheet",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension001",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension002",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension003",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension004",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension005",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension006",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "InvoluteGear001",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/InvoluteGear001.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/InvoluteGear001.Shape.brp",
+        "sha256": "44f4267abbdd57cb1cd8ee82276fab67428c14bac987104d1fb8a25121ad1f88",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "ProjGroup",
+      "type": "TechDraw::DrawProjGroup",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "ProjItem",
+      "type": "TechDraw::DrawProjGroupItem",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension007",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    }
+  ],
+  "gateSummary": {
+    "targets": 1,
+    "certified": 1,
+    "fallback": 0,
+    "internal": 0,
+    "unproven": 0
+  },
+  "archive": {
+    "contractVersion": 2,
+    "source": {
+      "sha256": "e793e2e043a10bf3764d98264c245508ce84075546033f67fef5fdc2f8168b22"
+    },
+    "converterVersion": "0.36.0",
+    "faijsVersion": "0.54.1",
+    "occtWasmVersion": "5.29.0",
+    "judgeVersion": 2
+  }
+}

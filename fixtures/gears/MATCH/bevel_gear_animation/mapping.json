@@ -1,0 +1,518 @@
+{
+  "objects": [
+    {
+      "name": "Sphere",
+      "type": "Part::Sphere",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native",
+      "equivalence": {
+        "schemaVersion": 1,
+        "gateVersion": "equivalence-gate/2",
+        "sourceBrepSha256": "da5a4e5bfdc112986f1e16e8c588afc360996e0bb506b9d625ea8505815f5632",
+        "channel": "solid",
+        "tolerance": 1e-8,
+        "truth": {
+          "volume": 7238.2294738708815,
+          "area": 1809.5573684677208,
+          "length": 75.39822368615506,
+          "bbox": [
+            -12,
+            -12,
+            -12,
+            12,
+            12,
+            12
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "com": [
+            3.4728499263367153e-16,
+            -6.959061607034393e-16,
+            5.181040781584065e-16
+          ],
+          "counts": {
+            "solids": 1,
+            "shells": 1,
+            "faces": 1,
+            "wires": 1,
+            "edges": 3,
+            "vertices": 2
+          },
+          "faceSignature": {
+            "areaByKind": {
+              "sphere": 1809.5573684677208
+            },
+            "facesByKind": {
+              "sphere": 1
+            },
+            "truncated": false
+          }
+        },
+        "candidate": {
+          "volume": 7238.2294738708815,
+          "area": 1809.5573684677204,
+          "length": 75.39822368615506,
+          "bbox": [
+            -12,
+            -12,
+            -12,
+            12,
+            12,
+            12
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "com": [
+            1.1878834227038094e-16,
+            -1.8681439693522654e-16,
+            7.401486830834378e-16
+          ],
+          "counts": {
+            "solids": 1,
+            "shells": 1,
+            "faces": 1,
+            "wires": 1,
+            "edges": 3,
+            "vertices": 2
+          },
+          "faceSignature": {
+            "areaByKind": {
+              "sphere": 1809.5573684677204
+            },
+            "facesByKind": {
+              "sphere": 1
+            },
+            "truncated": false
+          }
+        },
+        "delta": {
+          "volume": 0,
+          "area": 2.513030859427964e-16,
+          "length": 0,
+          "size": [
+            0,
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "com": [
+            9.520693765137108e-18,
+            2.1212156823675533e-17,
+            9.25185853854297e-18
+          ],
+          "faceSignature": {
+            "kindSetsEqual": true,
+            "maxAreaRel": 2.513030859427964e-16,
+            "skipped": false
+          }
+        },
+        "topologyEqual": true,
+        "sensitive": {
+          "crossKernelSensitive": false,
+          "reasons": []
+        },
+        "exactFastPath": false,
+        "sourceFingerprint": "d43df89c12d0f571cf20b4a72ac22e9506d332f5075011eccf39b65b2af5a427",
+        "candidateFingerprint": "3e30b72040273a027ec3b39e5e3637eb4a8bda2f6bd3f5d9f73320b07b5330d9",
+        "crossKernelPolicy": "reject",
+        "ok": true,
+        "verdict": "PASS"
+      }
+    },
+    {
+      "name": "Sphere001",
+      "type": "Part::Sphere",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native",
+      "equivalence": {
+        "schemaVersion": 1,
+        "gateVersion": "equivalence-gate/2",
+        "sourceBrepSha256": "bcbe6e1eacb377ee75c1dfd7115a3e99f97d7302ae5bcd360941b957c83e29e6",
+        "channel": "solid",
+        "tolerance": 1e-8,
+        "truth": {
+          "volume": 28730.912014629856,
+          "area": 4536.459791783661,
+          "length": 119.38052083641215,
+          "bbox": [
+            -19,
+            -19,
+            -19,
+            19,
+            19,
+            19
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "com": [
+            -2.0066669442397075e-16,
+            -6.241869523098201e-16,
+            4.475207200005296e-16
+          ],
+          "counts": {
+            "solids": 1,
+            "shells": 1,
+            "faces": 1,
+            "wires": 1,
+            "edges": 3,
+            "vertices": 2
+          },
+          "faceSignature": {
+            "areaByKind": {
+              "sphere": 4536.459791783661
+            },
+            "facesByKind": {
+              "sphere": 1
+            },
+            "truncated": false
+          }
+        },
+        "candidate": {
+          "volume": 28730.912014629856,
+          "area": 4536.459791783661,
+          "length": 119.38052083641215,
+          "bbox": [
+            -19,
+            -19,
+            -19,
+            19,
+            19,
+            19
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "com": [
+            5.337296673822635e-17,
+            -3.754787195666729e-16,
+            -1.4917357333350988e-16
+          ],
+          "counts": {
+            "solids": 1,
+            "shells": 1,
+            "faces": 1,
+            "wires": 1,
+            "edges": 3,
+            "vertices": 2
+          },
+          "faceSignature": {
+            "areaByKind": {
+              "sphere": 4536.459791783661
+            },
+            "facesByKind": {
+              "sphere": 1
+            },
+            "truncated": false
+          }
+        },
+        "delta": {
+          "volume": 0,
+          "area": 0,
+          "length": 0,
+          "size": [
+            0,
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "com": [
+            6.68525424111045e-18,
+            6.544953493240715e-18,
+            1.5702481403527356e-17
+          ],
+          "faceSignature": {
+            "kindSetsEqual": true,
+            "maxAreaRel": 0,
+            "skipped": false
+          }
+        },
+        "topologyEqual": true,
+        "sensitive": {
+          "crossKernelSensitive": false,
+          "reasons": []
+        },
+        "exactFastPath": false,
+        "sourceFingerprint": "588f32ff760c4da0943ead71a45b60ee67cbfd82b246e150382e16cadf24fd33",
+        "candidateFingerprint": "984928e4a9d14fc786953a1c4c290c81ef3171aa46e5b23617eba2b0b33a2776",
+        "crossKernelPolicy": "reject",
+        "ok": true,
+        "verdict": "PASS"
+      }
+    },
+    {
+      "name": "Cut",
+      "type": "Part::Cut",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native",
+      "equivalence": {
+        "schemaVersion": 1,
+        "gateVersion": "equivalence-gate/2",
+        "sourceBrepSha256": "ec302ec090c820c6f5445b0222ea0827501c1ede0d1f73c89d1c99817fdf6d77",
+        "channel": "solid",
+        "tolerance": 1e-8,
+        "truth": {
+          "volume": 21492.682540758975,
+          "area": 6346.017160251382,
+          "length": 194.7787445225672,
+          "bbox": [
+            -19,
+            -19,
+            -19,
+            19,
+            19,
+            19
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "com": [
+            -3.852039221058272e-16,
+            -6.00033611420291e-16,
+            4.2374990672888447e-16
+          ],
+          "counts": {
+            "solids": 1,
+            "shells": 2,
+            "faces": 2,
+            "wires": 2,
+            "edges": 6,
+            "vertices": 4
+          },
+          "faceSignature": {
+            "areaByKind": {
+              "sphere": 6346.017160251382
+            },
+            "facesByKind": {
+              "sphere": 2
+            },
+            "truncated": false
+          }
+        },
+        "candidate": {
+          "volume": 21492.682540758975,
+          "area": 6346.017160251381,
+          "length": 194.7787445225672,
+          "bbox": [
+            -19,
+            -19,
+            -19,
+            19,
+            19,
+            19
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "com": [
+            1.6659708411087315e-17,
+            -5.178673665394762e-16,
+            -4.403675501300172e-16
+          ],
+          "counts": {
+            "solids": 1,
+            "shells": 2,
+            "faces": 2,
+            "wires": 2,
+            "edges": 6,
+            "vertices": 4
+          },
+          "faceSignature": {
+            "areaByKind": {
+              "sphere": 6346.017160251381
+            },
+            "facesByKind": {
+              "sphere": 2
+            },
+            "truncated": false
+          }
+        },
+        "delta": {
+          "volume": 0,
+          "area": 1.4331740346836705e-16,
+          "length": 0,
+          "size": [
+            0,
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "com": [
+            1.0575358697813541e-17,
+            2.162269602126704e-18,
+            2.2739933075234254e-17
+          ],
+          "faceSignature": {
+            "kindSetsEqual": true,
+            "maxAreaRel": 1.4331740346836705e-16,
+            "skipped": false
+          }
+        },
+        "topologyEqual": true,
+        "sensitive": {
+          "crossKernelSensitive": false,
+          "reasons": []
+        },
+        "exactFastPath": false,
+        "sourceFingerprint": "45badfc2a3c1d2383b4bcab15602a7716d34ffcf874270ca0a4ff2de9f3dd16b",
+        "candidateFingerprint": "a6fcd6817b3eb3ab66d9060cc1832e9e663a9c2652cf7bc0d51d43c536679304",
+        "crossKernelPolicy": "reject",
+        "ok": true,
+        "verdict": "PASS"
+      }
+    },
+    {
+      "name": "Common",
+      "type": "Part::MultiCommon",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape3.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape3.brp",
+        "sha256": "8e1d08f79f475e2406c96db69137a7f344b3a905a4b132b0c067d8276b618226",
+        "l1Attempt": "Part::MultiCommon has no structural parameterisation path in this converter (reason: feature-translation-pending)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)",
+        "gateOutcome": "cross-kernel-sensitive",
+        "gateMetrics": {
+          "reason": "cross-kernel-sensitive:surface:bspline",
+          "dVol": null,
+          "dBBox": null,
+          "dCOM": null,
+          "solidsEqual": false,
+          "topologyEqual": false,
+          "crossKernelSensitive": true,
+          "faceSignatureKindSetsEqual": null,
+          "faceSignatureMaxAreaRel": null,
+          "faceSignatureTruncated": false
+        }
+      }
+    },
+    {
+      "name": "Common001",
+      "type": "Part::MultiCommon",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape4.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape4.brp",
+        "sha256": "e19e633b1dd8220fbec471ea3b15b46729cf615f416c72b1522795d30c392f42",
+        "l1Attempt": "Part::MultiCommon has no structural parameterisation path in this converter (reason: feature-translation-pending)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)",
+        "gateOutcome": "cross-kernel-sensitive",
+        "gateMetrics": {
+          "reason": "cross-kernel-sensitive:surface:bspline",
+          "dVol": null,
+          "dBBox": null,
+          "dCOM": null,
+          "solidsEqual": false,
+          "topologyEqual": false,
+          "crossKernelSensitive": true,
+          "faceSignatureKindSetsEqual": null,
+          "faceSignatureMaxAreaRel": null,
+          "faceSignatureTruncated": false
+        }
+      }
+    },
+    {
+      "name": "BevelGear002",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape5.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape5.brp",
+        "sha256": "56935a985ea2880334c8a458a7d4a25733b4730cb90e0ed989f1317603cc1968",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "BevelGear",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/PartShape6.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/PartShape6.brp",
+        "sha256": "b91b0fd1f54461d186edf3242d9312d1b67cc1607ed558c6190ae6e146abde84",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    }
+  ],
+  "gateSummary": {
+    "targets": 5,
+    "certified": 3,
+    "fallback": 2,
+    "internal": 0,
+    "unproven": 0
+  },
+  "archive": {
+    "contractVersion": 2,
+    "source": {
+      "sha256": "3e3695fe9a15bf0d6116bcc1ffcd44dd4995f2f85b3ddf31e484be8374e7a68c"
+    },
+    "converterVersion": "0.36.0",
+    "faijsVersion": "0.54.1",
+    "occtWasmVersion": "5.29.0",
+    "judgeVersion": 2
+  }
+}

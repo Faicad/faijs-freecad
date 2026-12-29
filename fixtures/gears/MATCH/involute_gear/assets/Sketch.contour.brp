@@ -1,0 +1,131 @@
+{
+  "sketch": "Sketch",
+  "level": "L2",
+  "reason": "external-geometry-unresolved: no links",
+  "geoms": [
+    {
+      "kind": "circle",
+      "index": 0,
+      "cx": 0.00918,
+      "cy": 0,
+      "cz": 0,
+      "radius": 6.430722040238,
+      "construction": false,
+      "id": 5
+    },
+    {
+      "kind": "circle",
+      "index": 1,
+      "cx": 0.00918,
+      "cy": 0,
+      "cz": 0,
+      "radius": 8.690942998377103,
+      "construction": false,
+      "id": 6
+    },
+    {
+      "kind": "circle",
+      "index": 2,
+      "cx": 0.00918,
+      "cy": 0,
+      "cz": 0,
+      "radius": 7.5,
+      "construction": false,
+      "id": 7
+    }
+  ],
+  "constraints": [
+    {
+      "index": 0,
+      "type": 13,
+      "refs": [
+        {
+          "geoId": 0,
+          "pos": 3
+        },
+        {
+          "geoId": -1,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 1,
+      "type": 13,
+      "refs": [
+        {
+          "geoId": -4,
+          "pos": 1
+        },
+        {
+          "geoId": 0,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 2,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 1,
+          "pos": 3
+        },
+        {
+          "geoId": 0,
+          "pos": 3
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 3,
+      "type": 18,
+      "refs": [
+        {
+          "geoId": 2,
+          "pos": 0
+        }
+      ],
+      "value": 15,
+      "isDriving": true
+    },
+    {
+      "index": 4,
+      "type": 1,
+      "refs": [
+        {
+          "geoId": 2,
+          "pos": 3
+        },
+        {
+          "geoId": 0,
+          "pos": 3
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    },
+    {
+      "index": 5,
+      "type": 13,
+      "refs": [
+        {
+          "geoId": -3,
+          "pos": 1
+        },
+        {
+          "geoId": 1,
+          "pos": 0
+        }
+      ],
+      "value": 0,
+      "isDriving": true
+    }
+  ]
+}

@@ -1,0 +1,519 @@
+{
+  "objects": [
+    {
+      "name": "InvoluteRack",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/InvoluteRack.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/InvoluteRack.Shape.brp",
+        "sha256": "71eb0e57e8aba280ae84d67da4180ca23b2d78a723e275aa5dc5682111af6497",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Page",
+      "type": "TechDraw::DrawPage",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Template",
+      "type": "TechDraw::DrawSVGTemplate",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Edge001",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Edge001.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Edge001.Shape.brp",
+        "sha256": "e9b4fd45c12e5a372f34c2cb6221fcdb2f541823d7fd6eaf0b0c914ce6814bb0",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Edge003",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Edge003.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Edge003.Shape.brp",
+        "sha256": "cf5ff825ce07aa94d61ceafaf5ca753a88970544bb258641e0d1bf44b4f5d8c7",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Edge005",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Edge005.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Edge005.Shape.brp",
+        "sha256": "2b15a30624b289c97483280df1527c215ddbb891809ffc381b1224e2e7ba08eb",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Edge007",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Edge007.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Edge007.Shape.brp",
+        "sha256": "c65ea4fbc412f650dd0fba93ad47552dfc82ab44823e095651a85c8158e9b5fd",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Edge009",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Edge009.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Edge009.Shape.brp",
+        "sha256": "a2b7c39826381ef0dbc5644319686fb1bc742d60fef7a8ac6d621282bbc0c8c9",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "Edge011",
+      "type": "Part::Feature",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/Edge011.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/Edge011.Shape.brp",
+        "sha256": "8a554bde2fc3b122cf6999c1f0300e776cd7683b297b4329501f97d3a4088199",
+        "l1Attempt": "Part::Feature has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "BooleanFragments",
+      "type": "Part::FeaturePython",
+      "disposition": "translated",
+      "reason": "shape-asset",
+      "artifacts": [
+        "model/main.faijs",
+        "assets/BooleanFragments.Shape.brp"
+      ],
+      "parametricLevel": "L3-prime",
+      "provenance": {
+        "asset": "assets/BooleanFragments.Shape.brp",
+        "sha256": "5360c08839843a1ef9d0c4a1869ef485effcae59adc1968aa53e3f7756cec1c7",
+        "l1Attempt": "Part::FeaturePython has no structural parameterisation path in this converter (reason: shape-asset)",
+        "l2Attempt": "the frozen .brp is not reliably reconstructible into analytic parameters",
+        "apiChecked": "@faicad/faijs@0.53.2 cad op surface enumerated; no op expresses this semantics (escalate via docs/plans/2026-12-18-full-fcstd-conversion-plan.md §7)"
+      }
+    },
+    {
+      "name": "View",
+      "type": "TechDraw::DrawProjGroupItem",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Spreadsheet",
+      "type": "Spreadsheet::Sheet",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Sheet",
+      "type": "TechDraw::DrawViewSpreadsheet",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension001",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension002",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension003",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension004",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension005",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Dimension006",
+      "type": "TechDraw::DrawViewDimension",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    },
+    {
+      "name": "Line",
+      "type": "Part::Part2DObjectPython",
+      "disposition": "translated",
+      "reason": "draft-draw(0 closed, 1 open)",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "rebuilt",
+      "equivalence": {
+        "schemaVersion": 1,
+        "gateVersion": "equivalence-gate/2",
+        "sourceBrepSha256": "386159613709454f8bd11698e327908dce74048a27150efd8148045e67e405fe",
+        "channel": "surface",
+        "tolerance": 1e-8,
+        "truth": {
+          "volume": null,
+          "area": 0,
+          "length": 29,
+          "bbox": [
+            0,
+            -5,
+            0,
+            0,
+            24,
+            0
+          ],
+          "center": [
+            0,
+            9.5,
+            0
+          ],
+          "com": null,
+          "counts": {
+            "solids": 0,
+            "shells": 0,
+            "faces": 0,
+            "wires": 1,
+            "edges": 1,
+            "vertices": 2
+          },
+          "faceSignature": {
+            "areaByKind": {},
+            "facesByKind": {},
+            "truncated": false
+          }
+        },
+        "candidate": {
+          "volume": null,
+          "area": 0,
+          "length": 29,
+          "bbox": [
+            0,
+            -5,
+            0,
+            0,
+            24,
+            0
+          ],
+          "center": [
+            0,
+            9.5,
+            0
+          ],
+          "com": null,
+          "counts": {
+            "solids": 0,
+            "shells": 0,
+            "faces": 0,
+            "wires": 1,
+            "edges": 1,
+            "vertices": 2
+          },
+          "faceSignature": {
+            "areaByKind": {},
+            "facesByKind": {},
+            "truncated": false
+          }
+        },
+        "delta": {
+          "volume": null,
+          "area": 0,
+          "length": 0,
+          "size": [
+            0,
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "com": null,
+          "faceSignature": {
+            "kindSetsEqual": true,
+            "maxAreaRel": 0,
+            "skipped": false
+          }
+        },
+        "topologyEqual": true,
+        "sensitive": {
+          "crossKernelSensitive": false,
+          "reasons": []
+        },
+        "exactFastPath": false,
+        "sourceFingerprint": "35c5804a69f6b1fed73035d26f8d4ff303bdb3ac2b45782533adc6964db692c9",
+        "candidateFingerprint": "35c5804a69f6b1fed73035d26f8d4ff303bdb3ac2b45782533adc6964db692c9",
+        "crossKernelPolicy": "reject",
+        "ok": true,
+        "verdict": "PASS"
+      }
+    },
+    {
+      "name": "Compound",
+      "type": "Part::Compound",
+      "disposition": "translated",
+      "reason": "feature-translation-pending",
+      "artifacts": [
+        "model/main.faijs"
+      ],
+      "parametricLevel": "native",
+      "equivalence": {
+        "schemaVersion": 1,
+        "gateVersion": "equivalence-gate/2",
+        "sourceBrepSha256": "11c1a058c87a5ef3f05855285ef13ced951ebc30d697af9def5c78ba28ad060d",
+        "channel": "solid",
+        "tolerance": 1e-8,
+        "truth": {
+          "volume": 787.5117127516205,
+          "area": 753.1074048103536,
+          "length": 749.4821757677657,
+          "bbox": [
+            -5.75,
+            -5,
+            0,
+            3,
+            24,
+            5
+          ],
+          "center": [
+            -1.375,
+            9.5,
+            2.5
+          ],
+          "com": [
+            -2.309189918712021,
+            9.42477796076938,
+            2.500000000000001
+          ],
+          "counts": {
+            "solids": 1,
+            "shells": 1,
+            "faces": 36,
+            "wires": 37,
+            "edges": 103,
+            "vertices": 70
+          },
+          "faceSignature": {
+            "areaByKind": {
+              "plane": 709.1251076600965,
+              "cylinder": 43.98229715025708
+            },
+            "facesByKind": {
+              "plane": 24,
+              "cylinder": 12
+            },
+            "truncated": false
+          }
+        },
+        "candidate": {
+          "volume": 787.5117127516212,
+          "area": 753.1074048103536,
+          "length": 719.4821757677657,
+          "bbox": [
+            -5.75,
+            -5,
+            0,
+            3,
+            24,
+            5
+          ],
+          "center": [
+            -1.375,
+            9.5,
+            2.5
+          ],
+          "com": [
+            -2.3091899187120206,
+            9.424777960769372,
+            2.499999999999999
+          ],
+          "counts": {
+            "solids": 1,
+            "shells": 1,
+            "faces": 36,
+            "wires": 37,
+            "edges": 103,
+            "vertices": 70
+          },
+          "faceSignature": {
+            "areaByKind": {
+              "plane": 709.1251076600965,
+              "cylinder": 43.98229715025708
+            },
+            "facesByKind": {
+              "plane": 24,
+              "cylinder": 12
+            },
+            "truncated": false
+          }
+        },
+        "delta": {
+          "volume": 8.66172547385127e-16,
+          "area": 0,
+          "length": 0.040027636373430965,
+          "size": [
+            0,
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "com": [
+            1.5313421029312504e-17,
+            2.4501473646900006e-16,
+            6.125368411725002e-17
+          ],
+          "faceSignature": {
+            "kindSetsEqual": true,
+            "maxAreaRel": 0,
+            "skipped": false
+          }
+        },
+        "topologyEqual": true,
+        "sensitive": {
+          "crossKernelSensitive": false,
+          "reasons": []
+        },
+        "exactFastPath": false,
+        "sourceFingerprint": "2ca84eea795711662b260d5784c52144b2274234d858f0476ee4920daf56d9b7",
+        "candidateFingerprint": "a2a7d2573ecbfc0ee78093203985c0f1729ab638fe633acf6061852629f53b85",
+        "crossKernelPolicy": "reject",
+        "ok": true,
+        "verdict": "PASS"
+      }
+    },
+    {
+      "name": "Hatch",
+      "type": "TechDraw::DrawHatch",
+      "disposition": "preserved-only",
+      "reason": "structural",
+      "artifacts": [],
+      "parametricLevel": "datum"
+    }
+  ],
+  "gateSummary": {
+    "targets": 2,
+    "certified": 2,
+    "fallback": 0,
+    "internal": 0,
+    "unproven": 0
+  },
+  "archive": {
+    "contractVersion": 2,
+    "source": {
+      "sha256": "0202ebb6e4486cf1e44db259588b53ca09d5ee8de0d711c9aa134e72bb6f0a8b"
+    },
+    "converterVersion": "0.36.0",
+    "faijsVersion": "0.54.1",
+    "occtWasmVersion": "5.29.0",
+    "judgeVersion": 2
+  }
+}
