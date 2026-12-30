@@ -289,8 +289,8 @@ describe('S1b: Fillet/Chamfer/Filling use cad.edgeN for witnessed parametric tar
     }
   });
 
-  it('parametric witness never bypasses existing dressup freeze gates', () => {
-    // 减性基（PartDesign::Pocket）的 Chamfer：D2 门必须仍然冻结
+  it('S3: C2 parametric witness releases dressup policy gates (chained / subtractive)', () => {
+    // 减性基（PartDesign::Pocket）的 Chamfer：C2 全序列签名见证成立时 S3 裁决器放行
     const pocketBase = obj('PartDesign::Pocket', 'Pocket011', []);
     const c = obj('PartDesign::Chamfer', 'Chamfer', [
       linkSubProp('Base', 'Pocket011', ['Edge3']),
@@ -299,10 +299,10 @@ describe('S1b: Fillet/Chamfer/Filling use cad.edgeN for witnessed parametric tar
     const v = trWithResolver(c, dep, [pocketBase, c], () => false, parametricResolver, new Set(['Chamfer']));
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(v.calls[0]!.op).toBe('cad.import_brep');
-      expect(v.reason).toContain('chamfer-on-subtractive-base:Pocket011');
+      expect(v.calls[0]!.op).toBe('cad.chamfer');
+      expect(edgeStrings(v.calls[0]!)).toEqual(['cad.edgeN(Pocket011, 3)']);
     }
-    // 链式 dressup（Base 是 PartDesign::Fillet）：chained-dressup 门必须仍然冻结
+    // 链式 dressup（Base 是 PartDesign::Fillet）：C2 见证成立时 S3 裁决器放行
     const filletBase = obj('PartDesign::Fillet', 'Fillet0', []);
     const f2 = obj('PartDesign::Fillet', 'Fillet1', [
       linkSubProp('Base', 'Fillet0', ['Edge1']),
@@ -311,8 +311,8 @@ describe('S1b: Fillet/Chamfer/Filling use cad.edgeN for witnessed parametric tar
     const v2 = trWithResolver(f2, dep, [filletBase, f2], () => false, parametricResolver, new Set(['Fillet1']));
     expect(v2.kind).toBe('translated');
     if (v2.kind === 'translated') {
-      expect(v2.calls[0]!.op).toBe('cad.import_brep');
-      expect(v2.reason).toContain('chained-dressup');
+      expect(v2.calls[0]!.op).toBe('cad.fillet');
+      expect(edgeStrings(v2.calls[0]!)).toEqual(['cad.edgeN(Fillet0, 1)']);
     }
   });
 

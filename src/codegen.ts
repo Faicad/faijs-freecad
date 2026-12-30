@@ -1584,9 +1584,10 @@ export function generateModel(
             // （feature-translate 的 fDirectImport/chDirectImport 静态证明），Base 的
             // 保存态 .brp 即 FreeCAD Fillet.Base.Shape 的累计形状；不得重定向到 Body
             // 链头（链头是 union 产物，序号不再等于保存态枚举序）。保留原 base 与 edges。
+            // S3：任何 edgeN/faceN/vertexN 选边的 dressup 都不得改指链头。
             const edgesAnchoredByEdgeN = (c.op === 'cad.fillet' || c.op === 'cad.chamfer') &&
               Array.isArray((c.params as { edges?: unknown } | undefined)?.edges) &&
-              ((c.params as { edges: unknown[] }).edges).some((e) => isJsExpr(e) && e.__jsExpr.includes('cad.edgeN('));
+              ((c.params as { edges: unknown[] }).edges).some((e) => isJsExpr(e) && /cad\.(?:edgeN|faceN|vertexN)\(/.test(e.__jsExpr));
             if ((c.op === 'cad.fillet' || c.op === 'cad.chamfer') && c.inputs?.[0] !== undefined && !edgesAnchoredByEdgeN) {
               c.inputs[0] = prev;
               const edgesParam = (c.params as { edges?: unknown } | undefined)?.edges;

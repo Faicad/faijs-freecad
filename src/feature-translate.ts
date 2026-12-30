@@ -22,6 +22,7 @@ import type { EdgeOrdinalRemap } from './edge-remap.js';
 import type { PartFeatureRebuild, PrismRebuild, RevoluteRebuild } from './rebuild/brep-analytic.js';
 import type { SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
 import type { StaticSubelementRequest, StaticSubelementVerdict } from './static-subelement-resolver.js';
+import { adjudicateDressupEdges, adjudicateSubelementReference, type DressupEdgeVerdict } from './dressup-edge-verdict.js';
 
 /** FreeCAD 属性角度以「度」序列化；faijs 0.51 起脚本面角度槽基单位是**弧度**。 */
 const DEG_TO_RAD = Math.PI / 180;
@@ -714,13 +715,6 @@ const PATTERN_DRESSUP_ORIGINAL_TYPES = new Set([
  * 冻结 Shape 即 truth 采集对象，故直接回退、不赌序号；参数化重放仅在 Base 是
  * 稳定可重建特征（Pad/Pocket/Revolution/布尔树…）时保留。
  */
-const TRANSFORMED_DRESSUP_BASE_TYPES = new Set([
-  'PartDesign::Mirrored',
-  'Part::Mirroring',
-  'PartDesign::MultiTransform',
-  'PartDesign::LinearPattern',
-  'PartDesign::PolarPattern',
-]);
 
 /**
  * H7 (hole_puzzle corpus, 2026-09-20): marker input for a subtract whose base
@@ -2134,6 +2128,46 @@ function frozenShapeFallback(
     };
   }
   return { kind: 'baked', reason };
+}
+
+/**
+ * S3: render a dressup adjudicator fallback verdict with the legacy fallback
+ * shapes (shape-asset import when a carrier exists, baked otherwise).
+ */
+function dressupFallbackResult(
+  obj: FcstdObject,
+  shapeCarriers: ReadonlySet<string> | undefined,
+  verdict: Extract<DressupEdgeVerdict, { kind: 'fallback-l3' }>,
+  kind: 'fillet' | 'chamfer',
+): { kind: 'translated'; calls: CadCall[]; reason: string } | { kind: 'baked'; reason: string } {
+  if (verdict.style === 'chained-dressup') {
+    if (shapeCarriers?.has(obj.name)) {
+      return {
+        kind: 'translated',
+        calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+        reason: 'shape-asset: chained-dressup fallback',
+      };
+    }
+    return { kind: 'baked', reason: verdict.bakedReason ?? verdict.reason };
+  }
+  if (verdict.style === 'non-edge-sub') {
+    if (shapeCarriers?.has(obj.name)) {
+      return {
+        kind: 'translated',
+        calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+        reason: `shape-asset: ${kind}-non-edge-sub fallback`,
+      };
+    }
+    return { kind: 'baked', reason: verdict.bakedReason ?? verdict.reason };
+  }
+  return frozenShapeFallback(obj, shapeCarriers, verdict.reason);
+}
+
+/** S3: turn a shape-expression verdict into cad.fillet/chamfer edges args. */
+function dressupEdgeArgs(baseVar: string, verdict: Extract<DressupEdgeVerdict, { kind: 'shape-expression' }>): ReturnType<typeof edgeNArgs> {
+  return verdict.argStyle === 'edgeN'
+    ? edgeNArgs(baseVar, verdict.ordinals)
+    : edgeRefArgs(baseVar, verdict.ordinals);
 }
 
 /** 阵列原件解析结果（PolarPattern/LinearPattern 共用）。 */
@@ -5830,222 +5864,70 @@ export function translateObject(
     case 'PartDesign::Fillet': {
       const base = propLinkSub(obj, 'Base');
       const baseVar = base ? inputVar(base.obj) : undefined;
-      // G3-2i：Base 变量缺失（上游未翻译/引用断裂）时不再直接 gap——该特征自身
-      // 冻结 Shape 就是忠实结果，导入即可让下游链存活。
-      if (!baseVar) return frozenShapeFallback(obj, shapeCarriers, 'fillet-missing-base');
-      // P1（2026-12-29，plans/2026-12-29-p1-5-surface-filling-blockers.md §2.3）：Base
-      // 变量若静态证明是「目标保存态 .brp 的直接 import_brep 变量、未 place 包装」，
-      // EdgeN 序号即 FreeCAD 同序号（同核、同字节、同枚举序）⇒ 用 cad.edgeN 选边，
-      // 跳过依赖重建链序号可预测性的冻结门。结果对错仍由转换期等价门裁决（失败冻结 L3′）。
-
-      // S1a：直接导入序或 placed-import 签名见证（cad.place(import_brep) 逐序号
-      // 子形状签名一致）均可作为静态子元素证明；其余情况保持 L3′ 回退。
-      const fDirectRaw = isDirectImportVar?.(baseVar) === true;
-      const fEarlyOrdinals = base ? parseEdgeSubs(base.subs) : undefined;
-      const fPlacedProven = !fDirectRaw && base && fEarlyOrdinals && fEarlyOrdinals.length > 0 && resolveSubelement
-        ? fEarlyOrdinals.every((n) => {
-            const proof = resolveSubelement({
-              targetVar: baseVar, targetName: base.obj, elementType: 'edge', ordinal: n,
-              directImport: false,
-            });
-            // 只认 placed-import 见证：参数化序号见证（S1b）不得置 fDirectImport，
-            // 否则会跳过下方链式/变换/减性基等 dressup 冻结门。
-            return proof.kind === 'shape-expression' && proof.evidence === 'placed-import-witness';
-          })
-        : false;
-      const fDirectImport = fDirectRaw || fPlacedProven;
-      // G3-2h (2026-12-21, fixtures/library 053/054/057): 链式圆角（Base 本身
-      // 是 PartDesign Fillet/Chamfer）不能用 edgeRef 序号忠实发射。运行期
-      // `cad.edgeRef(shape, N)` 的序号来自**运行期实体**的 TopExp 枚举序，会随
-      // 构造史漂移；实测 054 Fillet207 静态重放 == 冻结 == 运行期（体积/
-      // 面积/面/边全等），但运行期有 12 个序号在 r=30 直接
-      // E_FILLET_RADIUS_TOO_LARGE，其中就有恒等映射该命中的那条——静态重放序
-      // 与运行期序不是一回事。铁律禁止赌序号 ⇒ 直接导入该特征自身的冻结
-      // `.Shape`（FCStd 保存态即 FreeCAD 显示口径、也正是真值采集口径）。
-      const fBaseObj = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
-      // G3-2o：Base 是实例生成式变换特征（Mirrored/Pattern…）⇒ 冻结 Shape。
-      if (!fDirectImport && fBaseObj && TRANSFORMED_DRESSUP_BASE_TYPES.has(fBaseObj.type)) {
-        return frozenShapeFallback(obj, shapeCarriers, `fillet-transformed-base:${fBaseObj.type}`);
-      }
-      const fIdx = docObjects ? docObjects.indexOf(obj) : -1;
-      const fSharedBaseDressup = base && docObjects && fIdx >= 0 && docObjects.some((o, i) => {
-        if (i >= fIdx) return false;
+      const baseObj = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
+      const ordinals = base ? parseEdgeSubs(base.subs) : undefined;
+      const radius = propNum(obj, 'Radius');
+      const idx = docObjects ? docObjects.indexOf(obj) : -1;
+      const sharedBaseDressup = !!base && !!docObjects && idx >= 0 && docObjects.some((o, i) => {
+        if (i >= idx) return false;
         if (o.type !== 'PartDesign::Fillet' && o.type !== 'PartDesign::Chamfer') return false;
         return propLinkSub(o, 'Base')?.obj === base.obj;
       });
-      const fUnstableBaseType = fBaseObj?.type;
-      const fUnstableDressupBase =
-        fUnstableBaseType === 'PartDesign::PolarPattern' ||
-        fUnstableBaseType === 'PartDesign::LinearPattern' ||
-        fUnstableBaseType === 'PartDesign::Mirrored' ||
-        fUnstableBaseType === 'PartDesign::MultiTransform' ||
-        fUnstableBaseType === 'PartDesign::AdditiveLoft' ||
-        fUnstableBaseType === 'PartDesign::SubtractiveLoft' ||
-        fUnstableBaseType === 'PartDesign::Thickness' ||
-        (fUnstableBaseType !== undefined &&
-          !fUnstableBaseType.startsWith('PartDesign::') &&
-          shapeCarriers?.has(obj.name) === true);
-      if (!fDirectImport && ((fBaseObj && (fBaseObj.type === 'PartDesign::Fillet' || fBaseObj.type === 'PartDesign::Chamfer')) || fSharedBaseDressup || fUnstableDressupBase)) {
-        if (shapeCarriers?.has(obj.name)) {
-          return {
-            kind: 'translated',
-            calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
-            reason: 'shape-asset: chained-dressup fallback',
-          };
-        }
-        return { kind: 'baked', reason: `fillet-chained-dressup-no-shape-asset:${base!.obj}` };
-      }
-      // D2 (2026-10-06, LinearSlide-MGN7C/H/9H): a chamfer anchored at a
-      // SUBTRACTIVE feature's output (Pocket/Cut) trips the core's face-role
-      // lineage at runtime ("adjacent face ordinal N has no role lineage").
-      // 0.30.9 retest: the FILLET form of this shape now resolves in core
-      // (Batman shelf e2e ran OK with the gate off), so the gate stays
-      // CHAMFER-only — Batman's Fillet-on-Pocket is parametric again.
-      // (Original D2 gate covered both; narrowed in the 0.30.9 upgrade batch.)
-      // (Original D2 gate covered both; narrowed in the 0.30.9 upgrade batch.
-      //  Tracked: no corpus RUN-FAIL for Fillet-on-subtractive after 0.30.9;
-      //  if one appears, restore the gate here.)
-      if (propBool(obj, 'UseAllEdges')) return frozenShapeFallback(obj, shapeCarriers, 'fillet-all-edges-unsupported');
-      if (!base || base.subs.length === 0) return frozenShapeFallback(obj, shapeCarriers, 'fillet-no-edges');
-      const ordinals = fEarlyOrdinals;
-      // P1.4 (2026-09-28, Shopping Handle corpus): FreeCAD PartDesign fillets
-      // may select FACES (`Face57`) — "fillet every edge of this face". cad.fillet
-      // takes explicit edge ordinals and post-fillet ordinals shift, so face
-      // selection cannot be emitted faithfully. The feature still carries its
-      // frozen result Shape (.brp member): importing it as a shape-asset is an
-      // honest fact (D8), keeps downstream Base chains alive, and beats baking
-      // the whole downstream fillet stack with fillet-missing-base.
-      if (!ordinals) {
-        if (shapeCarriers?.has(obj.name)) {
-          return {
-            kind: 'translated',
-            calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
-            reason: 'shape-asset: fillet-non-edge-sub fallback',
-          };
-        }
-        return { kind: 'baked', reason: 'fillet-non-edge-sub' };
-      }
-      const radius = propNum(obj, 'Radius');
-      if (radius === undefined || !(radius > 0)) return frozenShapeFallback(obj, shapeCarriers, 'fillet-bad-radius');
-      // G3-2b: the FCStd EdgeN ordinals anchor the CUMULATIVE Base shape; the
-      // runtime resolves against the rebuilt chain. Remap via the convert-time
-      // fingerprint pre-play (edge-remap.ts); unresolvable ⇒ frozen Shape import
-      // (G3-2i), never a silent ordinal bet.
-      const remap = edgeRemaps?.get(obj.name);
-      if (!fDirectImport && remap && !remap.ok) return frozenShapeFallback(obj, shapeCarriers, `fillet-edge-lineage-unresolvable: ${remap.reason}`);
-      // S1b：参数化 L1/L2 目标的 C2 全序列签名序号见证——候选目标（运行期同一
-      // op 链）与源保存态 .brp 逐序号子形状签名全等 ⇒ 序号即 FreeCAD 枚举序，
-      // 直接发 cad.edgeN(baseVar, ordinal)（evidence='parametric-ordinal-witness'）。
-      // 已由 edge-remap 判 ok:false 的链仍按原规则回退（上方），不借见证绕过。
-      const fParamOrdinalWitness = !fDirectImport && base && resolveSubelement
-        ? ordinals.every((n) => {
-            const proof = resolveSubelement({
-              targetVar: baseVar, targetName: base.obj, elementType: 'edge', ordinal: n, directImport: false,
-            });
-            return proof.kind === 'shape-expression' && proof.evidence === 'parametric-ordinal-witness';
-          })
-        : false;
-      const fUseEdgeN = fDirectImport || fParamOrdinalWitness;
-      const mapped = fUseEdgeN ? ordinals : ordinals.map((n) => (remap?.ok ? (remap.map.get(n) ?? n) : n));
+      // S3：统一 dressup 裁决器（C1 策略门 → C2 全序列序号见证 → C3 remap）。
+      const verdict = adjudicateDressupEdges({
+        variant: 'pd-fillet',
+        baseName: base?.obj,
+        baseVar,
+        baseType: baseObj?.type,
+        edgeOrdinals: ordinals,
+        hasBaseSubs: !!base && base.subs.length > 0,
+        useAllEdges: propBool(obj, 'UseAllEdges'),
+        isDirectImportVar: baseVar ? isDirectImportVar?.(baseVar) === true : false,
+        sharedBaseDressup,
+        shapeCarrier: shapeCarriers?.has(obj.name) === true,
+        resolve: resolveSubelement,
+        remap: edgeRemaps?.get(obj.name),
+        validate: () => (radius === undefined || !(radius > 0) ? 'fillet-bad-radius' : undefined),
+        releasePolicyGatesWithC2: true,
+      });
+      if (verdict.kind === 'fallback-l3') return dressupFallbackResult(obj, shapeCarriers, verdict, 'fillet');
       return {
         kind: 'translated',
         calls: [{
-          out, op: 'cad.fillet', source: obj.name, inputs: [baseVar],
-          params: { edges: fUseEdgeN ? edgeNArgs(baseVar, mapped) : edgeRefArgs(baseVar, mapped), radius },
+          out, op: 'cad.fillet', source: obj.name, inputs: [baseVar as string],
+          params: { edges: dressupEdgeArgs(baseVar as string, verdict), radius: radius as number },
         }],
       };
     }
     case 'PartDesign::Chamfer': {
       const base = propLinkSub(obj, 'Base');
       const baseVar = base ? inputVar(base.obj) : undefined;
-      // G3-2i：同 Fillet 分支——Base 变量缺失时优先导入自身冻结 Shape。
-      if (!baseVar) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-missing-base');
-      // P1（2026-12-29）：同 Fillet 分支——Base 变量若是目标保存态 .brp 的直接
-      // import_brep（未 place 包装），EdgeN 序号可静态证明，用 cad.edgeN 选边。
-      // S1a：同 Fillet——直接导入序或 placed-import 签名见证均可静态证明序号。
-      const chDirectRaw = isDirectImportVar?.(baseVar) === true;
-      const chEarlyOrdinals = base ? parseEdgeSubs(base.subs) : undefined;
-      const chPlacedProven = !chDirectRaw && base && chEarlyOrdinals && chEarlyOrdinals.length > 0 && resolveSubelement
-        ? chEarlyOrdinals.every((n) => {
-            const proof = resolveSubelement({
-              targetVar: baseVar, targetName: base.obj, elementType: 'edge', ordinal: n,
-              directImport: false,
-            });
-            // 同 Fillet：只认 placed-import 见证，参数化序号见证不置 chDirectImport。
-            return proof.kind === 'shape-expression' && proof.evidence === 'placed-import-witness';
-          })
-        : false;
-      const chDirectImport = chDirectRaw || chPlacedProven;
-      // G3-2h (2026-12-21)：与 PartDesign::Fillet 分支同因——链式倒角（Base 是
-      // Fillet/Chamfer）的运行期 edgeRef 枚举序不可静态预测，改为导入该特征
-      // 自身冻结 `.Shape`（见上）。
-      const chBaseObjType0 = base ? docObjects?.find((o) => o.name === base.obj)?.type : undefined;
-      // G3-2o：与 PartDesign::Fillet 分支同因——变换特征 Base 的边序不可静态锚定。
-      if (!chDirectImport && chBaseObjType0 && TRANSFORMED_DRESSUP_BASE_TYPES.has(chBaseObjType0)) {
-        return frozenShapeFallback(obj, shapeCarriers, `chamfer-transformed-base:${chBaseObjType0}`);
-      }
-      const chIdx = docObjects ? docObjects.indexOf(obj) : -1;
-      const chSharedBaseDressup = base && docObjects && chIdx >= 0 && docObjects.some((o, i) => {
-        if (i >= chIdx) return false;
+      const baseObj = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
+      const ordinals = base ? parseEdgeSubs(base.subs) : undefined;
+      const idx = docObjects ? docObjects.indexOf(obj) : -1;
+      const sharedBaseDressup = !!base && !!docObjects && idx >= 0 && docObjects.some((o, i) => {
+        if (i >= idx) return false;
         if (o.type !== 'PartDesign::Fillet' && o.type !== 'PartDesign::Chamfer') return false;
         return propLinkSub(o, 'Base')?.obj === base.obj;
       });
-      const chUnstableDressupBase =
-        chBaseObjType0 === 'PartDesign::PolarPattern' ||
-        chBaseObjType0 === 'PartDesign::LinearPattern' ||
-        chBaseObjType0 === 'PartDesign::Mirrored' ||
-        chBaseObjType0 === 'PartDesign::MultiTransform' ||
-        chBaseObjType0 === 'PartDesign::AdditiveLoft' ||
-        chBaseObjType0 === 'PartDesign::SubtractiveLoft' ||
-        chBaseObjType0 === 'PartDesign::Thickness' ||
-        (chBaseObjType0 !== undefined &&
-          !chBaseObjType0.startsWith('PartDesign::') &&
-          shapeCarriers?.has(obj.name) === true);
-      if (!chDirectImport && (chBaseObjType0 === 'PartDesign::Fillet' || chBaseObjType0 === 'PartDesign::Chamfer' || chSharedBaseDressup || chUnstableDressupBase)) {
-        if (shapeCarriers?.has(obj.name)) {
-          return {
-            kind: 'translated',
-            calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
-            reason: 'shape-asset: chained-dressup fallback',
-          };
-        }
-        return { kind: 'baked', reason: `chamfer-chained-dressup-no-shape-asset:${base!.obj}` };
-      }
-      // D2: same subtractive-base verdict as the Fillet branch above (LinearSlide).
-      const chBaseObjForSub = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
-      if (!chDirectImport && base && chBaseObjForSub && (chBaseObjForSub.type === 'PartDesign::Pocket' || chBaseObjForSub.type === 'Part::Cut')) {
-        return frozenShapeFallback(obj, shapeCarriers, `chamfer-on-subtractive-base:${base.obj}`);
-      }
-      if (propBool(obj, 'UseAllEdges')) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-all-edges-unsupported');
-      if (!base || base.subs.length === 0) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-no-edges');
-      const ordinals = parseEdgeSubs(base.subs);
-      // P1.4 (2026-09-28): same face-selection / frozen-result fallback as the
-      // PartDesign::Fillet branch above.
-      if (!ordinals) {
-        if (shapeCarriers?.has(obj.name)) {
-          return {
-            kind: 'translated',
-            calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
-            reason: 'shape-asset: chamfer-non-edge-sub fallback',
-          };
-        }
-        return { kind: 'baked', reason: 'chamfer-non-edge-sub' };
-      }
-      // G3-2b: same cumulative-ordinal remap as the Fillet branch above.
-      const chRemap = edgeRemaps?.get(obj.name);
-      if (!chDirectImport && chRemap && !chRemap.ok) return frozenShapeFallback(obj, shapeCarriers, `chamfer-edge-lineage-unresolvable: ${chRemap.reason}`);
-      // S1b：同 Fillet——参数化目标的 C2 全序列签名序号见证可把选边升级为 cad.edgeN。
-      const chParamOrdinalWitness = !chDirectImport && base && resolveSubelement
-        ? ordinals.every((n) => {
-            const proof = resolveSubelement({
-              targetVar: baseVar, targetName: base.obj, elementType: 'edge', ordinal: n, directImport: false,
-            });
-            return proof.kind === 'shape-expression' && proof.evidence === 'parametric-ordinal-witness';
-          })
-        : false;
-      const chUseEdgeN = chDirectImport || chParamOrdinalWitness;
-      const chMapped = chUseEdgeN ? ordinals : ordinals.map((n) => (chRemap?.ok ? (chRemap.map.get(n) ?? n) : n));
-      const edges = chUseEdgeN ? edgeNArgs(baseVar, chMapped) : edgeRefArgs(baseVar, chMapped);
+      // S3：统一 dressup 裁决器（同 Fillet；D2 减性基门保留在 C1，C2 见证可放行）。
+      const verdict = adjudicateDressupEdges({
+        variant: 'pd-chamfer',
+        baseName: base?.obj,
+        baseVar,
+        baseType: baseObj?.type,
+        edgeOrdinals: ordinals,
+        hasBaseSubs: !!base && base.subs.length > 0,
+        useAllEdges: propBool(obj, 'UseAllEdges'),
+        isDirectImportVar: baseVar ? isDirectImportVar?.(baseVar) === true : false,
+        sharedBaseDressup,
+        shapeCarrier: shapeCarriers?.has(obj.name) === true,
+        resolve: resolveSubelement,
+        remap: edgeRemaps?.get(obj.name),
+        releasePolicyGatesWithC2: true,
+      });
+      if (verdict.kind === 'fallback-l3') return dressupFallbackResult(obj, shapeCarriers, verdict, 'chamfer');
+      const edges = dressupEdgeArgs(baseVar as string, verdict);
       // ChamferType enum (FeatureChamfer.cpp:55): 0 "Equal distance" (the
       // default when the property is absent, i.e. files predating it),
       // 1 "Two distances", 2 "Distance and Angle".
@@ -6059,7 +5941,7 @@ export function translateObject(
         return {
           kind: 'translated',
           calls: [{
-            out, op: 'cad.chamfer', source: obj.name, inputs: [baseVar],
+            out, op: 'cad.chamfer', source: obj.name, inputs: [baseVar as string],
             params: { edges, type: 'twoDistances', width1: size, width2: size2 },
           }],
         };
@@ -6074,7 +5956,7 @@ export function translateObject(
         return {
           kind: 'translated',
           calls: [{
-            out, op: 'cad.chamfer', source: obj.name, inputs: [baseVar],
+            out, op: 'cad.chamfer', source: obj.name, inputs: [baseVar as string],
             params: { edges, type: 'distanceAngle', width: size, angle: angleDeg * DEG_TO_RAD },
           }],
         };
@@ -6084,7 +5966,7 @@ export function translateObject(
       return {
         kind: 'translated',
         calls: [{
-          out, op: 'cad.chamfer', source: obj.name, inputs: [baseVar],
+          out, op: 'cad.chamfer', source: obj.name, inputs: [baseVar as string],
           params: { edges, type: 'equal', width: size },
         }],
       };
@@ -6096,63 +5978,48 @@ export function translateObject(
       // filletEdgesData). XML-only reading yields no size at all.
       const chBase = propLink(obj, 'Base');
       const chBaseVar = chBase ? inputVar(chBase) : undefined;
-      if (!chBaseVar) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-missing-base');
-      // G3-2o：Part-workbench 倒角的变换特征 Base 同理（见 PartDesign::Fillet 分支）。
-      const chLooseBaseType = chBase ? docObjects?.find((o) => o.name === chBase)?.type : undefined;
-      if (chLooseBaseType && TRANSFORMED_DRESSUP_BASE_TYPES.has(chLooseBaseType)) {
-        return frozenShapeFallback(obj, shapeCarriers, `chamfer-transformed-base:${chLooseBaseType}`);
-      }
       const chBaseObj = chBase ? docObjects?.find((o) => o.name === chBase) : undefined;
-      if (chBaseObj && !chBaseObj.type.startsWith('PartDesign::') && shapeCarriers?.has(obj.name)) {
-        return frozenShapeFallback(obj, shapeCarriers, `chamfer-non-partdesign-base:${chBaseObj.type}`);
-      }
-      if (chBase && docObjects?.find((o) => o.name === chBase)?.type === 'Part::Offset') {
-        return frozenShapeFallback(obj, shapeCarriers, 'chamfer-on-thicken-nameless');
-      }
       const chEntries = filletEdgesData?.get(obj.name);
-      if (!chEntries || chEntries.length === 0) {
-        return frozenShapeFallback(obj, shapeCarriers, 'chamfer-edges-data-missing');
-      }
-      // cad.chamfer 'equal' takes ONE width for ALL edges. Mixed sizes across
-      // edges cannot be emitted as sequential calls either: after the first
-      // chamfer the shape's edge ordinals shift, so the second call's
-      // EdgeN refs would point at the wrong edges (corpus: 1/109 objects).
-      const chSizes = new Set(chEntries.map((e) => e.size1));
-      if (chSizes.size > 1) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-mixed-sizes');
-      // G3-2d: same convert-time ordinal remap as the PartDesign branches —
-      // the Part-workbench EdgeN anchors the frozen boolean-tree result.
-      const chLooseRemap = edgeRemaps?.get(obj.name);
-      if (chLooseRemap && !chLooseRemap.ok) return frozenShapeFallback(obj, shapeCarriers, `chamfer-edge-lineage-unresolvable: ${chLooseRemap.reason}`);
-      const chMappedEdges = chEntries.map((e) => (chLooseRemap?.ok ? (chLooseRemap.map.get(e.edge) ?? e.edge) : e.edge));
-      // S1b：参数化 Base 上的 Part::Chamfer 同样用全序列签名序号见证升级 cad.edgeN；
-      // 见证 ok ⇒ 候选序号 == 源枚举序，直接使用 FilletEdges 里的原始边序号。
-      const chLooseWitness = chBase && resolveSubelement
-        ? chMappedEdges.every((n) => {
-            const proof = resolveSubelement({
-              targetVar: chBaseVar, targetName: chBase, elementType: 'edge', ordinal: n, directImport: false,
-            });
-            return proof.kind === 'shape-expression' && proof.evidence === 'parametric-ordinal-witness';
-          })
-        : false;
-      const chLooseEdges = chLooseWitness
-        ? edgeNArgs(chBaseVar, chEntries.map((e) => e.edge))
-        : edgeRefArgs(chBaseVar, chMappedEdges);
+      const chOrdinals = chEntries?.map((e) => e.edge);
+      // S3：Part-workbench 倒角统一裁决（变换/非 PartDesign 基门 + remap/C2 见证）。
+      const verdict = adjudicateDressupEdges({
+        variant: 'part-chamfer',
+        baseName: chBase,
+        baseVar: chBaseVar,
+        baseType: chBaseObj?.type,
+        edgeOrdinals: chOrdinals,
+        hasBaseSubs: true,
+        entriesMissing: !chEntries || chEntries.length === 0,
+        isDirectImportVar: false,
+        sharedBaseDressup: false,
+        shapeCarrier: shapeCarriers?.has(obj.name) === true,
+        resolve: resolveSubelement,
+        remap: edgeRemaps?.get(obj.name),
+        validate: () => {
+          if (!chEntries || chEntries.length === 0) return undefined;
+          const sizes = new Set(chEntries.map((e) => e.size1));
+          return sizes.size > 1 ? 'chamfer-mixed-sizes' : undefined;
+        },
+        releasePolicyGatesWithC2: true,
+      });
+      if (verdict.kind === 'fallback-l3') return dressupFallbackResult(obj, shapeCarriers, verdict, 'chamfer');
+      const chLooseEdges = dressupEdgeArgs(chBaseVar as string, verdict);
       // Asymmetric size1 != size2 (two-distance chamfer): 0 corpus
       // occurrences; the Size1/Size2 face-side correspondence to
       // cad.chamfer twoDistances width1/width2 is unverified — frozen Shape.
-      if (chEntries.some((e) => e.size1 !== e.size2)) {
+      if (chEntries!.some((e) => e.size1 !== e.size2)) {
         return frozenShapeFallback(obj, shapeCarriers, 'chamfer-asymmetric-sizes');
       }
-      const chSize = chEntries[0]!.size1;
+      const chSize = chEntries![0]!.size1;
       if (!(chSize > 0)) return frozenShapeFallback(obj, shapeCarriers, 'chamfer-bad-size');
       return {
         kind: 'translated',
         calls: [{
-          out, op: 'cad.chamfer', source: obj.name, inputs: [chBaseVar],
-        params: { edges: chLooseEdges, type: 'equal', width: chSize },
-      }],
-    };
-  }
+          out, op: 'cad.chamfer', source: obj.name, inputs: [chBaseVar as string],
+          params: { edges: chLooseEdges, type: 'equal', width: chSize },
+        }],
+      };
+    }
     case 'Part::Fillet': {
       // P9: Part-workbench fillet. Same binary PropertyFilletEdges member as
       // Part::Chamfer (parsed by convert, passed in via filletEdgesData). The
@@ -6160,59 +6027,40 @@ export function translateObject(
       // usable radius.
       const fBase = propLink(obj, 'Base');
       const fBaseVar = fBase ? inputVar(fBase) : undefined;
-      if (!fBaseVar) return frozenShapeFallback(obj, shapeCarriers, 'fillet-missing-base');
-      // G3-2o：Part-workbench 圆角的变换特征 Base 同理（033 Fillet002 即此例）。
-      const fLooseBaseType = fBase ? docObjects?.find((o) => o.name === fBase)?.type : undefined;
-      if (fLooseBaseType && TRANSFORMED_DRESSUP_BASE_TYPES.has(fLooseBaseType)) {
-        return frozenShapeFallback(obj, shapeCarriers, `fillet-transformed-base:${fLooseBaseType}`);
-      }
       const fBaseObj = fBase ? docObjects?.find((o) => o.name === fBase) : undefined;
-      if (fBaseObj && !fBaseObj.type.startsWith('PartDesign::') && shapeCarriers?.has(obj.name)) {
-        return frozenShapeFallback(obj, shapeCarriers, `fillet-non-partdesign-base:${fBaseObj.type}`);
-      }
-      // cad.thicken（Part::Offset）产物没有 face/edge role table，后续 cad.edgeRef
-      // 会在运行期报 "input shape has no role table"；Part::Fillet 自身冻结 Shape
-      // 即精确结果，直接导入。
-      if (fBase && docObjects?.find((o) => o.name === fBase)?.type === 'Part::Offset') {
-        return frozenShapeFallback(obj, shapeCarriers, 'fillet-on-thicken-nameless');
-      }
       const fEntries = filletEdgesData?.get(obj.name);
-      if (!fEntries || fEntries.length === 0) {
-        return frozenShapeFallback(obj, shapeCarriers, 'fillet-edges-data-missing');
-      }
-      // cad.fillet (M1) supports ONE uniform radius for all edges. A constant
-      // fillet stores radius in both size1 and size2; anything else (size1 !=
-      // size2, or differing radius across edges) is a variable-radius fillet
-      // that M1 cannot emit as a single call — and sequential calls would shift
-      // edge ordinals (same hazard as chamfer). G3-2i：冻结 Shape 兜底。
-      if (fEntries.some((e) => e.size1 !== e.size2)) {
-        return frozenShapeFallback(obj, shapeCarriers, 'fillet-asymmetric-sizes');
-      }
-      const fRadii = new Set(fEntries.map((e) => e.size1));
-      if (fRadii.size > 1) return frozenShapeFallback(obj, shapeCarriers, 'fillet-variable-radius');
-      const fRadius = fEntries[0]!.size1;
-      if (!(fRadius > 0)) return frozenShapeFallback(obj, shapeCarriers, 'fillet-bad-radius');
-      // G3-2d: same convert-time ordinal remap as the PartDesign branches.
-      const fLooseRemap = edgeRemaps?.get(obj.name);
-      if (fLooseRemap && !fLooseRemap.ok) return frozenShapeFallback(obj, shapeCarriers, `fillet-edge-lineage-unresolvable: ${fLooseRemap.reason}`);
-      const fMappedEdges = fEntries.map((e) => (fLooseRemap?.ok ? (fLooseRemap.map.get(e.edge) ?? e.edge) : e.edge));
-      // S1b：同 Part::Chamfer——参数化 Base 上用全序列签名序号见证升级 cad.edgeN。
-      const fLooseWitness = fBase && resolveSubelement
-        ? fMappedEdges.every((n) => {
-            const proof = resolveSubelement({
-              targetVar: fBaseVar, targetName: fBase, elementType: 'edge', ordinal: n, directImport: false,
-            });
-            return proof.kind === 'shape-expression' && proof.evidence === 'parametric-ordinal-witness';
-          })
-        : false;
-      const fLooseEdges = fLooseWitness
-        ? edgeNArgs(fBaseVar, fEntries.map((e) => e.edge))
-        : edgeRefArgs(fBaseVar, fMappedEdges);
+      const fOrdinals = fEntries?.map((e) => e.edge);
+      // S3：Part-workbench 圆角统一裁决（变换/非 PartDesign 基门 + remap/C2 见证）。
+      const verdict = adjudicateDressupEdges({
+        variant: 'part-fillet',
+        baseName: fBase,
+        baseVar: fBaseVar,
+        baseType: fBaseObj?.type,
+        edgeOrdinals: fOrdinals,
+        hasBaseSubs: true,
+        entriesMissing: !fEntries || fEntries.length === 0,
+        isDirectImportVar: false,
+        sharedBaseDressup: false,
+        shapeCarrier: shapeCarriers?.has(obj.name) === true,
+        resolve: resolveSubelement,
+        remap: edgeRemaps?.get(obj.name),
+        validate: () => {
+          if (!fEntries || fEntries.length === 0) return undefined;
+          if (fEntries.some((e) => e.size1 !== e.size2)) return 'fillet-asymmetric-sizes';
+          const radii = new Set(fEntries.map((e) => e.size1));
+          if (radii.size > 1) return 'fillet-variable-radius';
+          if (!(fEntries[0]!.size1 > 0)) return 'fillet-bad-radius';
+          return undefined;
+        },
+        releasePolicyGatesWithC2: true,
+      });
+      if (verdict.kind === 'fallback-l3') return dressupFallbackResult(obj, shapeCarriers, verdict, 'fillet');
+      const fLooseEdges = dressupEdgeArgs(fBaseVar as string, verdict);
       return {
         kind: 'translated',
         calls: [{
-          out, op: 'cad.fillet', source: obj.name, inputs: [fBaseVar],
-          params: { edges: fLooseEdges, radius: fRadius },
+          out, op: 'cad.fillet', source: obj.name, inputs: [fBaseVar as string],
+          params: { edges: fLooseEdges, radius: fEntries![0]!.size1 },
         }],
       };
     }
@@ -6697,27 +6545,18 @@ export function translateObject(
         const targetVar = inputVar(e.obj);
         if (!targetVar) return fail(`missing-target:${e.obj}`);
         const direct = isDirectImportVar?.(targetVar) === true;
-        const approve = (elementType: 'edge' | 'face', ordinal: number, ctor: 'cad.edgeN' | 'cad.faceN'):
+        const approve = (elementType: 'edge' | 'face', ordinal: number):
           { expr: string } | { reason: string } => {
-          if (!resolveSubelement) {
-            return direct
-              ? { expr: `${ctor}(${targetVar}, ${ordinal})` }
-              : { reason: `target-ordinal-unproven:${e.obj}` };
-          }
-          const proof = resolveSubelement({
-            targetVar, targetName: e.obj, elementType, ordinal, directImport: direct,
+          const proof = adjudicateSubelementReference({
+            targetVar, targetName: e.obj, elementType, ordinal, directImport: direct, resolve: resolveSubelement,
           });
-          if (proof.kind === 'shape-expression') return { expr: proof.expr };
-          // S1b：参数化目标签名序号见证失败时保留具体 reason（ledger 可归因）；
-          // 其余（无见证/placed 失败）维持既有 target-ordinal-unproven 口径。
-          return {
-            reason: proof.reason.startsWith('parametric-ordinal-witness-failed:')
-              ? proof.reason
-              : `target-ordinal-unproven:${e.obj}`,
-          };
+          if (proof.kind === 'shape-expression') {
+            return { expr: proof.expr };
+          }
+          return { reason: proof.reason };
         };
         const nEdge = Number(edgeMatch[1]);
-        const edgeProof = approve('edge', nEdge, 'cad.edgeN');
+        const edgeProof = approve('edge', nEdge);
         if (!('expr' in edgeProof)) return fail(edgeProof.reason);
         const edgeExpr = edgeProof.expr;
         if (!consumed.includes(targetVar)) consumed.push(targetVar);
@@ -6733,7 +6572,7 @@ export function translateObject(
         if (order === 0) return fail('unsupported-boundary-order:0-with-support-face');
         const cont = order === 1 ? 'G1' : 'G2';
         const nFace = Number(faceMatch[1]);
-        const faceProof = approve('face', nFace, 'cad.faceN');
+        const faceProof = approve('face', nFace);
         if (!('expr' in faceProof)) return fail(faceProof.reason);
         const faceExpr = faceProof.expr;
         boundary.push(jsExpr(
