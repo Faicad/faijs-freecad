@@ -456,6 +456,9 @@ export function generateModel(
    *  Binder 名 —— 证明 SubShapeBinder MakeFace=true 未把边面化，允许静态边
    *  compound 发射。透传 translateObject。 */
   binderEdgeOnlyNames?: ReadonlySet<string>,
+  /** P1-6 续（2026-12-30）：SubShapeBinder MakeFace=true 整对象 Support 的转换期
+   *  同核证明集合（Binder.Shape 签名 == compound(目标 Shape)），允许整对象 clone。 */
+  binderWholeCloneProofNames?: ReadonlySet<string>,
   /** P1-6：true 时关闭参考 Binder 多支持/纯边证明展开（仅供 convert.ts 算基线 import 数）。 */
   binderStaticDisabled?: boolean,
 ): GenResult {
@@ -1182,7 +1185,7 @@ export function generateModel(
       frozenSketchNames,
       multiSolidShapeAssets,
       wireProfileObjects,
-      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderStaticDisabled);
+      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`
     // 在运行期必然抛 `hasAnyTopology` false（loadBrep 拒绝空资产）。转换期静态

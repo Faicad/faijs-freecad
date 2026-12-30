@@ -2844,6 +2844,10 @@ export function translateObject(
    *  零 solid/face/shell」的 Binder 名。SubShapeBinder MakeFace=true 时仅当命中
    *  此集合（保存态证明 MakeFace 未把边面化）才允许按边 compound 发射。 */
   binderEdgeOnlyNames?: ReadonlySet<string>,
+  /** P1-6 续（2026-12-30）：SubShapeBinder MakeFace=true 整对象 Support 的
+   *  同核签名证明集合（Binder.Shape == compound(目标 Shape)），命中才允许整对象
+   *  clone 成员；未命中保持 `subshapebinder-makeface-whole-unsupported`。 */
+  binderWholeCloneProofNames?: ReadonlySet<string>,
   /** 转换期 import_brep 不增校验用：true 时关闭 P1-6 的 Binder 多支持/纯边证明
    *  展开（恢复旧 L3′ 行为），仅供 convert.ts 计算基线 import 数比较，不写入最终产物。 */
   binderStaticDisabled?: boolean,
@@ -4038,7 +4042,8 @@ export function translateObject(
               if (targetObj?.type === 'Sketcher::SketchObject') {
                 return fallback(`binder-sketch-whole-unsupported:${targetObjName}`);
               }
-              if (isSubBinderMulti && makeFace) {
+              if (isSubBinderMulti && makeFace
+              && !(binderWholeCloneProofNames?.has(obj.name) ?? false)) {
                 return fallback('subshapebinder-makeface-whole-unsupported');
               }
               specs.push({ targetVar, whole: true });
@@ -4108,7 +4113,8 @@ export function translateObject(
         const makeFace = !obj.properties.has('MakeFace') || propBool(obj, 'MakeFace');
         // 空/整对象 Support 在 MakeFace=true 下的成面语义（尤其 Sketch/开放
         // 线框）没有静态判据：保持 L3′。
-        if (rawSub === '' && makeFace) {
+        if (rawSub === '' && makeFace
+          && (binderStaticDisabled || !(binderWholeCloneProofNames?.has(obj.name) ?? false))) {
           return fallback('subshapebinder-makeface-whole-unsupported');
         }
       }

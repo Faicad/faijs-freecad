@@ -109,3 +109,23 @@
      与本次无关；
    - 单测 `src/s2-binder-subelement.test.ts` 扩到 12 例（多 Support / 多子元素
      compound、MakeFace 纯边证明与未证明回退）。
+
+## P1-6 续作二（2026-12-30）：MakeFace=true 整对象 Support 同核证明
+
+`SubShapeBinder MakeFace=true` 的整对象 Support 不再无条件回退，由转换期静态同核
+证明决定是否允许发射 clone / compound：
+
+- `convert.ts` 新增 `binderWholeCloneProofNames`：仅对「Support 全为空子元素、目标
+  非 Sketch、目标有冻结 `.brp`」的 Binder，以 `kernel.makeCompound(targetHandles)`
+  与 Binder 自身 `.brp` 比较边/面/顶点签名多重集及体积（若有），完全一致才登记证明；
+- 证明集合贯穿 `convert.ts -> generateModel -> translateObject`，单/多整对象 MakeFace
+  分支仅在命中证明时放行（reason `subshapebinder-whole-object-clone` /
+  `subshapebinder-multi-compound:N`）；`binderStaticDisabled=true` 时忽略证明，保持旧回落；
+- 探针结果：`qq/日月同辉吊坠 Binder`、`qq/曲面异形吊坠 Binder`、`qq/百花缭乱
+  Binder/Binder003`、`qq/瓶子造型切割 Binder001` 通过证明；`qq/扫描示例 Binder`
+  （vertex 18≠22）、`qq/混合吊坠 Binder001`（签名 diff）、`qq/百花缭乱 Binder001`
+  （签名 diff）、`Binder002`（Group001 无 `.brp`）不通过，继续 L3′回落；
+- 验证：`npm run build` 通过；`s2-binder-subelement.test.ts` 13 例通过；roundtrip gate
+  对 `日月同辉吊坠`、`曲面异形吊坠`、`混合吊坠`、`瓶子造型切割`、`扫描示例` 全部 PASS。
+  当前产品级 `cad.import_brep` 计数与改动前持平（部分证明通过的 Binder 仍被同核
+  gate 冻结或 DCE 隐藏），本次仅解除翻译器无条件回退，不触碰 import 基线。

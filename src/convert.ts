@@ -61,7 +61,7 @@ import { setParamContext } from './feature-translate.js';
 import { propLinkSubEntries } from './feature-translate.js';
 import { jsExpr } from './feature-translate.js';
 import type { Placement } from './placement.js';
-import { buildOrdinalSequenceWitnessFromHandles, type OrdinalSequenceWitnessResult, type SubshapeWitnessKernel } from './subshape-witness.js';
+import { buildOrdinalSequenceWitnessFromHandles, extractSubshapeSignatures, type OrdinalSequenceWitnessResult, type SubshapeWitnessKernel } from './subshape-witness.js';
 import { quatToMatrix } from './placement.js';
 import { effectivePlacement } from './attachment.js';
 import { buildFaiZip } from './build-fai-zip.js';
@@ -1191,6 +1191,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     // 至少一条边的纯边复合体，才证明 MakeFace 没把这些边面化（qq/41、
     // 扫描示例、启明星等语料实测），允许按边 compound 发射；其余仍回退。
     const binderEdgeOnlyNames = new Set<string>();
+    const binderWholeCloneProofNames = new Set<string>();
     const binderEdgeCandidates = doc.value.objects.filter((o) =>
       o.type === 'PartDesign::SubShapeBinder'
       && (o.properties.get('MakeFace')?.children[0]?.attributes['value'] !== 'false'),
@@ -1199,7 +1200,21 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       const kernel = (await initOcctWasm()) as unknown as {
         fromBREP(text: string): number;
         getSubShapes(shape: number, type: string): number[];
+        makeCompound(shapes: number[]): number;
+        getVolume?(shape: number): number;
         release(shape: number): void;
+      };
+      const wKernel = kernel as unknown as SubshapeWitnessKernel;
+      const objectsByName = new Map(doc.value.objects.map((o) => [o.name, o]));
+      const sigTokens = (sigs: ReturnType<typeof extractSubshapeSignatures>, type: 'edge' | 'face' | 'vertex'): string[] => {
+        if ('error' in sigs) return [];
+        return sigs[type]
+          .map((s) => [
+            s.type, s.geometry,
+            s.measure.toFixed(6),
+            ...s.points.map((p) => p.map((n) => n.toFixed(7)).join(',')),
+          ].join('|'))
+          .sort();
       };
       for (const o of binderEdgeCandidates) {
         const f = shapeBrpFile(o);
@@ -1214,6 +1229,57 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
           const edges = kernel.getSubShapes(h, 'edge').length;
           if (solids === 0 && shells === 0 && faces === 0 && edges > 0) {
             binderEdgeOnlyNames.add(o.name);
+          }
+          // P1-6 续（2026-12-30）：SubShapeBinder MakeFace=true 的整对象
+          // Support 也要静态证明。仅当所有 Support 都是整对象（无子元素）、
+          // 目标非草图、且同核签名（边/面/顶点多重集 + 体积）与
+          // compound(目标 .brp) 完全一致时，才证明 MakeFace 未改变整对象
+          // 形状，允许 cad.clone 成员 + compound。覆盖 日月（Projection_Object）、
+          // 曲面异形（4 个 Surface/Mirror 对象）、百花缭乱（Binder/Binder003）、
+          // 瓶子造型切割（Binder001）等；签名不符的混合 Binder001 仍回退。
+          const entries = propLinkSubEntries(o, 'Support') ?? [];
+          if (entries.length > 0 && entries.every((e) => (e.sub ?? '').trim() === '')) {
+            const targetHandles: number[] = [];
+            let comp: number | undefined;
+            try {
+              let ok = true;
+              for (const ent of entries) {
+                const t = objectsByName.get(ent.obj);
+                if (!t || t.type === 'Sketcher::SketchObject') { ok = false; break; }
+                const tf = shapeBrpFile(t);
+                const tbrp = tf ? memberText(unpacked.value, tf) : undefined;
+                if (!tbrp) { ok = false; break; }
+                targetHandles.push(kernel.fromBREP(tbrp));
+              }
+              if (ok && targetHandles.length > 0) {
+                comp = kernel.makeCompound(targetHandles);
+                const a = extractSubshapeSignatures(wKernel, h);
+                const b = extractSubshapeSignatures(wKernel, comp);
+                if (!('error' in a) && !('error' in b)) {
+                  let eq = true;
+                  for (const tp of ['edge', 'face', 'vertex'] as const) {
+                    const ta = sigTokens(a, tp);
+                    const tb = sigTokens(b, tp);
+                    if (ta.length !== tb.length || ta.some((x, i) => x !== tb[i])) { eq = false; break; }
+                  }
+                  if (eq && kernel.getVolume) {
+                    const va = kernel.getVolume(h);
+                    const vb = kernel.getVolume(comp);
+                    if (Math.abs(va - vb) > 1e-6 * Math.max(1, Math.abs(va))) eq = false;
+                  }
+                  if (eq) binderWholeCloneProofNames.add(o.name);
+                }
+              }
+            } catch {
+              // 任一目标/签名比较失败：不进入证明集合（保守回退 L3′）。
+            } finally {
+              if (comp !== undefined) {
+                try { kernel.release(comp); } catch { /* best-effort */ }
+              }
+              for (const t of targetHandles) {
+                try { kernel.release(t); } catch { /* best-effort */ }
+              }
+            }
           }
         } catch {
           // 读取失败保持保守：不进纯边证明集合，Binder 仍按原因回退 L3′。
@@ -1247,6 +1313,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       dressupFaceExpansions,
       gateWitnessTargets,
       binderEdgeOnlyNames,
+      binderWholeCloneProofNames,
       binderStaticDisabled,
     );
     const hasBinderObjects = doc.value.objects.some((o) =>
@@ -1273,6 +1340,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         dressupFaceExpansions,
         undefined,
         binderEdgeOnlyNames,
+        binderWholeCloneProofNames,
         true,
       );
       const candImports = countImportBrep(gen);

@@ -73,11 +73,12 @@ const tr = (
   resolve: Parameters<typeof translateObject>[20],
   shapeCarriers?: ReadonlySet<string>,
   binderEdgeOnly?: ReadonlySet<string>,
+  binderWholeProof?: ReadonlySet<string>,
 ) => translateObject(
   o, inputVar, docObjects,
   shapeCarriers, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
   undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-  () => false, undefined, resolve, undefined, binderEdgeOnly,
+  () => false, undefined, resolve, undefined, binderEdgeOnly, binderWholeProof,
 );
 
 const dep = (d: string): string | undefined => (d === 'Body' ? 'Body_out' : d);
@@ -258,6 +259,37 @@ describe('S2: PartDesign::SubShapeBinder translation', () => {
     if (v2.kind === 'translated') {
       expect(v2.reason).toBe('subshapebinder-multi-compound:2');
       expect(v2.calls.map((c) => c.op)).toEqual(['cad.edgeN', 'cad.edgeN', 'cad.compound']);
+    }
+  });
+
+  it('allows MakeFace=true whole-object only when conversion-time whole-clone proof exists', () => {
+    const sb = obj('PartDesign::SubShapeBinder', 'Binder', [
+      xlinkSubList('Proj', {}),
+      boolProp('MakeFace', true), shapeProp('Binder.Shape.brp'),
+    ]);
+    const v0 = tr(sb, dep, [sb], shapeExpressionResolver, new Set(['Binder']), undefined, new Set());
+    expect(v0.kind === 'translated' && v0.reason).toContain('subshapebinder-makeface-whole-unsupported');
+    const v1 = tr(sb, dep, [sb], shapeExpressionResolver, new Set(['Binder']), undefined, new Set(['Binder']));
+    expect(v1.kind).toBe('translated');
+    if (v1.kind === 'translated') {
+      expect(v1.calls[0]).toMatchObject({ out: 'Binder', op: 'cad.clone', inputs: ['Proj'] });
+      expect(v1.reason).toBe('subshapebinder-whole-object-clone');
+    }
+    const multi = obj('PartDesign::SubShapeBinder', 'Binder2', [
+      xlinkSubList('A', {}, []),
+      boolProp('MakeFace', true), shapeProp('Binder2.Shape.brp'),
+    ]);
+    // Rebuild as LinkSubList with two whole targets, since xlinkSubList only emits one link.
+    const entries = propWith('Support', 'LinkSubList', [
+      leaf('Link', { obj: 'A' }),
+      leaf('Link', { obj: 'B' }),
+    ], { count: '2' });
+    multi.properties.set(entries[0], entries[1]);
+    const v2 = tr(multi, dep, [multi], shapeExpressionResolver, new Set(['Binder2']), undefined, new Set(['Binder2']));
+    expect(v2.kind).toBe('translated');
+    if (v2.kind === 'translated') {
+      expect(v2.reason).toBe('subshapebinder-multi-compound:2');
+      expect(v2.calls.map((c) => c.op)).toEqual(['cad.clone', 'cad.clone', 'cad.compound']);
     }
   });
 
