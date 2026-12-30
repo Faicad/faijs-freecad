@@ -57,6 +57,7 @@ import { collectLeafParams, sketchConstraintCandidate } from './params.js';
 import type { SketchConstraintParam } from './params.js';
 import { fcstdObjectLabel } from './expressions.js';
 import { setParamContext } from './feature-translate.js';
+import { propLinkSubEntries } from './feature-translate.js';
 import { jsExpr } from './feature-translate.js';
 import type { Placement } from './placement.js';
 import { isIdentityPlacement } from './placement.js';
@@ -1036,6 +1037,23 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         if (!link) continue;
         const target = link.attributes['obj'] ?? link.attributes['value'];
         if (target) subshapeTargetNames.add(target);
+      }
+    } else if (obj.type === 'PartDesign::ShapeBinder' || obj.type === 'PartDesign::SubShapeBinder') {
+      // S2：Binder 的单一显式子元素（FaceN/EdgeN/VertexN）要经 StaticSubelement
+      // 序号见证；把它引用的目标对象纳入 S1b 全序列签名见证目标集。整对象
+      // clone 不需要序号见证；多子元素/路径不支持的组合在翻译期直接回退。
+      const entries = propLinkSubEntries(obj, 'Support');
+      if (entries?.length === 1) {
+        const e = entries[0]!;
+        const rawSub = (e.sub ?? '').trim();
+        if (rawSub.length > 0 && !rawSub.includes('/')) {
+          const leaf = rawSub.includes('.') ? rawSub.slice(rawSub.lastIndexOf('.') + 1) : rawSub;
+          if (/^(Face|Edge|Vertex)\d+$/.test(leaf)) {
+            const makeFace = obj.type === 'PartDesign::SubShapeBinder'
+              && (obj.properties.get('MakeFace')?.children[0]?.attributes['value'] !== 'false');
+            if (!(makeFace && leaf.startsWith('Edge'))) subshapeTargetNames.add(e.obj);
+          }
+        }
       }
     }
   }

@@ -812,10 +812,15 @@ const WHITELIST = new Set([
   'PartDesign::AdditiveLoft',
   'PartDesign::SubtractiveLoft',
   // P1-6 (2026-12-29): PartDesign::FeatureBase clones an upstream Body's
-  // Tip; PartDesign::ShapeBinder with a whole-object Support clones that
-  // referenced shape. Sub-element binders stay on their frozen shape asset
-  // (faijs has no static sub-edge/face extractor).
+  // Tip. (S2 2026-12-30 completes the previously missing binder translator
+  // below: whole-object clone + single explicit sub-element extraction.)
   'PartDesign::FeatureBase',
+  // S2（2026-12-30）：Binder 翻译——整对象引用克隆（ShapeBinder/SubShapeBinder
+  // 允许时）或单一显式子元素经 StaticSubelementVerdict 提取（cad.faceN/edgeN/
+  // vertexN）。任何无法静态证明的形态（空/多目标 Support、多子元素、非 Body
+  // Tip 路径、SubShapeBinder MakeFace 边成面等）一律显式回退冻结资产 L3′。
+  'PartDesign::ShapeBinder',
+  'PartDesign::SubShapeBinder',
   // P2（2026-12-29）：Surface::Filling → cad.fillSurface（边界直接导入态选边）。
   'Surface::Filling',
 ]);
@@ -1592,8 +1597,11 @@ function linkSubEntriesOf(el: FcstdProperty, container: 'LinkSub' | 'LinkSubList
   }
   const out: LinkSubEntry[] = [];
   for (const link of el.children) {
-    if (link.tagName !== 'Link' && link.tagName !== 'LinkSub') continue;
-    const linkTarget = link.attributes['value'] ?? link.attributes['obj'];
+    if (link.tagName !== 'Link' && link.tagName !== 'LinkSub'
+      && link.tagName !== 'XLink' && link.tagName !== 'XLinkSub') continue;
+    // S2：SubShapeBinder 的 App::PropertyXLinkSubList 用 `name` 指目标
+    // （<XLink name="Body" sub="Pad005.Edge9"/> 或带 <Sub value=...> 子节点）。
+    const linkTarget = link.attributes['value'] ?? link.attributes['obj'] ?? link.attributes['name'];
     if (!linkTarget || linkTarget.length === 0) continue;
     // `<Link obj="X" sub="Y" shadow="..."/>` or nested `<Sub>` children.
     const nested = link.children.filter((c) => c.tagName === 'Sub' || c.tagName === 'Link');
@@ -3871,6 +3879,119 @@ export function translateObject(
         ],
         reason: 'featurebase-clone-place',
       };
+    }
+    case 'PartDesign::ShapeBinder':
+    case 'PartDesign::SubShapeBinder': {
+      // S2（docs/plans/2026-12-29-static-subelement-edge-lineage-plan.md §4）：
+      // FreeCAD 的 ShapeBinder/SubShapeBinder 只是在 Body 外框内对 Support 的
+      // 引用（PartDesign 特征的 Placement 不参与形状）：
+      //   · 单目标整对象引用 ⇒ cad.clone(targetVar)（独立 TShape，参与 root/组
+      //     时不被 compound 按 TShape 去重吞掉）；
+      //   · 单目标单一显式 FaceN/EdgeN/VertexN ⇒ StaticSubelementVerdict 证明后
+      //     发射 cad.faceN/edgeN/vertexN(targetVar, N)（direct-import 或 S1b
+      //     全序列签名序号见证，绝不在无见证时猜序号）；
+      //   · 其余一切形态（空/多目标 Support、多子元素、Body 非 Tip 路径、
+      //     SubShapeBinder MakeFace 边成面/整对象、非默认 BindMode/Fuse）显式
+      //     回退冻结 Shape 资产 L3′，reason 写具体原因。
+      const isSubBinder = obj.type === 'PartDesign::SubShapeBinder';
+      const fallback = (why: string): TranslateVerdict =>
+        frozenShapeFallback(obj, shapeCarriers, why);
+      const binding = propLinkSubEntries(obj, 'Support');
+      if (!binding || binding.length === 0) {
+        return fallback('binder-empty-support');
+      }
+      if (binding.length > 1) {
+        return fallback(`binder-multi-support-unsupported:${binding.length}`);
+      }
+      const entry = binding[0]!;
+      const rawSub = (entry.sub ?? '').trim();
+      if (rawSub.includes('/')) {
+        return fallback(`binder-multi-subselection-unsupported:${rawSub.slice(0, 40)}`);
+      }
+      if (isSubBinder) {
+        const makeFace = !obj.properties.has('MakeFace') || propBool(obj, 'MakeFace');
+        const bindMode = propNum(obj, 'BindMode');
+        if (bindMode !== undefined && bindMode !== 0) {
+          return fallback(`subshapebinder-bindmode-unsupported:${bindMode}`);
+        }
+        if (propBool(obj, 'Fuse')) {
+          return fallback('subshapebinder-fuse-unsupported');
+        }
+        // 空/整对象 Support 在 MakeFace=true 下的成面语义（尤其 Sketch/开放
+        // 线框）没有静态判据：保持 L3′。
+        if (rawSub === '' && makeFace) {
+          return fallback('subshapebinder-makeface-whole-unsupported');
+        }
+      }
+      const dot = rawSub.indexOf('.');
+      const targetObjName = entry.obj;
+      let leaf = rawSub;
+      if (dot >= 0) {
+        const owner = rawSub.slice(0, dot);
+        const rest = rawSub.slice(dot + 1);
+        if (rest.includes('.')) return fallback(`binder-subpath-unparsed:${rawSub.slice(0, 40)}`);
+        const ownerObj = docObjects?.find((o) => o.name === entry.obj);
+        if (!ownerObj || ownerObj.type !== 'PartDesign::Body') {
+          return fallback(`binder-subpath-unsupported:${entry.obj}.${rawSub.slice(0, 40)}`);
+        }
+        const tip = ownerObj.properties.get('Tip')?.children[0]?.attributes['value'];
+        if (!tip || owner !== tip) {
+          return fallback(`binder-subpath-not-body-tip:${entry.obj}.${rawSub.slice(0, 40)}`);
+        }
+        leaf = rest;
+      }
+      const targetVar = inputVar(targetObjName);
+      if (!targetVar) {
+        return fallback(`binder-target-untranslated:${targetObjName}`);
+      }
+      const targetObj = docObjects?.find((o) => o.name === targetObjName);
+      if (leaf === '') {
+        // 整对象引用。草图变量的几何口径（face/profile）与 Sketch.Shape（wire）
+        // 未必一致，不做无证据 clone。
+        if (targetObj?.type === 'Sketcher::SketchObject') {
+          return fallback(`binder-sketch-whole-unsupported:${targetObjName}`);
+        }
+        return {
+          kind: 'translated',
+          calls: [{ out, op: 'cad.clone', source: obj.name, inputs: [targetVar], params: {} }],
+          reason: isSubBinder ? 'subshapebinder-whole-object-clone' : 'shapebinder-whole-object-clone',
+        };
+      }
+      const m = /^(Face|Edge|Vertex)(\d+)$/.exec(leaf);
+      if (!m) {
+        return fallback(`binder-sub-unparsed:${leaf.slice(0, 40)}`);
+      }
+      const elementType = m[1] === 'Face' ? 'face' as const : m[1] === 'Edge' ? 'edge' as const : 'vertex' as const;
+      const ordinal = Number(m[2]);
+      if (!Number.isInteger(ordinal) || ordinal < 1) {
+        return fallback(`binder-sub-invalid-ordinal:${leaf}`);
+      }
+      if (isSubBinder) {
+        const makeFace = !obj.properties.has('MakeFace') || propBool(obj, 'MakeFace');
+        if (makeFace && elementType === 'edge') {
+          // MakeFace=true 会把闭合边变成面（或对开放链保持 wire），需要运行期
+          // 几何判据；静态不可判定 ⇒ 回退 L3′。
+          return fallback('subshapebinder-makeface-edge-unsupported');
+        }
+      }
+      if (resolveSubelement) {
+        const verdict = resolveSubelement({
+          targetVar, targetName: targetObjName, elementType, ordinal, directImport: false,
+        });
+        if (verdict.kind === 'shape-expression') {
+          const op = elementType === 'face' ? 'cad.faceN' : elementType === 'vertex' ? 'cad.vertexN' : 'cad.edgeN';
+          return {
+            kind: 'translated',
+            calls: [{
+              out, op, source: obj.name, inputs: [targetVar],
+              literals: [ordinal], params: {},
+            }],
+            reason: `${isSubBinder ? 'subshapebinder' : 'shapebinder'}-subshape-${verdict.evidence}`,
+          };
+        }
+        return fallback(`binder-subshape-unproven:${verdict.reason}`);
+      }
+      return fallback(`binder-subshape-unproven:target-ordinal-unproven:${targetObjName}`);
     }
     case 'Part::Compound': {
       // M13.1 probe (ArchDetail.FCStd): members live in a `Links`

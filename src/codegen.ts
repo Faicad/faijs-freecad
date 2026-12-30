@@ -221,7 +221,10 @@ function depsOf(obj: FcstdDocument['objects'][number]): string[] {
   // LINK_INPUT_PROPS for the GOTCHA that motivated sharing it.
   for (const p of LINK_INPUT_PROPS) {
     const el = obj.properties.get(p)?.children[0];
-    const v = el?.attributes['value'];
+    // S2：Support 等 LinkSubList 的元素用 `obj`，XLink 用 `name`；旧代码只认
+    // `value`，Binder 因此没有对 Support 目标的依赖边（Kahn 可把 binder 排在
+    // 目标之前，inputVar 返回 undefined）。
+    const v = el?.attributes['value'] ?? el?.attributes['obj'] ?? el?.attributes['name'];
     if (v) out.push(v);
   }
   // GOTCHA (ArchDetail corpus, 2026-09-21): App::PropertyLinkList properties.
@@ -240,8 +243,31 @@ function depsOf(obj: FcstdDocument['objects'][number]): string[] {
     const el = obj.properties.get(p)?.children[0];
     if (!el) continue;
     for (const link of el.children) {
-      const v = link.attributes['value'];
+      const v = link.attributes['value'] ?? link.attributes['obj'] ?? link.attributes['name'];
       if (v) out.push(v);
+    }
+  }
+  // S2：Support 写成 Body 路径（XLink name=Body sub=Pad005.Edge9）时，binder 的
+  // 发射要读 Body 链头（chainVar），它由 Body 的 Tip 特征处理时登记；额外依赖
+  // 路径首段对象（模型要求它是 Body.Tip），保证 Kahn 先翻译 Tip。
+  if (obj.type === 'PartDesign::ShapeBinder' || obj.type === 'PartDesign::SubShapeBinder') {
+    const sup = obj.properties.get('Support')?.children[0];
+    for (const link of sup?.children ?? []) {
+      const target = link.attributes['value'] ?? link.attributes['obj'] ?? link.attributes['name'];
+      if (target) out.push(target);
+      const sub = link.attributes['sub'] ?? '';
+      if (!sub) {
+        for (const c of link.children) {
+          const inner = (c.attributes['value'] ?? c.attributes['sub'] ?? '');
+          const owner = inner.replace(/\.*$/, '').split('.')[0];
+          if (inner.includes('.') && owner) out.push(owner);
+        }
+        continue;
+      }
+      if (sub.includes('.')) {
+        const owner = sub.split('.')[0];
+        if (owner) out.push(owner);
+      }
     }
   }
   return out;
@@ -1521,6 +1547,7 @@ export function generateModel(
       // 薄板被并成两块 0.02 厚）。故按类型排除，不参与链累积。
       const referenceMember =
         obj.type === 'PartDesign::ShapeBinder' ||
+        obj.type === 'PartDesign::SubShapeBinder' ||
         obj.type === 'Part::SubShapeBinder';
       const solidlessReference =
         referenceMember ||
