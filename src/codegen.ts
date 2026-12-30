@@ -2972,16 +2972,19 @@ export function generateModel(
           }
           // LT=false 必须先剥掉目标自身的 Placement（真值链接形状 = 目标局部
           // 形状再施加 Link.Placement）；见上方 LinkTransform 语义注释。
-          let base = tv;
+          // 两个 place 合成为一次变换：同一刚体变换连续施加两次会让 BSpline
+          // 控制域包围盒（optimalBoundingBox）与单次施加产生可观测差异
+          // （library2/017 Group003 bbox-x 相对差 2.6e-3，几何体积/面积/顶点
+          // 完全一致）。合成后的变换在数学上等价于 ownPl ∘ inv(P_target)。
+          let v: string;
           if (linkTransformFalse) {
             const tObj = byName.get(targetName);
             const inv = tObj ? invertPlacement(placementOf(tObj)) : IDENTITY_PLACEMENT;
-            base = placeOnce(tv, inv, 'unplaced');
+            const ownPl = placementOfProp(obj.properties.get('Placement'));
+            v = placeOnce(tv, composePlacement(ownPl, inv), 'link');
+          } else {
+            v = placeOnce(tv, linkPl, 'link');
           }
-          const ownPl = linkTransformFalse
-            ? placementOfProp(obj.properties.get('Placement'))
-            : linkPl;
-          let v = placeOnce(base, ownPl, 'link');
           // Link 净变换恒等（LT=false + 目标无 Placement + Link.Placement
           // 恒等）：Link.Shape 与目标局部形状逐位相同。但 Link 仍是独立
           // 文档对象，容器 compound 按 TShape 去重会把「与 Parts 成员共享

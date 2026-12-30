@@ -185,6 +185,67 @@ describe('M5 codegen', () => {
     expect(r.code).toContain('position: [-4.2,4.2,3.3]');
   });
 
+  // library2/017 Group003：App::Link(LinkTransform=false) 的真值形状是
+  // Link.Placement ∘ target.Placement⁻¹ ∘ targetGlobal。旧实现发射两个连续
+  // cad.place（__unplaced 再 __link）；同一刚体变换分两次施加会让 BSpline 面的
+  // optimalBoundingBox 控制域与单次施加产生差异（体积/面积/顶点全等，bbox.x
+  // 相对差 2.6e-3）。转换期合成为一次 cad.place，既保持几何语义又让 FreeCAD
+  // optimalBoundingBox 与真值逐位一致。
+  it('LT=false App::Link composes inverse target placement and link placement into one cad.place', () => {
+    const mkPlacementProp = (p: [number, number, number]) => ({
+      name: 'Placement', type: 'App::PropertyPlacement', tagName: 'Property',
+      children: [{
+        name: 'PropertyPlacement', type: '', tagName: 'PropertyPlacement',
+        children: [], valueXml: '', valueText: '',
+        attributes: { Px: String(p[0]), Py: String(p[1]), Pz: String(p[2]), Q0: '0', Q1: '0', Q2: '0', Q3: '1' },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    } as never);
+    const body = simpleObj('PartDesign::Body', 'Body', {});
+    body.properties.set('Group', {
+      name: 'Group', type: 'App::PropertyLinkList', tagName: 'Property',
+      children: [{
+        name: 'LinkList', type: '', tagName: 'LinkList',
+        children: [{ name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: 'Pad' } }],
+        valueXml: '', valueText: '', attributes: { count: '1' },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    } as never);
+    body.properties.set('Placement', mkPlacementProp([10, 0, 0]));
+    const link = simpleObj('App::Link', 'Link', {
+      LinkedObject: { value: 'Body' },
+      LinkTransform: { value: 'false' },
+    });
+    link.properties.set('Placement', mkPlacementProp([0, 0, 5]));
+    const group = simpleObj('App::DocumentObjectGroup', 'GroupRoot', {});
+    group.properties.set('Group', {
+      name: 'Group', type: 'App::PropertyLinkList', tagName: 'Property',
+      children: [{
+        name: 'LinkList', type: '', tagName: 'LinkList',
+        children: [{ name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: 'Link' } }],
+        valueXml: '', valueText: '', attributes: { count: '1' },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    } as never);
+    const doc: FcstdDocument = {
+      objects: [
+        body,
+        simpleObj('Sketcher::SketchObject', 'Sketch', {}),
+        simpleObj('PartDesign::Pad', 'Pad', { Profile: { value: 'Sketch' }, Length: { value: '10' } }),
+        link,
+        group,
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([['Sketch', { level: 'L0' as const, loopCount: 1 }]]);
+    const contours = new Map([['Sketch', square()]]);
+    const r = generateModel(doc, verdicts, contours, 'test');
+    expect(r.code).not.toContain('__unplaced');
+    expect(r.code.match(/cad\.place\(/g)).toHaveLength(1);
+    expect(r.code).toMatch(/cad\.place\(assembly,\s*\{\s*rotation:\s*\[0,0,0,1\],\s*position:\s*\[-10,0,5\]/);
+  });
+
   // P0-1: faijs removed `centered` (and `align`) from primitive params — its
   // `rejectAlignParams` admits only `at`, so emitting the key throws
   // E_ARGS_REMOVED at run time. FCStd's box corner / cylinder base-center
