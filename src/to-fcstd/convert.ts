@@ -86,17 +86,21 @@ function collectAssemblySolveJobs(frontend: ReturnType<typeof analyzeFaijs>): { 
   return jobs;
 }
 
-/** FreeCAD Part::PropertyFilletEdges 二进制成员编码：count(u32) + N × (edge:i32, 0:u32, r1:f64, r2:f64)。 */
+/**
+ * FreeCAD Part::PropertyFilletEdges binary member encoding:
+ * count(u32) + N x (edge:i32, r1:f64, r2:f64), packed (20 bytes per entry).
+ * FreeCAD writes/reads the packed 20-byte layout (real fixtures: 4 + 20*count);
+ * this is the exact inverse of convert.ts `parseFilletEdges`.
+ */
 function encodeFilletEdges(entries: { edge: number; r1: number; r2: number }[]): Uint8Array {
-  const buf = new ArrayBuffer(4 + entries.length * 24);
+  const buf = new ArrayBuffer(4 + entries.length * 20);
   const dv = new DataView(buf);
   dv.setUint32(0, entries.length, true);
   entries.forEach((e, i) => {
-    const o = 4 + i * 24;
+    const o = 4 + i * 20;
     dv.setInt32(o, e.edge, true);
-    dv.setUint32(o + 4, 0, true);
-    dv.setFloat64(o + 8, e.r1, true);
-    dv.setFloat64(o + 16, e.r2, true);
+    dv.setFloat64(o + 4, e.r1, true);
+    dv.setFloat64(o + 12, e.r2, true);
   });
   return new Uint8Array(buf);
 }

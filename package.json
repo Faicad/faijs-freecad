@@ -71,6 +71,9 @@
     "build": "tsc -p tsconfig.build.json && node scripts/fix-import-extensions.mjs dist",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/check-file-encoding.mjs && vitest run",
+    "test:unit": "node scripts/check-file-encoding.mjs && vitest run --config vitest.unit.config.ts",
+    "test:integration": "node scripts/check-file-encoding.mjs && vitest run --config vitest.integration.config.ts",
+    "test:perf": "node scripts/check-file-encoding.mjs && vitest run --config vitest.perf.config.ts",
     "lint": "eslint src",
     "census:faijs": "node node_modules/tsx/dist/cli.mjs scripts/faijs-script-census.mjs",
     "audit:import-brep": "node scripts/import-brep-audit.mjs"

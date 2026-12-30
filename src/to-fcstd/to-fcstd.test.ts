@@ -667,7 +667,7 @@ const f = cad.fillet(b, { edges: '|Z', radius: 2 })
     expect(props.get('EdgeLinks')?.valueXml).toContain('count="4"');
     expect(props.get('Edges')?.valueXml).toContain('<FilletEdges file="Edges"/>');
     expect(res.entries['Edges']).toBeInstanceOf(Uint8Array);
-    expect(res.entries['Edges']!.length).toBe(4 + 4 * 24);
+    expect(res.entries['Edges']!.length).toBe(4 + 4 * 20);
     const v = await verifyWithFreeCad(res.bytes, res.expected);
     requireRan(v);
     expect(v.problems).toEqual([]);

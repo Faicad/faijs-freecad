@@ -3,8 +3,19 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { convertFcstdFile } from './convert.js';
 import { corpusRoot } from './corpus-root.js';
+
+async function runSubprocess(args: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  const child = spawn(process.execPath, ['--import', 'tsx', ...args], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', (d) => { stdout += String(d); });
+  child.stderr.on('data', (d) => { stderr += String(d); });
+  const code = await new Promise<number | null>((resolve) => child.on('exit', (c) => resolve(c)));
+  return { code, stdout, stderr };
+}
 
 /**
  * P2-3 single-file acceptance (2026-09-24): prove the sweep/loft/helix
@@ -57,7 +68,22 @@ describe.skipIf(!existsSync(CORPUS))('P2-3 single-file acceptance (real FreeCAD 
     const file = join(CORPUS, c.rel);
     const available = existsSync(file);
     it.skipIf(!available)(`${c.name}: converts with target types recognized (no type-not-whitelisted gap)`, async () => {
-      const summary = await convertFcstdFile(file);
+      // Heavy conversion must also run in a child process: on slow machines a
+      // single convertFcstdFile blocks the worker event loop past birpc's 60s
+      // RPC timeout (same failure mode as the e2e test below).
+      const runner = fileURLToPath(new URL('../scripts/p2-3-convert-runner.ts', import.meta.url));
+      const { code, stdout, stderr } = await runSubprocess([runner, file]);
+      expect(code, `p2-3 convert runner failed:\n${stderr.trimEnd()}`).toBe(0);
+      const summaryLine = stdout
+        .split(/\r?\n/)
+        .reverse()
+        .find((line) => line.startsWith('P2_3_SUMMARY '));
+      expect(summaryLine, `missing P2_3_SUMMARY in runner output:\n${stdout}`).toBeDefined();
+      const summary = JSON.parse(summaryLine!.slice('P2_3_SUMMARY '.length)) as {
+        ok: boolean;
+        counts: { translated: number; pythonBaked: number; preservedOnly: number };
+        gaps: { name: string; type: string; reason: string }[];
+      };
       // The core assertion for P2-3: none of the sweep/loft/helix objects fell
       // through to a translation gap BECAUSE THEY WERE UNRECOGNIZED. If my
       // dispatch property names were wrong for real documents, these would
@@ -92,14 +118,7 @@ describe.skipIf(!existsSync(CORPUS))('P2-3 single-file acceptance (real FreeCAD 
         // 抛 `[vitest-worker]: Timeout calling "onTaskUpdate"` 未处理错误。详见
         // scripts/p2-3-e2e-runner.ts。
         const runner = fileURLToPath(new URL('../scripts/p2-3-e2e-runner.ts', import.meta.url));
-        const child = spawn(process.execPath, ['--import', 'tsx', runner, file], {
-          stdio: ['ignore', 'pipe', 'pipe'],
-        });
-        let stdout = '';
-        let stderr = '';
-        child.stdout.on('data', (d) => { stdout += String(d); });
-        child.stderr.on('data', (d) => { stderr += String(d); });
-        const code = await new Promise<number | null>((resolve) => child.on('exit', (c) => resolve(c)));
+        const { code, stdout, stderr } = await runSubprocess([runner, file]);
         if (stdout.trim()) console.log(stdout.trimEnd());
         expect(code, `p2-3 e2e runner failed:\n${stderr.trimEnd()}`).toBe(0);
       },

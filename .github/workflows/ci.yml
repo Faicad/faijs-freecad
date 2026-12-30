@@ -7,7 +7,10 @@ on:
     branches: [main]
 
 # Job 1（build-and-test）与 scripts/ci.ps1（本地 Windows CI）保持步骤对齐：
-#   lint -> typecheck -> build -> test (+stderr zero tolerance)。
+#   encoding 检查 -> lint -> typecheck -> build
+#   -> unit tests -> integration tests -> performance tests (+stderr zero tolerance)
+#   -> release boundary/no-FreeCAD smoke -> pack。
+# 测试三类分组规则见 vitest.groups.ts。
 # Job 2（parity）是 CI 专属的对拍门禁（fcstd → faijs → fcstd）：跑**通过清单**
 # scripts/roundtrip-pass.txt 里的全部样本（match 集），分片并行（矩阵 shard），
 # 每片一份报告，最后由 parity-summary 汇总成一份总失败清单。每修好一个样本就往
@@ -93,23 +96,47 @@ jobs:
           }
           EOF
 
-      # Run the suite under the same hard external watchdog as ci.ps1, with
-      # stderr zero tolerance (a failing native call leaks "stderr |" lines).
-      # Budget 1800s: the suite has grown to ~620s wall on these runners
+      # Run the three test categories under the same hard external watchdog as
+      # ci.ps1, each with stderr zero tolerance (a failing native call leaks
+      # "stderr |" lines). Partition rules live in vitest.groups.ts.
+      # Budget 1800s: the full suite has grown to ~620s wall on these runners
       # (74 files / 838 tests; single heavy files such as draft-analytic-e2e and
       # p2-3-single-file take >150s), so 600s killed a run that had already
       # completed all tests (618.18s). Still a hang guard, with real headroom.
-      - name: Test (hard watchdog + stderr zero tolerance)
+      - name: Unit tests (hard watchdog + stderr zero tolerance)
         run: |
           set -o pipefail
-          node scripts/run-tests-with-watchdog.mjs --budget-ms "${FAIJS_TEST_BUDGET_MS:-1800000}" -- npm run test 2>&1 | tee vitest-ci.log
+          node scripts/run-tests-with-watchdog.mjs --budget-ms "${FAIJS_UNIT_BUDGET_MS:-1800000}" -- npm run test:unit 2>&1 | tee vitest-unit.log
           rc=$?
-          # Zero stderr tolerance: any test writing "stderr |" lines fails CI.
-          if grep -E '^stderr \|' vitest-ci.log; then
-            echo "::error::Tests produced stderr output — all test stderr must be resolved."
+          if grep -E '^stderr \|' vitest-unit.log; then
+            echo "::error::Unit tests produced stderr output — all test stderr must be resolved."
             rc=1
           fi
-          rm -f vitest-ci.log
+          rm -f vitest-unit.log
+          exit $rc
+
+      - name: Integration tests (hard watchdog + stderr zero tolerance)
+        run: |
+          set -o pipefail
+          node scripts/run-tests-with-watchdog.mjs --budget-ms "${FAIJS_INTEGRATION_BUDGET_MS:-1800000}" -- npm run test:integration 2>&1 | tee vitest-integration.log
+          rc=$?
+          if grep -E '^stderr \|' vitest-integration.log; then
+            echo "::error::Integration tests produced stderr output — all test stderr must be resolved."
+            rc=1
+          fi
+          rm -f vitest-integration.log
+          exit $rc
+
+      - name: Performance tests (hard watchdog + stderr zero tolerance)
+        run: |
+          set -o pipefail
+          node scripts/run-tests-with-watchdog.mjs --budget-ms "${FAIJS_PERF_BUDGET_MS:-600000}" -- npm run test:perf 2>&1 | tee vitest-perf.log
+          rc=$?
+          if grep -E '^stderr \|' vitest-perf.log; then
+            echo "::error::Performance tests produced stderr output — all test stderr must be resolved."
+            rc=1
+          fi
+          rm -f vitest-perf.log
           exit $rc
 
       # fcstd → faijs → fcstd 全库对拍门禁见下方 parity / parity-summary job。

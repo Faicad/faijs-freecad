@@ -76,7 +76,7 @@ export function verifyFcstdEntries(entries: Record<string, Uint8Array>): string[
     if (!b || b.length < 4) problems.push(`missing or empty FilletEdges member: ${f}`);
     else {
       const count = new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0, true);
-      if (b.length !== 4 + count * 24) problems.push(`malformed FilletEdges member ${f}: count=${count}, bytes=${b.length}`);
+      if (b.length !== 4 + count * 20) problems.push(`malformed FilletEdges member ${f}: count=${count}, bytes=${b.length}`);
     }
   }
   for (const [k, v] of Object.entries(entries)) {
