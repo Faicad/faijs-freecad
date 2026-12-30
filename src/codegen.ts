@@ -35,7 +35,7 @@ import type { SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
 import { shapeBrpFile } from './external-geo.js';
 import type { ModelKind } from './product-viability.js';
 import { resolveDocumentRoots } from './doc-roots.js';
-import type { PlacedImportWitnessResult, OrdinalSequenceWitnessResult } from './subshape-witness.js';
+import type { OrdinalSequenceWitnessResult } from './subshape-witness.js';
 import { resolveStaticSubelement, type StaticSubelementRequest, type StaticSubelementVerdict } from './static-subelement-resolver.js';
 import type { DressupFaceExpansion } from './dressup-face-expand.js';
 
@@ -441,12 +441,8 @@ export function generateModel(
   /** P1-8（2026-12-29）：转换期静态验证的减性刀体计划（Pocket / Hole），
    *  keyed 对象名；透传给 translateObject，无键/缺省保持原 L3′ 回退。 */
   subtractiveToolRebuilds?: ReadonlyMap<string, SubtractiveToolPlan>,
-  /** S1：转换期 placed-import 子形状签名见证（keyed 对象名）。只有见证 ok 且
-   *  调用形态确为 `cad.place(cad.import_brep(...), P)` 时，placed 变量才被当作
-   *  序号可直接证明的目标。 */
-  placedImportWitnesses?: ReadonlyMap<string, PlacedImportWitnessResult>,
   /** S1b：参数化 L1/L2 目标的全序列子形状签名见证（keyed 对象名）。只有目标
-   *  由参数化链发射（非 direct/placed import）且见证 ok 时，才允许
+   *  由参数化链发射（非 direct import）且见证 ok 时，才允许
    *  `cad.edgeN/faceN/vertexN(targetVar, N)` 使用源对象序号。 */
   parametricOrdinalWitnesses?: ReadonlyMap<string, OrdinalSequenceWitnessResult>,
   /** S3 C3：PartDesign dressup FaceN 选择 → 基座边界边序号展开（keyed 对象名）。 */
@@ -1147,49 +1143,21 @@ export function generateModel(
     // 静态判据。results 已含 Kahn 顺序下先翻译的对象；若 M8.3/H13 对该对象发过
     // `cad.place`，variables 映射已改到 `__place` 变量上，baseVar 不在 results
     // 的导入变量里 ⇒ 判据为 false（保守回退，未验证的 place 后不选边）。
-    const findResultByVar = (v: string) => {
-      for (let r = results.length - 1; r >= 0; r--) {
-        const res = results[r]!;
-        if (res.variable === v) return res;
-      }
-      return undefined;
-    };
     const isDirectImportVar = (v: string): boolean => {
       if (frozenCallOverrides?.has(v)) return true;
-      const res = findResultByVar(v);
-      return res !== undefined && res.disposition === 'translated' && res.calls?.length === 1 && res.calls[0]!.op === 'cad.import_brep';
-    };
-    // S1：placed import 必须同时满足
-    //   (1) 结果调用形态是 [cad.import_brep, cad.place(importOut)]；
-    //   (2) 转换期 OCCT 同核签名见证 ok（逐序号 source+P == placed）；
-    //   (3) cad.place 的参数与 Document Placement 逐位一致。
-    // 否则不当作可直接证明序号的变量，resolveStaticSubelement 回退 target-ordinal-unproven。
-    const placedImportProofFor = (v: string): PlacedImportWitnessResult | undefined => {
-      const placeCall = calls.find((c) => c.out === v && c.op === 'cad.place');
-      if (!placeCall || !placeCall.inputs || placeCall.inputs.length !== 1) return undefined;
-      const importOut = placeCall.inputs[0]!;
-      const importCall = calls.find((c) => c.out === importOut && c.op === 'cad.import_brep');
-      if (!importCall) return undefined;
-      const targetName = placeCall.source ?? importCall.source;
-      const witness = placedImportWitnesses?.get(targetName);
-      if (!witness?.ok) return undefined;
-      const pl = placements?.get(targetName);
-      const p = placeCall.params as { rotation?: unknown; position?: unknown } | undefined;
-      if (!pl || !p || !Array.isArray(p.rotation) || !Array.isArray(p.position)) return undefined;
-      const close = (a: unknown[], b: readonly number[]) =>
-        a.length === b.length && a.every((x, i) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x - b[i]!) < 1e-12);
-      if (!close(p.rotation, pl.q) || !close(p.position, pl.p)) return undefined;
-      return witness;
+      for (let r = results.length - 1; r >= 0; r--) {
+        const res = results[r]!;
+        if (res.variable !== v) continue;
+        return res.disposition === 'translated' && res.calls?.length === 1 && res.calls[0]!.op === 'cad.import_brep';
+      }
+      return false;
     };
     const resolveSubelement = (req: StaticSubelementRequest): StaticSubelementVerdict => {
       const direct = req.directImport || isDirectImportVar(req.targetVar);
-      const placed = req.placedImportWitness ?? (direct ? undefined : placedImportProofFor(req.targetVar));
-      // S1b: 参数化目标的序号见证只在 direct/placed 路径都不适用时消费；目标
-      // 名 keyed（gate 以对象名登记，与 req.targetName 同源）。
-      const parametric = direct || placed ? undefined : parametricOrdinalWitnesses?.get(req.targetName);
-      return resolveStaticSubelement({
-        ...req, directImport: direct, placedImportWitness: placed, parametricOrdinalWitness: parametric,
-      });
+      // S1b: 参数化目标的序号见证只在 direct 路径不适用时消费；目标名 keyed
+      // （gate 以对象名登记，与 req.targetName 同源）。
+      const parametric = direct ? undefined : parametricOrdinalWitnesses?.get(req.targetName);
+      return resolveStaticSubelement({ ...req, directImport: direct, parametricOrdinalWitness: parametric });
     };
     const verdict = translateObject(obj, (dep) => {
       // GOTCHA (test_geomop corpus, 2026-09-20): a dependency on a Body

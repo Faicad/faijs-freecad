@@ -75,4 +75,4 @@
 
 - 参数化内部基座（不是门根、拿不到 S1b 序号见证）的 FaceN 选择：
   - 已实现转换期 gate witness probe（强制保留内部链 + 累积链头 identity alias + 同核全序列签名比对；仅转换期，失败保持 `face-expand-ordinal-unproven`）。`library/053` `L3 4→3 / import 2→1` 且 roundtrip PASS / v2 MATCH；`library2/088` 签名不一致保持显式回退。详见 `docs/analysis/2026-12-30-p2-gate-acceptance-matrix.md` §4。
-- 全量 503/992 基线复跑与全量 P2 放行评审：矩阵已完成，placed-import 子元素类缺真实产品证据，P2 放行门槛保持未全满足（详见同一文档 §3/§5）。
+- 全量 503/992 基线复跑与全量 P2 放行评审：矩阵已完成，placed-import 子元素类无真实产品样本，该投机路径实现已删除，P2 放行门槛保持未全满足（详见同一文档 §3/§5）。

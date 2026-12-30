@@ -3039,7 +3039,7 @@ describe('P0-4: revival does not double-apply a baked sketch plane frame', () =>
       doc, verdicts, contours, 't',
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       new Set(['Pad001']),
     );
     expect(r.witnessAliases).toEqual([{

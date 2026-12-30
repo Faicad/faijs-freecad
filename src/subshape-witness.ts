@@ -1,15 +1,14 @@
 /**
- * S1 — conversion-time subshape signature witnesses.
+ * S1b — conversion-time ordinal subshape signature witnesses.
  *
- * A `cad.place(import_brep(source), P)` variable is only equivalent to a direct
- * import when the OCCT kernel keeps the source subshape ordinal sequence while
- * applying the same rigid placement that FreeCAD stored. This module computes
- * signatures from the source `.brp`, applies the placement matrix to the
- * signatures' sample points, and compares them ordinal-by-ordinal against the
- * kernel-transformed shape. Any mismatch, missing signature, or kernel error
- * fails closed (`ok: false`) so callers fall back to L3′ / frozen imports.
+ * A parametric L1/L2 target (`Pad`, `Fuse`, …) may be referenced with
+ * `cad.edgeN/faceN/vertexN(targetVar, N)` only when the emitted candidate's
+ * subshape enumeration is statically proven identical to the source object's
+ * saved `.brp` enumeration. This module extracts deterministic signatures for
+ * every subshape and compares the full ordinal sequence. Any mismatch, missing
+ * signature, or kernel error fails closed (`ok: false`) so callers fall back to
+ * a frozen import.
  */
-import { applyPlacement, quatToMatrix, type Placement } from './placement.js';
 
 export type SubshapeType = 'edge' | 'face' | 'vertex';
 
@@ -33,8 +32,6 @@ export interface SubshapeWitnessKernel {
   surfaceCenterOfMass?(face: unknown): WitnessVec3;
   /** Raw occt-wasm L1 kernel naming (`getSurfaceCenterOfMass`). */
   getSurfaceCenterOfMass?(face: unknown): WitnessVec3;
-  transform(shape: unknown, matrix: number[]): unknown;
-  release(shape: unknown): void;
 }
 
 export interface SubshapeSignature {
@@ -44,19 +41,19 @@ export interface SubshapeSignature {
   points: [number, number, number][];
 }
 
-export interface PlacedImportWitness {
+export interface OrdinalSequenceWitness {
   ok: true;
   counts: Record<SubshapeType, number>;
   /** Ordinal (1-based) → signature token, kept for audit/debug. */
   tokens: Record<SubshapeType, string[]>;
 }
 
-export interface PlacedImportWitnessFailure {
+export interface OrdinalSequenceWitnessFailure {
   ok: false;
   reason: string;
 }
 
-export type PlacedImportWitnessResult = PlacedImportWitness | PlacedImportWitnessFailure;
+export type OrdinalSequenceWitnessResult = OrdinalSequenceWitness | OrdinalSequenceWitnessFailure;
 
 function vecToTuple(v: WitnessVec3): [number, number, number] {
   return [v.x, v.y, v.z];
@@ -126,22 +123,6 @@ export function extractSubshapeSignatures(
   }
 }
 
-/** Apply a placement to the sample points of signatures (rigid transform). */
-export function transformSignatures(
-  sigs: Record<SubshapeType, SubshapeSignature[]>,
-  placement: Placement,
-): Record<SubshapeType, SubshapeSignature[]> {
-  const move = (s: SubshapeSignature): SubshapeSignature => ({
-    ...s,
-    points: s.points.map((p) => applyPlacement(placement, p)),
-  });
-  return {
-    edge: sigs.edge.map(move),
-    face: sigs.face.map(move),
-    vertex: sigs.vertex.map(move),
-  };
-}
-
 function tokenizeSignature(sig: SubshapeSignature): string {
   // 3 decimal places of absolute measure plus 7 decimals of point coordinates
   // is stable across identical rigid transforms while still distinguishing
@@ -196,20 +177,6 @@ export function compareSubshapeSignatures(
   return { ok: true };
 }
 
-/** 3×4 row-major matrix matching `kernel.transform` and `cad.place` (T ∘ R). */
-export function placementMatrix3x4(placement: Placement): number[] {
-  const m = quatToMatrix(placement.q);
-  return [
-    m[0]!, m[1]!, m[2]!, placement.p[0],
-    m[3]!, m[4]!, m[5]!, placement.p[1],
-    m[6]!, m[7]!, m[8]!, placement.p[2],
-  ];
-}
-
-/** S1b: parametric L1/L2 target ordinal witness — same shape as the placed witness. */
-export type OrdinalSequenceWitness = PlacedImportWitness;
-export type OrdinalSequenceWitnessResult = PlacedImportWitnessResult;
-
 /** Fail-closed cap: too many subshapes means the witness would be unbounded work. */
 export const MAX_ORDINAL_WITNESS_SUBSHAPES = 4000;
 
@@ -252,43 +219,5 @@ export function buildOrdinalSequenceWitnessFromHandles(
     };
   } catch (e) {
     return { ok: false, reason: e instanceof Error ? e.message : String(e) };
-  }
-}
-
-/**
- * Build the placed-import witness for `cad.place(import_brep(brp), placement)`.
- * Returns fail-closed reasons for unreadable BReps, kernel errors and deltas.
- */
-export function buildPlacedImportWitness(
-  kernel: SubshapeWitnessKernel,
-  brp: string,
-  placement: Placement,
-  tolerance = 1e-6,
-): PlacedImportWitnessResult {
-  let source: unknown;
-  let placed: unknown;
-  try {
-    source = kernel.fromBREP(brp);
-    if (!source) return { ok: false, reason: 'fromBREP returned nothing' };
-    const sourceSig = extractSubshapeSignatures(kernel, source);
-    if ('error' in sourceSig) return { ok: false, reason: `source signature error: ${sourceSig.error}` };
-    const expected = transformSignatures(sourceSig, placement);
-    placed = kernel.transform(source, placementMatrix3x4(placement));
-    if (!placed) return { ok: false, reason: 'transform returned nothing' };
-    const actual = extractSubshapeSignatures(kernel, placed);
-    if ('error' in actual) return { ok: false, reason: `placed signature error: ${actual.error}` };
-    const cmp = compareSubshapeSignatures(expected, actual, tolerance);
-    if (!cmp.ok) return { ok: false, reason: cmp.reason };
-    const toTokens = (sigs: SubshapeSignature[]) => sigs.map(tokenizeSignature);
-    return {
-      ok: true,
-      counts: { edge: actual.edge.length, face: actual.face.length, vertex: actual.vertex.length },
-      tokens: { edge: toTokens(actual.edge), face: toTokens(actual.face), vertex: toTokens(actual.vertex) },
-    };
-  } catch (e) {
-    return { ok: false, reason: e instanceof Error ? e.message : String(e) };
-  } finally {
-    try { if (placed) kernel.release(placed); } catch { /* best-effort release */ }
-    try { if (source) kernel.release(source); } catch { /* best-effort release */ }
   }
 }

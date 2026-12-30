@@ -88,10 +88,6 @@ function makeKernel(options: { throwOnSubShapes?: boolean } = {}): {
       const [x, y, z] = (f as FakeFace).c;
       return { x, y, z };
     },
-    transform: (shape) => shape,
-    release: (shape) => {
-      live.delete(shape);
-    },
   };
   return { kernel, live };
 }
@@ -360,11 +356,11 @@ describe('S1b: Fillet/Chamfer/Filling use cad.edgeN for witnessed parametric tar
     }]]);
     const r = generateModel(
       doc, new Map(), new Map<string, Contour[]>(), 't',
-      // 4 placements .. 25 placedImportWitnesses (22 undefined)
+      // 4 placements .. 25 subtractiveToolRebuilds (21 undefined)
       undefined, undefined, undefined, undefined, undefined, undefined,
       undefined, undefined, undefined, undefined, undefined, undefined,
       undefined, undefined, undefined, undefined, undefined, undefined,
-      undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined,
       witness,
     );
     expect(r.code).toContain('let Box = cad.box(');
@@ -377,7 +373,7 @@ describe('S1b: Fillet/Chamfer/Filling use cad.edgeN for witnessed parametric tar
       undefined, undefined, undefined, undefined, undefined, undefined,
       undefined, undefined, undefined, undefined, undefined, undefined,
       undefined, undefined, undefined, undefined, undefined, undefined,
-      undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined,
     );
     expect(without.code).not.toContain('cad.fillSurface(');
   });

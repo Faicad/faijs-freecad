@@ -2835,7 +2835,7 @@ export function translateObject(
   /** P1-8（2026-12-29）：转换期静态验证的减性刀体重建计划（Pocket / Hole），
    *  keyed 对象名（computeSubtractiveToolPlans）。缺省/无键 ⇒ 保持原有 L3′ 回退。 */
   subtractiveToolRebuilds?: ReadonlyMap<string, SubtractiveToolPlan>,
-  /** S1：静态子元素裁决器（直接导入序 / placed-import 签名见证等）。缺省时退回
+  /** S1：静态子元素裁决器（直接导入序 / 参数化目标序号签名见证等）。缺省时退回
    *  旧的 isDirectImportVar 口径，保持已有调用方行为不变。 */
   resolveSubelement?: (req: StaticSubelementRequest) => StaticSubelementVerdict,
   /** S3 C3：转换期 PartDesign dressup FaceN 选择 → 基座边序号展开（convert 预计算）。 */

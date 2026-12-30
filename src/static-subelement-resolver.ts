@@ -8,7 +8,6 @@
  */
 import type {
   OrdinalSequenceWitnessResult,
-  PlacedImportWitnessResult,
   SubshapeType,
 } from './subshape-witness.js';
 
@@ -18,7 +17,6 @@ export type StaticSubelementVerdict =
       expr: string;
       evidence:
         | 'direct-import-ordinal'
-        | 'placed-import-witness'
         | 'parametric-ordinal-witness'
         | 'topo-lineage'
         | 'geom-selector';
@@ -32,7 +30,6 @@ export interface StaticSubelementRequest {
   /** 1-based IndexedName ordinal (Edge1 → 1). */
   ordinal: number;
   directImport: boolean;
-  placedImportWitness?: PlacedImportWitnessResult;
   /** S1b: parametric L1/L2 target ordinal witness — full subshape signature
    *  sequence equality between the emitted candidate and the saved `.brp`. */
   parametricOrdinalWitness?: OrdinalSequenceWitnessResult;
@@ -54,26 +51,6 @@ export function resolveStaticSubelement(req: StaticSubelementRequest): StaticSub
       kind: 'shape-expression',
       expr: `${ctor}(${req.targetVar}, ${req.ordinal})`,
       evidence: 'direct-import-ordinal',
-    };
-  }
-  if (req.placedImportWitness) {
-    if (!req.placedImportWitness.ok) {
-      return {
-        kind: 'fallback-l3',
-        reason: `placed-import-witness-failed:${req.placedImportWitness.reason}`,
-      };
-    }
-    const count = req.placedImportWitness.counts[req.elementType];
-    if (req.ordinal > count) {
-      return {
-        kind: 'fallback-l3',
-        reason: `placed-import-ordinal-out-of-range:${req.targetName}:${req.elementType}${req.ordinal}>${count}`,
-      };
-    }
-    return {
-      kind: 'shape-expression',
-      expr: `${ctor}(${req.targetVar}, ${req.ordinal})`,
-      evidence: 'placed-import-witness',
     };
   }
   if (req.parametricOrdinalWitness) {

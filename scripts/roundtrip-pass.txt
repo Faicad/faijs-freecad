@@ -101,4 +101,3 @@
 ../library2/017.FCStd
 ../library2/063.FCStd
 ../library2/069.FCStd
-../placed-import/001.FCStd

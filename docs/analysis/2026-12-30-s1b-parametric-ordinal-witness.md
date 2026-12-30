@@ -1,6 +1,8 @@
 # S1b：参数化 L1/L2 目标的全序列签名序号见证（2026-12-30）
 
 > 关联计划：`docs/plans/2026-12-29-static-subelement-edge-lineage-plan.md` §4 S1b。
+>
+> 注（2026-12-30 清理）：S1a placed-import 子元素路径因全量自然语料 0 命中、无真实应用，其专门实现与合成单测已删除；本文涉及 S1a/placed 的段落仅作历史实现记录，当前 `subshape-witness` 只服务 S1b 参数化目标序号见证。
 
 ## 改动
 

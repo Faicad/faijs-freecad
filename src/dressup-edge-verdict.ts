@@ -73,7 +73,6 @@ export type DressupEdgeVerdict =
       ordinals: number[];
       evidence:
         | 'direct-import-ordinal'
-        | 'placed-import-witness'
         | 'parametric-ordinal-witness'
         | 'edge-remap'
         | 'identity-remap';
@@ -106,7 +105,7 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
 
   const ordinals = input.edgeOrdinals ? [...input.edgeOrdinals] : undefined;
   const hasOrdinals = ordinals !== undefined && ordinals.length > 0;
-  const proves = (evidence: 'placed-import-witness' | 'parametric-ordinal-witness', ns: readonly number[] | undefined): boolean => {
+  const proves = (evidence: 'parametric-ordinal-witness', ns: readonly number[] | undefined): boolean => {
     if (!input.resolve || !input.baseName || ns === undefined || ns.length === 0) return false;
     return ns.every((n) => {
       const proof = input.resolve!({
@@ -118,8 +117,7 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
   const mappedPre = ordinals?.map((n) => (input.remap?.ok ? (input.remap.map.get(n) ?? n) : n));
 
   const directRaw = input.isDirectImportVar;
-  const placedProven = isPd && !directRaw && proves('placed-import-witness', ordinals);
-  const directLike = directRaw || placedProven;
+  const directLike = directRaw;
   // C2: PartDesign checks the requested ordinals; Part-workbench's legacy path
   // checks the remapped ordinals (then emits the original EdgeN on success).
   const c2CheckOrdinals = isPd ? ordinals : mappedPre;
@@ -201,7 +199,7 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
   if (isPd && directLike) {
     return {
       kind: 'shape-expression', argStyle: 'edgeN', ordinals,
-      evidence: directRaw ? 'direct-import-ordinal' : 'placed-import-witness', releasedPolicies,
+      evidence: 'direct-import-ordinal', releasedPolicies,
     };
   }
   if (isPd && paramProven) {
@@ -239,7 +237,7 @@ export type SubelementReferenceVerdict =
   | {
       kind: 'shape-expression';
       expr: string;
-      evidence: 'direct-import-ordinal' | 'placed-import-witness' | 'parametric-ordinal-witness' | 'topo-lineage' | 'geom-selector';
+      evidence: 'direct-import-ordinal' | 'parametric-ordinal-witness' | 'topo-lineage' | 'geom-selector';
     }
   | { kind: 'fallback-l3'; reason: string };
 

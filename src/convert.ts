@@ -61,8 +61,7 @@ import { setParamContext } from './feature-translate.js';
 import { propLinkSubEntries } from './feature-translate.js';
 import { jsExpr } from './feature-translate.js';
 import type { Placement } from './placement.js';
-import { isIdentityPlacement } from './placement.js';
-import { buildPlacedImportWitness, buildOrdinalSequenceWitnessFromHandles, type OrdinalSequenceWitnessResult, type PlacedImportWitnessResult, type SubshapeWitnessKernel } from './subshape-witness.js';
+import { buildOrdinalSequenceWitnessFromHandles, type OrdinalSequenceWitnessResult, type SubshapeWitnessKernel } from './subshape-witness.js';
 import { quatToMatrix } from './placement.js';
 import { effectivePlacement } from './attachment.js';
 import { buildFaiZip } from './build-fai-zip.js';
@@ -1034,10 +1033,9 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     }
   }
 
-  // S1a/S1b: conversion-time subshape witnesses for shape-asset targets that
-  // are actually referenced as sub-element anchors (Fillet/Chamfer Base,
-  // Surface::Filling BoundaryEdges). Only these targets pay the kernel cost.
-  const placedImportWitnesses = new Map<string, PlacedImportWitnessResult>();
+  // S1b: conversion-time subshape witnesses for targets that are actually
+  // referenced as sub-element anchors (Fillet/Chamfer Base, Surface::Filling
+  // BoundaryEdges, Binder Support). Only these targets pay the kernel cost.
   // S1b：参数化 L1/L2 目标的序号见证，由转换期等价门在同一轮执行里附带产出
   // （候选 shape 的准确来源）；先按对象名收集会被子元素引用的锚点目标。
   const subshapeTargetNames = new Set<string>();
@@ -1074,23 +1072,6 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     }
   }
   const parametricOrdinalWitnesses = new Map<string, OrdinalSequenceWitnessResult>();
-  {
-    const targets = subshapeTargetNames;
-    let witnessKernel: SubshapeWitnessKernel | undefined;
-    for (const targetName of targets) {
-      if (!shapeCarriers.has(targetName)) continue;
-      const target = objectsByName.get(targetName);
-      if (!target) continue;
-      const pl = placements.get(targetName);
-      if (!pl || isIdentityPlacement(pl)) continue;
-      const brpFile = shapeBrpFile(target);
-      if (!brpFile) continue;
-      const brp = memberText(unpacked.value, brpFile);
-      if (!brp) continue;
-      if (!witnessKernel) witnessKernel = (await initOcctWasm()) as unknown as SubshapeWitnessKernel;
-      placedImportWitnesses.set(targetName, buildPlacedImportWitness(witnessKernel, brp, pl));
-    }
-  }
 
   // C1/C2/C4 (2026-09-28 plan): lift the document's leaf parameters BEFORE
   // codegen — the translator must know them to keep bound properties symbolic
@@ -1217,7 +1198,6 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       multiSolidShapeAssets,
       rootOverrides.size > 0 ? rootOverrides : undefined,
       subtractiveToolRebuilds,
-      placedImportWitnesses,
       parametricOrdinalWitnesses,
       dressupFaceExpansions,
       gateWitnessTargets,
