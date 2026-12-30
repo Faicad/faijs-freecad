@@ -86,6 +86,10 @@ describe('P3 structural-witness gate', () => {
     expect(GATE_WITNESS_SAMPLE_REL_TOL).toBe(1e-6);
     expect(crossKernelPolicyForReason('filling-fillSurface')).toBe('structural-witness');
     expect(crossKernelPolicyForReason('filling-fillSurface (sheet)')).toBe('structural-witness');
+    // P1-6（2026-12-30）：Binder 子形状/整对象同核几何证明在册；参数化
+    // ShapeBinder/SubShapeBinder 的 bspline 面也走结构化见证，仍由几何判据裁决。
+    expect(crossKernelPolicyForReason('shapebinder-subshape-direct-import-ordinal')).toBe('structural-witness');
+    expect(crossKernelPolicyForReason('subshapebinder-multi-compound:4')).toBe('structural-witness');
     expect(crossKernelPolicyForReason('shape-asset: fallback')).toBe('reject');
     expect(crossKernelPolicyForReason(undefined)).toBe('reject');
     expect(crossKernelPolicyForReason('rebuilt: filling-fillSurface')).toBe('reject');
@@ -120,6 +124,22 @@ describe('P3 structural-witness gate', () => {
     expect(w.vertices.maxTruthToCandidate).toBeLessThanOrEqual(GATE_WITNESS_SAMPLE_REL_TOL * w.scale);
     expect(w.writerRoundtrip).toEqual({ source: true, candidate: true });
     expect(w.nurbsDataEqual).toBe(true);
+  });
+
+  it('structural-witness pairs faces when the kernel exposes only raw getSurfaceCenterOfMass', async () => {
+    // 2026-12-30（瓶子切割2 / 曲面拆分实例）：convert.ts 直连的 occt-wasm L1
+    // kernel 只有 getSurfaceCenterOfMass，没有 BrepEngineApi 适配名
+    // surfaceCenterOfMass；配对必须双名兼容，否则单面 Binder 永远 faces-unpaired。
+    const a = await handleOf(nurbsSrc(0));
+    const b = await handleOf(nurbsSrc(0));
+    const rawKernel = wrapKernel(a.kernel, {
+      surfaceCenterOfMass: undefined,
+      getSurfaceCenterOfMass: (f: BrepHandle) => a.kernel.surfaceCenterOfMass(f),
+    });
+    const cert = runPair(a, b, rawKernel, WITNESS);
+    expect(cert.ok).toBe(true);
+    expect(cert.crossKernelWitness?.faces.unmatched).toBe(0);
+    expect(cert.crossKernelWitness?.faces.maxComDist).toBe(0);
   });
 
   it('structural-witness FAILs a perturbed control point (geometry differs)', async () => {

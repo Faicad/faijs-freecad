@@ -57,11 +57,13 @@ export type CrossKernelPolicy = 'reject' | 'structural-witness';
 
 /**
  * 启用 `structural-witness` 的唯一入口：按 translator reason 白名单，
- * **禁止**按样本文件名或单样本特判。目前只有 P2 `Surface::Filling` 的
- * `filling-fillSurface` 在册；归因成立前默认 `'reject'` 不变。
+ * **禁止**按样本文件名或单样本特判。目前在册：P2 `Surface::Filling` 的
+ * `filling-fillSurface`，以及 P1-6 的 `shapebinder-*` / `subshapebinder-*`
+ * （Binder 子形状/多成员/整对象 clone 的几何见证；仍由见证判据裁决）。
+ * 归因成立前默认 `'reject'` 不变。
  */
 export function crossKernelPolicyForReason(reason: string | undefined): CrossKernelPolicy {
-  if (typeof reason === 'string' && reason.startsWith('filling-fillSurface')) return 'structural-witness';
+  if (typeof reason === 'string' && (reason.startsWith('filling-fillSurface') || reason.startsWith('shapebinder-') || reason.startsWith('subshapebinder-'))) return 'structural-witness';
   return 'reject';
 }
 
@@ -859,8 +861,17 @@ function pairWitnessFaces(
     try { type = String(kernel.surfaceType(f)); } catch { type = ''; }
     try { area = kernel.getSurfaceArea(f); } catch { area = Number.NaN; }
     try {
-      const c = kernel.surfaceCenterOfMass(f);
-      if (Number.isFinite(c.x) && Number.isFinite(c.y) && Number.isFinite(c.z)) com = c;
+      // BrepEngineApi 适配层用 surfaceCenterOfMass；convert.ts 直连的
+      // occt-wasm L1 kernel 方法名是 getSurfaceCenterOfMass（与
+      // subshape-witness.ts 的双名兼容一致）。缺任一名时保守视为不可用。
+      const k = kernel as BrepEngineApi & { getSurfaceCenterOfMass?: (face: BrepHandle) => BrepVec3 };
+      const comOf = typeof k.surfaceCenterOfMass === 'function'
+        ? k.surfaceCenterOfMass.bind(k)
+        : typeof k.getSurfaceCenterOfMass === 'function'
+          ? k.getSurfaceCenterOfMass.bind(k)
+          : undefined;
+      const c = comOf?.(f);
+      if (c && Number.isFinite(c.x) && Number.isFinite(c.y) && Number.isFinite(c.z)) com = c;
     } catch { com = null; }
     return { f, type, area, com, used: false };
   };

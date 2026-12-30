@@ -129,3 +129,41 @@
   对 `日月同辉吊坠`、`曲面异形吊坠`、`混合吊坠`、`瓶子造型切割`、`扫描示例` 全部 PASS。
   当前产品级 `cad.import_brep` 计数与改动前持平（部分证明通过的 Binder 仍被同核
   gate 冻结或 DCE 隐藏），本次仅解除翻译器无条件回退，不触碰 import 基线。
+
+## P1-6 续作三（2026-12-30）：Binder 产品级降调用（gate 见证 + 不可达模块剪枝）
+
+继续按「转换期静态判定 + 不新增 `import_brep`」清理 5 个仍残留 Binder 相关
+`import_brep` 的产品，落地两处通用修复：
+
+1. **structural-witness 面配对兼容原始 kernel 方法名**（`equivalence-gate.ts`）：
+   - `convert.ts` 直连的 occt-wasm L1 kernel 暴露的是 `getSurfaceCenterOfMass`，
+     而 witness 配对只调 `surfaceCenterOfMass`（BrepEngineApi 适配名），抛错后
+     COM 置 null，导致单面 ShapeBinder 永远 `cross-kernel-witness:faces-unpaired`；
+   - `describe` 现双名兼容（同 `subshape-witness.ts` 口径），并把 `shapebinder-*`
+     / `subshapebinder-*` reason 纳入 `crossKernelPolicyForReason` 的
+     structural-witness 白名单——仍完全由几何见证判定，不等于放行；
+   - 结果：`qq/瓶子切割2` 的 4 个 ShapeBinder 全部 native、`qq/曲面拆分实例`
+     ShapeBinder/001/003 native（002/004 仍回退）、`qq/曲面异形吊坠 Binder`
+     的 bspline 单面通过 witness。
+2. **静态模块导入图剪掉不可达 Body 模块**（`codegen.ts`）：
+   - 冻结 root 后，部分 Body 模块不再被 main/其它模块导入，却仍随
+     `bodiesWithGeo` 生成 `model/<Body>.faijs`，其内部 L3′ `cad.import_brep`
+     白白计入产品产物；现从 main 的 `from './X.faijs'` 起点沿各模块导入做闭包，
+     仅保留可达 Body 模块（gate `witnessAliases` 所在模块保留供转换期探针用）；
+   - 这是生成期纯静态可达性剪枝，被剪模块本来不在 main 执行闭包内。
+3. **产品级 import 计数结果**（对比上一提交，5 个残留 Binder 样本）：
+   - `qq/瓶子切割2` 7→4（`binderImports` 1→0，ShapeBinder×4 全 native）；
+   - `qq/曲面拆分实例` 7→3（`binderImports` 3→2，Binder 相关 ShapeBinder/001/003 native）；
+   - `qq/日月同辉吊坠` 8→6（死模块 Body/Body006 被剪，ShapeBinder 仍受
+     Part::Cut 布尔目标回退）；
+   - `qq/曲面异形吊坠` 3→2（死模块 Body001 的 Binder_solid 被剪，Binder native）；
+   - `qq/智能红外探测仪原型` 35→32（死模块剪枝）；
+   - 其余 22 个 Binder 样本本就无 Binder 名 `import_brep`，未受影响。
+4. **验证**：
+   - `npm run typecheck`、`npm run build` 通过；`npm run test:unit` 全量
+     70 文件 / 884 例通过（新增 witness 原始 kernel 名兼容、policy 白名单、
+     不可达 Body 模块剪枝 3 处回归断言）；
+   - roundtrip gate 5 个样本：`日月同辉吊坠`、`曲面异形吊坠`、`智能红外探测仪原型`
+     PASS，`瓶子切割2`/`曲面拆分实例` 仍为基线已有的
+     `faijs-to-fcstd-gap: compound:expected-shape-ref:compound-member` skip（与本次无关）；
+   - `scripts/roundtrip-pass.txt` 追加新 MATCH 样本 `../qq/智能红外探测仪原型.FCStd`。

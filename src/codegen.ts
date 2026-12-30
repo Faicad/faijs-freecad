@@ -3366,6 +3366,49 @@ export function generateModel(
       throw new Error('no-product-roots: multi-body document has no product roots');
     }
     code = lines.join('\n') + '\n';
+    // P1-6（2026-12-30，瓶子切割2 / 曲面拆分实例 / 日月同辉吊坠）：按静态模块
+    // 导入图剪掉不可达的 Body 模块。冻结 root 后，某些 Body 只剩内部链或根本不再
+    // 被 main/其它模块导入；它们仍会被上方 `bodiesWithGeo` 循环生成成
+    // `model/<Body>.faijs`，其中的 L3′ `cad.import_brep` 既不会执行、也不属于
+    // 产品，却让产物 import_brep 计数虚高（Binder 参数化后尤其明显）。这里只做
+    // 生成期字符串级静态可达性判定：从 main 的 `from './X.faijs'` 出发，沿各
+    // 模块自身导入做闭包；保留有 gate witness alias 的模块（转换期探针需要）。
+    // 不触碰任何运行期路径，被剪掉的模块本来就不在 main 的导入闭包内。
+    if (files.length > 0) {
+      const bodyByPath = new Map<string, string>();
+      for (const f of files) {
+        const m = /^model\/(.+)\.faijs$/.exec(f.path);
+        if (m) bodyByPath.set(f.path, m[1]!);
+      }
+      const edges = new Map<string, Set<string>>();
+      const collect = (body: string, text: string): void => {
+        let set = edges.get(body);
+        if (!set) { set = new Set(); edges.set(body, set); }
+        for (const m of text.matchAll(/from '\.\/([^']+)\.faijs'/g)) set.add(m[1]!);
+      };
+      collect('__main__', code);
+      for (const f of files) {
+        const b = bodyByPath.get(f.path);
+        if (b !== undefined) collect(b, f.code);
+      }
+      const queue: string[] = [...(edges.get('__main__') ?? [])];
+      for (const a of witnessAliases) {
+        const m = /^model\/(.+)\.faijs$/.exec(a.module);
+        if (m) queue.push(m[1]!);
+      }
+      const reachable = new Set<string>();
+      while (queue.length > 0) {
+        const b = queue.pop()!;
+        if (reachable.has(b)) continue;
+        reachable.add(b);
+        for (const dep of edges.get(b) ?? []) queue.push(dep);
+      }
+      const kept = files.filter((f) => {
+        const b = bodyByPath.get(f.path);
+        return b === undefined || reachable.has(b);
+      });
+      files.splice(0, files.length, ...kept);
+    }
   } else {
     if (modelKind === 'sketch2d' && sketch2dEdgeVars.length > 0) {
       // 消费每个 sketch 的边 wire 终端，使 assembly 成为唯一 root（lower() 的

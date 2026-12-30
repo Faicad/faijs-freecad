@@ -1593,6 +1593,10 @@ describe('M5 codegen', () => {
     const imported = r.code.split('\n').filter((l) => l.startsWith('import {'));
     expect(imported.some((l) => l.includes("'./Body.faijs'"))).toBe(false);
     expect(imported.some((l) => l.includes("'./Body001.faijs'"))).toBe(true);
+    // P1-6（2026-12-30）：不可达的 Body 模块直接从产物剪掉，避免其内部
+    // L3′ import_brep 虚增产品 import 计数（只保留 main 导入闭包可达的模块）。
+    expect(r.files.some((f) => f.path === 'model/Body.faijs')).toBe(false);
+    expect(r.files.some((f) => f.path === 'model/Body001.faijs')).toBe(true);
   });
 
   // Gear Box（2026-12-22）：2ee2bcc 后可见 DocumentObjectGroup 消费其 Body 成员，
