@@ -171,7 +171,7 @@ describe('E6b Pad Support fusion (Body-less support chains)', () => {
     );
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(v.reason).toBeUndefined();
+      expect(v.reason).toBe('pad-extrude');
       expect(v.calls.map((c) => c.op)).toEqual(['cad.extrude']);
     }
   });

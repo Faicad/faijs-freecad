@@ -179,3 +179,18 @@ npx vitest run src/rebuild/rehearse-calls.test.ts src/feature-translate.test.ts 
   `qq/启明星` 9→7、`qq/壹式吊坠` 15→11、`qq/日月同辉吊坠` 12→8、
   `qq/曲面异形吊坠` 5→3、`qq/正交多面体吊坠` 5→3；roundtrip gate 上述 5 个样本全部 PASS
   （`scripts/roundtrip-pass.txt` 补入 `日月同辉吊坠`、`正交多面体吊坠`）。
+
+### 诊断清理（2026-12-30）：补齐 translated verdict 的 reason
+
+- `feature-translate.ts` 中 37 处 `kind:'translated'` 返回缺少 `reason`，导致
+  `build-fai-zip` 合并时保留容器初始 `feature-translation-pending`（假 pending，
+  例如基本体 Box/Cylinder/Sphere、Part::Cut/Fuse/MultiFuse、Pad/Pocket 默认棱柱、
+  Pipe、Loft、Fillet/Chamfer、模式阵列等）。
+- 已为全部返回补明确 reason（如 `box`、`cylinder`、`sphere`、`cut-subtract`、
+  `pad-extrude`、`pocket-prism-cut`、`pipe-sweepRaw`、`loft-parametric`、
+  `fillet`/`chamfer-*`、`linear-pattern`/`polar-pattern` 等），并把
+  `TranslateVerdict.translated.reason` 的类型由可选改为必填，编译期阻止回归。
+- 同步更新 `src/e6b-support-chain.test.ts` 对独立 Pad 的 reason 断言为 `pad-extrude`。
+  验证：`npm run build`、`npm run typecheck`、4 个定向测试文件 319 passed；
+  抽查 `混合吊坠`/`日月同辉吊坠`/`曲面异形吊坠`/`瓶子造型切割`/`扫描示例` 的 mapping
+  已不再出现 `feature-translation-pending`，产品 import 数与上一提交持平。

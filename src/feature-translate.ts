@@ -634,7 +634,7 @@ function lowerContourArc(s: unknown): unknown {
  * 链折叠的「最后一条调用」判据无法表达（见 PolarPattern/LinearPattern 分支）。
  */
 export type TranslateVerdict =
-  | { kind: 'translated'; calls: CadCall[]; reason?: string; chainComplete?: boolean }
+  | { kind: 'translated'; calls: CadCall[]; reason: string; chainComplete?: boolean }
   | { kind: 'baked'; reason: string }
   | { kind: 'preserved-only'; reason: string };
 
@@ -2950,7 +2950,7 @@ export function translateObject(
               out: obj.name, op: 'cad.union', source: obj.name,
               inputs: partVars, params: {}, docConsumes: [...commonShapes],
             };
-            return { kind: 'translated', calls: [...partCalls, finalCall] };
+            return { kind: 'translated', calls: [...partCalls, finalCall], reason: 'common-member-decomposed' };
           }
         }
       }
@@ -2963,6 +2963,7 @@ export function translateObject(
         return {
           kind: 'translated',
           calls: [{ out: obj.name, op: 'cad.intersect', source: obj.name, inputs: commonInputs as string[], params: {} }],
+          reason: 'common-intersect',
         };
       }
     }
@@ -3465,6 +3466,7 @@ export function translateObject(
           out: obj.name, op: 'cad.thicken', source: obj.name, inputs: [srcVar],
           params: {}, literals: [value],
         }],
+        reason: 'offset-thicken',
       };
     }
   }
@@ -3560,6 +3562,7 @@ export function translateObject(
           params: {},
           literals: [axis, count, stepRad, center],
         }],
+        reason: 'draft-array-polar-circular',
       };
     }
     if (arrayType === 0) {
@@ -3791,6 +3794,7 @@ export function translateObject(
           // T-slot nut y 13.5 vs 7). Map axes directly.
           params: { width: l, depth: w, height: h, pnt: [x, y, z] },
         }],
+        reason: 'box',
       };
     }
     case 'PartDesign::Thickness': {
@@ -3818,6 +3822,7 @@ export function translateObject(
           out, op: 'cad.shell', source: obj.name, inputs: [baseVar],
           params: { openFaces: faceRefArgs(baseVar, faces), thickness: value, joinType, outward },
         }],
+        reason: 'pd-thickness-shell',
       };
     }
     case 'Part::Thickness': {
@@ -3847,6 +3852,7 @@ export function translateObject(
             outward: signed > 0,
           },
         }],
+        reason: 'thickness-shell',
       };
     }
     case 'Part::Cylinder': {
@@ -3877,6 +3883,7 @@ export function translateObject(
           // 均已不在 0.52 对象键契约内。
           params: { radius: r, height: h, pnt: [x, y, z] },
         }],
+        reason: 'cylinder',
       };
     }
     case 'PartDesign::FeatureBase': {
@@ -4253,6 +4260,7 @@ export function translateObject(
           out, op: 'cad.compound', source: obj.name, inputs: vars as string[],
           noPositionalArgs: true, params: { members: vars },
         }],
+        reason: 'compound',
       };
     }
     case 'Part::Sphere': {
@@ -4285,6 +4293,7 @@ export function translateObject(
           out, op: 'cad.sphere', source: obj.name, inputs: [],
           params: { radius: r, pnt: [x, y, z] },
         }],
+        reason: 'sphere',
       };
     }
     case 'Part::Mirroring': {
@@ -4335,6 +4344,7 @@ export function translateObject(
           out, op: 'cad.mirror', source: obj.name, inputs: [s],
           params: { normal, at },
         }],
+        reason: 'mirroring',
       };
     }
     case 'Part::Cut': {
@@ -4380,6 +4390,7 @@ export function translateObject(
       return {
         kind: 'translated',
         calls: [{ out, op: 'cad.subtract', source: obj.name, inputs: [b, t], params: {} }],
+        reason: 'cut-subtract',
       };
     }
     case 'Part::Fuse': {
@@ -4404,6 +4415,7 @@ export function translateObject(
       return {
         kind: 'translated',
         calls: [{ out, op: 'cad.union', source: obj.name, inputs: [fb, ft], params: {} }],
+        reason: 'fuse-union',
       };
     }
     case 'Part::MultiFuse': {
@@ -4490,6 +4502,7 @@ export function translateObject(
       return {
         kind: 'translated',
         calls: [{ out, op: 'cad.union', source: obj.name, inputs: inputs as string[], params: {} }],
+        reason: 'multifuse-union',
       };
     }
     case 'PartDesign::Pad': {
@@ -4837,6 +4850,7 @@ export function translateObject(
       return {
         kind: 'translated',
         calls: [{ out, op: 'cad.extrude', source: obj.name, inputs: [profileVar], literals: [[0, 0, signed]], params: {} }],
+        reason: 'pad-extrude',
       };
     }
     // P1-8（2026-12-29）：PartDesign::Hole translator。FreeCAD 的 Hole 没有可
@@ -5307,7 +5321,7 @@ export function translateObject(
       // ⇒ 需更大 fuzzy 合并残膜，见 POCKET_THROUGH_ALL_FUZZY；单向深哨兵无接缝，
       // 用 1e-6 精确档（033 Pocket010），见 POCKET_THROUGH_ALL_FUZZY_UNI。
       calls.push(pocketCut(cutVar, ftype === 'ThroughAll' ? POCKET_THROUGH_ALL_FUZZY_UNI : POCKET_PRISM_FUZZY));
-      return { kind: 'translated', calls };
+      return { kind: 'translated', calls, reason: 'pocket-prism-cut' };
     }
     case 'Part::Extrusion': {
       const base = propLink(obj, 'Base');
@@ -5461,7 +5475,7 @@ export function translateObject(
           if (frozen) return { kind: 'translated', calls: [shapeAssetCall(obj, frozen)], reason: 'shape-asset' };
           return { kind: 'baked', reason: 'extrusion-zero-length' };
         }
-        return { kind: 'translated', calls };
+        return { kind: 'translated', calls, reason: 'extrusion-two-sided' };
       }
       const legacyLen = propNum(obj, 'Length');
       if (legacyLen !== undefined) {
@@ -5473,6 +5487,7 @@ export function translateObject(
             out, op: 'cad.extrude', source: obj.name, inputs: [baseVar],
             literals: [[s * effDir[0]! * legacyLen, s * effDir[1]! * legacyLen, s * effDir[2]! * legacyLen]], params: {},
           }],
+          reason: 'extrusion-legacy-length',
         };
       }
       // Old format: |Dir| IS the extrusion length; Dir is the vector.
@@ -5490,6 +5505,7 @@ export function translateObject(
           out, op: 'cad.extrude', source: obj.name, inputs: [baseVar],
           literals: [reversed ? [-effDir[0], -effDir[1], -effDir[2]] : effDir], params: {},
         }],
+        reason: 'extrusion-vector-dir',
       };
     }
     case 'Part::Revolution': {
@@ -5606,7 +5622,7 @@ export function translateObject(
         // bb[0,6.27,-2.11,2.11,8.5,2.11]，体积同为 13.473881）。
         params: { axis: reversedAxis(axis, obj), axisPoint: at, angle: revAngle },
       });
-      return { kind: 'translated', calls };
+      return { kind: 'translated', calls, reason: 'revolution' };
     }
     case 'PartDesign::Revolution': {
       const profile = profileLink(obj);
@@ -5647,6 +5663,7 @@ export function translateObject(
           // FC 的 Angle 是度，脚本面 0.51 起是弧度；at → axisPoint。
           params: { axis: reversedAxis(localAxes.axis, obj), axisPoint: localAxes.at, angle: angleDeg * DEG_TO_RAD },
         }],
+        reason: 'pd-revolution',
       };
     }
     case 'PartDesign::Groove': {
@@ -5715,6 +5732,7 @@ export function translateObject(
           // clearance:0（见 PD_CUT_CLEARANCE）：同为 PartDesign 减性 cut，关掉贴面自动外扩。
           { out, op: 'cad.subtract', source: obj.name, inputs: [baseVar, grooveVar], params: pdCutParams({ fuzzyValue: GROOVE_FUZZY }) },
         ],
+        reason: 'groove-revolve-cut',
       };
     }
     case 'PartDesign::LinearPattern': {
@@ -5788,6 +5806,7 @@ export function translateObject(
         kind: 'translated',
         chainComplete: true,
         calls: emitPatternCalls(obj, out, 'cad.linearPattern', [axis, occ, spacing], linBase, linPlan.originals),
+        reason: 'linear-pattern',
       };
     }
     case 'PartDesign::MultiTransform': {
@@ -5887,6 +5906,7 @@ export function translateObject(
             out, op: 'cad.mirrorJoin', source: obj.name, inputs: [wholeTarget],
             params: { normal, at },
           }],
+          reason: 'mirror-join-whole',
         };
       }
       const mirPlan = planPatternOriginals(obj, docObjects, inputVar, lookupVar);
@@ -5905,6 +5925,7 @@ export function translateObject(
         kind: 'translated',
         chainComplete: true,
         calls: emitPatternCalls(obj, out, 'cad.mirror', [], mirBaseVar, mirPlan.originals, { normal, at }),
+        reason: 'mirror-pattern',
       };
     }
     case 'PartDesign::PolarPattern': {
@@ -6066,6 +6087,7 @@ export function translateObject(
           obj, out, polPlan.originals, polBase, polBaseLink,
           axisInfo, occ, stepDeg * DEG_TO_RAD,
         ),
+        reason: 'polar-pattern',
       };
     }
     case 'PartDesign::Fillet': {
@@ -6111,6 +6133,7 @@ export function translateObject(
           out, op: 'cad.fillet', source: obj.name, inputs: [baseVar as string],
           params: { edges: dressupEdgeArgs(baseVar as string, verdict), radius: radius as number },
         }],
+        reason: 'fillet',
       };
     }
     case 'PartDesign::Chamfer': {
@@ -6165,6 +6188,7 @@ export function translateObject(
             out, op: 'cad.chamfer', source: obj.name, inputs: [baseVar as string],
             params: { edges, type: 'twoDistances', width1: size, width2: size2 },
           }],
+          reason: 'chamfer-two-distances',
         };
       }
       if (type === 2) {
@@ -6180,6 +6204,7 @@ export function translateObject(
             out, op: 'cad.chamfer', source: obj.name, inputs: [baseVar as string],
             params: { edges, type: 'distanceAngle', width: size, angle: angleDeg * DEG_TO_RAD },
           }],
+          reason: 'chamfer-distance-angle',
         };
       }
       if (type !== 0) return frozenShapeFallback(obj, shapeCarriers, `chamfer-unknown-type: ${type}`);
@@ -6190,6 +6215,7 @@ export function translateObject(
           out, op: 'cad.chamfer', source: obj.name, inputs: [baseVar as string],
           params: { edges, type: 'equal', width: size },
         }],
+        reason: 'chamfer-equal',
       };
     }
     case 'Part::Chamfer': {
@@ -6239,6 +6265,7 @@ export function translateObject(
           out, op: 'cad.chamfer', source: obj.name, inputs: [chBaseVar as string],
           params: { edges: chLooseEdges, type: 'equal', width: chSize },
         }],
+        reason: 'part-chamfer-equal',
       };
     }
     case 'Part::Fillet': {
@@ -6283,6 +6310,7 @@ export function translateObject(
           out, op: 'cad.fillet', source: obj.name, inputs: [fBaseVar as string],
           params: { edges: fLooseEdges, radius: fEntries![0]!.size1 },
         }],
+        reason: 'part-fillet',
       };
     }
     case 'PartDesign::AdditivePipe':
@@ -6359,6 +6387,7 @@ export function translateObject(
         calls: [{
           out, op: 'cad.sweepRaw', source: obj.name, inputs: [pipeProfileVar, pipeSpineVar], params: adv,
         }],
+        reason: 'pipe-sweepRaw',
       };
     }
     case 'PartDesign::AdditiveLoft':
@@ -6414,7 +6443,7 @@ export function translateObject(
         out, op: 'cad.loft', source: obj.name, inputs: [],
         literals: [jsExpr(`[${loftPlacedVars.join(', ')}]`)], params: loftParams,
       });
-      return { kind: 'translated', calls: loftCalls };
+      return { kind: 'translated', calls: loftCalls, reason: 'loft-parametric' };
     }
     case 'Part::Sweep': {
       // P2-3: FreeCAD Part::Sweep → cad.sweep(profile, spine, opts).
@@ -6550,7 +6579,7 @@ export function translateObject(
           out, op: 'cad.sweepRaw', source: obj.name, inputs: [profileVar, spineVar], params: adv,
         });
       }
-      return { kind: 'translated', calls };
+      return { kind: 'translated', calls, reason: 'part-sweep' };
     }
     case 'Part::Loft': {
       // P2-3: FreeCAD Part::Loft → cad.loft([sections], opts). `Sections` is a
@@ -6667,7 +6696,7 @@ export function translateObject(
         out, op: 'cad.loft', source: obj.name, inputs: [],
         literals: [jsExpr(`[${placedVars.join(', ')}]`)], params,
       });
-      return { kind: 'translated', calls };
+      return { kind: 'translated', calls, reason: 'part-loft' };
     }
     case 'Part::Helix': {
       // P2-3: FreeCAD Part::Helix (3D curve primitive) → cad.helix({radius,pitch,turns}).
@@ -6704,6 +6733,7 @@ export function translateObject(
           out, op: 'cad.helix', source: obj.name, inputs: [],
           params: { radius: hRadius, pitch: hPitch, turns },
         }],
+        reason: 'helix',
       };
     }
     case 'Surface::Filling': {
