@@ -208,7 +208,7 @@ P1-8 中 Pocket / Hole 的现状（object-scan 基线）：
 - A 批 17 个产品：基线 69 → 57（**-12**，无任何产品上升）。逐项：`library/057` 2→1、`qq/65-36` 3→2、`qq/65-36 (1)` 3→2、`qq/65-38` 1→0、`library/032` 9→8、`qq/10mm(1)` 1→0、`bench/freecad-9a876c182b_reference` 1→0、`bench/freecad-cd1cb2e693_reference` 1→0、`library2/019` 4→1、`library2/022` 2→1；其余 `library/037`、`qq/建模010`、`qq/H5功放`、`qq/red singer`、`qq/007`、`library2/015/016/017`、`library/055`、`library/082` 持平。
 - B 批 4 个产品（`library2/015/016/017`、`library/055`）：`15/15/9/15` 持平。
 - 4 个产品归零：`bench/freecad-9a876c182b_reference`、`bench/freecad-cd1cb2e693_reference`、`qq/10mm.FCStd(1)`、`qq/65-38`；零 import 产品基线 164 → 168。
-- 映射层：目标 Pocket `pocket-face-profile-addsubshape` 19→12、Pocket 其它减少 3 件、Hole `shape-asset` 26→2（`library/082` 实体螺纹 + `qq/H5功放` Hole001 仍未解析）。
+- 映射层：目标 Pocket `pocket-face-profile-addsubshape` 19→12、Pocket 其它减少 3 件、Hole `shape-asset` 26→1（`qq/H5功放` Hole001 已由 §8.4 收口，仅剩 `library/082` 实体螺纹）。
 - `qq/建模010` 中 `Chamfer` 出现 `native:feature-translation-pending` → `L3-prime | shape-asset: chamfer-edge-lineage-unresolvable: unstable-chain fallback`（产品 import 数持平，系该产品 Hole 释放后链上 Chamfer 的回退路径显式化，待后续 Chamfer/P1 项收口）。
 
 ### 8.3 未达量化目标的原因与后续
@@ -218,3 +218,10 @@ P1-8 中 Pocket / Hole 的现状（object-scan 基线）：
 - 未闭环项：全量 493/493 roundtrip gate、FreeCAD v2 parity 全量、`census:faijs` / `audit:import-brep` 全量对比未在本轮跑完；`qq/H5功放` Hole001 的静态刀体解析缺失、Body 根门失败样本的根因收敛属于后续 P1-8 续作。
 - 目标样本 roundtrip gate（21 个产品）：18 PASS，3 FAIL（`library2/019`、`library2/015`、`library2/016`，均为 `root not reproduced`）；已用 HEAD `e55568db` 基线构建逐样本复跑，3 个失败与基线同位置/同 detail 一致（019：Body003/006/008；015/016：Body028），属基线既有下游缺陷，与 P1-8 无关。
 - 受影响样本 FreeCAD v2 parity（12 个产品：10 个 import 下降产品 + `library/055` + `library2/017`）：11 MATCH，1 MISMATCH（`library2/017` Group003 bbox size x 相对差 0.0026213，体/面/边完全一致）；已用 HEAD 基线复跑 017 得到完全相同的 MISMATCH（同一根、同一 worst），属基线既有问题。
+
+### 8.4 续作（2026-12-30）：`qq/H5功放` Hole001 收口
+
+- 原因：`computeSubtractiveToolPlans` 的 BRP 预算 `MAX_TOOL_BRP_TSHAPES = 1200` 过严。H5 累积 Body 的 `Shape`（约 1.08 MB / `TShapes 2571`）被 `tooComplex` 直接跳过；但派生刀体 `cut(base, result)` 为 `revolute`（体积 7230.857，与 AddSubShape 同量级），静态分析只需数秒，不存在卡死风险。
+- 修复：`MAX_TOOL_BRP_TSHAPES` 1200 → 4000（文本长度上限仍为 1.5 MB；`library/099` 8–11 MB 文本仍被长度门拦住），新增 `src/rebuild/subtractive-tool.test.ts` 锁定 ≤4000 尝试、>4000 跳过的预算语义。
+- 实测：`qq/H5功放` Hole001 映射由 `shape-asset` L3′ 变为 `hole-rebuilt:revolute`（`parametricLevel: rebuilt`）；该产品 import 数 9 不变（根终端仍由既有门冻结/其它既有 L3′ 决定）。Hole 对象 `shape-asset` 由 26→2 收口为 **26→1**，仅剩 `library/082` 实体螺纹刀体按计划保留 L3′；转换耗时约 17 s，无回归。
+- 未闭环项仍是全量 493/493 roundtrip、FreeCAD v2 parity 与 census/audit 全量对比（本项只改预算与单测，不涉及发射语法）。

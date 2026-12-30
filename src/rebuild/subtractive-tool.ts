@@ -49,7 +49,7 @@ export type AcceptedToolPlan = SubtractiveToolPlan['plan'];
  *  kernel walk is expensive — measured: library/099 8-11 MB shapes hang the
  *  derived `cut` for minutes). Mirrors `brep-analytic`'s own 400-TShape cap. */
 const MAX_TOOL_BRP_TEXT = 1_500_000;
-const MAX_TOOL_BRP_TSHAPES = 1200;
+const MAX_TOOL_BRP_TSHAPES = 4000;
 /** 刀体轮廓的发射精度：默认 Draft 量子 1e-6 会把解析坐标舍入出 ~1e-8 相对体积差，
  *  越过等价门 1e-8 容差（library/032 Body001/2/5 实测 3.4e-8 被整件冻结回 L3′）。
  *  刀体是静态重建的解析几何，用 1e-12 保留核读回精度（1e-9 在 library/032
