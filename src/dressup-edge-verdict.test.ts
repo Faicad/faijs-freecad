@@ -7,6 +7,11 @@ const parametricResolver: NonNullable<DressupEdgeAdjudicationInput['resolve']> =
   expr: `cad.edgeN(${req.targetVar}, ${req.ordinal})`,
   evidence: 'parametric-ordinal-witness',
 })
+const topoResolver: NonNullable<DressupEdgeAdjudicationInput['resolve']> = (req) => ({
+  kind: 'shape-expression',
+  expr: `cad.topo('${req.elementType}', ${req.targetVar}, {"type":"indexed","base":"prof-top","index":0})`,
+  evidence: 'topo-lineage',
+})
 const noProofResolver: NonNullable<DressupEdgeAdjudicationInput['resolve']> = (req) => ({
   kind: 'fallback-l3',
   reason: `target-ordinal-unproven:${req.targetName}`,
@@ -50,6 +55,36 @@ describe('S3 unified dressup edge verdict', () => {
       kind: 'shape-expression', argStyle: 'edgeN', evidence: 'parametric-ordinal-witness', ordinals: [2],
     })
     if (open.kind === 'shape-expression') expect(open.releasedPolicies).toContain('chained-dressup')
+  })
+
+  it('prefers persistent topo-lineage emission and releases policy gates without C2 ordinal witness', () => {
+    const open = adjudicateDressupEdges(baseInput({
+      baseType: 'PartDesign::Fillet', edgeOrdinals: [2, 3], resolve: topoResolver,
+    }))
+    expect(open).toMatchObject({
+      kind: 'shape-expression',
+      argStyle: 'topoRef',
+      evidence: 'topo-lineage',
+      ordinals: [2, 3],
+      edgeExprs: [
+        `cad.topo('edge', Base, {"type":"indexed","base":"prof-top","index":0})`,
+        `cad.topo('edge', Base, {"type":"indexed","base":"prof-top","index":0})`,
+      ],
+    })
+    if (open.kind === 'shape-expression') {
+      expect(open.releasedPolicies).toContain('chained-dressup')
+    }
+  })
+
+  it('fails closed to edgeRef when topo-lineage is partial and C2 is absent', () => {
+    const v = adjudicateDressupEdges(baseInput({
+      baseType: 'PartDesign::Pad',
+      edgeOrdinals: [2, 3],
+      resolve: (req) => (req.ordinal === 2 ? topoResolver(req) : noProofResolver(req)),
+    }))
+    expect(v).toMatchObject({
+      kind: 'shape-expression', argStyle: 'edgeRef', evidence: 'identity-remap', ordinals: [2, 3],
+    })
   })
 
   it('transformed-base gate requires both C2 proof and releasePolicyGatesWithC2', () => {
@@ -151,5 +186,13 @@ describe('S3 unified dressup edge verdict', () => {
       resolve: () => ({ kind: 'fallback-l3', reason: 'parametric-ordinal-witness-failed:count-mismatch' }),
     })
     expect(paramFail).toMatchObject({ kind: 'fallback-l3', reason: 'parametric-ordinal-witness-failed:count-mismatch' })
+    const topo = adjudicateSubelementReference({
+      targetVar: 'V', targetName: 'Base', elementType: 'edge', ordinal: 3, directImport: false, resolve: topoResolver,
+    })
+    expect(topo).toMatchObject({
+      kind: 'shape-expression',
+      expr: `cad.topo('edge', V, {"type":"indexed","base":"prof-top","index":0})`,
+      evidence: 'topo-lineage',
+    })
   })
 })

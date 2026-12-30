@@ -25,6 +25,7 @@ import {
   type OrdinalSequenceWitnessResult,
   type SubshapeWitnessKernel,
 } from './subshape-witness.js';
+import { extractMatchedEdgeTopoRoleExprs } from './topo-key-witness.js';
 
 export const GATE_VERSION = 'equivalence-gate/2';
 export const GATE_TOLERANCE = 1e-8;
@@ -559,6 +560,9 @@ export interface GeneratedProductGateSource {
   /** S1b: 该目标是 Fillet/Chamfer/Surface::Filling 的参数化子元素锚点 ⇒
    *  证书 PASS 后追加「候选 vs 源 .brp 全序列子形状签名」序号见证。 */
   ordinalWitness?: boolean;
+  /** P2/S3 C1′：源对象被引用的 1-based EdgeN 列表。证书 PASS 后从候选
+   *  TopoJournal 提取持久角色表达式并按源边静态几何唯一匹配。 */
+  topoRequestedOrdinals?: readonly number[];
 }
 
 export interface GeneratedProductGateResult {
@@ -568,6 +572,8 @@ export interface GeneratedProductGateResult {
   error?: string;
   /** S1b: only present when the source requested `ordinalWitness` and cert passed. */
   ordinalWitness?: OrdinalSequenceWitnessResult;
+  /** P2/S3 C1′: source EdgeN(1-based) → `cad.topo` role expression. */
+  edgeTopoRoles?: Map<number, string>;
 }
 
 export interface CertifyGeneratedProductInput extends ExecuteGeneratedProductInput {
@@ -698,7 +704,31 @@ export async function certifyGeneratedProduct(
           console.error(`[gate-trace] ordinalWitness ${s.name} ok=${ordinalWitness.ok} reason=${ordinalWitness.ok ? '' : ordinalWitness.reason}`);
         }
       }
-      results.push({ name: s.name, variable: s.variable, certificate, ...(ordinalWitness ? { ordinalWitness } : {}) });
+      let edgeTopoRoles: Map<number, string> | undefined;
+      if (certificate.ok && s.topoRequestedOrdinals && s.topoRequestedOrdinals.length > 0) {
+        const extracted = extractMatchedEdgeTopoRoleExprs(
+          kernel as unknown as SubshapeWitnessKernel,
+          srcHandle,
+          candHandle,
+          shape,
+          s.topoRequestedOrdinals,
+          GATE_TOLERANCE,
+          ordinalWitness,
+        );
+        if (extracted.roles.size > 0) edgeTopoRoles = extracted.roles;
+        if (gateTrace) {
+          console.error(
+            `[gate-trace] edgeTopoRoles ${s.name} ok=${extracted.roles.size}/${s.topoRequestedOrdinals.length} failures=${JSON.stringify([...extracted.failures.entries()])}`,
+          );
+        }
+      }
+      results.push({
+        name: s.name,
+        variable: s.variable,
+        certificate,
+        ...(ordinalWitness ? { ordinalWitness } : {}),
+        ...(edgeTopoRoles ? { edgeTopoRoles } : {}),
+      });
     } finally {
       try { kernel.release(srcHandle); } catch { /* 源句柄释放失败不影响证书 */ }
     }

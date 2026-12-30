@@ -178,6 +178,22 @@ function isVertexNMarker(v: unknown): v is VertexNMarker {
   return !!e && typeof e.base === 'string' && typeof e.vertex === 'number';
 }
 
+/**
+ * S3/P2：cad.topo(kind, Base, role) 的转换期稳定拓扑引用标记。
+ * rehearsal 已在 live 基体 TopoJournal 上把角色解析成 1 起子元素枚举序号；
+ * to-fcstd 只携带该序号，不在计划期猜角色。
+ */
+interface TopoMarker {
+  $topo: { base: string; element: 'edge' | 'face' | 'vertex'; ordinal: number };
+}
+function isTopoMarker(v: unknown): v is TopoMarker {
+  if (!v || typeof v !== 'object' || !('$topo' in (v as object))) return false;
+  const t = (v as TopoMarker).$topo;
+  return !!t && typeof t.base === 'string'
+    && (t.element === 'edge' || t.element === 'face' || t.element === 'vertex')
+    && typeof t.ordinal === 'number' && Number.isInteger(t.ordinal) && t.ordinal >= 1;
+}
+
 type ResolveResult = { ok: true; value: unknown } | { ok: false; reason: string };
 
 class LineFail extends Error {
@@ -1002,6 +1018,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
   const edgeNVars = new Map<string, unknown>();
   const faceNVars = new Map<string, unknown>();
   const vertexNVars = new Map<string, unknown>();
+  /** S3/P2：cad.topo 语句产出的稳定拓扑引用标记（var → marker）。 */
+  const topoVars = new Map<string, unknown>();
   /** 形如 `r.shape` 的派生形状路径 → 已发射节点的 ShapeRef（autoHeal 等包装返回对象）。 */
   const shapeAliasByExpr = new Map<string, ShapeRef>();
   /** 草图节点名 → 平面法向（作为默认拉伸方向）。 */
@@ -1065,6 +1083,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           if (edgeNVars.has(name)) return { ok: true, value: edgeNVars.get(name) };
           if (faceNVars.has(name)) return { ok: true, value: faceNVars.get(name) };
           if (vertexNVars.has(name)) return { ok: true, value: vertexNVars.get(name) };
+          if (topoVars.has(name)) return { ok: true, value: topoVars.get(name) };
           if (Object.prototype.hasOwnProperty.call(scalarEnv, name)) {
             const v = scalarEnv[name];
             return v === undefined ? { ok: false, reason: `unresolved-ref:${name}` } : { ok: true, value: v };
@@ -1224,6 +1243,10 @@ export function planFcstd(ctx: PlanContext): FcModel {
         // P1：cad.edgeN(base, n) 的 n 即 1 起 FreeCAD 同序号（同一保存态枚举序）。
         if (spec.$edgeN.base !== baseVar) fail(`edgeN-base-mismatch:${spec.$edgeN.base}`);
         collected.push(spec.$edgeN.edge);
+      } else if (isTopoMarker(spec)) {
+        if (spec.$topo.element !== 'edge') fail(`topo-element-mismatch:edge:${spec.$topo.element}`);
+        if (spec.$topo.base !== baseVar) fail(`topo-base-mismatch:${spec.$topo.base}`);
+        collected.push(spec.$topo.ordinal);
       } else {
         fail('edge-selection-unsupported');
       }
@@ -1255,6 +1278,10 @@ export function planFcstd(ctx: PlanContext): FcModel {
       } else if (isFaceNMarker(spec)) {
         if (spec.$faceN.base !== baseVar) fail(`faceN-base-mismatch:${spec.$faceN.base}`);
         collected.push(spec.$faceN.face);
+      } else if (isTopoMarker(spec)) {
+        if (spec.$topo.element !== 'face') fail(`topo-element-mismatch:face:${spec.$topo.element}`);
+        if (spec.$topo.base !== baseVar) fail(`topo-base-mismatch:${spec.$topo.base}`);
+        collected.push(spec.$topo.ordinal);
       } else {
         fail('face-selection-unsupported');
       }
@@ -3879,6 +3906,24 @@ export function planFcstd(ctx: PlanContext): FcModel {
           if (!Number.isInteger(vNo) || vNo < 1) fail('vertexN-bad-vertex');
           const v = singleOut(line);
           vertexNVars.set(v, { $vertexN: { base: baseVar, vertex: vNo } });
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
+          continue;
+        }
+        case 'topo': {
+          // S3/P2：cad.topo(kind, base, role) 的稳定角色引用；rehearsal 在 live 基体
+          // journal 上解析出 1 起枚举序号，计划期只携带该静态结果（不在计划期猜角色）。
+          const kindRaw = positional[0];
+          if (kindRaw !== 'edge' && kindRaw !== 'face' && kindRaw !== 'vertex') fail('topo-bad-kind');
+          const baseVar = shapeVar(positional[1], 'topo-base');
+          shapeRef(positional[1], 'topo-base');
+          const roleRaw = positional[2];
+          if (!roleRaw || typeof roleRaw !== 'object') fail('topo-bad-role');
+          const v = singleOut(line);
+          const fact = facts.topoSelections?.get(v);
+          if (!fact) fail(`topo-selection-fact-missing:${v}`);
+          if (fact.error) fail(`topo-selection-failed:${fact.error}`);
+          if (fact.kind !== kindRaw) fail(`topo-kind-mismatch:${fact.kind}:${kindRaw}`);
+          topoVars.set(v, { $topo: { base: baseVar, element: kindRaw, ordinal: fact.ordinal } });
           entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
           continue;
         }

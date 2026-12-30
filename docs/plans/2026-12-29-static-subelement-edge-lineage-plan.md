@@ -132,14 +132,14 @@ export type StaticSubelementVerdict =
 - 接入 codegen 时检查 G3-1 Body 链头重定向：任何以 `cad.edgeN/faceN/vertexN/edgeN(placedVar)` 锚定基座的调用都不得改指链头；表达式内不得新增重复 `import_brep`。
 - 账本：消耗已有 TopoRef/序号的 L1 记 `native`；解析重建（如 Filling）记 `rebuilt` 及既有 `filling-fillSurface`；失败的 L3′ 记 `shape-asset` + `static-subelement:*` 精确 reason；不得出现 `blocked/blocker`。
 
-### 4.1 P2 放行门槛（S3 完成后）
+### 4.1 P2 放行门槛（S3 完成后，2026-12-30 用户决定修订）
 
-只有同时满足下列条件，才把 P2 的 dressup/拓扑链（含 `PartDesign::Mirrored`、`Draft Array`、`Pattern` 基座上的 dressup、Binder/FeatureBase 链等）作为下一批开发对象：
+2026-12-30 用户明确放行 P2，批量释放 dressup。修订后的口径：
 
 1. S0–S3 均已有提交与单测；`fcstd-element-map`、`subshape-witness`、`static-subelement-resolver`、`dressup-edge-verdict` 均有明确失败 reason 覆盖；
-2. 四类验收样本至少各有 1 个真实产品通过（placed import 子元素、闭合圆/圆弧 dressup、Binder/SubShapeBinder、参数化目标签名序号证明）；
+2. 真实产品验收类：闭合圆/圆弧 dressup、Binder/SubShapeBinder、参数化目标签名序号证明均已通过；**placed import 子元素类**全量扫描 527 件真实 FCStd 为 0 命中，S1a 投机实现及合成单测已删除，登记为**不可达/不适用**，不再作为 P2 阻塞门槛（未来真实语料若出现再按实际样本重新实现并取证）；
 3. 所有改动产品 `import_brep` 不升，目标样本 roundtrip PASS、FreeCAD v2 parity MATCH，新增 MATCH 已写入 `scripts/roundtrip-pass.txt`；
-4. 未完成前，P2 大改不启动；P3-1 平面 wire/edge 重建可独立并行。
+4. **P2 已放行**：批量释放 dressup 以 **TopoKey/TopoJournal 持久拓扑身份**优先（转换期读取候选 Shape 的 live journal 角色并发射 `cad.topo`），C2 全序列序号见证 / `edge-remap` 仅作兜底；所有发射仍须通过同核等价门，失败 fail-closed 回退既有路径。P3-1 平面 wire/edge 重建继续独立并行。
 
 ## 5. 红线与已证伪做法（不得重犯）
 
@@ -147,7 +147,7 @@ export type StaticSubelementVerdict =
 - **不得绕过 `edge-remap`**：`edgeN` 只用于“固定 BRep 或签名序列已证明全等”的目标；参数化链仍须通过既有 `edgeRemap` 或持久 `TopoRef`。
 - **不得静默降级/丢弃子元素**：`propLinkSub` 不得继续丢弃 `shadow`；`Support`/`BoundaryEdges` 中不支持的 sub 必须整对象回退并记录 reason，不部分发射。
 - **不得猜 ElementMap token**：白名单之外的 opcode/token 只记 `unknown`；`Shape.Map.txt` 缺失或非 v1 返回 `unavailable`，不抛异常中断转换。
-- **不得先改 P2 再补证明**：旧版 12-20 错边 RUN-FAIL 与 F-2 闭合圆 8 件 RUN-FAIL 已证明“转换期选对边 ≠ 运行期引用可靠”；先有静态证明和排练门证书，再接翻译器。
+- **不得先改 P2 再补证明**：旧版 12-20 错边 RUN-FAIL 与 F-2 闭合圆 8 件 RUN-FAIL 已证明“转换期选对边 ≠ 运行期引用可靠”；先有静态证明和排练门证书，再接翻译器。2026-12-30 P2 放行后按 TopoKey/TopoJournal 持久拓扑身份 + 同核等价门批量释放 dressup，仍不得跳过转换期静态判定或等价门。
 - **不提交纯文档**：每步 S0–S3 的代码、测试、文档同一次 commit，推送 `gitcode` 与 `origin` 双远端（push 前先 rebase）。
 
 ## 6. 验收矩阵与目标文件

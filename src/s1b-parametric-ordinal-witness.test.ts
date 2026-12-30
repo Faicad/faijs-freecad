@@ -390,6 +390,42 @@ describe('S1b: equivalence gate ordinal witness', () => {
     return entry!.kernel.toBREP!(entry!.solid);
   }
 
+  it('resolveStaticSubelement prefers topoRoleExpr (persistent identity) over ordinal witness', () => {
+    const topo = resolveStaticSubelement({
+      targetVar: 'Base', targetName: 'Base', elementType: 'edge', ordinal: 2, directImport: false,
+      topoRoleExpr: '{"type":"indexed","base":"prof-top","index":0}',
+      parametricOrdinalWitness: { ok: false, reason: 'should-not-be-used' },
+    });
+    expect(topo).toEqual({
+      kind: 'shape-expression',
+      expr: `cad.topo('edge', Base, {"type":"indexed","base":"prof-top","index":0})`,
+      evidence: 'topo-lineage',
+    });
+    const unsupported = resolveStaticSubelement({
+      targetVar: 'Base', targetName: 'Base', elementType: 'face', ordinal: 1, directImport: false,
+      topoRoleExpr: '{"type":"indexed","base":"prof-top","index":0}',
+    });
+    expect(unsupported).toMatchObject({
+      kind: 'fallback-l3', reason: 'topo-lineage-unsupported-element:face',
+    });
+  })
+
+  it('attaches edgeTopoRoles when requested and the certificate passes', async () => {
+    const source = await brepTextOf('let part0 = cad.box(10, 20, 30);');
+    const gate = await certifyGeneratedProduct({
+      mainSource: 'let part0 = cad.box(10, 20, 30);',
+      modules: [],
+      sources: [{
+        name: 'Box', variable: 'part0', sourceBrepText: source,
+        topoRequestedOrdinals: [1],
+      }],
+    });
+    expect(gate.results[0]?.certificate?.ok).toBe(true);
+    const role = gate.results[0]?.edgeTopoRoles?.get(1);
+    expect(role).toBeTruthy();
+    expect(role!).toMatch(/"type":"(?:named|indexed|instance|adjacent)"/);
+  });
+
   it('attaches ordinalWitness only when requested and the certificate passes', async () => {
     const source = await brepTextOf('let part0 = cad.box(10, 20, 30);');
     const withWitness = await certifyGeneratedProduct({

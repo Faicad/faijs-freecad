@@ -2166,6 +2166,9 @@ function dressupFallbackResult(
 
 /** S3: turn a shape-expression verdict into cad.fillet/chamfer edges args. */
 function dressupEdgeArgs(baseVar: string, verdict: Extract<DressupEdgeVerdict, { kind: 'shape-expression' }>): ReturnType<typeof edgeNArgs> {
+  if (verdict.argStyle === 'topoRef' && verdict.edgeExprs?.length === verdict.ordinals.length) {
+    return verdict.edgeExprs.map((e) => jsExpr(e));
+  }
   return verdict.argStyle === 'edgeN'
     ? edgeNArgs(baseVar, verdict.ordinals)
     : edgeRefArgs(baseVar, verdict.ordinals);

@@ -147,7 +147,13 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
     const outs = l.outputs.filter((v) => reassignedVars.has(v));
     if (outs.length > 0) statementOutputs.set(l.id, outs);
   }
-  const facts = await rehearse(frontend.specializedCode, opts.params, collectEdgeSelectorJobs(frontend), opts.assets, collectAssemblySolveJobs(frontend), statementOutputs, opts.libs);
+  const topoVarNames = new Set<string>();
+  for (const l of frontend.lines) {
+    if (l.callee === 'topo') {
+      for (const v of l.outputs) topoVarNames.add(v);
+    }
+  }
+  const facts = await rehearse(frontend.specializedCode, opts.params, collectEdgeSelectorJobs(frontend), opts.assets, collectAssemblySolveJobs(frontend), statementOutputs, opts.libs, topoVarNames.size > 0 ? topoVarNames : undefined);
   if (facts.failedAt) {
     const f = facts.failedAt;
     if (f.callee === 'import_brep') {

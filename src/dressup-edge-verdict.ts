@@ -10,11 +10,13 @@
  *
  * S3 gate release: the old policy freeze gates (`chained-dressup`,
  * `transformed-base`, `non-partdesign-base`, `on-subtractive-base`) are released
- * ONLY when `releasePolicyGatesWithC2` is set (the convert-time certificate is
- * available) AND every selected edge ordinal carries the S1b
- * `parametric-ordinal-witness` (C2 full-sequence signature equality between
- * the emitted candidate and the saved `.brp`). Without the C2 proof the gates
- * stay closed with the exact legacy reasons.
+ * only when `releasePolicyGatesWithC2` is set (the convert-time certificate is
+ * available) AND every selected edge carries either the persistent
+ * `topo-lineage` witness (candidate TopoJournal role matched to the source
+ * EdgeN by static geometry identity) or the S1b `parametric-ordinal-witness`
+ * (C2 full-sequence signature equality between the emitted candidate and the
+ * saved `.brp`). Persistent TopoKey emission takes precedence. Without such a
+ * proof the gates stay closed with the exact legacy reasons.
  */
 import type { EdgeOrdinalRemap } from './edge-remap.js';
 import type { StaticSubelementRequest, StaticSubelementVerdict } from './static-subelement-resolver.js';
@@ -69,11 +71,14 @@ export interface DressupEdgeAdjudicationInput {
 export type DressupEdgeVerdict =
   | {
       kind: 'shape-expression';
-      argStyle: 'edgeN' | 'edgeRef';
+      argStyle: 'edgeN' | 'edgeRef' | 'topoRef';
       ordinals: number[];
+      /** For argStyle=topoRef: per-edge `cad.topo(...)` expressions. */
+      edgeExprs?: string[];
       evidence:
         | 'direct-import-ordinal'
         | 'parametric-ordinal-witness'
+        | 'topo-lineage'
         | 'edge-remap'
         | 'identity-remap';
       releasedPolicies: string[];
@@ -105,14 +110,19 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
 
   const ordinals = input.edgeOrdinals ? [...input.edgeOrdinals] : undefined;
   const hasOrdinals = ordinals !== undefined && ordinals.length > 0;
-  const proves = (evidence: 'parametric-ordinal-witness', ns: readonly number[] | undefined): boolean => {
-    if (!input.resolve || !input.baseName || ns === undefined || ns.length === 0) return false;
-    return ns.every((n) => {
-      const proof = input.resolve!({
-        targetVar: input.baseVar!, targetName: input.baseName!, elementType: 'edge', ordinal: n, directImport: false,
-      });
-      return proof.kind === 'shape-expression' && proof.evidence === evidence;
-    });
+  const proofs = (
+    evidence: 'parametric-ordinal-witness' | 'topo-lineage',
+    ns: readonly number[] | undefined,
+  ): StaticSubelementVerdict[] | undefined => {
+    if (!input.resolve || !input.baseName || ns === undefined || ns.length === 0) return undefined;
+    const out = ns.map((n) => input.resolve!({
+      targetVar: input.baseVar!, targetName: input.baseName!, elementType: 'edge', ordinal: n, directImport: false,
+    }));
+    return out.every((proof) =>
+      proof.kind === 'shape-expression' && proof.evidence === evidence,
+    )
+      ? out
+      : undefined;
   };
   const mappedPre = ordinals?.map((n) => (input.remap?.ok ? (input.remap.map.get(n) ?? n) : n));
 
@@ -121,7 +131,13 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
   // C2: PartDesign checks the requested ordinals; Part-workbench's legacy path
   // checks the remapped ordinals (then emits the original EdgeN on success).
   const c2CheckOrdinals = isPd ? ordinals : mappedPre;
-  const paramProven = !directLike && proves('parametric-ordinal-witness', c2CheckOrdinals);
+  const witnessProven = !directLike && proofs('parametric-ordinal-witness', c2CheckOrdinals) !== undefined;
+  // Persistent TopoKey lineage is matched against the *source* EdgeN ordinals.
+  // It does not depend on remap's runtime ordinal, but remap drift still fails
+  // closed below (never bypassed).
+  const topoProofs = !directLike ? proofs('topo-lineage', ordinals) : undefined;
+  const topoProven = topoProofs !== undefined;
+  const paramProven = witnessProven || topoProven;
   const release = input.releasePolicyGatesWithC2 === true && paramProven;
   const releasedPolicies: string[] = [];
 
@@ -200,6 +216,16 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
     return {
       kind: 'shape-expression', argStyle: 'edgeN', ordinals,
       evidence: 'direct-import-ordinal', releasedPolicies,
+    };
+  }
+  if (topoProven && topoProofs) {
+    return {
+      kind: 'shape-expression',
+      argStyle: 'topoRef',
+      ordinals,
+      edgeExprs: topoProofs.map((p) => (p.kind === 'shape-expression' ? p.expr : '')),
+      evidence: 'topo-lineage',
+      releasedPolicies,
     };
   }
   if (isPd && paramProven) {

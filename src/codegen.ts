@@ -461,6 +461,9 @@ export function generateModel(
   binderWholeCloneProofNames?: ReadonlySet<string>,
   /** P1-6：true 时关闭参考 Binder 多支持/纯边证明展开（仅供 convert.ts 算基线 import 数）。 */
   binderStaticDisabled?: boolean,
+  /** P2/S3 C1′：转换期从候选 TopoJournal 提取并静态匹配成功的边角色表达式
+   *  （目标对象名 → 源 EdgeN(1-based) → `cad.topo` role 表达式）。 */
+  parametricTopoRoleExprs?: ReadonlyMap<string, ReadonlyMap<number, string>>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1168,7 +1171,10 @@ export function generateModel(
       // S1b: 参数化目标的序号见证只在 direct 路径不适用时消费；目标名 keyed
       // （gate 以对象名登记，与 req.targetName 同源）。
       const parametric = direct ? undefined : parametricOrdinalWitnesses?.get(req.targetName);
-      return resolveStaticSubelement({ ...req, directImport: direct, parametricOrdinalWitness: parametric });
+      const topoRoleExpr = direct || req.elementType !== 'edge'
+        ? undefined
+        : parametricTopoRoleExprs?.get(req.targetName)?.get(req.ordinal);
+      return resolveStaticSubelement({ ...req, directImport: direct, parametricOrdinalWitness: parametric, topoRoleExpr });
     };
     const verdict = translateObject(obj, (dep) => {
       // GOTCHA (test_geomop corpus, 2026-09-20): a dependency on a Body
@@ -1593,7 +1599,7 @@ export function generateModel(
             // S3：任何 edgeN/faceN/vertexN 选边的 dressup 都不得改指链头。
             const edgesAnchoredByEdgeN = (c.op === 'cad.fillet' || c.op === 'cad.chamfer') &&
               Array.isArray((c.params as { edges?: unknown } | undefined)?.edges) &&
-              ((c.params as { edges: unknown[] }).edges).some((e) => isJsExpr(e) && /cad\.(?:edgeN|faceN|vertexN)\(/.test(e.__jsExpr));
+              ((c.params as { edges: unknown[] }).edges).some((e) => isJsExpr(e) && /cad\.(?:edgeN|faceN|vertexN|topo)\(/.test(e.__jsExpr));
             if ((c.op === 'cad.fillet' || c.op === 'cad.chamfer') && c.inputs?.[0] !== undefined && !edgesAnchoredByEdgeN) {
               c.inputs[0] = prev;
               const edgesParam = (c.params as { edges?: unknown } | undefined)?.edges;

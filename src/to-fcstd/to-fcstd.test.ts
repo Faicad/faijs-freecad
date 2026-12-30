@@ -692,6 +692,28 @@ const f = cad.fillet(b, { edges: [cad.edgeRef(b, 1)], radius: 2 })
     expect(v.report?.['f']?.volume).toBeCloseTo(1000 - (4 - Math.PI) * 10, 1);
   }, 180000);
 
+  itf('fillet（cad.topo 稳定角色引用）→ 解析为同序号 Part::Fillet Edge1，FreeCAD 重算体积正确', async () => {
+    const code = `const b = cad.box(10, 10, 10)
+const f = cad.fillet(b, { edges: [cad.topo('edge', b, {"type":"adjacent","faces":[{"type":"named","name":"front"},{"type":"named","name":"left"}]})], radius: 2 })
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'fillet-topo' });
+    expect(res.ledger.gaps).toEqual([]);
+    expect(res.model.nodes.map((n) => [n.name, n.type])).toEqual([
+      ['b', 'Part::Box'],
+      ['f', 'Part::Fillet'],
+    ]);
+    const parsed = await parseDocumentXml(res.documentXml);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const props = parsed.value.objects[1]!.properties;
+    expect(props.get('EdgeLinks')?.valueXml).toContain('count="1"');
+    expect(props.get('EdgeLinks')?.valueXml).toContain('Edge1');
+    const v = await verifyWithFreeCad(res.bytes, res.expected);
+    requireRan(v);
+    expect(v.problems).toEqual([]);
+    expect(v.report?.['f']?.volume).toBeCloseTo(1000 - (4 - Math.PI) * 10, 1);
+  }, 180000);
+
   itf('chamfer equal / twoDistances / distanceAngle（选择器与 edgeRef）→ Part::Chamfer，FreeCAD 重算体积正确', async () => {
     const code = `const b = cad.box(10, 10, 10)
 const c = cad.chamfer(b, { edges: '|Z', type: 'equal', width: 2 })

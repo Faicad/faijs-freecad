@@ -33,6 +33,11 @@ export interface StaticSubelementRequest {
   /** S1b: parametric L1/L2 target ordinal witness — full subshape signature
    *  sequence equality between the emitted candidate and the saved `.brp`. */
   parametricOrdinalWitness?: OrdinalSequenceWitnessResult;
+  /** P2/S3 C1′: rendered TopoKey role expression for this sub-element, read at
+   *  conversion time from the candidate shape's TopoJournal and matched to the
+   *  source EdgeN by static geometry identity. Emits `cad.topo` (persistent
+   *  semantic identity), never an ordinal lookup. */
+  topoRoleExpr?: string;
 }
 
 function constructorFor(elementType: SubshapeType): 'cad.edgeN' | 'cad.faceN' | 'cad.vertexN' {
@@ -51,6 +56,16 @@ export function resolveStaticSubelement(req: StaticSubelementRequest): StaticSub
       kind: 'shape-expression',
       expr: `${ctor}(${req.targetVar}, ${req.ordinal})`,
       evidence: 'direct-import-ordinal',
+    };
+  }
+  if (req.topoRoleExpr) {
+    if (req.elementType !== 'edge') {
+      return { kind: 'fallback-l3', reason: `topo-lineage-unsupported-element:${req.elementType}` };
+    }
+    return {
+      kind: 'shape-expression',
+      expr: `cad.topo('${req.elementType}', ${req.targetVar}, ${req.topoRoleExpr})`,
+      evidence: 'topo-lineage',
     };
   }
   if (req.parametricOrdinalWitness) {

@@ -7,18 +7,18 @@
 
 - 新增 `src/dressup-edge-verdict.ts`：`adjudicateDressupEdges` 统一裁决
   `PartDesign::Fillet/Chamfer` 与 `Part::Fillet/Chamfer` 四类分支，固定短路顺序
-  **C1 策略门 → C2 全序列签名序号见证 → C3 edge-remap/恒等 → fallback-l3**，
-  返回 `shape-expression`（`argStyle: edgeN | edgeRef` + `ordinals` + `evidence` +
+  **C1 策略门 → C2 TopoKey/TopoJournal 持久角色（`topo-lineage`）优先 / 全序列签名序号见证 → C3 edge-remap/恒等 → fallback-l3**，
+  返回 `shape-expression`（`argStyle: edgeN | edgeRef | topoRef` + `ordinals`/`edgeExprs` + `evidence` +
   `releasedPolicies`）或带精确 reason 的 `fallback-l3`。旧分支里分散的
   `fDirectRaw/fPlacedProven/fParamOrdinalWitness/fUseEdgeN` 与策略冻结短路全部收口到该模块。
 - 四类策略门（`chained-dressup`、`transformed-base`、`non-partdesign-base`、
   `on-subtractive-base`）默认 fail-closed；只有同时满足：
   1. 裁决器入参 `releasePolicyGatesWithC2: true`（转换期接入），且
-  2. 所有待选边序号都通过 S1b `parametric-ordinal-witness`（候选目标与源 `.brp`
-     全序列子形状签名逐序号全等，由转换期等价门证书产出）
+  2. 所有待选边都通过持久拓扑角色 `topo-lineage`（转换期读取候选 Shape 的 live TopoJournal，按 overlay+tombstone 合并定位源 EdgeN，发射 `cad.topo('edge', base, role)`）或 S1b `parametric-ordinal-witness`（候选目标与源 `.brp` 全序列子形状签名逐序号全等，由转换期等价门证书产出）
   才放行，并在 `releasedPolicies` 记录门名；否则保持原 legacy reason
   （如 `chamfer-on-subtractive-base:<base>`、`shape-asset: chained-dressup fallback`）。
-- `edge-remap ok:false` 的漂移检测仍 fail-closed，C2 见证不得绕过。
+  部分边有 topo 证明、部分无证明时不拼单次调用，fail-closed 回退既有 edgeRef/edgeN 路径。
+- `direct-import-ordinal` 仍优先于 topo-lineage；`edge-remap ok:false` 的漂移检测仍 fail-closed，topo/C2 见证不得绕过。
 - `PartDesign/Part` 的 `UseAllEdges`、无子元素/非边子元素（`FaceN` 暂维持
   shape-asset/baked 回退）、半径/尺寸/ChamferType 校验、`Part::Offset` 厚壳基门
   均保持原语义与 reason；`non-edge-sub` 的 shape-asset 理由拼装集中在
@@ -26,9 +26,7 @@
 - `Surface::Filling` 边界目标证明统一收口到同一模块的
   `adjudicateSubelementReference`（与既有直接导入/placed/parametric 见证路径兼容，
   保留 `target-ordinal-unproven:<name>` 与 `parametric-ordinal-witness-failed:*` 口径）。
-- `codegen.ts` G3-1 Body 链头重定向守卫从仅匹配 `cad.edgeN(` 扩展到
-  `cad.edgeN/faceN/vertexN(`：任何以静态序号锚定基座的 dressup 调用都不会被改指
-  Body 链头；不新增任何运行期尝试或重复 `import_brep` 表达式。
+- `codegen.ts` G3-1 Body 链头重定向守卫覆盖 `cad.edgeN/faceN/vertexN/topo(`：任何以静态序号或持久 TopoKey 锚定基座的 dressup 调用都不会被改指 Body 链头；不新增任何运行期尝试或重复 `import_brep` 表达式。
 
 ## 1b. 续：FaceN 展开（S3 C3）
 
@@ -71,8 +69,21 @@
   roundtrip PASS；`library2/063` FreeCAD 26.3.0 parity v2 **MATCH**，已按编号
   追加进 `scripts/roundtrip-pass.txt`。
 
+## 2b. 续：P2 放行与 TopoKey 批量释放（2026-12-30）
+
+- 新增 `src/topo-key-witness.ts`：转换期读取候选 Shape 的 `journalOfShape`，按 overlay+tombstone 合并后把源 1 起 EdgeN 映射到候选 live edge 角色并渲染为 JS 表达式（支持 `named/indexed/instance/adjacent/xsect/incident/fillet-face/fillet-rim`；嵌套 origin 必须能解析为合法脚本变量名，否则 fail-closed）。有全序列 C2 见证且同序号签名一致时直接用同序号；否则按严格签名（`GATE_TOLERANCE=1e-8`）唯一匹配；0/多命中、无 journal/noTracking、split、角色缺失或不可渲染一律不发射。
+- `static-subelement-resolver` 新增 `topoRoleExpr`，优先发射 `cad.topo('edge', targetVar, roleExpr)`，evidence 为 `topo-lineage`；非 edge 类型 fail-closed。`feature-translate.dressupEdgeArgs` 支持 `argStyle:'topoRef'` + `edgeExprs`。
+- `equivalence-gate` 新增 `topoRequestedOrdinals` 输入与 `edgeTopoRoles` 输出；证书 PASS 后提取源 EdgeN→role 表达式。`convert` 收集各 dressup 的 `subshapeTargetOrdinals`，维护 `parametricTopoRoleExprs` 并在角色新增/变化后触发重生成重门；`freezeRoot` 清理对应 map。
+- `src/to-fcstd` 补齐 `cad.topo`：`rehearse` 在 live 基体 journal 上解析 TopoKey 的 1 起枚举序号（overlay+tombstone 合并、`sameRole` 匹配，失败精确 reason），`plan` 用 `TopoMarker` 在 Fillet/Chamfer/Face 引用中消费，roundtrip 不再报 `topo:unknown-op`。
+- 验证：
+  - 定向 dressup 批处理 19 件无 `import_brep` 上升；`cad.topo` 发射产品包括 `library/053`（2）、`library/074`（2）、`qq/65-38`（2）、`library2/056`（20）、`library2/073`（8）。
+  - roundtrip PASS：`library/074`、`library/053`、`library/054`、`qq/65-38`、`library2/056`；FreeCAD 26.3.0 parity v2 **5/5 MATCH**（worst≤1.99e-13）。
+  - 新增 MATCH 写入 `scripts/roundtrip-pass.txt`：`../library2/056.FCStd`、`../qq/65-38.FCStd`。
+  - 单测：`dressup-edge-verdict` 11 例、`s1b-parametric-ordinal-witness` 14 例、`to-fcstd` 新增 `cad.topo` 集成用例；`npm run typecheck` / `npm run build` 通过。
+- P2 门槛修订：placed-import 子元素类全量 527 件真实扫描 0 命中，登记不可达/不适用；用户 2026-12-30 放行 P2，批量释放 dressup（详见 `docs/analysis/2026-12-30-p2-gate-acceptance-matrix.md` §1/§6 与方案 §4.1）。
+
 ## 3. 尚未完成的 S3 项
 
 - 参数化内部基座（不是门根、拿不到 S1b 序号见证）的 FaceN 选择：
   - 已实现转换期 gate witness probe（强制保留内部链 + 累积链头 identity alias + 同核全序列签名比对；仅转换期，失败保持 `face-expand-ordinal-unproven`）。`library/053` `L3 4→3 / import 2→1` 且 roundtrip PASS / v2 MATCH；`library2/088` 签名不一致保持显式回退。详见 `docs/analysis/2026-12-30-p2-gate-acceptance-matrix.md` §4。
-- 全量 503/992 基线复跑与全量 P2 放行评审：矩阵已完成，placed-import 子元素类无真实产品样本，该投机路径实现已删除，P2 放行门槛保持未全满足（详见同一文档 §3/§5）。
+- 全量 503/992 基线复跑：P2 已放行，待后续在批量释放阶段继续统计全量 dressup 产品收益并清理残余回退；placed-import 子元素类按不可达/不适用登记，未来真实语料若出现再取证。
