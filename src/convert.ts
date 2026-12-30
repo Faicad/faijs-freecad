@@ -1186,6 +1186,51 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     // 逐件一致（见 docs/plans/2026-12-27-guaranteed-match-plan.md 实施记录）。
     // `rootOverrides` 现在只由门块写入，作为发射期的「本对象已冻结」登记表。
     const rootOverrides = new Map<string, { asset: string; source: string; reason?: string }>();
+    // P1-6（2026-12-30）：SubShapeBinder MakeFace=true 的边选择静态证明。
+    // 转换期读 Binder 自己保存态 Shape `.brp`：只有零 solid/shell/face 且
+    // 至少一条边的纯边复合体，才证明 MakeFace 没把这些边面化（qq/41、
+    // 扫描示例、启明星等语料实测），允许按边 compound 发射；其余仍回退。
+    const binderEdgeOnlyNames = new Set<string>();
+    const binderEdgeCandidates = doc.value.objects.filter((o) =>
+      o.type === 'PartDesign::SubShapeBinder'
+      && (o.properties.get('MakeFace')?.children[0]?.attributes['value'] !== 'false'),
+    );
+    if (binderEdgeCandidates.length > 0) {
+      const kernel = (await initOcctWasm()) as unknown as {
+        fromBREP(text: string): number;
+        getSubShapes(shape: number, type: string): number[];
+        release(shape: number): void;
+      };
+      for (const o of binderEdgeCandidates) {
+        const f = shapeBrpFile(o);
+        const brp = f ? memberText(unpacked.value, f) : undefined;
+        if (!brp) continue;
+        let h: number | undefined;
+        try {
+          h = kernel.fromBREP(brp);
+          const solids = kernel.getSubShapes(h, 'solid').length;
+          const shells = kernel.getSubShapes(h, 'shell').length;
+          const faces = kernel.getSubShapes(h, 'face').length;
+          const edges = kernel.getSubShapes(h, 'edge').length;
+          if (solids === 0 && shells === 0 && faces === 0 && edges > 0) {
+            binderEdgeOnlyNames.add(o.name);
+          }
+        } catch {
+          // 读取失败保持保守：不进纯边证明集合，Binder 仍按原因回退 L3′。
+        } finally {
+          if (h !== undefined) {
+            try { kernel.release(h); } catch { /* best-effort */ }
+          }
+        }
+      }
+    }
+    let binderStaticDisabled = false;
+    const countImportBrep = (g: GenResult): number => {
+      const re = /cad\.import_brep\(/g;
+      let n = (g.code.match(re) ?? []).length;
+      for (const f of g.files) n += (f.code.match(re) ?? []).length;
+      return n;
+    };
     const runGenerate = (gateWitnessTargets?: ReadonlySet<string>): GenResult => generateModel(
       doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
       brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,
@@ -1201,9 +1246,43 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       parametricOrdinalWitnesses,
       dressupFaceExpansions,
       gateWitnessTargets,
+      binderEdgeOnlyNames,
+      binderStaticDisabled,
     );
+    const hasBinderObjects = doc.value.objects.some((o) =>
+      o.type === 'PartDesign::ShapeBinder' || o.type === 'PartDesign::SubShapeBinder');
     const tGen0 = Date.now();
     gen = runGenerate();
+    if (hasBinderObjects) {
+      // P1-6 铁律「不新增 import_brep」：转换期静态比较新 Binder 展开 vs 关闭
+      // P1-6 的旧发射基线（纯生成、确定性，无运行期尝试）。若展开导致任何模块
+      // 多带出 import_brep（典型 qq/日月同辉：引用非 Body 中间 Part::Cut 把
+      // Cut+Extrude 上游拉进模块 12→14），整份文档回退旧 Binder 口径重生成，
+      // 绝不提交 import 数上升的产物。
+      const legacyGen = generateModel(
+        doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
+        brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,
+        mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjects, solidlessShapeAssets, negativeSolidAssets, emptyShapeAssets,
+        doc.value.objects.length === 0 ? 'empty' : sketchOnlyDoc ? 'sketch2d' : undefined,
+        detectStaleBodyShapes(doc.value.objects, (f) => memberText(unpacked.value, f)),
+        nullShapeFiles,
+        multiSolidShapeAssets,
+        rootOverrides.size > 0 ? rootOverrides : undefined,
+        subtractiveToolRebuilds,
+        parametricOrdinalWitnesses,
+        dressupFaceExpansions,
+        undefined,
+        binderEdgeOnlyNames,
+        true,
+      );
+      const candImports = countImportBrep(gen);
+      const legacyImports = countImportBrep(legacyGen);
+      if (process.env.FAIJS_GATE_TRACE) console.error(`[gate-trace] binder-imports candidate=${candImports} legacy=${legacyImports}`);
+      if (candImports > legacyImports) {
+        binderStaticDisabled = true;
+        gen = runGenerate();
+      }
+    }
     if (process.env.FAIJS_GATE_TRACE) console.error(`[gate-trace] initial runGenerate ms=${Date.now() - tGen0} mainLen=${gen.code.length} modules=${gen.files.length}`);
 
     // P3 conversion-time gate (published faijs/occt-wasm runtime):

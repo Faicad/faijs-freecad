@@ -69,3 +69,43 @@
   曲线拓扑等价的 edge-remap 仍主要服务 dressup，后续如需 Binder 边链需扩展 resolver。
 - 下一步候选：`Surface::Filling` P1-5 剩余 blocker、P1-8 Compound/Pocket/Hole 收口、
   S3 统一 dressup 裁决器。
+
+## P1-6 续作（2026-12-30）：多 Support / 多子元素静态展开
+
+按「转换期静态判定 + 不新增 `import_brep`」口径，把 ShapeBinder / SubShapeBinder
+的 multi-support / multi-subselection 从整对象回退改为可证明的成员 compound：
+
+1. **多成员展开规则**（`feature-translate.ts` Binder 分支）：
+   - Support 条目拆成 `Link` / `LinkSub` / `XLinkSub` 叶子（含 `/` 分隔多子元素）；
+   - 整对象成员发 `cad.clone(targetVar)`；`FaceN/EdgeN/VertexN` 成员必须经
+     `resolveSubelement` 证明（direct-import 同核序号或 S1b 参数化全序列签名见证），
+     每项先建中间变量 `<out>__mN`，最后 `cad.compound({ members })` 发射；
+   - 仍显式回退的形态：空 Support、Sketch 整对象、非 Body.Tip 子路径、
+     SubShapeBinder BindMode≠0/Fuse=true、SubShapeBinder MakeFace=true 整对象、
+     未证明序号、以及会拉高 import 的依赖目标（见第 3 条）。
+2. **MakeFace=true 边选择静态证明**（`convert.ts` `binderEdgeOnlyNames`）：
+   转换期读 SubShapeBinder 自己保存态 Shape `.brp`，只有 **零 solid/shell/face 且至少
+   一条边** 的纯边复合体，才证明 MakeFace 未把所选边面化，允许按边发射；否则仍回退
+   `subshapebinder-makeface-edge-unsupported`。覆盖了 `qq/41 Binder001`、`qq/三角剑
+   吊坠 Binder/Binder002`、`qq/启明星` 3 个 Binder、`qq/壹式吊坠` 2 个 Binder、
+   `qq/镂空方体吊坠 Binder001/002`、`qq/混合吊坠 Binder002`、`qq/曲面异形吊坠
+   Binder001`、`qq/TWS Binder`、`qq/折刀ID外观设计 Binder`、`qq/瓶子造型切割
+   Binder` 等。
+3. **不新增 import_brep 的静态保护**：
+   - 拒绝展开目标属于 `Part::Cut/Common/Fuse/MultiFuse/MultiCommon/Extrusion/
+     Compound` 等中间布尔/拉伸依赖（`qq/日月同辉吊坠` 的 4 面 ShapeBinder 会把
+     `Cut`+`Extrude` 各带入一次，总 import 12→14，故保留 L3′ reason
+     `binder-target-boolean-dependency-unsupported:Cut`）；
+   - 拒绝某个 Body 的非 Tip 中间特征目标（`binder-target-body-intermediate`）；
+   - `convert.ts` 对含 Binder 的文档额外做「P1-6 展开候选 vs 关闭 P1-6 旧口径」
+     两次纯静态生成，计数 `cad.import_brep`，候选更多则整体回退旧口径重生成，
+     从机制上保证产物 import 数不升。
+4. **验证**：
+   - 16 个含 multi-Binder 语料逐文件相对 HEAD 基线比较 import 数：全部持平，
+     `qq/TWS` 17→16（唯一下降）；`qq/日月同辉吊坠` 保持 12；
+   - roundtrip gate：`41`、`三角剑吊坠`、`启明星`、`壹式吊坠`、`混合吊坠`、
+     `曲面异形吊坠`、`镂空方体吊坠`、`折刀ID外观设计`、`瓶子造型切割`、`山峰吊坠`
+     全部 PASS；`qq/TWS` 仍为基线既有 `faijs-to-fcstd-gap` skip（compound-member），
+     与本次无关；
+   - 单测 `src/s2-binder-subelement.test.ts` 扩到 12 例（多 Support / 多子元素
+     compound、MakeFace 纯边证明与未证明回退）。

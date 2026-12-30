@@ -2840,6 +2840,13 @@ export function translateObject(
   resolveSubelement?: (req: StaticSubelementRequest) => StaticSubelementVerdict,
   /** S3 C3：转换期 PartDesign dressup FaceN 选择 → 基座边序号展开（convert 预计算）。 */
   dressupFaceExpansions?: ReadonlyMap<string, DressupFaceExpansion>,
+  /** P1-6（2026-12-30）：转换期静态读冻结 Shape `.brp` 判定「纯边/顶点复合体、
+   *  零 solid/face/shell」的 Binder 名。SubShapeBinder MakeFace=true 时仅当命中
+   *  此集合（保存态证明 MakeFace 未把边面化）才允许按边 compound 发射。 */
+  binderEdgeOnlyNames?: ReadonlySet<string>,
+  /** 转换期 import_brep 不增校验用：true 时关闭 P1-6 的 Binder 多支持/纯边证明
+   *  展开（恢复旧 L3′ 行为），仅供 convert.ts 计算基线 import 数比较，不写入最终产物。 */
+  binderStaticDisabled?: boolean,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -3937,8 +3944,160 @@ export function translateObject(
       if (!binding || binding.length === 0) {
         return fallback('binder-empty-support');
       }
-      if (binding.length > 1) {
+      const isMultiBinding = !binderStaticDisabled && (binding.length > 1
+        || binding.some((e) => (e.sub ?? '').includes('/')));
+      if (binderStaticDisabled && binding.length > 1) {
         return fallback(`binder-multi-support-unsupported:${binding.length}`);
+      }
+      if (binderStaticDisabled) {
+        const rawDisabled = (binding[0]?.sub ?? '').trim();
+        if (rawDisabled.includes('/')) {
+          return fallback(`binder-multi-subselection-unsupported:${rawDisabled.slice(0, 40)}`);
+        }
+      }
+      if (isSubBinder) {
+        const bindMode = propNum(obj, 'BindMode');
+        if (bindMode !== undefined && bindMode !== 0) {
+          return fallback(`subshapebinder-bindmode-unsupported:${bindMode}`);
+        }
+        if (propBool(obj, 'Fuse')) {
+          return fallback('subshapebinder-fuse-unsupported');
+        }
+      }
+      if (isMultiBinding) {
+        // P1-6（2026-12-30）：多 Support / 多子元素 Binder = 所选子形状的
+        // compound（FreeCAD ShapeBinder/SubShapeBinder 的参考语义）。转换期逐项
+        // 静态解析：整对象引用发 cad.clone(target)；FaceN/EdgeN/VertexN 必须由
+        // resolveSubelement 证明（direct import 同核序号或参数化全序列签名见证，
+        // 无见证不猜序号）。SubShapeBinder MakeFace=true 的边选择只在该 Binder
+        // 保存态 .brp 被转换期证为「零 solid/face/shell 的纯边复合体」
+        // （binderEdgeOnlyNames，MakeFace 未成面）时才允许；整对象 MakeFace 仍
+        // 保守回退。每项先建中间变量，最后 cad.compound({ members })。
+        const isSubBinderMulti = isSubBinder;
+        const makeFace = isSubBinderMulti
+          ? (!obj.properties.has('MakeFace') || propBool(obj, 'MakeFace'))
+          : false;
+        const specs: {
+          targetVar: string;
+          whole: boolean;
+          op?: 'cad.faceN' | 'cad.edgeN' | 'cad.vertexN';
+          ordinal?: number;
+          evidence?: string;
+        }[] = [];
+        for (const ent of binding) {
+          const raw = (ent.sub ?? '').trim();
+          const leaves = raw === '' ? [''] : raw.split('/').map((s) => s.trim()).filter((s) => s.length > 0);
+          if (leaves.length === 0) return fallback('binder-empty-support');
+          for (const leafRaw of leaves) {
+            const targetObjName = ent.obj;
+            let leaf = leafRaw;
+            const dot = leaf.indexOf('.');
+            if (dot >= 0) {
+              const owner = leaf.slice(0, dot);
+              const rest = leaf.slice(dot + 1);
+              if (rest.includes('.')) return fallback(`binder-subpath-unparsed:${leafRaw.slice(0, 40)}`);
+              const ownerObj = docObjects?.find((o) => o.name === ent.obj);
+              if (!ownerObj || ownerObj.type !== 'PartDesign::Body') {
+                return fallback(`binder-subpath-unsupported:${ent.obj}.${leafRaw.slice(0, 40)}`);
+              }
+              const tip = ownerObj.properties.get('Tip')?.children[0]?.attributes['value'];
+              if (!tip || owner !== tip) {
+                return fallback(`binder-subpath-not-body-tip:${ent.obj}.${leafRaw.slice(0, 40)}`);
+              }
+              leaf = rest;
+            }
+            const targetVar = inputVar(targetObjName);
+            if (!targetVar) return fallback(`binder-target-untranslated:${targetObjName}`);
+            const targetObj = docObjects?.find((o) => o.name === targetObjName);
+            if (targetObj && targetObj.type !== 'PartDesign::Body') {
+              // Part::Cut/Part::Boolean 这类中间布尔结果不是 root；展开 Binder
+              // 引用会强制把它的上游 shape-asset 一起拉进模块（日月同辉：
+              // Cut+Extrude 各 +1，总 import 12→14）。转换期无法证明它们
+              // 已由其他 root 消费 ⇒ 不展开，保持 L3′。
+              if (/^Part::(Cut|Common|Fuse|MultiFuse|MultiCommon|Extrusion|Compound)$/.test(targetObj.type)) {
+                return fallback(`binder-target-boolean-dependency-unsupported:${targetObjName}`);
+              }
+              // 目标若是某个 Body 的非 Tip 中间特征，展开 Binder 引用会把该
+              // 中间特征（及其上游）重新拉进模块消费图，导致该模块新增
+              // import_brep（qq/日月同辉 Body003/004：Cut+Extrude 各 +1，
+              // 总 import 12→14）。这类目标只在已由其他 root 消费时安全，
+              // 转换期无从确认 ⇒ 保守回退 L3′，绝不新增 import_brep。
+              const ownerBody = (docObjects ?? []).find((o) => {
+                if (o.type !== 'PartDesign::Body') return false;
+                const list = o.properties.get('Model')?.children[0] ?? o.properties.get('Group')?.children[0];
+                return (list?.children ?? []).some((c) => c.attributes['value'] === targetObjName);
+              });
+              if (ownerBody) {
+                const tip = ownerBody.properties.get('Tip')?.children[0]?.attributes['value'];
+                if (tip && tip !== targetObjName) {
+                  return fallback(`binder-target-body-intermediate:${targetObjName}`);
+                }
+              }
+            }
+            if (leaf === '') {
+              if (targetObj?.type === 'Sketcher::SketchObject') {
+                return fallback(`binder-sketch-whole-unsupported:${targetObjName}`);
+              }
+              if (isSubBinderMulti && makeFace) {
+                return fallback('subshapebinder-makeface-whole-unsupported');
+              }
+              specs.push({ targetVar, whole: true });
+              continue;
+            }
+            const mm = /^(Face|Edge|Vertex)(\d+)$/.exec(leaf);
+            if (!mm) return fallback(`binder-sub-unparsed:${leaf.slice(0, 40)}`);
+            const elementType = mm[1] === 'Face' ? 'face' as const : mm[1] === 'Edge' ? 'edge' as const : 'vertex' as const;
+            const ordinal = Number(mm[2]);
+            if (!Number.isInteger(ordinal) || ordinal < 1) {
+              return fallback(`binder-sub-invalid-ordinal:${leaf}`);
+            }
+            if (isSubBinderMulti && makeFace && elementType === 'edge'
+              && !(binderEdgeOnlyNames?.has(obj.name) ?? false)) {
+              return fallback('subshapebinder-makeface-edge-unsupported');
+            }
+            if (!resolveSubelement) {
+              return fallback(`binder-subshape-unproven:target-ordinal-unproven:${targetObjName}`);
+            }
+            const verdict = resolveSubelement({
+              targetVar, targetName: targetObjName, elementType, ordinal, directImport: false,
+            });
+            if (verdict.kind !== 'shape-expression') {
+              return fallback(`binder-subshape-unproven:${verdict.reason}`);
+            }
+            specs.push({
+              targetVar,
+              whole: false,
+              op: elementType === 'face' ? 'cad.faceN' : elementType === 'vertex' ? 'cad.vertexN' : 'cad.edgeN',
+              ordinal,
+              evidence: verdict.evidence,
+            });
+          }
+        }
+        if (specs.length === 0) return fallback('binder-empty-support');
+        const calls: CadCall[] = [];
+        const memberVars: string[] = [];
+        for (let i = 0; i < specs.length; i++) {
+          const sp = specs[i]!;
+          const v = specs.length === 1 ? out : `${out}__m${i}`;
+          if (sp.whole) {
+            calls.push({ out: v, op: 'cad.clone', source: obj.name, inputs: [sp.targetVar], params: {} });
+          } else {
+            calls.push({
+              out: v, op: sp.op!, source: obj.name, inputs: [sp.targetVar],
+              literals: [sp.ordinal!], params: {},
+            });
+          }
+          memberVars.push(v);
+        }
+        const tag = isSubBinder ? 'subshapebinder' : 'shapebinder';
+        if (specs.length === 1) {
+          return { kind: 'translated', calls, reason: `${tag}-multi-single` };
+        }
+        calls.push({
+          out, op: 'cad.compound', source: obj.name, inputs: memberVars,
+          noPositionalArgs: true, params: { members: memberVars },
+        });
+        return { kind: 'translated', calls, reason: `${tag}-multi-compound:${specs.length}` };
       }
       const entry = binding[0]!;
       const rawSub = (entry.sub ?? '').trim();
@@ -3947,13 +4106,6 @@ export function translateObject(
       }
       if (isSubBinder) {
         const makeFace = !obj.properties.has('MakeFace') || propBool(obj, 'MakeFace');
-        const bindMode = propNum(obj, 'BindMode');
-        if (bindMode !== undefined && bindMode !== 0) {
-          return fallback(`subshapebinder-bindmode-unsupported:${bindMode}`);
-        }
-        if (propBool(obj, 'Fuse')) {
-          return fallback('subshapebinder-fuse-unsupported');
-        }
         // 空/整对象 Support 在 MakeFace=true 下的成面语义（尤其 Sketch/开放
         // 线框）没有静态判据：保持 L3′。
         if (rawSub === '' && makeFace) {
@@ -4005,9 +4157,11 @@ export function translateObject(
       }
       if (isSubBinder) {
         const makeFace = !obj.properties.has('MakeFace') || propBool(obj, 'MakeFace');
-        if (makeFace && elementType === 'edge') {
+        if (makeFace && elementType === 'edge'
+          && (binderStaticDisabled || !(binderEdgeOnlyNames?.has(obj.name) ?? false))) {
           // MakeFace=true 会把闭合边变成面（或对开放链保持 wire），需要运行期
-          // 几何判据；静态不可判定 ⇒ 回退 L3′。
+          // 几何判据；只有转换期从保存态 .brp 证明该 Binder 为纯边复合体
+          // （零 solid/face/shell）时才允许按边发射。
           return fallback('subshapebinder-makeface-edge-unsupported');
         }
       }
@@ -4906,6 +5060,46 @@ export function translateObject(
           if (dot < 1 - 1e-6) {
             const rebuiltOblique = emitPocketToolRebuilt('pocket-tool-rebuilt');
             if (rebuiltOblique) return rebuiltOblique;
+            // P1-8 剩余清理（2026-12-30）：ThroughAll + 斜方向（典型 qq/山峰吊坠
+            // Type=ThroughAll、Direction=(-1,0,0) 偏离草图法向）不需要猜方向：
+            // ThroughAll 双向贯穿 ⇔ 沿 authored Direction 的对称长棱柱与基体求交
+            // 后整体切除。faijs `cad.extrude` 的 `normal` 显式方向已支持任意方向
+            // （源码 api/extrude.js「显式 normal 不变」）；方向必须换到轮廓所在帧
+            // （局部草图系 Rᵀ·Direction，frame carrier 已是世界系直接用）。只允许
+            // ThroughAll，其余 Type 仍回退 L3′，不猜长度/单侧方向。
+            if (featureTypeOf(obj, 'pocket') === 'ThroughAll') {
+              const dl = Math.hypot(dir[0]!, dir[1]!, dir[2]!);
+              const dirN: [number, number, number] = [dir[0]! / dl, dir[1]! / dl, dir[2]! / dl];
+              const axis = sketchExtrudeAxis(profile, docObjects, placements, frameCarrierSketchNames);
+              let effDir: [number, number, number] = dirN;
+              if (!axis.carriesFrame) {
+                const skPl = placements?.get(profile!) ?? placementOf(sk);
+                if (!isIdentityPlacement(skPl)) {
+                  const m = quatToMatrix(skPl.q);
+                  effDir = normalize3([
+                    m[0]! * dirN[0] + m[3]! * dirN[1] + m[6]! * dirN[2],
+                    m[1]! * dirN[0] + m[4]! * dirN[1] + m[7]! * dirN[2],
+                    m[2]! * dirN[0] + m[5]! * dirN[1] + m[8]! * dirN[2],
+                  ]);
+                }
+              }
+              const cutVar = `${out}_cut`;
+              return {
+                kind: 'translated',
+                reason: 'pocket-ThroughAll-oblique-symmetric',
+                calls: [
+                  {
+                    out: cutVar, op: 'cad.extrude', source: obj.name, inputs: [profileVar],
+                    params: {
+                      length: BIDIRECTIONAL_SENTINEL_CLAMP,
+                      backwardLength: BIDIRECTIONAL_SENTINEL_CLAMP,
+                      normal: effDir,
+                    },
+                  },
+                  pocketCut(cutVar, POCKET_THROUGH_ALL_FUZZY),
+                ],
+              };
+            }
             return {
               kind: 'translated',
               calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],

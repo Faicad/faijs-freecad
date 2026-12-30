@@ -72,11 +72,12 @@ const tr = (
   docObjects: readonly FcstdObject[],
   resolve: Parameters<typeof translateObject>[20],
   shapeCarriers?: ReadonlySet<string>,
+  binderEdgeOnly?: ReadonlySet<string>,
 ) => translateObject(
   o, inputVar, docObjects,
   shapeCarriers, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
   undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-  () => false, undefined, resolve,
+  () => false, undefined, resolve, undefined, binderEdgeOnly,
 );
 
 const dep = (d: string): string | undefined => (d === 'Body' ? 'Body_out' : d);
@@ -153,18 +154,35 @@ describe('S2: PartDesign::ShapeBinder translation', () => {
     }
   });
 
-  it('falls back with explicit reasons for empty, multi-support and multi-sub Support', () => {
+  it('expands multi-support / multi-sub Support into clone/edgeN members + compound', () => {
     const empty = obj('PartDesign::ShapeBinder', 'SB0', [linkSubList([]), shapeProp('SB0.Shape.brp')]);
     const v0 = tr(empty, dep, [empty], shapeExpressionResolver, new Set(['SB0']));
     expect(v0.kind === 'translated' && v0.reason).toContain('binder-empty-support');
 
     const multi = obj('PartDesign::ShapeBinder', 'SB1', [linkSubList([{ obj: 'A' }, { obj: 'B' }]), shapeProp('SB1.Shape.brp')]);
     const v1 = tr(multi, dep, [multi], shapeExpressionResolver, new Set(['SB1']));
-    expect(v1.kind === 'translated' && v1.reason).toContain('binder-multi-support-unsupported:2');
+    expect(v1.kind).toBe('translated');
+    if (v1.kind === 'translated') {
+      expect(v1.reason).toBe('shapebinder-multi-compound:2');
+      expect(v1.calls.map((c) => c.op)).toEqual(['cad.clone', 'cad.clone', 'cad.compound']);
+      expect(v1.calls[2]).toMatchObject({
+        out: 'SB1', op: 'cad.compound', inputs: ['SB1__m0', 'SB1__m1'],
+        params: { members: ['SB1__m0', 'SB1__m1'] },
+      });
+    }
 
     const subMulti = obj('PartDesign::ShapeBinder', 'SB2', [linkSubList([{ obj: 'A', sub: 'Face1/Face2' }]), shapeProp('SB2.Shape.brp')]);
     const v2 = tr(subMulti, dep, [subMulti], shapeExpressionResolver, new Set(['SB2']));
-    expect(v2.kind === 'translated' && v2.reason).toContain('binder-multi-subselection-unsupported');
+    expect(v2.kind).toBe('translated');
+    if (v2.kind === 'translated') {
+      expect(v2.reason).toBe('shapebinder-multi-compound:2');
+      expect(v2.calls.map((c) => c.op)).toEqual(['cad.faceN', 'cad.faceN', 'cad.compound']);
+      expect(v2.calls[0]).toMatchObject({ out: 'SB2__m0', literals: [1] });
+      expect(v2.calls[1]).toMatchObject({ out: 'SB2__m1', literals: [2] });
+      expect(v2.calls[2]).toMatchObject({
+        params: { members: ['SB2__m0', 'SB2__m1'] },
+      });
+    }
   });
 
   it('resolves a Body sub-path only when the owner is Body.Tip', () => {
@@ -210,6 +228,36 @@ describe('S2: PartDesign::SubShapeBinder translation', () => {
     if (v.kind === 'translated') {
       expect(v.calls[0]?.op).toBe('cad.import_brep');
       expect(v.reason ?? '').toContain('subshapebinder-makeface-edge-unsupported');
+    }
+  });
+
+  it('allows MakeFace=true edge selection only when binder shape is proven edge-only', () => {
+    const pad = obj('PartDesign::Pad', 'Pad005', []);
+    const body = obj('PartDesign::Body', 'Body', [linkProp('Tip', 'Pad005')]);
+    const sb = obj('PartDesign::SubShapeBinder', 'Binder', [
+      xlinkSubList('Body', { sub: 'Pad005.Edge9' }),
+      boolProp('MakeFace', true), shapeProp('Binder.Shape.brp'),
+    ]);
+    // No conversion-time edge-only proof ⇒ still falls back.
+    const v0 = tr(sb, dep, [pad, body, sb], shapeExpressionResolver, new Set(['Binder']));
+    expect(v0.kind === 'translated' && v0.reason).toContain('subshapebinder-makeface-edge-unsupported');
+    // Proven edge-only saved .brp ⇒ single edge emission.
+    const v1 = tr(sb, dep, [pad, body, sb], shapeExpressionResolver, new Set(['Binder']), new Set(['Binder']));
+    expect(v1.kind).toBe('translated');
+    if (v1.kind === 'translated') {
+      expect(v1.calls[0]).toMatchObject({ out: 'Binder', op: 'cad.edgeN', inputs: ['Body_out'], literals: [9] });
+      expect(v1.reason).toBe('subshapebinder-subshape-direct-import-ordinal');
+    }
+    // Multi edge selection with proof emits intermediate edgeN members + compound.
+    const sb2 = obj('PartDesign::SubShapeBinder', 'Binder2', [
+      xlinkSubList('Body', {}, ['Pad005.Edge9', 'Pad005.Edge10']),
+      boolProp('MakeFace', true), shapeProp('Binder2.Shape.brp'),
+    ]);
+    const v2 = tr(sb2, dep, [pad, body, sb2], shapeExpressionResolver, new Set(['Binder2']), new Set(['Binder2']));
+    expect(v2.kind).toBe('translated');
+    if (v2.kind === 'translated') {
+      expect(v2.reason).toBe('subshapebinder-multi-compound:2');
+      expect(v2.calls.map((c) => c.op)).toEqual(['cad.edgeN', 'cad.edgeN', 'cad.compound']);
     }
   });
 

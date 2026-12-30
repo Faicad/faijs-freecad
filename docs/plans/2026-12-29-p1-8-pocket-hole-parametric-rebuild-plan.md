@@ -225,3 +225,30 @@ P1-8 中 Pocket / Hole 的现状（object-scan 基线）：
 - 修复：`MAX_TOOL_BRP_TSHAPES` 1200 → 4000（文本长度上限仍为 1.5 MB；`library/099` 8–11 MB 文本仍被长度门拦住），新增 `src/rebuild/subtractive-tool.test.ts` 锁定 ≤4000 尝试、>4000 跳过的预算语义。
 - 实测：`qq/H5功放` Hole001 映射由 `shape-asset` L3′ 变为 `hole-rebuilt:revolute`（`parametricLevel: rebuilt`）；该产品 import 数 9 不变（根终端仍由既有门冻结/其它既有 L3′ 决定）。Hole 对象 `shape-asset` 由 26→2 收口为 **26→1**，仅剩 `library/082` 实体螺纹刀体按计划保留 L3′；转换耗时约 17 s，无回归。
 - 未闭环项仍是全量 493/493 roundtrip、FreeCAD v2 parity 与 census/audit 全量对比（本项只改预算与单测，不涉及发射语法）。
+
+### 8.5 续作（2026-12-30）：Pocket 剩余队列清理（ThroughAll 斜向）
+
+- **新落地**：`Pocket.Type=ThroughAll` 且 `Direction` 偏离草图法向（典型
+  `qq/山峰吊坠`，`Direction=(-1,0,0)`）不再直接 L3′。ThroughAll 双向贯穿语义等价于
+  沿 authored `Direction` 的**对称长棱柱**（`length`/`backwardLength=1e4` 哨兵钳制）
+  整体 `cad.boolean(cut)`；静态按轮廓所在帧定向（frame carrier 直接用世界系方向；
+  局部草图系用 placement 旋转矩阵转置 Rᵀ·Direction），reason
+  `pocket-ThroughAll-oblique-symmetric`。非 ThroughAll 的斜向 Pocket 仍不猜方向，
+  继续 L3′ 回退。
+- **实测**：`qq/山峰吊坠 Pocket` 由 L3′ `shape-asset: pocket-direction-off-profile-normal`
+  转为 `native: pocket-ThroughAll-oblique-symmetric`；该产品 import 仍为 1（仅 Fillet
+  L3′）；roundtrip gate PASS；单测 `src/shanfeng-pocket-e2e.test.ts` 更新为断言参数化
+  发射（`cad.extrude` 带 `normal:[-1,0,0]` + `cad.boolean(cut)`）。
+- **本轮复核后仍保留的 Pocket 剩余队列**（均因静态不可证/非 prism/revolute 或依赖缺失）：
+  - `qq/vishon`、`qq/vishon-women`：`pocket-uptoface-solid-face`，AddSubShape 与切除量
+    一致但派生刀体含斜圆柱/曲面端帽，`not-a-prism`；直接 `base ∩ full prism` 会得到
+    2× 体积的两侧实体，不能静态当作 UpToFace 单侧刀体。
+  - `library2/030`：Pocket 无 BaseFeature/Profile，`pocket-missing-dependency`；静态
+    无依赖链可重放。
+  - `library2/058`：无 BaseFeature 且 Direction=(1,1,1)，`pocket-direction-off-profile-normal`
+    L3′（缺 base/result/add 依赖）。
+  - `qq/Klle造型原型设计`、`qq/LOCK-TISSO`、`qq/钻石面戒指`、`library/099` 文本类：
+    `pocket-face-profile-addsubshape`，刀体为 revolution/spline-surface 或 solid-count、
+    文本 brp 超预算，现有 `prism/revolute/compound` 分析 tier 不覆盖。
+  - 其余 `library/047/055/057`、`library2/015/016/017`、`qq/65-34`、`qq/65-36` 等
+    Pocket 已是 native / rebuilt，剩余 L3′ 主要来自 Fillet/ShapeString/其它特征。
