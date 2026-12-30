@@ -37,6 +37,7 @@ import type { ModelKind } from './product-viability.js';
 import { resolveDocumentRoots } from './doc-roots.js';
 import type { PlacedImportWitnessResult, OrdinalSequenceWitnessResult } from './subshape-witness.js';
 import { resolveStaticSubelement, type StaticSubelementRequest, type StaticSubelementVerdict } from './static-subelement-resolver.js';
+import type { DressupFaceExpansion } from './dressup-face-expand.js';
 
 function branchChordEnds(g: SketchGeom): [{ x: number; y: number }, { x: number; y: number }] | undefined {
   switch (g.kind) {
@@ -435,6 +436,8 @@ export function generateModel(
    *  由参数化链发射（非 direct/placed import）且见证 ok 时，才允许
    *  `cad.edgeN/faceN/vertexN(targetVar, N)` 使用源对象序号。 */
   parametricOrdinalWitnesses?: ReadonlyMap<string, OrdinalSequenceWitnessResult>,
+  /** S3 C3：PartDesign dressup FaceN 选择 → 基座边界边序号展开（keyed 对象名）。 */
+  dressupFaceExpansions?: ReadonlyMap<string, DressupFaceExpansion>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1181,7 +1184,7 @@ export function generateModel(
       frozenSketchNames,
       multiSolidShapeAssets,
       wireProfileObjects,
-      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement);
+      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`
     // 在运行期必然抛 `hasAnyTopology` false（loadBrep 拒绝空资产）。转换期静态

@@ -37,6 +37,7 @@ import { classifySketch } from '@faicad/faijs/sketch';
 import { resolveExternalGeometry, resolveExternalAlternatives, resolveMirrorPlaneFace, shapeBrpFile } from './external-geo.js';
 import type { ExternalLink } from './external-geo.js';
 import { computeEdgeOrdinalRemap, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
+import { expandDressupFaceSelection, type DressupFaceExpansion } from './dressup-face-expand.js';
 import { checkProductViability, countBrepTopology, type ModelKind } from './product-viability.js';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
 import { bodyFeatureNames } from './codegen.js';
@@ -925,6 +926,8 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // The translator is synchronous, so verdicts arrive pre-computed;
   // ok:false entries stay in the map and mean "bake this feature".
   const edgeRemaps = new Map<string, EdgeOrdinalRemap>();
+  // S3 C3：PartDesign dressup 的 FaceN 选择 → 基座边序号静态展开（convert-time kernel）。
+  const dressupFaceExpansions = new Map<string, DressupFaceExpansion>();
   // G3-2d: Part-workbench fillet/chamfer carry the same EdgeN-anchoring
   // problem as the PartDesign ones (their Base IS the boolean tree result).
   const g3Targets = doc.value.objects.filter(
@@ -1015,6 +1018,18 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         emittedSketchContours: sketchContours,
       });
       edgeRemaps.set(obj.name, __remap);
+    }
+    // S3 C3：只对含 FaceN（或 Edge+Face 混合）选择的 PartDesign Fillet/Chamfer
+    // 做基座冻结 .brp 的 Face→边界边展开；失败写精确 reason，翻译器保持 L3′。
+    for (const obj of doc.value.objects) {
+      if (obj.type !== 'PartDesign::Fillet' && obj.type !== 'PartDesign::Chamfer') continue;
+      const baseRef = linkSubOf(obj, 'Base');
+      const subs = baseRef?.subs ?? [];
+      if (!subs.some((s) => /^Face[1-9][0-9]*$/.test(s))) continue;
+      const baseObj = doc.value.objects.find((o) => o.name === baseRef!.obj);
+      const baseBrpFile = baseObj ? shapeBrpFile(baseObj) : undefined;
+      const brpText = baseBrpFile ? memberText(unpacked.value, baseBrpFile) : undefined;
+      dressupFaceExpansions.set(obj.name, expandDressupFaceSelection({ brpText, subs, kernel }));
     }
   }
 
@@ -1203,6 +1218,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       subtractiveToolRebuilds,
       placedImportWitnesses,
       parametricOrdinalWitnesses,
+      dressupFaceExpansions,
     );
     const tGen0 = Date.now();
     gen = runGenerate();

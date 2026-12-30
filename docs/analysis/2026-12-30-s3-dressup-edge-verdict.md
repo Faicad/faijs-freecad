@@ -30,6 +30,23 @@
   `cad.edgeN/faceN/vertexN(`：任何以静态序号锚定基座的 dressup 调用都不会被改指
   Body 链头；不新增任何运行期尝试或重复 `import_brep` 表达式。
 
+## 1b. 续：FaceN 展开（S3 C3）
+
+- 新增 `src/dressup-face-expand.ts`：`expandDressupFaceSelection` 在转换期读取
+  基座冻结 `.brp`，用同核 `getSubShapes(face, 'edge')` 取每个选中 Face 的全部
+  边界边，再用 S2 曲线感知身份（`curveEdgeIdentity` / `sameCurveEdgeIdentity`）
+  唯一匹配回基座边序号；支持 `FaceN` 与 `EdgeN` 混合选择并去重。无 `.brp`、
+  面号越界、面无常边、曲线身份不可用、边界边 0/多命中均返回精确 reason。
+- `convert.ts` 对含 `FaceN` 选择的 `PartDesign::Fillet/Chamfer` 预计算展开表并
+  透传给 `generateModel` → `translateObject`；`ordinals` 为空时由展开表提供
+  `edgeOrdinals`。
+- 安全口径：展开后的边集仅在基座具备静态序号证明（直接导入 / placed witness /
+  S1b `parametric-ordinal-witness`）时发单个 `cad.fillet/chamfer` 调用（`edgeN`）。
+  无证明时显式回退 `fillet/chamfer-face-expand-ordinal-unproven:<base>`；展开失败
+  回退 `static-subelement:<kind>-face-expand-failed:<reason>`。绝不把展开边集降级成
+  运行期 `cad.edgeRef`（实测 `library2/088` 会触发 `E_TOPO_AMBIGUOUS` 并连累整链
+  冻结），也不拆多次调用。
+
 ## 2. 验证
 
 - `npx tsc --noEmit`：通过。
@@ -45,10 +62,18 @@
   `cad.fillet(Fillet208, { edges: [cad.edgeN(Fillet208, 4), ...], radius: 30 })`
   发射，`importCalls=1`；FreeCAD 26.3.0 parity v2 判定 **MATCH**
   （worst = 5.52e-15，根 `Body125` 的体积/面积/bbox/面边顶点计数全等）。
+- 续：新增 `src/dressup-face-expand.test.ts`（6 例）覆盖 Face→边曲线身份唯一匹配、
+  Edge+Face 混合去重、歧义/越界/缺 brp/不支持 sub 失败 reason，以及翻译器单次
+  `cad.fillet` 调用（直接导入与 C2 见证）和失败/无证明回退。
+- 续：真实 Face 选择样本对比基线（commit `22d60285` worktree）：`library/007`、
+  `032`、`052`、`053`、`065`、`library2/088` 的 `importCalls`/L3 数量不升；
+  `library/057` L3 7→6、`library2/063` L3 11→9（`importCalls` 不变）。两者
+  roundtrip PASS；`library2/063` FreeCAD 26.3.0 parity v2 **MATCH**，已按编号
+  追加进 `scripts/roundtrip-pass.txt`。
 
 ## 3. 尚未完成的 S3 项
 
-- `non-edge-sub` 的 C3 `FaceN` 展开为单次 `cad.fillet/chamfer` 调用的边集：
-  需要转换期内核把选中 Face 的边界边映射到 Base 目标边序号（新增预计算输入），
-  当前仍按原 shape-asset/baked 回退，未做多调用拆分。
+- 参数化内部基座（不是门根、拿不到 S1b 序号见证）的 FaceN 选择目前显式回退
+  `face-expand-ordinal-unproven`；如需放行，需要为该类基座独立生成全序列签名见证
+  （等价门当前只对可认证 gate 目标附带产出见证）。
 - 全量 503/992 基线复跑与全量 P2 放行评审。

@@ -56,6 +56,10 @@ export interface DressupEdgeAdjudicationInput {
   shapeCarrier: boolean;
   resolve?: (req: StaticSubelementRequest) => StaticSubelementVerdict;
   remap?: EdgeOrdinalRemap;
+  /** Explicit reason when a FaceN selection could not be expanded statically. */
+  unexpandableSubReason?: string;
+  /** True when ordinals came from a FaceN→edge expansion (requires C2/direct proof). */
+  faceExpanded?: boolean;
   /** Branch-specific numeric validation run after edge-sub checks, before remap. */
   validate?: () => string | undefined;
   /** Set only when the convert-time C2 witness certificate is wired in. */
@@ -173,6 +177,7 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
   if (!isPd && input.entriesMissing) return fallback(`${kind}-edges-data-missing`, 'generic');
   if (isPd && !input.hasBaseSubs) return fallback(`${kind}-no-edges`, 'generic');
   if (isPd && !ordinals) {
+    if (input.unexpandableSubReason) return fallback(input.unexpandableSubReason, 'generic');
     return fallback(`${kind}-non-edge-sub`, 'non-edge-sub', `${kind}-non-edge-sub`);
   }
   if (!hasOrdinals) return fallback(`${kind}-no-edges`, 'generic');
@@ -184,6 +189,12 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
   // edge-remap drift detection stays fail-closed (C1) and is never bypassed by C2.
   if (!directLike && input.remap && !input.remap.ok) {
     return fallback(`${kind}-edge-lineage-unresolvable: ${input.remap.reason}`, 'generic');
+  }
+  // A FaceN expansion may only ship when the base target ordinal domain is
+  // statically proven (direct import / placed / C2 parametric witness); runtime
+  // edgeRef over an expanded face boundary list is ambiguous and forbidden.
+  if (isPd && input.faceExpanded && !directLike && !paramProven) {
+    return fallback(`${kind}-face-expand-ordinal-unproven:${input.baseName}`, 'generic');
   }
 
   // --- C2 / C3 emission -----------------------------------------------------

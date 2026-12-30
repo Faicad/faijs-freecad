@@ -23,6 +23,7 @@ import type { PartFeatureRebuild, PrismRebuild, RevoluteRebuild } from './rebuil
 import type { SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
 import type { StaticSubelementRequest, StaticSubelementVerdict } from './static-subelement-resolver.js';
 import { adjudicateDressupEdges, adjudicateSubelementReference, type DressupEdgeVerdict } from './dressup-edge-verdict.js';
+import type { DressupFaceExpansion } from './dressup-face-expand.js';
 
 /** FreeCAD 属性角度以「度」序列化；faijs 0.51 起脚本面角度槽基单位是**弧度**。 */
 const DEG_TO_RAD = Math.PI / 180;
@@ -2837,6 +2838,8 @@ export function translateObject(
   /** S1：静态子元素裁决器（直接导入序 / placed-import 签名见证等）。缺省时退回
    *  旧的 isDirectImportVar 口径，保持已有调用方行为不变。 */
   resolveSubelement?: (req: StaticSubelementRequest) => StaticSubelementVerdict,
+  /** S3 C3：转换期 PartDesign dressup FaceN 选择 → 基座边序号展开（convert 预计算）。 */
+  dressupFaceExpansions?: ReadonlyMap<string, DressupFaceExpansion>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -5866,6 +5869,11 @@ export function translateObject(
       const baseVar = base ? inputVar(base.obj) : undefined;
       const baseObj = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
       const ordinals = base ? parseEdgeSubs(base.subs) : undefined;
+      const faceExpansion = !ordinals && base && base.subs.length > 0 ? dressupFaceExpansions?.get(obj.name) : undefined;
+      const expandedOrdinals = ordinals ?? (faceExpansion?.ok ? faceExpansion.edgeOrdinals : undefined);
+      const unexpandableSubReason = !ordinals && faceExpansion && !faceExpansion.ok
+        ? `static-subelement:fillet-face-expand-failed:${faceExpansion.reason}`
+        : undefined;
       const radius = propNum(obj, 'Radius');
       const idx = docObjects ? docObjects.indexOf(obj) : -1;
       const sharedBaseDressup = !!base && !!docObjects && idx >= 0 && docObjects.some((o, i) => {
@@ -5879,7 +5887,7 @@ export function translateObject(
         baseName: base?.obj,
         baseVar,
         baseType: baseObj?.type,
-        edgeOrdinals: ordinals,
+        edgeOrdinals: expandedOrdinals,
         hasBaseSubs: !!base && base.subs.length > 0,
         useAllEdges: propBool(obj, 'UseAllEdges'),
         isDirectImportVar: baseVar ? isDirectImportVar?.(baseVar) === true : false,
@@ -5887,6 +5895,8 @@ export function translateObject(
         shapeCarrier: shapeCarriers?.has(obj.name) === true,
         resolve: resolveSubelement,
         remap: edgeRemaps?.get(obj.name),
+        unexpandableSubReason,
+        faceExpanded: !!faceExpansion?.ok,
         validate: () => (radius === undefined || !(radius > 0) ? 'fillet-bad-radius' : undefined),
         releasePolicyGatesWithC2: true,
       });
@@ -5904,6 +5914,11 @@ export function translateObject(
       const baseVar = base ? inputVar(base.obj) : undefined;
       const baseObj = base ? docObjects?.find((o) => o.name === base.obj) : undefined;
       const ordinals = base ? parseEdgeSubs(base.subs) : undefined;
+      const faceExpansion = !ordinals && base && base.subs.length > 0 ? dressupFaceExpansions?.get(obj.name) : undefined;
+      const expandedOrdinals = ordinals ?? (faceExpansion?.ok ? faceExpansion.edgeOrdinals : undefined);
+      const unexpandableSubReason = !ordinals && faceExpansion && !faceExpansion.ok
+        ? `static-subelement:chamfer-face-expand-failed:${faceExpansion.reason}`
+        : undefined;
       const idx = docObjects ? docObjects.indexOf(obj) : -1;
       const sharedBaseDressup = !!base && !!docObjects && idx >= 0 && docObjects.some((o, i) => {
         if (i >= idx) return false;
@@ -5916,7 +5931,7 @@ export function translateObject(
         baseName: base?.obj,
         baseVar,
         baseType: baseObj?.type,
-        edgeOrdinals: ordinals,
+        edgeOrdinals: expandedOrdinals,
         hasBaseSubs: !!base && base.subs.length > 0,
         useAllEdges: propBool(obj, 'UseAllEdges'),
         isDirectImportVar: baseVar ? isDirectImportVar?.(baseVar) === true : false,
@@ -5924,6 +5939,8 @@ export function translateObject(
         shapeCarrier: shapeCarriers?.has(obj.name) === true,
         resolve: resolveSubelement,
         remap: edgeRemaps?.get(obj.name),
+        unexpandableSubReason,
+        faceExpanded: !!faceExpansion?.ok,
         releasePolicyGatesWithC2: true,
       });
       if (verdict.kind === 'fallback-l3') return dressupFallbackResult(obj, shapeCarriers, verdict, 'chamfer');
