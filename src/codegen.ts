@@ -472,6 +472,7 @@ export function generateModel(
   // instead of feeding a 1D wire to cad.extrude.
   const openSketchNames = new Set<string>();
   const frozenSketchNames = new Set<string>();
+  const profileFaceSketchNames = new Set<string>();
   // GOTCHA (test_geomop corpus, 2026-09-20): a dependency on a Body
   // CONTAINER (Part::Cut with Tool→Body) really waits for the Body's
   // features to have built the chain — expand the dep to the member
@@ -918,6 +919,7 @@ export function generateModel(
           params: { contours: prepareContoursForEmission(contours) },
         };
         calls.push(sketchCall);
+        profileFaceSketchNames.add(name);
         results.push({
           name, type: obj.type, variable: v, calls: [sketchCall], disposition: 'translated',
           reason: verdict?.reason ? `sketch-profile-fallback: ${verdict.reason}` : 'sketch-profile-fallback',
@@ -1185,7 +1187,7 @@ export function generateModel(
       frozenSketchNames,
       multiSolidShapeAssets,
       wireProfileObjects,
-      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled);
+      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled, profileFaceSketchNames);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`
     // 在运行期必然抛 `hasAnyTopology` false（loadBrep 拒绝空资产）。转换期静态

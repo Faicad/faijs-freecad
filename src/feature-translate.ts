@@ -2851,6 +2851,10 @@ export function translateObject(
   /** 转换期 import_brep 不增校验用：true 时关闭 P1-6 的 Binder 多支持/纯边证明
    *  展开（恢复旧 L3′ 行为），仅供 convert.ts 计算基线 import 数比较，不写入最终产物。 */
   binderStaticDisabled?: boolean,
+  /** 以 A5 `cad.profile` 冻结闭环轮廓回退发射的草图名（非参数化网格）。
+   *  Pipe 的 Spine 需要真实路径 wire；闭环面轮廓不能静态证明可作为 sweep 路径，
+   *  必须保持 L3′（如 曲面异形吊坠 Sketch003 → sweepRaw 运行期体积不匹配）。 */
+  profileFaceSketchNames?: ReadonlySet<string>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -6329,6 +6333,7 @@ export function translateObject(
         (pipeProfileSub?.subs.length ?? 0) > 0 ||
         frozenSketchNames?.has(pipeProfileName) === true ||
         frozenSketchNames?.has(pipeSpineName) === true ||
+        profileFaceSketchNames?.has(pipeSpineName) === true ||
         !sketchSelectedEdgesCoverAll(pipeSpineObj!, pipeSpineSub?.subs ?? []);
       if (pipeNonReplay) {
         return frozenShapeFallback(obj, shapeCarriers, 'pipe-nonreplay-input');

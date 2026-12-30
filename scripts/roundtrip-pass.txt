@@ -111,3 +111,5 @@
 ../qq/曲面异形吊坠.FCStd
 ../qq/混合吊坠.FCStd
 ../qq/镂空方体吊坠.FCStd
+../qq/日月同辉吊坠.FCStd
+../qq/正交多面体吊坠.FCStd

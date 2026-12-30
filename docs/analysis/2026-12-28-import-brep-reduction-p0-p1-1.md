@@ -162,3 +162,20 @@ npx vitest run src/rebuild/rehearse-calls.test.ts src/feature-translate.test.ts 
 - **import_brep 计数（改前 → 改后，16 个目标产品，无任何增加，合计减少 21 次）**：benz 88→85、buick022 108→103、ClassA 9→8、devsurface 140→138、keys 195→194、NewMI 37→36、testaglin 45→44、基本草图 3→1、ship 25→24、demo 22→21、devre 77→75、doorsurface 35→34；101 2→2、ESO-Phone 14→14、拆分目标实例 15→15、龙骨扫掠 10→10。注：首次测量基线为 `d0a65277`（当时 ESO-Phone 8、拆分目标实例 14）；rebase 时拉入的并行提交 `607775c0`（Fillet/Chamfer 直导边 `cad.edgeN` 选边）已使 ESO-Phone 8→14、拆分目标实例 14→15，故最终树以 `607775c0` 为基线复测：ESO-Phone 14→14、拆分目标实例 15→15、其余 14 个产品基线不变，P1-9 自身无任何增加、仍合计减少 21 次。该回归（`607775c0` 的 Body 特征被门整体冻结为 L3′）独立于本改动，已在本 commit 之外的并行提交范围内，不在此处修改。
 - **roundtrip gate**（最终树，16 个目标产品逐样本跑）：13 PASS，3 FAIL（`qq/benz`、`qq/keys`、`qq/demo`），3 个失败均在 `faijs-to-fcstd` 的既有 `faceFromWire`（对 `import_brep` 资产调用，`E_KERNEL_ERROR: curveIsClosed: TopoDS::Edge`）失败，已在 HEAD 基线用同 worker 复跑确认失败位置/阶段完全一致（benz line69→68 仅因减少一行 import；keys line226、demo line8 不变），属基线已存在的下游缺陷，与本改动无关。日志：`out/probe/p19-step2/roundtrip-final.log`（7/16 + 前 6 项）与 `roundtrip-final9.log`；其中 101/buick022/ClassA/devsurface/NewMI/testaglin/基本草图/ESO-Phone/ship/devre/doorsurface/拆分目标实例/龙骨扫掠 全部 PASS。
 - **FreeCAD v2 parity**（本机 `C:\Users\YYY\AppData\Local\FreeCAD\bin\freecadcmd.exe`，最终树 13 样本）：`13/13 MATCH`（`out/probe/p19-parity-final`：`archiveContractChecked=13`、`gateSummaryChecked=13`、`noTruth/noRun/noCandidateRoots=0`）；样本为 101/buick022/ClassA+Surface/devsurface/NewMI/testaglin/基本草图/ESO-Phone/ship/devre/doorsurface/拆分目标实例/龙骨扫掠。benz/keys/demo 因上述基线预存 `faceFromWire` 失败无法进入 parity，与基线一致。
+
+### P1-4 续作（2026-12-30）：Pipe Spine 禁止使用 A5 `cad.profile` 闭环回退
+
+- **静态缺陷**：`PartDesign::AdditivePipe/SubtractivePipe` 的 `Spine` 若指向约束投影失败后经 A5
+  `cad.profile` 发射的闭环轮廓面（`sketch-profile-fallback`），此前仍会发射
+  `cad.sweepRaw(profile, spine)`。该 Spine 变量是闭环面而非路径 wire，运行期在
+  `qq/曲面异形吊坠` 直接抛 `swept volume does not match section area × spine length`
+  （off 27.9%），导致整份产品等价门 `runtime-execution-failed`、连带冻结其它 root。
+- **修复**：`codegen.ts` 在 A5 `cad.profile` 分支登记 `profileFaceSketchNames` 并传给
+  `translateObject`；Pipe 分支把「Spine ∈ profileFaceSketchNames」并入 `pipeNonReplay`
+  静态条件，直接按 `pipe-nonreplay-input` 回退冻结 Shape 资产（L3′），不再发射不可证
+  sweepRaw。无运行期尝试。
+- **验证**：`src/feature-translate.test.ts` 新增该静态回退单测；38 个含 Pipe 语料相对
+  `a0e25fd8` 基线逐文件转换，5 个产品 import 下降（合计 -14，无任何产品上升）：
+  `qq/启明星` 9→7、`qq/壹式吊坠` 15→11、`qq/日月同辉吊坠` 12→8、
+  `qq/曲面异形吊坠` 5→3、`qq/正交多面体吊坠` 5→3；roundtrip gate 上述 5 个样本全部 PASS
+  （`scripts/roundtrip-pass.txt` 补入 `日月同辉吊坠`、`正交多面体吊坠`）。

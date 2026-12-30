@@ -4258,6 +4258,28 @@ describe('P1-4 PartDesign Pipe / Loft -> cad.sweepRaw / cad.loft', () => {
     }
   });
 
+  it('rejects pipe whose spine sketch is an A5 cad.profile face fallback', () => {
+    const pipe = obj('PartDesign::AdditivePipe', 'AdditivePipe', [
+      linkSubProp('Profile', 'SketchProfile', []),
+      linkSubProp('Spine', 'SketchSpine', []),
+      prop('Mode', { name: 'Enumeration', attrs: { value: '0' } }),
+      prop('Transformation', { name: 'Enumeration', attrs: { value: '0' } }),
+      prop('Transition', { name: 'Enumeration', attrs: { value: '0' } }),
+      prop('Shape', { name: 'Part', attrs: { file: 'AdditivePipe.Shape.brp' } }),
+    ]);
+    const v = translateObject(
+      pipe, deps, [sketch('SketchProfile'), sketch('SketchSpine'), pipe], new Set(['AdditivePipe']),
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, new Set(['SketchSpine']),
+    );
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls[0]?.op).toBe('cad.import_brep');
+      expect(v.reason).toContain('pipe-nonreplay-input');
+    }
+  });
+
   it('maps SubtractivePipe Frenet/RightCorner to sweepRaw orientation:frenet + rightCorner', () => {
     const pipe = obj('PartDesign::SubtractivePipe', 'SubtractivePipe', [
       linkSubProp('Profile', 'SketchProfile', []),
