@@ -193,6 +193,17 @@ export interface GenObjectResult {
 }
 
 /** Full codegen output: lowered calls, per-object ledger and generated script(s). */
+export interface GateWitnessAlias {
+  /** FCStd object whose candidate shape is being exposed for witness probing. */
+  targetName: string;
+  /** Container-relative module path (`model/<Body>.faijs`). */
+  module: string;
+  /** Probe-only identity variable emitted in the module. */
+  alias: string;
+  /** The variable that actually holds the target's translated shape. */
+  variable: string;
+}
+
 export interface GenResult {
   /** ordered translated calls (dependency order) */
   calls: CadCall[];
@@ -204,6 +215,8 @@ export interface GenResult {
   files: { path: string; code: string; body: string }[];
   /** M10.3: variable in main.faijs holding the grouped result (multi-file mode) */
   rootVar?: string;
+  /** Conversion-time gate witness probe aliases (only when gateWitnessTargets requested). */
+  witnessAliases?: GateWitnessAlias[];
 }
 
 interface Node {
@@ -438,6 +451,11 @@ export function generateModel(
   parametricOrdinalWitnesses?: ReadonlyMap<string, OrdinalSequenceWitnessResult>,
   /** S3 C3：PartDesign dressup FaceN 选择 → 基座边界边序号展开（keyed 对象名）。 */
   dressupFaceExpansions?: ReadonlyMap<string, DressupFaceExpansion>,
+  /** Convert-time gate witness probe: force these internal object chains to stay
+   * live and expose their candidate shape variables through identity aliases.
+   * Used only by the conversion pipeline to build S1b/C2 ordinal witnesses for
+   * internal parametric bases whose statements would otherwise be DCE'd. */
+  gateWitnessTargets?: ReadonlySet<string>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -638,6 +656,12 @@ export function generateModel(
     for (const n of names) multiTransformOwned.add(n);
   }
   const chainVar = new Map<string, string>(); // body name → accumulated var
+  // Chain head (cumulative Body shape) immediately AFTER each object was folded.
+  // PartDesign features are cumulative in FreeCAD: `Pad004.Shape` is the whole
+  // Body up to Pad004, while the feature-local call output (`Pad004` extrude)
+  // is only that step's tool shape. Gate witness probes must compare against
+  // the cumulative chain head, not the local call variable.
+  const chainHeadAfterObject = new Map<string, string>();
   // F 组（2026-10-03）：whose chain BASE is an import_brep asset that is only
   // consumed as the first Pad's profile — unioning the (non-solid) base face
   // onto its own extrusion fails in OCCT, so the extrusion becomes the new
@@ -1725,6 +1749,9 @@ export function generateModel(
           calls.push({ out: nv, op: 'cad.union', source: name, inputs: [prev, featureVar], params: {} });
           chainVar.set(body, nv);
         }
+        if (chainVar.has(body)) {
+          chainHeadAfterObject.set(name, chainVar.get(body)!);
+        }
       }
       // P1.3 (2026-09-28, Winch-Model1-Cable-Guide): retarget BODY_CHAIN_BASE
       // at the loose chain head BEFORE the H7 guard — a Body-less PartDesign
@@ -2217,6 +2244,7 @@ export function generateModel(
     }
   }
   const files: GenResult['files'] = [];
+  const witnessAliases: GateWitnessAlias[] = [];
   let code: string;
   let rootVar: string | undefined;
   if (bodiesWithGeo.size > 0) {
@@ -2548,10 +2576,36 @@ export function generateModel(
       if (termOverride) {
         calls.push(terminalCall); // L3′ 认证登记需要该 call 出现在 calls 账本中
       }
+      const forcedAliasCalls: CadCall[] = [];
+      if (gateWitnessTargets && gateWitnessTargets.size > 0) {
+        for (const targetName of gateWitnessTargets) {
+          if (memberToBody.get(targetName) !== b) continue;
+          const targetRes = results.find(
+            (r) => r.name === targetName && r.disposition === 'translated',
+          );
+          const targetVar = chainHeadAfterObject.get(targetName) ?? targetRes?.variable;
+          if (!targetVar) continue;
+          // The target must be defined inside this Body's call plan (or be its
+          // pre-terminal chain head); otherwise an alias would reference an
+          // unknown identifier.
+          if (!bodyCalls.some((c) => c.out === targetVar)
+            && !staleBodyCalls.some((c) => c.out === targetVar)
+            && !bodyPlaceCalls.some((c) => c.out === targetVar)
+            && targetVar !== termInput) continue;
+          const alias = emitVar(`gate_witness_${targetName}`);
+          forcedAliasCalls.push({
+            out: alias, op: 'identity', source: targetName, inputs: [targetVar], params: {},
+          });
+          witnessAliases.push({
+            targetName, module: `model/${b}.faijs`, alias, variable: targetVar,
+          });
+        }
+      }
       const withTerminal = [
         ...bodyCalls,
         ...staleBodyCalls,
         ...bodyPlaceCalls,
+        ...forcedAliasCalls,
         terminalCall,
       ];
       {
@@ -2575,8 +2629,9 @@ export function generateModel(
             if (assigned.get(mapped) === b) externalRefs.add(mapped);
           }
         }
-        const keep = new Set<string>([termName]);
-        const queue: string[] = [termName];
+        const forcedAliasNames = forcedAliasCalls.map((c) => c.out);
+        const keep = new Set<string>([termName, ...forcedAliasNames]);
+        const queue: string[] = [termName, ...forcedAliasNames];
         while (queue.length > 0) {
           const out = queue.pop()!;
           if (externalRefs.has(out)) keep.add(out);
@@ -3355,7 +3410,10 @@ export function generateModel(
     );
     if (calls.length === 0 && modelKind === 'empty') rootVar = 'assembly';
   }
-  return { calls, objects: results, code, files, rootVar };
+  return {
+    calls, objects: results, code, files, rootVar,
+    ...(witnessAliases.length > 0 ? { witnessAliases } : {}),
+  };
 }
 
 /**

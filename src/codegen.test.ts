@@ -2996,4 +2996,60 @@ describe('P0-4: revival does not double-apply a baked sketch plane frame', () =>
       'let GrupoB = cad.compound({ members: [cad.clone(GrupoA)] });',
     );
   });
+
+  it('gateWitnessTargets exposes the cumulative Body chain head, not the feature-local call var', () => {
+    // P2 internal-base FaceN witness probe: FreeCAD feature shapes are
+    // cumulative (`Pad001.Shape` = Body up to Pad001). The probe alias must
+    // bind to the folded chain head (`Body__chain`), while DCE keeps the whole
+    // upstream chain live; binding to the local `Pad001` extrude would expose
+    // only that step's tool shape (12 edges instead of 60 in library2/088).
+    const body = simpleObj('PartDesign::Body', 'Body');
+    body.properties.set('Group', {
+      name: 'Group', type: 'App::PropertyLinkList', tagName: 'Property',
+      children: [{
+        name: 'LinkList', type: '', tagName: 'LinkList',
+        children: [
+          { name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: 'Pad' } },
+          { name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: 'Pad001' } },
+        ],
+        valueXml: '', valueText: '', attributes: { count: '2' },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    });
+    const doc: FcstdDocument = {
+      objects: [
+        body,
+        simpleObj('Sketcher::SketchObject', 'Sketch', {}),
+        simpleObj('PartDesign::Pad', 'Pad', { Profile: { value: 'Sketch' }, Length: { value: '10' } }),
+        simpleObj('Sketcher::SketchObject', 'Sketch001', {}),
+        simpleObj('PartDesign::Pad', 'Pad001', { Profile: { value: 'Sketch001' }, BaseFeature: { value: 'Pad' }, Length: { value: '10' } }),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([
+      ['Sketch', { level: 'L0' as const, loopCount: 1 }],
+      ['Sketch001', { level: 'L0' as const, loopCount: 1 }],
+    ]);
+    const contours = new Map([
+      ['Sketch', square()],
+      ['Sketch001', square()],
+    ]);
+    const r = generateModel(
+      doc, verdicts, contours, 't',
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      new Set(['Pad001']),
+    );
+    expect(r.witnessAliases).toEqual([{
+      targetName: 'Pad001',
+      module: 'model/Body.faijs',
+      alias: 'gate_witness_Pad001',
+      variable: 'Body__chain',
+    }]);
+    const bodyFile = r.files.find((f) => f.path === 'model/Body.faijs');
+    expect(bodyFile?.code).toContain('let gate_witness_Pad001 = Body__chain;');
+    expect(bodyFile?.code).toContain('let Body__chain = cad.union(Pad, Pad001);');
+  });
 });

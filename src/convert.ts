@@ -62,13 +62,14 @@ import { propLinkSubEntries } from './feature-translate.js';
 import { jsExpr } from './feature-translate.js';
 import type { Placement } from './placement.js';
 import { isIdentityPlacement } from './placement.js';
-import { buildPlacedImportWitness, type OrdinalSequenceWitnessResult, type PlacedImportWitnessResult, type SubshapeWitnessKernel } from './subshape-witness.js';
+import { buildPlacedImportWitness, buildOrdinalSequenceWitnessFromHandles, type OrdinalSequenceWitnessResult, type PlacedImportWitnessResult, type SubshapeWitnessKernel } from './subshape-witness.js';
 import { quatToMatrix } from './placement.js';
 import { effectivePlacement } from './attachment.js';
 import { buildFaiZip } from './build-fai-zip.js';
 import { annotateParametricLevels, checkParametricPurity } from './parametric-purity.js';
 import { brepAssetLooksLoadable, brepAssetHasSolid, makeProvenance, L3_PRIME_LEVEL } from './l3-prime.js';
-import { certifyGeneratedProduct, crossKernelPolicyForReason, type EquivalenceCertificate } from './equivalence-gate.js';
+import { certifyGeneratedProduct, executeGeneratedProduct, crossKernelPolicyForReason, GATE_TOLERANCE, type EquivalenceCertificate } from './equivalence-gate.js';
+import { brepOf } from '@faicad/faijs/shape';
 import type { GateSummary } from './container.js';
 import { isOk } from '@faicad/faijs/api/result';
 import { readZipEntries } from '@faicad/faijs/io/zip';
@@ -1204,7 +1205,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     // 逐件一致（见 docs/plans/2026-12-27-guaranteed-match-plan.md 实施记录）。
     // `rootOverrides` 现在只由门块写入，作为发射期的「本对象已冻结」登记表。
     const rootOverrides = new Map<string, { asset: string; source: string; reason?: string }>();
-    const runGenerate = (): GenResult => generateModel(
+    const runGenerate = (gateWitnessTargets?: ReadonlySet<string>): GenResult => generateModel(
       doc.value, sketchVerdict, sketchContours, baseName, placements, shapeCarriers,
       brokenShapeAssets, filletEdgesData, prePlacedAssets, sketchInputs, draftDrawings,
 mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjects, solidlessShapeAssets, negativeSolidAssets, emptyShapeAssets,
@@ -1219,6 +1220,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       placedImportWitnesses,
       parametricOrdinalWitnesses,
       dressupFaceExpansions,
+      gateWitnessTargets,
     );
     const tGen0 = Date.now();
     gen = runGenerate();
@@ -1243,6 +1245,9 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       // Compound 1.73MB / 903 面实测单侧 measure 197s，1.08MB 的 Fusion 仅 ~6s）。
       const GATE_SOLID_SOURCE_BUDGET_CHARS = 1_500_000;
       const gateAttempted = new Set<string>();
+      // 内部参数化基座（被 Body 模块 DCE 剪掉、非门根）的 C2 见证探测：
+      // 每个目标只探测一次；失败保持缺省回退，不做重复尝试。
+      const internalOrdinalProbeAttempted = new Set<string>();
       // N4 lifted（2026-12-28）：文档根与复合成员不再无条件冻结为 L3′，而是与
       // 其它有保存态的形状对象一样进入同核等价门：几何/拓扑通过证书 → 保留参数化；
       // 失败 → 静态回退 L3′（certificate 原因写入 mapping，不再用整类早退）。
@@ -1415,6 +1420,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         }
         let changed = false;
         let witnessAdded = false;
+        const internalProbeCandidates = new Set<string>();
         if (runtimeError) {
           // P3-1：已经通过转换期单链排练（gateCertificates）的对象在当前
           // 多模块产品执行失败时不直接连坐冻结——先冻结其余目标重生成；若
@@ -1437,6 +1443,12 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
               // 在后续 pass 仍可能被 gate 判 no-output；冻结即 fallback 桶，
               // 不得再写入 internal，否则两桶重复计数破坏 ledger 不变量。
               if (!gateFrozenNames.has(src.name)) gateInternalNames.add(src.name);
+              if (subshapeTargetNames.has(src.name)
+                && !gateFrozenNames.has(src.name)
+                && !parametricOrdinalWitnesses.has(src.name)
+                && !internalOrdinalProbeAttempted.has(src.name)) {
+                internalProbeCandidates.add(src.name);
+              }
               continue;
             }
             if (r.certificate?.ok) {
@@ -1461,6 +1473,99 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         if (!changed && witnessAdded) {
           // S1b：新登记的参数化序号见证会把下游 Fillet/Chamfer/Filling 的选边从
           // edgeRef/回退升级为 cad.edgeN ⇒ 产物已变，必须重生成并重跑等价门。
+          changed = true;
+        }
+        // S3 FaceN / S1b 内部基座收口：对门执行里 no-output 的参数化基座，
+        // 用转换期 probe 强制保留其发射链并通过同核执行取得真实候选 Shape，
+        // 与源对象 .brp 做全序列子形状签名比对。只有全等才登记见证；探测
+        // 失败保持缺省回退（不发射任何运行期尝试）。
+        if (!runtimeError && internalProbeCandidates.size > 0) {
+          for (const name of internalProbeCandidates) internalOrdinalProbeAttempted.add(name);
+          const probeTargets = new Set<string>();
+          for (const name of internalProbeCandidates) {
+            if (!gateFrozenNames.has(name)
+              && !parametricOrdinalWitnesses.has(name)
+              && subshapeTargetNames.has(name)) probeTargets.add(name);
+          }
+          if (probeTargets.size > 0) {
+            const probeGen = runGenerate(probeTargets);
+            const aliases = probeGen.witnessAliases ?? [];
+            if (process.env.FAIJS_GATE_TRACE) {
+              console.error(`[gate-trace] ordinal-probe targets=${[...probeTargets].join(',')} aliases=${aliases.map((a) => `${a.targetName}:${a.alias}<=${a.variable}`).join(',')}`);
+            }
+            if (aliases.length > 0) {
+              const byModule = new Map<string, typeof aliases>();
+              for (const a of aliases) {
+                const arr = byModule.get(a.module);
+                if (arr) arr.push(a);
+                else byModule.set(a.module, [a]);
+              }
+              const mainImports: string[] = [];
+              const mainLines: string[] = [];
+              const probes: { targetName: string; probeVar: string }[] = [];
+              let probeIdx = 0;
+              for (const [modulePath, arr] of byModule) {
+                const rel = `./${modulePath.split('/').pop()!}`;
+                mainImports.push(`import { ${arr.map((a) => a.alias).join(', ')} } from '${rel}';`);
+                for (const a of arr) {
+                  const probeVar = `__gate_probe_${probeIdx++}`;
+                  mainLines.push(`let ${probeVar} = ${a.alias};`);
+                  probes.push({ targetName: a.targetName, probeVar });
+                }
+              }
+              const probeExec = await executeGeneratedProduct({
+                mainSource: `${[...mainImports, ...mainLines].join('\n')}\n`,
+                modules: probeGen.files.map((f) => ({ path: f.path, code: f.code })),
+                assets: unpacked.value.members,
+              });
+              if (!probeExec.failed && probeExec.outputs) {
+                let probeKernel: SubshapeWitnessKernel | undefined;
+                for (const { targetName, probeVar } of probes) {
+                  if (parametricOrdinalWitnesses.has(targetName)) continue;
+                  const target = objectsByName.get(targetName);
+                  const brpFile = target ? shapeBrpFile(target) : undefined;
+                  const brp = brpFile ? memberText(unpacked.value, brpFile) : undefined;
+                  if (!brp) continue;
+                  const shapeVal = probeExec.outputs.get(probeVar);
+                  if (!shapeVal) continue;
+                  const candHandle = brepOf(shapeVal as never);
+                  if (!candHandle) continue;
+                  if (!probeKernel) probeKernel = (await initOcctWasm()) as unknown as SubshapeWitnessKernel;
+                  const srcKernel = probeKernel as unknown as {
+                    fromBREP(brp: string): unknown;
+                    release(shape: unknown): void;
+                  };
+                  let srcHandle: unknown;
+                  try {
+                    srcHandle = srcKernel.fromBREP(brp);
+                  } catch {
+                    continue;
+                  }
+                  if (!srcHandle) continue;
+                  const witness = buildOrdinalSequenceWitnessFromHandles(
+                    probeKernel,
+                    srcHandle,
+                    candHandle as unknown,
+                    GATE_TOLERANCE,
+                  );
+                  try { srcKernel.release(srcHandle); } catch { /* best-effort */ }
+                  if (witness.ok) {
+                    parametricOrdinalWitnesses.set(targetName, witness);
+                    witnessAdded = true;
+                  }
+                  if (process.env.FAIJS_GATE_TRACE) {
+                    console.error(`[gate-trace] ordinal-probe ${targetName} ok=${witness.ok} reason=${witness.ok ? '' : witness.reason}`);
+                  }
+                }
+              } else if (process.env.FAIJS_GATE_TRACE) {
+                console.error(`[gate-trace] ordinal-probe exec failed=${probeExec.failed ?? 'no-outputs'}`);
+              }
+            }
+          }
+        }
+        if (!changed && witnessAdded) {
+          // 新登记的内部基座/门目标序号见证等同理会改变下游发射（edgeN），
+          // 必须重生成并重跑等价门。
           changed = true;
         }
         if (!changed) {
