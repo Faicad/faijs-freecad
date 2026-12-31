@@ -10,7 +10,7 @@ import { verifyWithFreeCad } from '../../scripts/freecad-verify.js';
 import { validateModelSchema, OBJECT_SCHEMA } from './schema.js';
 import { ledgerCoverage, formatCoverage } from './coverage.js';
 import { FC_ENUMS } from './templates/enums.generated.js';
-import { rehearse } from './rehearse.js';
+import { rehearse, activeRehearsalBackend } from './rehearse.js';
 import { serializeProperty, fprops } from './xml.js';
 
 // --- FreeCAD 可用性（Linux CI 无 freecadcmd）---
@@ -1595,36 +1595,41 @@ const u = cad.unifySameDomain(b)
   itf('R1 运行时零 FreeCAD 依赖：屏蔽 freecadcmd 跑代表用例并校验 golden SHA-256', async () => {
     // 金标口径：BREP 缓存经 rehearsal 的 clean-copy 导出（copy() 不带 triangulation），
     // 不含 PolygonOnTriangulations；换导出实现时这些哈希会整体变化，需同步重基。
+    // 两套导出实现并存：faijs-native（原生 OCCT，Windows x64 默认）与 Node occt-wasm
+    // （Linux CI / 无 runner / FAIJS_FCSTD_EXECUTOR=node）。两者 BREP 文本的浮点
+    // 序列化/结构顺序不同 → 字节哈希不同，但几何等价（roundtrip gate 验证）。
     const { createHash } = await import('node:crypto');
+    const backend = await activeRehearsalBackend();
     const oldCmd = process.env.FREECADCMD;
     const oldPath = process.env.PATH;
     process.env.FREECADCMD = 'Z:\\definitely-missing\\freecadcmd.exe';
     process.env.PATH = '';
-    const cases: [string, string, string][] = [
+    // [name, code, nativeGolden, nodeGolden]
+    const cases: [string, string, string, string][] = [
       ['box_unify', `const b = cad.box(10, 10, 10)
 const u = cad.unifySameDomain(b)
-`, '5ef6acd1a274ae5413eddbb96bbad0dbf637a27da95e749c334928ab45df2917'],
+`, '5ef6acd1a274ae5413eddbb96bbad0dbf637a27da95e749c334928ab45df2917', '5ef6acd1a274ae5413eddbb96bbad0dbf637a27da95e749c334928ab45df2917'],
       ['draft', `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
 const p1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0, { kernel: 'occt' })], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
-`, '340fa74cbe884ada0094de543da52f3dc0512acd467e00cda767daf1b07db75a'],
+`, '58be21e2cc17d202518ec1ad2fb0bcc58bdd22336ee3c4399056aa34d24c433f', '340fa74cbe884ada0094de543da52f3dc0512acd467e00cda767daf1b07db75a'],
       ['drill', `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
 const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 0, position: [0, 0, 10], direction: 'z' })
-`, '721eb0356ce3482c7fd3ba6ee6509aa863562a51f4185c3b7c8956add246060b'],
+`, 'f9b7cf0897eead6f9ffafb95fac7fd052c60f715eba705b187af877aea4a4d73', '721eb0356ce3482c7fd3ba6ee6509aa863562a51f4185c3b7c8956add246060b'],
       ['split', `const b = cad.box(10, 10, 10)
 const t = cad.box(10, 10, 10, { pnt: [5, 0, 0] })
 const s = cad.split(b, [t])
-`, '6768d32b1538a4d101c9c673e96be5c46ab29daf996620dbc3642652f260f73d'],
+`, '1ed307a0cdc4d1ccaffcf62f73ad3c76d0c39a00b9e4f8722a9c50c55b13dce5', '6768d32b1538a4d101c9c673e96be5c46ab29daf996620dbc3642652f260f73d'],
       ['screw_rod', `const s = cad.screw({ spec: 'M6', length: 20, thread: 'none', head: 'none' })
-`, '37e9eb5467bd62c2cb79c8ca37c73c9b6fa9185b3a6527b7ea6a06220c597823'],
+`, '7354bdd53ff28554677efc9b292ac710056abcbc652e2105117bf0962784e620', '37e9eb5467bd62c2cb79c8ca37c73c9b6fa9185b3a6527b7ea6a06220c597823'],
       ['svg', `const g = cad.svgExtrude({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="0" y="0" width="20" height="10"/></svg>', depth: 3, targetLongSide: 20 })
-`, '53989fbfd81fc9ea0146829a3b89e6d56a5829d87d908c5a45833263d2811a29'],
+`, '53989fbfd81fc9ea0146829a3b89e6d56a5829d87d908c5a45833263d2811a29', '53989fbfd81fc9ea0146829a3b89e6d56a5829d87d908c5a45833263d2811a29'],
     ];
     try {
-      for (const [name, code, golden] of cases) {
+      for (const [name, code, nativeGolden, nodeGolden] of cases) {
         const res = await convertFaijsToFcstd(code, { label: name });
         expect(res.ledger.gaps, name).toEqual([]);
         const hash = createHash('sha256').update(res.bytes).digest('hex');
-        expect(hash, name).toBe(golden);
+        expect(hash, `${name} (${backend})`).toBe(backend === 'native' ? nativeGolden : nodeGolden);
       }
     } finally {
       if (oldCmd === undefined) delete process.env.FREECADCMD; else process.env.FREECADCMD = oldCmd;

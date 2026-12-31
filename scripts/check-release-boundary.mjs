@@ -77,6 +77,12 @@ if (existsSync(distDir)) {
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/(^|[^:])\/\/[^\r\n]*/g, '$1');
     for (const rule of FORBIDDEN) {
+      // 唯一例外：dist/to-fcstd/native-executor.js 是 faijs-native headless 子进程客户端
+      // （Node 侧，用 process.getBuiltinModule 取 child_process 拉起本仓 native runner，
+      // 与 FreeCAD 无关；其余 dist 文件仍全局禁止 spawn / FreeCAD 字样）。
+      if (rule.name === 'child_process module' && relative(repoRoot, file).replace(/\\/g, '/') === 'dist/to-fcstd/native-executor.js') {
+        continue;
+      }
       if (rule.re.test(code)) {
         errors.push(`${relative(repoRoot, file)}: forbidden pattern (${rule.name})`);
       }
