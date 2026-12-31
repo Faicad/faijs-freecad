@@ -2045,10 +2045,14 @@ function gateOverrideOut(
     // The Body module's terminal variable is chosen by codegen's single/multi-
     // Body partition (`assembly` vs `<Body>_out`), which is NOT equivalent to
     // `gen.files.length === 1`: loose document roots (e.g. Compound) can keep
-    // the multi-term naming while only one Body module file exists. Read the
-    // actual emitted terminal alias so the freeze override hits that call.
+    // the multi-term naming while only one Body module file exists. Prefer the
+    // emitted terminal alias comment; once a pass has frozen that terminal it
+    // becomes a plain `cad.import_brep` statement (`// s0 <Body>`) with no
+    // `terminal` marker, so detect the single-Body `assembly` declaration too.
     const m = /^let\s+(\w+)\s*=.*;\s*\/\/\s*s\?\s+\S+ terminal\s*$/m.exec(file.code);
-    return m ? m[1]! : `${obj.name}_out`;
+    if (m) return m[1]!;
+    if (/^let\s+assembly\s*=/m.test(file.code)) return 'assembly';
+    return `${obj.name}_out`;
   }
   return runtimeVariable;
 }
