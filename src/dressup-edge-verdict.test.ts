@@ -47,7 +47,7 @@ describe('S3 unified dressup edge verdict', () => {
       baseType: 'PartDesign::Fillet', resolve: parametricResolver,
     }))
     expect(open).toMatchObject({
-      kind: 'shape-expression', argStyle: 'edgeN', evidence: 'parametric-ordinal-witness', ordinals: [2],
+      kind: 'shape-expression', argStyle: 'anchored', evidence: 'parametric-ordinal-witness', ordinals: [2],
     })
     if (open.kind === 'shape-expression') expect(open.releasedPolicies).toContain('chained-dressup')
   })
@@ -69,7 +69,7 @@ describe('S3 unified dressup edge verdict', () => {
       resolve: (req) => (req.ordinal === 2 ? parametricResolver(req) : noProofResolver(req)),
     }))
     expect(v).toMatchObject({
-      kind: 'shape-expression', argStyle: 'edgeRef', evidence: 'identity-remap', ordinals: [2, 3],
+      kind: 'shape-expression', argStyle: 'retargetable', evidence: 'identity-remap', ordinals: [2, 3],
     })
   })
 
@@ -99,7 +99,7 @@ describe('S3 unified dressup edge verdict', () => {
     const fillet = adjudicateDressupEdges(baseInput({
       variant: 'pd-fillet', baseType: 'PartDesign::Pocket', resolve: noProofResolver,
     }))
-    expect(fillet).toMatchObject({ kind: 'shape-expression', argStyle: 'edgeRef', evidence: 'identity-remap' })
+    expect(fillet).toMatchObject({ kind: 'shape-expression', argStyle: 'retargetable', evidence: 'identity-remap' })
   })
 
   it('Part non-partdesign-base gate opens only with C2 proof, on-thicken stays closed', () => {
@@ -112,7 +112,7 @@ describe('S3 unified dressup edge verdict', () => {
     }))
     expect(open.kind).toBe('shape-expression')
     if (open.kind === 'shape-expression') {
-      expect(open.argStyle).toBe('edgeN')
+      expect(open.argStyle).toBe('anchored')
       expect(open.releasedPolicies).toContain('non-partdesign-base')
     }
     const thicken = adjudicateDressupEdges(baseInput({
@@ -147,14 +147,14 @@ describe('S3 unified dressup edge verdict', () => {
       remap,
     }))
     expect(partial).toMatchObject({
-      kind: 'shape-expression', argStyle: 'edgeRef', evidence: 'edge-remap', ordinals: [7, 8],
+      kind: 'shape-expression', argStyle: 'retargetable', evidence: 'edge-remap', ordinals: [7, 8],
     })
     const part = adjudicateDressupEdges(baseInput({
       variant: 'part-fillet', baseType: 'Part::Cut', edgeOrdinals: [2],
       resolve: parametricResolver, remap,
     }))
     expect(part).toMatchObject({
-      kind: 'shape-expression', argStyle: 'edgeN', evidence: 'parametric-ordinal-witness', ordinals: [2],
+      kind: 'shape-expression', argStyle: 'anchored', evidence: 'parametric-ordinal-witness', ordinals: [2],
     })
   })
 

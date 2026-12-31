@@ -7,7 +7,7 @@ import {
   topologySlotError,
   collectTopoRefs,
   rewriteTopoRefBases,
-  hasLegacyTopologyCallText,
+  hasForbiddenTopologySlotCallText,
 } from './topology-ref.js';
 
 describe('faijs 0.57 topology reference IR', () => {
@@ -54,6 +54,6 @@ describe('faijs 0.57 topology reference IR', () => {
     expect(rewritten.edges[0]!.baseVar).toBe('Chain');
     expect(rewritten.nested.upTo.baseVar).toBe('Chain');
     expect(isTopoRefExpr(rewritten.nested.upTo)).toBe(true);
-    expect(hasLegacyTopologyCallText('cad.topo(...)')).toBe(true);
+    expect(hasForbiddenTopologySlotCallText('cad.topo(...)')).toBe(true);
   });
 });

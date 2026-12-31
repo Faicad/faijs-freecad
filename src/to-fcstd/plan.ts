@@ -1012,7 +1012,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
   }>();
   /** `query.nth(idx0)` → EntityRef marker (1-based ordinal). */
   const entityRefVars = new Map<string, unknown>();
-  /** `cad.edgeN/faceN/vertexN` (retained geometric sub-shape constructors). */
+  /** `occt.edgeN/faceN/vertexN` (geometric sub-shape constructors; bounded geometry-parameter exception). */
   const legacyGeomVars = new Map<string, 'edgeN' | 'faceN' | 'vertexN'>();
   /** 形如 `r.shape` 的派生形状路径 → 已发射节点的 ShapeRef（autoHeal 等包装返回对象）。 */
   const shapeAliasByExpr = new Map<string, ShapeRef>();

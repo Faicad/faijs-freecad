@@ -126,7 +126,7 @@ export function selectorNeedsOcctKernel(selector: string): boolean {
 }
 
 /** True for a string expression calling a removed legacy topology API. */
-export function hasLegacyTopologyCallText(text: string): boolean {
+export function hasForbiddenTopologySlotCallText(text: string): boolean {
   return LEGACY_OR_GEOM_SUBSHAPE_TEXT_RE.test(text);
 }
 
@@ -157,7 +157,7 @@ export function topologySlotError(
     if (typeof v === 'string') {
       if (v.trim().length === 0) return `topology-slot-empty:${slot}`;
       if (GEOMETRIC_SUBSHAPE_TEXT_RE.test(v)) return `topology-slot-geometric-shape:${slot}`;
-      if (hasLegacyTopologyCallText(v)) return `topology-slot-legacy-api:${slot}`;
+      if (hasForbiddenTopologySlotCallText(v)) return `topology-slot-legacy-api:${slot}`;
       return undefined;
     }
     if (isTopoRefExpr(v)) {
@@ -167,7 +167,7 @@ export function topologySlotError(
     if (v && typeof v === 'object' && typeof (v as { __jsExpr?: unknown }).__jsExpr === 'string') {
       const text = (v as { __jsExpr: string }).__jsExpr;
       if (GEOMETRIC_SUBSHAPE_TEXT_RE.test(text)) return `topology-slot-geometric-shape:${slot}`;
-      if (hasLegacyTopologyCallText(text)) return `topology-slot-legacy-api:${slot}`;
+      if (hasForbiddenTopologySlotCallText(text)) return `topology-slot-legacy-api:${slot}`;
       return `topology-slot-non-entity:${slot}`;
     }
     return `topology-slot-non-entity:${slot}`;

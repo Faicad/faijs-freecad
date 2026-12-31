@@ -2196,11 +2196,11 @@ describe('M4.7 patterns (LinearPattern / PolarPattern)', () => {
   });
 });
 
-describe('M6.1 Fillet / Chamfer (edge anchors via cad.edgeRef)', () => {
+describe('M6.1 Fillet / Chamfer (anchored edge selection chains)', () => {
   const base = (target: string, subs: string[]): [string, FcstdProperty] => linkSubProp('Base', target, subs);
   const dep = (d: string): string | undefined => (d === 'Pad001' ? 'Pad001' : undefined);
 
-  it('translates Fillet into cad.fillet over cad.edgeRef anchors', () => {
+  it('translates Fillet into cad.fillet over anchored selection-chain edges', () => {
     const f = obj('PartDesign::Fillet', 'Fillet', [
       base('Pad001', ['Edge17', 'Edge18']),
       prop('Radius', { name: 'Float', attrs: { value: '4' } }),

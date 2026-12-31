@@ -1585,7 +1585,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
               // 归 certified 桶，从 internal 移除，保持四桶互斥。
               gateInternalNames.delete(src.name);
               // S1b：证书 PASS 且全序列子形状签名见证 ok ⇒ 登记为参数化序号
-              // 见证；本轮结束后按新发射（cad.edgeN）重生成并重跑一次门。
+              // 见证；本轮结束后按新发射（cad 拓扑选择链）重生成并重跑一次门。
               if (r.ordinalWitness?.ok && !parametricOrdinalWitnesses.has(src.name)) {
                 parametricOrdinalWitnesses.set(src.name, r.ordinalWitness);
                 witnessAdded = true;

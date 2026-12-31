@@ -73,7 +73,7 @@ export interface DressupEdgeAdjudicationInput {
 export type DressupEdgeVerdict =
   | {
       kind: 'shape-expression';
-      argStyle: 'edgeN' | 'edgeRef';
+      argStyle: 'anchored' | 'retargetable';
       ordinals: number[];
       evidence:
         | 'direct-import-ordinal'
@@ -200,7 +200,7 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
   }
   // A FaceN expansion may only ship when the base target ordinal domain is
   // statically proven (direct import / placed / C2 parametric witness); runtime
-  // edgeRef over an expanded face boundary list is ambiguous and forbidden.
+  // retargetable selection over an expanded face boundary list is ambiguous and forbidden.
   if (isPd && input.faceExpanded && !directLike && !paramProven) {
     return fallback(`${kind}-face-expand-ordinal-unproven:${input.baseName}`, 'generic');
   }
@@ -208,26 +208,26 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
   // --- C2 / C3 emission -----------------------------------------------------
   if (isPd && directLike) {
     return {
-      kind: 'shape-expression', argStyle: 'edgeN', ordinals,
+      kind: 'shape-expression', argStyle: 'anchored', ordinals,
       evidence: 'direct-import-ordinal', releasedPolicies,
     };
   }
   if (isPd && paramProven) {
     return {
-      kind: 'shape-expression', argStyle: 'edgeN', ordinals,
+      kind: 'shape-expression', argStyle: 'anchored', ordinals,
       evidence: 'parametric-ordinal-witness', releasedPolicies,
     };
   }
   if (!isPd && paramProven) {
     return {
-      kind: 'shape-expression', argStyle: 'edgeN', ordinals,
+      kind: 'shape-expression', argStyle: 'anchored', ordinals,
       evidence: 'parametric-ordinal-witness', releasedPolicies,
     };
   }
   const mapped = mappedPre ?? ordinals;
   return {
     kind: 'shape-expression',
-    argStyle: 'edgeRef',
+    argStyle: 'retargetable',
     ordinals: mapped,
     evidence: input.remap?.ok ? 'edge-remap' : 'identity-remap',
     releasedPolicies,

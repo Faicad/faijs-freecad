@@ -1589,10 +1589,10 @@ export function generateModel(
             // feature shapes are cumulative; probe: frozen Pad003 .brp has 30
             // edges, the per-step rebuild has 6, fingerprint overlap of the
             // replayed chain 30/30). Retarget BOTH the op input and the
-            // cad.edgeRef base inside params.edges at the chain head — the
+            // selection-chain base inside params.edges at the chain head — the
             // per-step shape is the wrong anchoring domain (edge ordinal 16
             // out of range [1, 6]).
-            // P1（2026-12-29）：edgeN 发射的选边锚定在「Base 变量的直接导入保存态」上
+            // P1（2026-12-29）：锚定选择链的选边锚定在「Base 变量的直接导入保存态」上
             // （feature-translate 的 fDirectImport/chDirectImport 静态证明），Base 的
             // 保存态 .brp 即 FreeCAD Fillet.Base.Shape 的累计形状；不得重定向到 Body
             // 链头（链头是 union 产物，序号不再等于保存态枚举序）。保留原 base 与 edges。
