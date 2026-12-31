@@ -260,7 +260,7 @@ export type SubelementReferenceVerdict =
 export function adjudicateSubelementReference(input: SubelementReferenceInput): SubelementReferenceVerdict {
   if (!input.resolve) {
     if (!input.directImport) return { kind: 'fallback-l3', reason: `target-ordinal-unproven:${input.targetName}` };
-    const ctor = input.elementType === 'face' ? 'cad.faceN' : input.elementType === 'vertex' ? 'cad.vertexN' : 'cad.edgeN';
+    const ctor = input.elementType === 'face' ? 'occt.faceN' : input.elementType === 'vertex' ? 'occt.vertexN' : 'occt.edgeN';
     return { kind: 'shape-expression', expr: `${ctor}(${input.targetVar}, ${input.ordinal})`, evidence: 'direct-import-ordinal' };
   }
   const proof = input.resolve({

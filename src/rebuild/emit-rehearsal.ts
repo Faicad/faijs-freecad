@@ -55,6 +55,7 @@ import type {
 } from './brep-analytic.js';
 import type { DraftArcSegment, DraftSegment } from '../draft-draw.js';
 import { prepareContoursForEmission } from '../feature-translate.js';
+import { selectorNeedsOcctKernel } from '../topology-ref.js';
 import {
   certifyEmission,
   GATE_TOLERANCE,
@@ -189,9 +190,19 @@ function renderChainSource(plan: StackedChamferPrismRebuild, chamferCount: numbe
     const grp = plan.groups[g]!;
     const cur = g === 0 ? bodyVar : `ch${g - 1}`;
     const out = g === chamferCount - 1 ? 'part0' : `ch${g}`;
-    lines.push(
-      `const ${out} = cad.chamfer(${cur}, { edges: '${grp.selector}', type: 'equal', width: ${num(grp.width)} })`,
-    );
+    // faijs 0.57.1：OCCT 专有 %TYPE 选择器字符串不能直接进 op 槽位，须先经
+    // cad.edges(..., { kernel: 'occt' }) 得到显式 Selection。
+    if (selectorNeedsOcctKernel(grp.selector)) {
+      const sel = `sel${g}`;
+      lines.push(`const ${sel} = cad.edges(${cur}, '${grp.selector}', { kernel: 'occt' })`);
+      lines.push(
+        `const ${out} = cad.chamfer(${cur}, { edges: ${sel}, type: 'equal', width: ${num(grp.width)} })`,
+      );
+    } else {
+      lines.push(
+        `const ${out} = cad.chamfer(${cur}, { edges: '${grp.selector}', type: 'equal', width: ${num(grp.width)} })`,
+      );
+    }
   }
   return lines.join('\n');
 }

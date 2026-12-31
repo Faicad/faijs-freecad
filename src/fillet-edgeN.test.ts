@@ -1,7 +1,7 @@
 /**
  * P1（plans/2026-12-29-p1-5-surface-filling-blockers.md §2.3 / §5 P1）：
  * PartDesign::Fillet / Chamfer 在 Base 变量被静态证明为「目标保存态 .brp 的直接
- * import_brep 变量」时，用 FreeCAD 同序号 `cad.edgeN(base, n)` 选边（跳过依赖重建
+ * import_brep 变量」时，用 FreeCAD 同序号 `occt.edgeN(base, n)` 选边（跳过依赖重建
  * 链序号可预测性的冻结门）；无法证明时保持原有 edgeRef / 冻结路径（fail-closed）。
  */
 import { describe, it, expect } from 'vitest'
@@ -112,7 +112,7 @@ const edgeNStrings = (call: CadCall): string[] =>
     .map((e) => (isTopoRefExpr(e) ? renderTopoRef(e) : isJsExpr(e) ? (e as { __jsExpr: string }).__jsExpr : ''))
 
 describe('P1: PartDesign::Fillet/Chamfer edgeN on direct-import Base', () => {
-  it('Fillet emits cad.edgeN(base, n) when Base var is a proven direct import', () => {
+  it('Fillet emits occt.edgeN(base, n) when Base var is a proven direct import', () => {
     const base = obj('Part::Feature', 'FrozenCarrier', [shapeProp('PartShape1.brp')])
     const fillet = filletObj('Fillet', 'FrozenCarrier', ['Edge3', 'Edge1'], 2)
     const v = tr(fillet, (d) => (d === 'FrozenCarrier' ? 'FrozenCarrier' : undefined),
@@ -121,7 +121,7 @@ describe('P1: PartDesign::Fillet/Chamfer edgeN on direct-import Base', () => {
     if (v.kind !== 'translated') return
     const call = v.calls[0]!
     expect(call.op).toBe('cad.fillet')
-    expect(edgeNStrings(call)).toEqual(['cad.edges(FrozenCarrier).nth(2)', 'cad.edges(FrozenCarrier).nth(0)'])
+    expect(edgeNStrings(call)).toEqual(['cad.edges(FrozenCarrier).nth(2, { kernel: \'occt\' })', 'cad.edges(FrozenCarrier).nth(0, { kernel: \'occt\' })'])
   })
 
   it('Fillet without the proof keeps the fail-closed chained-dressup shape-asset fallback', () => {
@@ -145,12 +145,12 @@ describe('P1: PartDesign::Fillet/Chamfer edgeN on direct-import Base', () => {
     expect(v.kind).toBe('translated')
     if (v.kind !== 'translated') return
     expect(v.calls[0]!.op).toBe('cad.fillet')
-    expect(edgeNStrings(v.calls[0]!)).toEqual(['cad.edges(FrozenInner).nth(3)', 'cad.edges(FrozenInner).nth(4)'])
+    expect(edgeNStrings(v.calls[0]!)).toEqual(['cad.edges(FrozenInner).nth(3, { kernel: \'occt\' })', 'cad.edges(FrozenInner).nth(4, { kernel: \'occt\' })'])
     // Base var itself (not the chain union) is the fillet's input
     expect(v.calls[0]!.inputs).toEqual(['FrozenInner'])
   })
 
-  it('Chamfer emits cad.edgeN edges and keeps the chamfer shape params', () => {
+  it('Chamfer emits occt.edgeN edges and keeps the chamfer shape params', () => {
     const base = obj('Part::Cut', 'Cut001', [shapeProp('Cut001.Shape.brp')])
     const chamfer = chamferObj('Chamfer', 'Cut001', ['Edge2', 'Edge6'], 1.5)
     const v = tr(chamfer, (d) => (d === 'Cut001' ? 'CutVar' : undefined),
@@ -159,7 +159,7 @@ describe('P1: PartDesign::Fillet/Chamfer edgeN on direct-import Base', () => {
     if (v.kind !== 'translated') return
     const call = v.calls[0]!
     expect(call.op).toBe('cad.chamfer')
-    expect(edgeNStrings(call)).toEqual(['cad.edges(CutVar).nth(1)', 'cad.edges(CutVar).nth(5)'])
+    expect(edgeNStrings(call)).toEqual(['cad.edges(CutVar).nth(1, { kernel: \'occt\' })', 'cad.edges(CutVar).nth(5, { kernel: \'occt\' })'])
     expect((call.params as { width?: number }).width).toBe(1.5)
   })
 })

@@ -297,7 +297,7 @@ describe('P8 Part::Chamfer', () => {
     if (v.kind !== 'translated') return;
     expect(v.calls[0]!.op).toBe('cad.chamfer');
     expect(v.calls[0]!.inputs).toEqual(['Cut048']);
-    expect(edgeExprs(v.calls[0]!)).toEqual(['cad.edges(Cut048).nth(37)', 'cad.edges(Cut048).nth(11)']);
+    expect(edgeExprs(v.calls[0]!)).toEqual(['cad.edges(Cut048).nth(37, { kernel: \'occt\' })', 'cad.edges(Cut048).nth(11, { kernel: \'occt\' })']);
     expect(v.calls[0]!.params).toMatchObject({ type: 'equal', width: 7 });
   });
 
@@ -352,9 +352,9 @@ describe('P9 Part::Fillet', () => {
     expect(v.calls[0]!.op).toBe('cad.fillet');
     expect(v.calls[0]!.inputs).toEqual(['Sweep014']);
     expect(edgeExprs(v.calls[0]!)).toEqual([
-      'cad.edges(Sweep014).nth(0)',
-      'cad.edges(Sweep014).nth(2)',
-      'cad.edges(Sweep014).nth(12)',
+      'cad.edges(Sweep014).nth(0, { kernel: \'occt\' })',
+      'cad.edges(Sweep014).nth(2, { kernel: \'occt\' })',
+      'cad.edges(Sweep014).nth(12, { kernel: \'occt\' })',
     ]);
     expect(v.calls[0]!.params).toMatchObject({ radius: 2 });
   });
@@ -1861,7 +1861,7 @@ describe('M4.6d Pad UpToFace solid-face (extrude-upto-face §4.3-C2.2)', () => {
       // FaceN ordinal passes through verbatim into the faceRef argument;
       // faceRef's enum order is calibrated to FreeCAD's FaceN (plan R-A).
       const upTo = call.params.upTo;
-      expect(isTopoRefExpr(upTo) ? renderTopoRef(upTo) : upTo).toBe('cad.faces(other0).nth(2)');
+      expect(isTopoRefExpr(upTo) ? renderTopoRef(upTo) : upTo).toBe('cad.faces(other0).nth(2, { kernel: \'occt\' })');
       expect(v.reason).toBe('uptoface-via-faceRef');
     }
   });
@@ -2211,7 +2211,7 @@ describe('M6.1 Fillet / Chamfer (edge anchors via cad.edgeRef)', () => {
       const call = v.calls[0]!;
       expect(call.op).toBe('cad.fillet');
       expect(call.inputs).toEqual(['Pad001']);
-      expect(edgeExprs(call)).toEqual(['cad.edges(Pad001).nth(16)', 'cad.edges(Pad001).nth(17)']);
+      expect(edgeExprs(call)).toEqual(['cad.edges(Pad001).nth(16, { kernel: \'occt\' })', 'cad.edges(Pad001).nth(17, { kernel: \'occt\' })']);
       expect(call.params['radius']).toBe(4);
     }
   });
@@ -2226,7 +2226,7 @@ describe('M6.1 Fillet / Chamfer (edge anchors via cad.edgeRef)', () => {
     if (v.kind === 'translated') {
       const call = v.calls[0]!;
       expect(call.op).toBe('cad.chamfer');
-      expect(edgeExprs(call)).toEqual(['cad.edges(Pad001).nth(10)']);
+      expect(edgeExprs(call)).toEqual(['cad.edges(Pad001).nth(10, { kernel: \'occt\' })']);
       expect(call.params).toMatchObject({ type: 'equal', width: 1 });
     }
   });
@@ -2241,7 +2241,7 @@ describe('M6.1 Fillet / Chamfer (edge anchors via cad.edgeRef)', () => {
     const v = translateObject(c, dep);
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(edgeExprs(v.calls[0]!)).toEqual(['cad.edges(Pad001).nth(9)', 'cad.edges(Pad001).nth(3)']);
+      expect(edgeExprs(v.calls[0]!)).toEqual(['cad.edges(Pad001).nth(9, { kernel: \'occt\' })', 'cad.edges(Pad001).nth(3, { kernel: \'occt\' })']);
       expect(v.calls[0]!.params).toMatchObject({ type: 'twoDistances', width1: 1, width2: 3 });
     }
   });
@@ -3642,6 +3642,26 @@ describe('P2-R4 T-A Part::Feature stacked-chamfer-prism rebuild (brep-analytic w
     expect(chamfer.params['width']).toBeCloseTo(0.3, 12);
   });
 
+  it('OCCT-only %TYPE selector emits an explicit cad.edges(base, sel, { kernel: \'occt\' }) Selection for the chamfer slot', () => {
+    const plan: StackedChamferPrismRebuild = {
+      ...stacked,
+      groups: [{ width: 0.3, selector: '>Z and %CIRCLE', specs: stacked.groups[0]!.specs }],
+    };
+    const rebuilds = new Map<string, PartFeatureRebuild>([['Nut', plan]]);
+    const v = translateObject(partFeature, () => undefined, undefined, new Set(['Nut']), undefined, undefined, undefined, undefined, undefined, rebuilds);
+    expect(v.kind).toBe('translated');
+    if (v.kind !== 'translated') return;
+    expect(v.calls).toHaveLength(7);
+    const [, , , , , sel, chamfer] = v.calls as [CadCall, CadCall, CadCall, CadCall, CadCall, CadCall, CadCall];
+    expect(sel.op).toBe('cad.edges');
+    expect(sel.out).toBe('Nut__stack_sel0');
+    expect(sel.inputs).toEqual(['Nut__stack_body']);
+    expect(sel.literals).toEqual(['>Z and %CIRCLE']);
+    expect(sel.params).toEqual({ kernel: 'occt' });
+    expect(chamfer.op).toBe('cad.chamfer');
+    expect(chamfer.params['edges']).toEqual({ __jsExpr: 'Nut__stack_sel0' });
+  });
+
   it('a lone unchamfered slab stack is the plain prism chain: sketches + extrudes + union, terminal var is the object', () => {
     const plan: StackedChamferPrismRebuild = { ...stacked, groups: [] };
     const rebuilds = new Map<string, PartFeatureRebuild>([['Nut', plan]]);
@@ -4194,7 +4214,7 @@ describe('P1-3 Thickness -> cad.shell', () => {
       expect(call.inputs).toEqual(['Pad001']);
       expect(call.params).toMatchObject({ thickness: 3, joinType: 'arc', outward: false });
       const open = call.params['openFaces'] as unknown[];
-      expect(open.map((e) => (isTopoRefExpr(e) ? renderTopoRef(e) : isJsExpr(e) ? e.__jsExpr : e))).toEqual(['cad.faces(Pad001).nth(4)']);
+      expect(open.map((e) => (isTopoRefExpr(e) ? renderTopoRef(e) : isJsExpr(e) ? e.__jsExpr : e))).toEqual(['cad.faces(Pad001).nth(4, { kernel: \'occt\' })']);
     }
   });
 
@@ -4213,7 +4233,7 @@ describe('P1-3 Thickness -> cad.shell', () => {
       expect(call.params).toMatchObject({ thickness: 1.5, joinType: 'intersection', outward: true });
       const open = call.params['openFaces'] as unknown[];
       expect(open.map((e) => (isTopoRefExpr(e) ? renderTopoRef(e) : isJsExpr(e) ? e.__jsExpr : e))).toEqual([
-        'cad.faces(Pad001).nth(1)', 'cad.faces(Pad001).nth(2)',
+        'cad.faces(Pad001).nth(1, { kernel: \'occt\' })', 'cad.faces(Pad001).nth(2, { kernel: \'occt\' })',
       ]);
     }
   });

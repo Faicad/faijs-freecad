@@ -127,7 +127,7 @@ describe('S2: PartDesign::ShapeBinder translation', () => {
     }
   });
 
-  it('emits cad.faceN when StaticSubelementVerdict proves the ordinal', () => {
+  it('emits occt.faceN when StaticSubelementVerdict proves the ordinal', () => {
     const sb = obj('PartDesign::ShapeBinder', 'ShapeBinder', [linkSubList([{ obj: 'Pocket003', sub: 'Face56' }]), shapeProp('ShapeBinder.Shape.brp')]);
     const reqs: StaticSubelementRequest[] = [];
     const resolver: Parameters<typeof translateObject>[20] = (req) => {
@@ -139,7 +139,7 @@ describe('S2: PartDesign::ShapeBinder translation', () => {
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
       expect(v.calls).toEqual([{
-        out: 'ShapeBinder', op: 'cad.faceN', source: 'ShapeBinder', inputs: ['Pocket003'], literals: [56], params: {},
+        out: 'ShapeBinder', op: 'occt.faceN', source: 'ShapeBinder', inputs: ['Pocket003'], literals: [56], params: {},
       }]);
       expect(v.reason).toBe('shapebinder-subshape-direct-import-ordinal');
     }
@@ -177,7 +177,7 @@ describe('S2: PartDesign::ShapeBinder translation', () => {
     expect(v2.kind).toBe('translated');
     if (v2.kind === 'translated') {
       expect(v2.reason).toBe('shapebinder-multi-compound:2');
-      expect(v2.calls.map((c) => c.op)).toEqual(['cad.faceN', 'cad.faceN', 'cad.compound']);
+      expect(v2.calls.map((c) => c.op)).toEqual(['occt.faceN', 'occt.faceN', 'cad.compound']);
       expect(v2.calls[0]).toMatchObject({ out: 'SB2__m0', literals: [1] });
       expect(v2.calls[1]).toMatchObject({ out: 'SB2__m1', literals: [2] });
       expect(v2.calls[2]).toMatchObject({
@@ -201,7 +201,7 @@ describe('S2: PartDesign::ShapeBinder translation', () => {
     expect(reqs[0]).toMatchObject({ targetVar: 'Body_out', targetName: 'Body', elementType: 'edge', ordinal: 9 });
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(v.calls[0]).toMatchObject({ out: 'ShapeBinder', op: 'cad.edgeN', inputs: ['Body_out'], literals: [9] });
+      expect(v.calls[0]).toMatchObject({ out: 'ShapeBinder', op: 'occt.edgeN', inputs: ['Body_out'], literals: [9] });
     }
 
     const notTip = obj('PartDesign::ShapeBinder', 'ShapeBinder2', [
@@ -246,7 +246,7 @@ describe('S2: PartDesign::SubShapeBinder translation', () => {
     const v1 = tr(sb, dep, [pad, body, sb], shapeExpressionResolver, new Set(['Binder']), new Set(['Binder']));
     expect(v1.kind).toBe('translated');
     if (v1.kind === 'translated') {
-      expect(v1.calls[0]).toMatchObject({ out: 'Binder', op: 'cad.edgeN', inputs: ['Body_out'], literals: [9] });
+      expect(v1.calls[0]).toMatchObject({ out: 'Binder', op: 'occt.edgeN', inputs: ['Body_out'], literals: [9] });
       expect(v1.reason).toBe('subshapebinder-subshape-direct-import-ordinal');
     }
     // Multi edge selection with proof emits intermediate edgeN members + compound.
@@ -258,7 +258,7 @@ describe('S2: PartDesign::SubShapeBinder translation', () => {
     expect(v2.kind).toBe('translated');
     if (v2.kind === 'translated') {
       expect(v2.reason).toBe('subshapebinder-multi-compound:2');
-      expect(v2.calls.map((c) => c.op)).toEqual(['cad.edgeN', 'cad.edgeN', 'cad.compound']);
+      expect(v2.calls.map((c) => c.op)).toEqual(['occt.edgeN', 'occt.edgeN', 'cad.compound']);
     }
   });
 
@@ -293,7 +293,7 @@ describe('S2: PartDesign::SubShapeBinder translation', () => {
     }
   });
 
-  it('emits cad.faceN for MakeFace=true face selection through the resolver', () => {
+  it('emits occt.faceN for MakeFace=true face selection through the resolver', () => {
     const clone = obj('PartDesign::Boolean', 'Clone004', []);
     const body = obj('PartDesign::Body', 'Body', [linkProp('Tip', 'Clone004')]);
     const sb = obj('PartDesign::SubShapeBinder', 'Binder', [
@@ -303,7 +303,7 @@ describe('S2: PartDesign::SubShapeBinder translation', () => {
     const v = tr(sb, dep, [clone, body, sb], shapeExpressionResolver, new Set(['Binder']));
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(v.calls[0]).toMatchObject({ out: 'Binder', op: 'cad.faceN', inputs: ['Body_out'], literals: [3] });
+      expect(v.calls[0]).toMatchObject({ out: 'Binder', op: 'occt.faceN', inputs: ['Body_out'], literals: [3] });
       expect(v.reason).toBe('subshapebinder-subshape-direct-import-ordinal');
     }
   });

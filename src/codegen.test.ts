@@ -1259,8 +1259,8 @@ describe('M5 codegen', () => {
     // inside an argument object are rejected by the 0.57 module parser
     // (`unknown identifier "cad" in expression`), so codegen binds them to
     // preceding top-level statements and passes the variables to the call.
-    expect(r.code).toContain('let __topo_Fillet_0 = cad.edges(Box).nth(16);');
-    expect(r.code).toContain('let __topo_Fillet_1 = cad.edges(Box).nth(17);');
+    expect(r.code).toContain('let __topo_Fillet_0 = cad.edges(Box).nth(16, { kernel: \'occt\' });');
+    expect(r.code).toContain('let __topo_Fillet_1 = cad.edges(Box).nth(17, { kernel: \'occt\' });');
     expect(r.code).toContain('let Fillet = cad.fillet(Box, { edges: [__topo_Fillet_0, __topo_Fillet_1], radius: 4 });');
     expect(r.code).not.toContain('{ edges: [cad.edges(');
     expect(r.code).not.toContain('"__jsExpr"');
@@ -2889,8 +2889,8 @@ describe('G3-1: retargetable fillet/chamfer topology refs anchor at the chain ac
     // (Body__chain = Pad001 + Pad003 fused), never the 6-edge per-step Pad003.
     // 聚合层 DCE（2026-12-23）后这些语句在 Body 模块里，跨文件检查。
     const all = r.files.map((f) => f.code).join('\n');
-    expect(all).toMatch(/cad\.edges\(Body__chain\)\.nth\(15\)/);
-    expect(all).toMatch(/cad\.edges\(Body__chain\)\.nth\(3\)/);
+    expect(all).toMatch(/cad\.edges\(Body__chain\)\.nth\(15, \{ kernel: 'occt' \}\)/);
+    expect(all).toMatch(/cad\.edges\(Body__chain\)\.nth\(3, \{ kernel: 'occt' \}\)/);
     expect(all).toMatch(/cad\.fillet\(Body__chain,/);
     expect(all).not.toMatch(/cad\.edges\(Pad003\)/);
   });

@@ -4,7 +4,7 @@ import type { EdgeOrdinalRemap } from './edge-remap.js'
 
 const parametricResolver: NonNullable<DressupEdgeAdjudicationInput['resolve']> = (req) => ({
   kind: 'shape-expression',
-  expr: `cad.edgeN(${req.targetVar}, ${req.ordinal})`,
+  expr: `occt.edgeN(${req.targetVar}, ${req.ordinal})`,
   evidence: 'parametric-ordinal-witness',
 })
 const noProofResolver: NonNullable<DressupEdgeAdjudicationInput['resolve']> = (req) => ({
@@ -162,7 +162,7 @@ describe('S3 unified dressup edge verdict', () => {
     const directNoResolver = adjudicateSubelementReference({
       targetVar: 'V', targetName: 'Base', elementType: 'edge', ordinal: 3, directImport: true,
     })
-    expect(directNoResolver).toMatchObject({ kind: 'shape-expression', expr: 'cad.edgeN(V, 3)' })
+    expect(directNoResolver).toMatchObject({ kind: 'shape-expression', expr: 'occt.edgeN(V, 3)' })
     const unproven = adjudicateSubelementReference({
       targetVar: 'V', targetName: 'Base', elementType: 'face', ordinal: 2, directImport: false, resolve: noProofResolver,
     })

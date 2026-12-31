@@ -45,6 +45,21 @@ export interface ConvertToFcstdResult {
 function collectEdgeSelectorJobs(frontend: ReturnType<typeof analyzeFaijs>): EdgeSelectorJob[] {
   const jobs: EdgeSelectorJob[] = [];
   for (const line of frontend.lines) {
+    // faijs 0.57.1: cad.edges(base, '<selector>', { kernel: 'occt' }) 选择器查询语句
+    if ((line.callee === 'edges' || line.callee === 'faces')
+      && line.namespace !== 'occt' && line.positional.length === 3
+      && typeof line.positional[1] === 'string') {
+      const baseRaw = line.positional[0] as { kind?: string; name?: string } | undefined;
+      if (baseRaw && baseRaw.kind === 'var-ref' && typeof baseRaw.name === 'string') {
+        jobs.push({
+          stmtId: line.id,
+          baseVar: baseRaw.name,
+          kind: line.callee === 'faces' ? 'face' : 'edge',
+          selectors: [line.positional[1]],
+        });
+      }
+      continue;
+    }
     if (line.callee !== 'fillet' && line.callee !== 'chamfer' && line.callee !== 'shell') continue;
     const baseRaw = line.positional[0] as { kind?: string; name?: string } | undefined;
     let baseVar: string | undefined;
@@ -126,9 +141,9 @@ function toObjectXml(n: FcNode): FcObjectXml {
 export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOptions = {}): Promise<ConvertToFcstdResult> {
   const entryCode = bundleLocalModules(code, opts.modules);
   const frontend = analyzeFaijs(entryCode, { params: opts.params, libs: opts.libs });
-  // 静态命名空间门禁：rehearsal 运行时宿主内置 cad / cad_mesh（以及调用方注册的自定义库）；
+  // 静态命名空间门禁：rehearsal 运行时宿主内置 cad / cad_mesh / occt（以及调用方注册的自定义库）；
   // 其它尚未装配端口的命名空间 → 转换期直接判显式 gap，不把运行期 SEC_FREE_IDENT 当普通失败。
-  const wiredNamespaces = new Set(['cad', 'cad_mesh', ...Object.keys(opts.libs ?? {})]);
+  const wiredNamespaces = new Set(['cad', 'cad_mesh', 'occt', ...Object.keys(opts.libs ?? {})]);
   const foreignNsLine = frontend.lines.find((l) => l.namespace !== undefined && !wiredNamespaces.has(l.namespace));
   if (foreignNsLine) {
     throw new FcGapError([{

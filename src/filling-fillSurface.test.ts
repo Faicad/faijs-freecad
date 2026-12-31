@@ -140,9 +140,9 @@ describe('P2: Surface::Filling → cad.fillSurface', () => {
     expect(call.op).toBe('cad.fillSurface');
     expect(call.noPositionalArgs).toBe(true);
     expect(boundaryStrings(call)).toEqual([
-      'cad.edgeN(FrozenVar, 1)',
-      "{ edge: cad.edgeN(FrozenVar, 2), supportFace: cad.faceN(FrozenVar, 4), continuity: 'G1' }",
-      'cad.edgeN(FrozenVar, 3)',
+      'occt.edgeN(FrozenVar, 1)',
+      "{ edge: occt.edgeN(FrozenVar, 2), supportFace: occt.faceN(FrozenVar, 4), continuity: 'G1' }",
+      'occt.edgeN(FrozenVar, 3)',
     ]);
     expect(call.inputs).toEqual(['FrozenVar']);
     expect((call.params as { options: Record<string, unknown> }).options).toMatchObject({
@@ -189,7 +189,7 @@ describe('P2: Surface::Filling → cad.fillSurface', () => {
     expect(r.code).toContain('let Frozen = cad.import_brep(');
     const line = r.code.split('\n').find((l) => l.includes('let Surface = cad.fillSurface('));
     expect(line).toBeTruthy();
-    expect(line!).toContain('cad.fillSurface([cad.edgeN(Frozen, 1), { edge: cad.edgeN(Frozen, 2), supportFace: cad.faceN(Frozen, 3), continuity: \'G1\' }], {');
+    expect(line!).toContain('cad.fillSurface([occt.edgeN(Frozen, 1), { edge: occt.edgeN(Frozen, 2), supportFace: occt.faceN(Frozen, 3), continuity: \'G1\' }], {');
     expect(line!).not.toContain('"boundary"');
   });
 

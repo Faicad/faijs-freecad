@@ -690,7 +690,7 @@ describe('translateObject × edgeRemaps（G3-2b）', () => {
       const edges = (v.calls[0]!.params as { edges?: Parameters<typeof renderTopoRef>[0][] }).edges ?? []
       const rendered = edges.map((e) => renderTopoRef(e))
       // ordinals remapped 16->13 (Edge4 unchanged); base is the inputVar ('sk')
-      expect(rendered).toEqual(['cad.edges(sk).nth(12)', 'cad.edges(sk).nth(3)'])
+      expect(rendered).toEqual(['cad.edges(sk).nth(12, { kernel: \'occt\' })', 'cad.edges(sk).nth(3, { kernel: \'occt\' })'])
     }
   })
 

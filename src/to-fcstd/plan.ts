@@ -153,8 +153,19 @@ function isEntityRefMarker(v: unknown): v is EntityRefMarker {
     && typeof e.ordinal === 'number' && Number.isInteger(e.ordinal) && e.ordinal >= 1;
 }
 
-/** faijs 0.57 topology selection query var: `cad.edges(base)` / faces / vertices. */
-interface SelectionQueryMarker { $selection: { kind: TopoEntityKind; base: string } }
+/**
+ * faijs 0.57.1 topology selection query var: `cad.edges(base[, selector, { kernel: 'occt' }])`.
+ * Without a selector it is only usable as the receiver of `.nth(idx, { kernel: 'occt' })`.
+ * With an OCCT selector it denotes a filtered Selection passed directly to an op slot.
+ */
+interface SelectionQueryMarker {
+  $selection: {
+    kind: TopoEntityKind;
+    base: string;
+    selector?: string;
+    selectorStmtId?: string;
+  };
+}
 function isSelectionQueryMarker(v: unknown): v is SelectionQueryMarker {
   if (!v || typeof v !== 'object' || !('$selection' in (v as object))) return false;
   const s = (v as SelectionQueryMarker).$selection;
@@ -163,8 +174,8 @@ function isSelectionQueryMarker(v: unknown): v is SelectionQueryMarker {
 }
 
 /**
- * faijs 0.57 retained `cad.edgeN/faceN/vertexN` as geometric sub-shape
- * constructors, but they are NOT valid topology-slot selectors anymore.
+ * faijs 0.57.1 geometry sub-shape constructors moved to `occt.edgeN/faceN/vertexN`
+ * (previously `cad.*`). They are still NOT valid topology-slot selectors.
  * Keep them as an explicit marker so resolveEdgeNumbers/faceNumbers can fail
  * closed with `topology-slot-non-entity:<callee>`.
  */
@@ -993,7 +1004,12 @@ export function planFcstd(ctx: PlanContext): FcModel {
   }
   for (const [k, v] of Object.entries(frontend.paramValues)) scalarEnv[k] = v;
   /** `cad.edges(base)` / `cad.faces(base)` / `cad.vertices(base)` query vars. */
-  const selectionQueryVars = new Map<string, { kind: TopoEntityKind; base: string }>();
+  const selectionQueryVars = new Map<string, {
+    kind: TopoEntityKind;
+    base: string;
+    selector?: string;
+    selectorStmtId?: string;
+  }>();
   /** `query.nth(idx0)` → EntityRef marker (1-based ordinal). */
   const entityRefVars = new Map<string, unknown>();
   /** `cad.edgeN/faceN/vertexN` (retained geometric sub-shape constructors). */
@@ -1058,7 +1074,15 @@ export function planFcstd(ctx: PlanContext): FcModel {
           }
           if (selectionQueryVars.has(name)) {
             const q = selectionQueryVars.get(name)!;
-            return { ok: true, value: { $selection: { kind: q.kind, base: q.base } } };
+            return {
+              ok: true,
+              value: {
+                $selection: {
+                  kind: q.kind, base: q.base,
+                  ...(q.selector !== undefined ? { selector: q.selector, selectorStmtId: q.selectorStmtId } : {}),
+                },
+              },
+            };
           }
           if (entityRefVars.has(name)) return { ok: true, value: entityRefVars.get(name) };
           if (legacyGeomVars.has(name)) return { ok: true, value: { $legacyGeom: legacyGeomVars.get(name) } };
@@ -1194,7 +1218,16 @@ export function planFcstd(ctx: PlanContext): FcModel {
       } else if (isLegacyGeomMarker(spec)) {
         fail(`topology-slot-non-entity:${spec.$legacyGeom}`);
       } else if (isSelectionQueryMarker(spec)) {
-        fail('topology-slot-non-entity:edge');
+        if (!spec.$selection.selector || !spec.$selection.selectorStmtId) fail('topology-slot-non-entity:edge');
+        if (spec.$selection.kind !== 'edge') fail(`entity-ref-kind-mismatch:edge:${spec.$selection.kind}`);
+        if (spec.$selection.base !== baseVar) fail(`entity-ref-base-mismatch:${spec.$selection.base}`);
+        const selFact = facts.edgeSelections.get(spec.$selection.selectorStmtId);
+        if (!selFact || selFact.error) {
+          fail(`edge-selector-unresolved:${spec.$selection.selector}${selFact?.error ? `(${selFact.error})` : ''}`);
+        }
+        const picked = selFact.selections[0];
+        if (!picked || picked.length === 0) fail(`edge-selector-empty:${spec.$selection.selector}`);
+        collected.push(...picked);
       } else {
         fail('edge-selection-unsupported');
       }
@@ -1227,7 +1260,16 @@ export function planFcstd(ctx: PlanContext): FcModel {
       } else if (isLegacyGeomMarker(spec)) {
         fail(`topology-slot-non-entity:${spec.$legacyGeom}`);
       } else if (isSelectionQueryMarker(spec)) {
-        fail('topology-slot-non-entity:face');
+        if (!spec.$selection.selector || !spec.$selection.selectorStmtId) fail('topology-slot-non-entity:face');
+        if (spec.$selection.kind !== 'face') fail(`entity-ref-kind-mismatch:face:${spec.$selection.kind}`);
+        if (spec.$selection.base !== baseVar) fail(`entity-ref-base-mismatch:${spec.$selection.base}`);
+        const selFact = facts.faceSelections.get(spec.$selection.selectorStmtId);
+        if (!selFact || selFact.error) {
+          fail(`face-selector-unresolved:${spec.$selection.selector}${selFact?.error ? `(${selFact.error})` : ''}`);
+        }
+        const picked = selFact.selections[0];
+        if (!picked || picked.length === 0) fail(`face-selector-empty:${spec.$selection.selector}`);
+        collected.push(...picked);
       } else {
         fail('face-selection-unsupported');
       }
@@ -2147,8 +2189,21 @@ export function planFcstd(ctx: PlanContext): FcModel {
         if (callee === 'nth') {
           const q = selectionQueryVars.get(line.receiver);
           if (!q) fail(`entity-selection-receiver-unmapped:${line.receiver}`);
+          if (q.selector !== undefined) fail('entity-selection-filtered-nth-unsupported');
           const { positional, named } = resolveLine(line);
-          if (Object.keys(named).length > 0) fail('nth-bad-args');
+          if (positional.length !== 2) fail('nth-kernel-option-required');
+          const posOpts = positional[1];
+          const mergedNamed: Record<string, unknown> = { ...named };
+          if (isPlainObject(posOpts)) {
+            for (const [k, v] of Object.entries(posOpts as Record<string, unknown>)) {
+              if (k in mergedNamed && mergedNamed[k] !== v) fail('nth-bad-args');
+              mergedNamed[k] = v;
+            }
+          }
+          if (!isPlainObject(posOpts) || Object.keys(mergedNamed).length !== 1
+            || mergedNamed.kernel !== 'occt') {
+            fail('nth-kernel-option-required');
+          }
           const idx = positional[0];
           if (typeof idx !== 'number' || !Number.isInteger(idx) || idx < 0) fail('nth-bad-index');
           if (outVar) {
@@ -3826,13 +3881,34 @@ export function planFcstd(ctx: PlanContext): FcModel {
           if (!kind) fail(`entity-query-unsupported:${callee}`);
           const baseVar = shapeVar(positional[0], `${callee}-base`);
           shapeRef(positional[0], `${callee}-base`);
-          if (positional.length > 1 || Object.keys(named).length > 0) {
-            fail(`entity-selection-selector-unsupported:${callee}`);
+          if (positional.length === 1 && Object.keys(named).length === 0) {
+            if (line.outputs.length === 0) fail(`entity-selection-no-output:${callee}`);
+            for (const v of line.outputs) selectionQueryVars.set(v, { kind, base: baseVar });
+            entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
+            continue;
           }
-          if (line.outputs.length === 0) fail(`entity-selection-no-output:${callee}`);
-          for (const v of line.outputs) selectionQueryVars.set(v, { kind, base: baseVar });
-          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
-          continue;
+          // faijs 0.57.1: cad.edges(base, '<selector>', { kernel: 'occt' })
+          // metadata 抽取器会把末尾对象同时放进 line.args，因此允许 named 仅含 kernel。
+          const selector = positional[1];
+          const posOpts = positional[2];
+          const mergedOpts: Record<string, unknown> = {
+            ...(isPlainObject(posOpts) ? posOpts as Record<string, unknown> : {}),
+            ...named,
+          };
+          if (positional.length === 3
+            && typeof selector === 'string' && selector.trim().length > 0
+            && isPlainObject(posOpts)
+            && Object.keys(mergedOpts).length === 1
+            && mergedOpts.kernel === 'occt') {
+            if (line.outputs.length !== 1) fail(`entity-selection-no-output:${callee}`);
+            selectionQueryVars.set(line.outputs[0]!, {
+              kind, base: baseVar, selector, selectorStmtId: line.id,
+            });
+            entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
+            continue;
+          }
+          fail(`entity-selection-selector-unsupported:${callee}`);
+          break;
         }
         case 'edgeRef':
         case 'faceRef':
@@ -3843,7 +3919,8 @@ export function planFcstd(ctx: PlanContext): FcModel {
           break;
         }
         case 'edgeN': {
-          // faijs 0.57 保留的几何子形状构造器；不再是拓扑槽位引用（槽位里显式拒绝）。
+          if (line.namespace !== 'occt') fail(`topology-subshape-namespace-occt-required:cad.${callee}`);
+          // faijs 0.57.1 几何子形状构造器（occt.edgeN/faceN/vertexN）；不再是拓扑槽位引用（槽位里显式拒绝）。
           shapeVar(positional[0], 'edgeN-base');
           shapeRef(positional[0], 'edgeN-base');
           const edgeNo = num(positional[1], 'edgeN.edge');
@@ -3854,6 +3931,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           continue;
         }
         case 'faceN': {
+          if (line.namespace !== 'occt') fail(`topology-subshape-namespace-occt-required:cad.${callee}`);
           shapeVar(positional[0], 'faceN-base');
           shapeRef(positional[0], 'faceN-base');
           const faceNo = num(positional[1], 'faceN.face');
@@ -3864,6 +3942,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
           continue;
         }
         case 'vertexN': {
+          if (line.namespace !== 'occt') fail(`topology-subshape-namespace-occt-required:cad.${callee}`);
           shapeVar(positional[0], 'vertexN-base');
           shapeRef(positional[0], 'vertexN-base');
           const vNo = num(positional[1], 'vertexN.vertex');

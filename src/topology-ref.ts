@@ -1,12 +1,15 @@
 /**
- * Topological reference expressions (faijs 0.57+ entity API).
+ * Topological reference expressions (faijs 0.57.1+ entity API).
  *
  * Emitted code references topological sub-elements by *current-state selection*:
- * `cad.edges(base).nth(idx0)` (0-based) on a shape snapshot.  The converter keeps
- * the structured reference in IR so codegen can retarget bases to the accumulated
- * chain head and dependency scanning can see the base variable, while rendering
- * always produces the new chain syntax.  Legacy `cad.edgeRef/faceRef/edgeN/...`
- * constructors and `cad.topo` are removed in faijs 0.57 and must never be emitted.
+ * `cad.edges(base).nth(idx0, { kernel: 'occt' })` (0-based) on a shape snapshot.
+ * faijs 0.57.1 requires the explicit OCCT kernel option for positional access
+ * (`.nth()/.first()/.items()`).  The converter keeps the structured reference in
+ * IR so codegen can retarget bases to the accumulated chain head and dependency
+ * scanning can see the base variable, while rendering always produces the new
+ * chain syntax.  Legacy `cad.edgeRef/faceRef/edgeN/...` constructors and
+ * `cad.topo` are removed in faijs 0.57 and must never be emitted; geometric
+ * sub-Shape constructors moved to `occt.edgeN/faceN/vertexN` in 0.57.1.
  */
 
 export type TopoEntityKind = 'face' | 'edge' | 'vertex';
@@ -66,14 +69,17 @@ export function isTopoRefExpr(v: unknown): v is TopoRefExpr {
     && typeof r.retargetable === 'boolean';
 }
 
-/** Render a topological reference as the faijs 0.57 selection-chain expression. */
+/** faijs 0.57.1：`.nth()/.first()/.items()` 必须显式声明内核（OCCT）。 */
+export const OCCT_KERNEL_OPTION = "{ kernel: 'occt' }";
+
+/** Render a topological reference as the faijs 0.57.1 selection-chain expression. */
 export function renderTopoRef(ref: TopoRefExpr): string {
-  return `cad.${SELECTION_METHOD[ref.kind]}(${ref.baseVar}).nth(${ref.ordinal - 1})`;
+  return `cad.${SELECTION_METHOD[ref.kind]}(${ref.baseVar}).nth(${ref.ordinal - 1}, ${OCCT_KERNEL_OPTION})`;
 }
 
-/** Render `cad.<query>(<base>).nth(<ordinal0>)` from raw parts (0-based index). */
+/** Render `cad.<query>(<base>).nth(<ordinal0>, { kernel: 'occt' })` from raw parts (0-based index). */
 export function renderTopoSelection(kind: TopoEntityKind, baseVar: string, ordinal0: number): string {
-  return `cad.${SELECTION_METHOD[kind]}(${baseVar}).nth(${ordinal0})`;
+  return `cad.${SELECTION_METHOD[kind]}(${baseVar}).nth(${ordinal0}, ${OCCT_KERNEL_OPTION})`;
 }
 
 export interface ParsedTopoRefText {
@@ -84,12 +90,13 @@ export interface ParsedTopoRefText {
 }
 
 const TOPO_REF_TEXT_RE =
-  /^cad\.(faces|edges|vertices)\(\s*([A-Za-z_$][\w$]*)\s*\)\.nth\(\s*(\d+)\s*\)$/;
+  /^cad\.(faces|edges|vertices)\(\s*([A-Za-z_$][\w$]*)\s*\)\.nth\(\s*(\d+)\s*,\s*\{\s*kernel\s*:\s*['"]occt['"]\s*\}\s*\)$/;
 
 /**
- * Parse the subset of faijs 0.57 topology syntax emitted by this converter:
- * `cad.edges(<base>).nth(<idx0>)` (also faces/vertices). Returns undefined for
- * any other expression (including legacy `cad.edgeRef`/`cad.edgeN` calls).
+ * Parse the subset of faijs 0.57.1 topology syntax emitted by this converter:
+ * `cad.edges(<base>).nth(<idx0>, { kernel: 'occt' })` (also faces/vertices).
+ * Returns undefined for any other expression (including old no-option nth
+ * chains and legacy `cad.edgeRef`/`cad.edgeN` calls).
  */
 export function parseTopoRefText(text: string): ParsedTopoRefText | undefined {
   const m = TOPO_REF_TEXT_RE.exec(text.trim());
@@ -103,11 +110,20 @@ export function parseTopoRefText(text: string): ParsedTopoRefText | undefined {
 /** Legacy topology constructors removed in faijs 0.57. */
 export const LEGACY_TOPOLOGY_CALLEES = new Set(['edgeRef', 'faceRef', 'topo']);
 
-/** Geometry sub-shape constructors kept in faijs 0.57, but invalid in topology slots. */
+/**
+ * Geometry sub-shape constructors. faijs 0.57.1 moved them from `cad.*` to
+ * `occt.*`; they are geometric Shapes and remain invalid in topology slots.
+ */
 export const GEOMETRIC_SUBSHAPE_CALLEES = new Set(['edgeN', 'faceN', 'vertexN']);
 
 const LEGACY_OR_GEOM_SUBSHAPE_TEXT_RE = /\bcad\.(edgeRef|faceRef|topo|edgeN|faceN|vertexN)\s*\(/;
-const GEOMETRIC_SUBSHAPE_TEXT_RE = /\bcad\.(edgeN|faceN|vertexN)\s*\(/;
+const GEOMETRIC_SUBSHAPE_TEXT_RE = /\bocct\.(edgeN|faceN|vertexN)\s*\(/;
+const OCCT_ONLY_SELECTOR_TYPE_RE = /%(?:BEZIER|BSPLINE|REVOLUTION|EXTRUSION|OFFSET|OTHER|CIRCLE|ELLIPSE|HYPERBOLA|PARABOLA)\b/i;
+
+/** True when a selector string uses OCCT-only surface/curve type atoms. */
+export function selectorNeedsOcctKernel(selector: string): boolean {
+  return OCCT_ONLY_SELECTOR_TYPE_RE.test(selector);
+}
 
 /** True for a string expression calling a removed legacy topology API. */
 export function hasLegacyTopologyCallText(text: string): boolean {

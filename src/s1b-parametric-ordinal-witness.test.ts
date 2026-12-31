@@ -3,7 +3,7 @@
  * 参数化 L1/L2 目标的 C2 全序列子形状签名序号见证。
  *
  * 覆盖：签名序列比对（全等/换序/缺失）、resolver 证据优先级与精确 reason、
- * Fillet/Chamfer 与 Surface::Filling 的 cad.edgeN/faceN 发射、generateModel
+ * Fillet/Chamfer 与 Surface::Filling 的 occt.edgeN/faceN 发射、generateModel
  * 透传、以及等价门向 certifyGeneratedProduct 附带产出 ordinalWitness。
  */
 import { describe, expect, it } from 'vitest';
@@ -135,10 +135,10 @@ describe('S1b: static-subelement-resolver parametric ordinal witness', () => {
     tokens: { edge: [], face: [], vertex: [] },
   };
 
-  it('emits cad.edgeN with parametric-ordinal-witness evidence', () => {
+  it('emits occt.edgeN with parametric-ordinal-witness evidence', () => {
     expect(resolveStaticSubelement({ ...base, parametricOrdinalWitness: witness })).toEqual({
       kind: 'shape-expression',
-      expr: 'cad.edgeN(Pad, 2)',
+      expr: 'occt.edgeN(Pad, 2)',
       evidence: 'parametric-ordinal-witness',
     });
   });
@@ -237,7 +237,7 @@ function fillingObj(name: string, edges: { obj: string; sub: string }[]): FcstdO
 
 const parametricResolver: Parameters<typeof translateObject>[20] = (req) => ({
   kind: 'shape-expression',
-  expr: `cad.${req.elementType === 'face' ? 'faceN' : req.elementType === 'vertex' ? 'vertexN' : 'edgeN'}(${req.targetVar}, ${req.ordinal})`,
+  expr: `occt.${req.elementType === 'face' ? 'faceN' : req.elementType === 'vertex' ? 'vertexN' : 'edgeN'}(${req.targetVar}, ${req.ordinal})`,
   evidence: 'parametric-ordinal-witness',
 });
 
@@ -264,10 +264,10 @@ const boundaryStrings = (call: CadCall): string[] =>
     .filter((e) => isJsExpr(e))
     .map((e) => (e as { __jsExpr: string }).__jsExpr);
 
-describe('S1b: Fillet/Chamfer/Filling use cad.edgeN for witnessed parametric targets', () => {
+describe('S1b: Fillet/Chamfer/Filling use occt.edgeN for witnessed parametric targets', () => {
   const dep = (d: string): string | undefined => (d === 'Frozen' ? 'FrozenVar' : d);
 
-  it('Fillet emits cad.edgeN when the parametric target witness holds', () => {
+  it('Fillet emits occt.edgeN when the parametric target witness holds', () => {
     const f = obj('PartDesign::Fillet', 'Fillet', [
       linkSubProp('Base', 'Pad001', ['Edge17', 'Edge18']),
       propWith('Radius', 'Float', [], { value: '4' }),
@@ -275,13 +275,13 @@ describe('S1b: Fillet/Chamfer/Filling use cad.edgeN for witnessed parametric tar
     const v = trWithResolver(f, dep, [f], () => false, parametricResolver);
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(edgeStrings(v.calls[0]!)).toEqual(['cad.edges(Pad001).nth(16)', 'cad.edges(Pad001).nth(17)']);
+      expect(edgeStrings(v.calls[0]!)).toEqual(['cad.edges(Pad001).nth(16, { kernel: \'occt\' })', 'cad.edges(Pad001).nth(17, { kernel: \'occt\' })']);
     }
     // 无见证/失败 ⇒ 保持旧 edgeRef 口径
     const fallback = trWithResolver(f, dep, [f], () => false, () => ({ kind: 'fallback-l3', reason: 'target-ordinal-unproven:Pad001' }));
     expect(fallback.kind).toBe('translated');
     if (fallback.kind === 'translated') {
-      expect(edgeStrings(fallback.calls[0]!)).toEqual(['cad.edges(Pad001).nth(16)', 'cad.edges(Pad001).nth(17)']);
+      expect(edgeStrings(fallback.calls[0]!)).toEqual(['cad.edges(Pad001).nth(16, { kernel: \'occt\' })', 'cad.edges(Pad001).nth(17, { kernel: \'occt\' })']);
     }
   });
 
@@ -296,7 +296,7 @@ describe('S1b: Fillet/Chamfer/Filling use cad.edgeN for witnessed parametric tar
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
       expect(v.calls[0]!.op).toBe('cad.chamfer');
-      expect(edgeStrings(v.calls[0]!)).toEqual(['cad.edges(Pocket011).nth(2)']);
+      expect(edgeStrings(v.calls[0]!)).toEqual(['cad.edges(Pocket011).nth(2, { kernel: \'occt\' })']);
     }
     // 链式 dressup（Base 是 PartDesign::Fillet）：C2 见证成立时 S3 裁决器放行
     const filletBase = obj('PartDesign::Fillet', 'Fillet0', []);
@@ -308,11 +308,11 @@ describe('S1b: Fillet/Chamfer/Filling use cad.edgeN for witnessed parametric tar
     expect(v2.kind).toBe('translated');
     if (v2.kind === 'translated') {
       expect(v2.calls[0]!.op).toBe('cad.fillet');
-      expect(edgeStrings(v2.calls[0]!)).toEqual(['cad.edges(Fillet0).nth(0)']);
+      expect(edgeStrings(v2.calls[0]!)).toEqual(['cad.edges(Fillet0).nth(0, { kernel: \'occt\' })']);
     }
   });
 
-  it('Chamfer emits cad.edgeN when the parametric target witness holds', () => {
+  it('Chamfer emits occt.edgeN when the parametric target witness holds', () => {
     const c = obj('PartDesign::Chamfer', 'Chamfer', [
       linkSubProp('Base', 'Pad001', ['Edge11']),
       propWith('Size', 'Float', [], { value: '1' }),
@@ -320,18 +320,18 @@ describe('S1b: Fillet/Chamfer/Filling use cad.edgeN for witnessed parametric tar
     const v = trWithResolver(c, dep, [c], () => false, parametricResolver);
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(edgeStrings(v.calls[0]!)).toEqual(['cad.edges(Pad001).nth(10)']);
+      expect(edgeStrings(v.calls[0]!)).toEqual(['cad.edges(Pad001).nth(10, { kernel: \'occt\' })']);
       expect(v.calls[0]!.params).toMatchObject({ type: 'equal', width: 1 });
     }
   });
 
-  it('Surface::Filling emits cad.edgeN/faceN for a witnessed parametric target and reports witness failures', () => {
+  it('Surface::Filling emits occt.edgeN/faceN for a witnessed parametric target and reports witness failures', () => {
     const fill = fillingObj('Surface', [{ obj: 'Frozen', sub: 'Edge1' }]);
     const ok = trWithResolver(fill, dep, [fill], () => false, parametricResolver, new Set(['Surface']));
     expect(ok.kind).toBe('translated');
     if (ok.kind === 'translated') {
       expect(ok.calls[0]!.op).toBe('cad.fillSurface');
-      expect(boundaryStrings(ok.calls[0]!)).toEqual(['cad.edgeN(FrozenVar, 1)']);
+      expect(boundaryStrings(ok.calls[0]!)).toEqual(['occt.edgeN(FrozenVar, 1)']);
     }
     const bad = trWithResolver(fill, dep, [fill], () => false, () => ({
       kind: 'fallback-l3', reason: 'parametric-ordinal-witness-failed:edge1 drift',
@@ -366,7 +366,7 @@ describe('S1b: Fillet/Chamfer/Filling use cad.edgeN for witnessed parametric tar
     expect(r.code).toContain('let Box = cad.box(');
     const line = r.code.split('\n').find((l) => l.includes('let Surface = cad.fillSurface('));
     expect(line).toBeTruthy();
-    expect(line!).toContain('cad.fillSurface([cad.edgeN(Box, 1)]');
+    expect(line!).toContain('cad.fillSurface([occt.edgeN(Box, 1)]');
 
     const without = generateModel(
       doc, new Map(), new Map<string, Contour[]>(), 't',
@@ -402,7 +402,7 @@ describe('S1b: equivalence gate ordinal witness', () => {
       parametricOrdinalWitness: { ok: true, counts: { face: 6, edge: 12, vertex: 8 } } as never,
     });
     expect(param).toMatchObject({
-      kind: 'shape-expression', expr: 'cad.faceN(Base, 1)', evidence: 'parametric-ordinal-witness',
+      kind: 'shape-expression', expr: 'occt.faceN(Base, 1)', evidence: 'parametric-ordinal-witness',
     });
   })
 

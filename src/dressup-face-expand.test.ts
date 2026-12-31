@@ -135,7 +135,7 @@ describe('S3 C3: FaceN expansion enters dressup translation as one call', () => 
     if (v.kind !== 'translated') return
     expect(v.calls).toHaveLength(1)
     expect(v.calls[0]!.op).toBe('cad.fillet')
-    expect(edgeNStrings(v.calls[0]!)).toEqual(['cad.edges(BasePad).nth(3)', 'cad.edges(BasePad).nth(16)'])
+    expect(edgeNStrings(v.calls[0]!)).toEqual(['cad.edges(BasePad).nth(3, { kernel: \'occt\' })', 'cad.edges(BasePad).nth(16, { kernel: \'occt\' })'])
   })
 
   it('emits edgeN via C2 parametric witness once the base target has an ordinal witness', () => {
@@ -143,13 +143,13 @@ describe('S3 C3: FaceN expansion enters dressup translation as one call', () => 
     const fillet = filletObj('Fillet', 'Pad001', ['Face5'])
     const map = new Map<string, DressupFaceExpansion>([['Fillet', { ok: true, faceOrdinals: [5], edgeOrdinals: [1, 2] }]])
     const resolver = (): StaticSubelementVerdict => ({
-      kind: 'shape-expression', expr: 'cad.edgeN(Pad001, 1)', evidence: 'parametric-ordinal-witness',
+      kind: 'shape-expression', expr: 'occt.edgeN(Pad001, 1)', evidence: 'parametric-ordinal-witness',
     })
     const v = tr(fillet, (d) => (d === 'Pad001' ? 'Pad001' : undefined), [base, fillet], new Set(['Fillet']), () => false, map, resolver)
     expect(v.kind).toBe('translated')
     if (v.kind !== 'translated') return
     expect(v.calls[0]!.op).toBe('cad.fillet')
-    expect(edgeNStrings(v.calls[0]!)).toEqual(['cad.edges(Pad001).nth(0)', 'cad.edges(Pad001).nth(1)'])
+    expect(edgeNStrings(v.calls[0]!)).toEqual(['cad.edges(Pad001).nth(0, { kernel: \'occt\' })', 'cad.edges(Pad001).nth(1, { kernel: \'occt\' })'])
   })
 
   it('keeps an explicit static-subelement fallback when expansion failed or no proof exists', () => {

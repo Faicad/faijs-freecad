@@ -1601,7 +1601,12 @@ export function generateModel(
             const edgesParam = (c.params as { edges?: unknown } | undefined)?.edges;
             const edgesTopoRefs = collectTopoRefs(edgesParam);
             const edgesAllRetargetable = edgesTopoRefs.length === 0 || edgesTopoRefs.every((r) => r.retargetable);
-            if ((c.op === 'cad.fillet' || c.op === 'cad.chamfer') && c.inputs?.[0] !== undefined && edgesAllRetargetable) {
+            // 0.57.1: stacked-chamfer OCCT-only selector emits an anchored JsExpr
+            // selection var `cad.edges(cur, sel, { kernel: 'occt' })`; retargeting
+            // the chamfer input without rebuilding that selection would break the
+            // base binding.
+            if ((c.op === 'cad.fillet' || c.op === 'cad.chamfer') && c.inputs?.[0] !== undefined
+              && edgesAllRetargetable && !containsBareJsExpr(edgesParam)) {
               c.inputs[0] = prev;
               if (edgesParam !== undefined) {
                 c.params = { ...(c.params ?? {}), edges: rewriteTopoRefBases(edgesParam, prev) };
@@ -4151,6 +4156,16 @@ function containsJsExpr(v: unknown): boolean {
   if (isJsExpr(v) || isTopoRefExpr(v)) return true;
   if (Array.isArray(v)) return v.some(containsJsExpr);
   if (v && typeof v === 'object') return Object.values(v as Record<string, unknown>).some(containsJsExpr);
+  return false;
+}
+
+/** True only for a bare `JsExpr` marker (TopoRefExpr is hoisted/rewritten separately). */
+function containsBareJsExpr(v: unknown): boolean {
+  if (isJsExpr(v)) return true;
+  if (Array.isArray(v)) return v.some(containsBareJsExpr);
+  if (v && typeof v === 'object' && !isTopoRefExpr(v)) {
+    return Object.values(v as Record<string, unknown>).some(containsBareJsExpr);
+  }
   return false;
 }
 

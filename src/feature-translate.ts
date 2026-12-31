@@ -25,6 +25,7 @@ import type { StaticSubelementRequest, StaticSubelementVerdict } from './static-
 import { adjudicateDressupEdges, adjudicateSubelementReference, type DressupEdgeVerdict } from './dressup-edge-verdict.js';
 import type { DressupFaceExpansion } from './dressup-face-expand.js';
 import {
+  selectorNeedsOcctKernel,
   topoRef,
   type TopoRefExpr,
   topologySlotError,
@@ -240,7 +241,7 @@ export interface CadCall {
  * A raw JS expression argument that M5 renders verbatim instead of JSON-encoding.
  *
  * Needed when a call argument is itself a function call against a variable that
- * only exists at run time — e.g. `cad.edges(baseShape).nth(16)` for the edge selection
+ * only exists at run time — e.g. `cad.edges(baseShape).nth(16, { kernel: 'occt' })` for the edge selection
  * of a Fillet/Chamfer (the EdgeTopoRef must be resolved against the live base
  * shape, so it cannot be baked into the IR as a literal).
  */
@@ -3204,9 +3205,23 @@ export function translateObject(
             const grp = plan.groups[g]!;
             const last = g === plan.groups.length - 1;
             const outVar = last ? solidVar : `${obj.name}__stack${msfx}_chamfer${g}`;
+            // faijs 0.57.1：含 OCCT 专有 %TYPE 原子的选择器字符串不能直接进
+            // op 槽位（槽位没有 options 通道，会 E_SELECTOR_KERNEL_REQUIRED）。
+            // 先经 cad.edges(base, selector, { kernel: 'occt' }) 生成显式
+            // Selection，再把该 EntityInput 传入 chamfer。
+            let edgesArg: unknown = grp.selector;
+            if (selectorNeedsOcctKernel(grp.selector)) {
+              const selVar = `${obj.name}__stack${msfx}_sel${g}`;
+              calls.push({
+                out: selVar, op: 'cad.edges', source: obj.name, inputs: [bodyVar],
+                literals: [grp.selector],
+                params: { kernel: 'occt' },
+              });
+              edgesArg = jsExpr(selVar);
+            }
             calls.push({
               out: outVar, op: 'cad.chamfer', source: obj.name, inputs: [bodyVar],
-              params: { edges: grp.selector, type: 'equal', width: grp.width },
+              params: { edges: edgesArg, type: 'equal', width: grp.width },
             });
             bodyVar = outVar;
           }
@@ -4011,7 +4026,7 @@ export function translateObject(
         const specs: {
           targetVar: string;
           whole: boolean;
-          op?: 'cad.faceN' | 'cad.edgeN' | 'cad.vertexN';
+          op?: 'occt.faceN' | 'occt.edgeN' | 'occt.vertexN';
           ordinal?: number;
           evidence?: string;
         }[] = [];
@@ -4099,7 +4114,7 @@ export function translateObject(
             specs.push({
               targetVar,
               whole: false,
-              op: elementType === 'face' ? 'cad.faceN' : elementType === 'vertex' ? 'cad.vertexN' : 'cad.edgeN',
+              op: elementType === 'face' ? 'occt.faceN' : elementType === 'vertex' ? 'occt.vertexN' : 'occt.edgeN',
               ordinal,
               evidence: verdict.evidence,
             });
@@ -4203,7 +4218,7 @@ export function translateObject(
           targetVar, targetName: targetObjName, elementType, ordinal, directImport: false,
         });
         if (verdict.kind === 'shape-expression') {
-          const op = elementType === 'face' ? 'cad.faceN' : elementType === 'vertex' ? 'cad.vertexN' : 'cad.edgeN';
+          const op = elementType === 'face' ? 'occt.faceN' : elementType === 'vertex' ? 'occt.vertexN' : 'occt.edgeN';
           return {
             kind: 'translated',
             calls: [{

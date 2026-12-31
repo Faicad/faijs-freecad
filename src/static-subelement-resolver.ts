@@ -34,10 +34,10 @@ export interface StaticSubelementRequest {
   parametricOrdinalWitness?: OrdinalSequenceWitnessResult;
 }
 
-function constructorFor(elementType: SubshapeType): 'cad.edgeN' | 'cad.faceN' | 'cad.vertexN' {
-  if (elementType === 'face') return 'cad.faceN';
-  if (elementType === 'vertex') return 'cad.vertexN';
-  return 'cad.edgeN';
+function constructorFor(elementType: SubshapeType): 'occt.edgeN' | 'occt.faceN' | 'occt.vertexN' {
+  if (elementType === 'face') return 'occt.faceN';
+  if (elementType === 'vertex') return 'occt.vertexN';
+  return 'occt.edgeN';
 }
 
 export function resolveStaticSubelement(req: StaticSubelementRequest): StaticSubelementVerdict {
