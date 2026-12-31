@@ -1215,6 +1215,35 @@ function propBool(obj: FcstdObject, name: string): boolean {
   return v === 'true' || v === '1';
 }
 
+/** 重放链路无法建模的特征类型（阵列 / 镜像 / 复合变换 / 放样 / 抽壳）。 */
+export const UNSTABLE_REPLAY_FEATURE_TYPES: ReadonlySet<string> = new Set([
+  'PartDesign::PolarPattern', 'PartDesign::LinearPattern', 'PartDesign::Mirrored',
+  'PartDesign::MultiTransform', 'PartDesign::AdditiveLoft', 'PartDesign::SubtractiveLoft',
+  'PartDesign::Thickness',
+]);
+
+/**
+ * W3-1：只有重放实际覆盖的链前缀（自链首到锚定 Base 特征，含 Base）决定
+ * 「unstable-chain」。`buildReplayOps` 在 `uptoFeatureName`（= 该 Base）处
+ * 就停止，Base **之后**的阵列/镜像/放样/抽壳永远不会进入重放，不能作为拒绝
+ * 整条链 remap 的理由——否则前缀完全可重放、只是后面挂了 Pattern 的 dressup
+ * 会被一律判死。前缀内命中不可重放特征（或 Base 自身即该类型）⇒ 返回命中的
+ * 特征类型串（诊断用）；否则 undefined（继续走 remap）。
+ */
+export function unstableReplayChainReason(
+  baseFeatureName: string,
+  chainFeatureNames: readonly string[],
+  typeOf: (name: string) => string | undefined,
+): string | undefined {
+  const baseIdx = chainFeatureNames.indexOf(baseFeatureName);
+  const prefix = baseIdx >= 0 ? chainFeatureNames.slice(0, baseIdx + 1) : chainFeatureNames;
+  for (const name of prefix) {
+    const t = typeOf(name);
+    if (t !== undefined && UNSTABLE_REPLAY_FEATURE_TYPES.has(t)) return t;
+  }
+  return undefined;
+}
+
 /**
  * 编排器：重放链构造 → 重放序号域指纹 → 与冻结累积体（fillet Base 的
  * `Shape.brp`，EdgeN 的锚定域）指纹匹配 → EdgeN→重放序号映射。

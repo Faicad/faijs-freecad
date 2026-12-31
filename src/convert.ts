@@ -36,7 +36,8 @@ import { installPlanegcsDistanceRefCompat } from './planegcs-distance-ref-compat
 import { classifySketch } from '@faicad/faijs/sketch';
 import { resolveExternalGeometry, resolveExternalAlternatives, resolveMirrorPlaneFace, shapeBrpFile } from './external-geo.js';
 import type { ExternalLink } from './external-geo.js';
-import { computeEdgeOrdinalRemap, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
+import { computeEdgeOrdinalRemap, unstableReplayChainReason, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
+import { collectVariableDeps, partitionGateFailures } from './gate-failure-order.js';
 import { expandDressupFaceSelection, type DressupFaceExpansion } from './dressup-face-expand.js';
 import { checkProductViability, countBrepTopology, type ModelKind } from './product-viability.js';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
@@ -979,18 +980,17 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       );
       const chainFeatureNames = ownerBody ? bodyFeatureNames(ownerBody, doc.value.objects) : [baseFeatureName];
       const looseTreeRoot = ownerBody ? undefined : looseTreeRootOf(baseFeatureName);
-      const unstableBaseTypes = new Set([
-        'PartDesign::PolarPattern', 'PartDesign::LinearPattern', 'PartDesign::Mirrored',
-        'PartDesign::MultiTransform', 'PartDesign::AdditiveLoft', 'PartDesign::SubtractiveLoft',
-        'PartDesign::Thickness',
-      ]);
-      const unstableChain = baseObj && (!baseObj.type.startsWith('PartDesign::') || unstableBaseTypes.has(baseObj.type))
-        || chainFeatureNames.some((n) => {
-          const t = doc.value.objects.find((o) => o.name === n)?.type;
-          return t !== undefined && unstableBaseTypes.has(t);
-        });
-      if (unstableChain) {
-        // qq 的 unstable-chain 门（Pattern/Mirrored/Loft/Thickness 链）跳过
+      // W3-1：unstable-chain 只看重放实际覆盖的链前缀（链首..Base，含 Base）。
+      // Base 之后的 Pattern/Mirrored/Loft/Thickness 不进入 buildReplayOps，
+      // 不再作为拒绝 remap 的理由；非 PartDesign 基座（Part-workbench 图元 /
+      // 布尔树）交给 buildLooseReplayOps 重放（不可重放时它会给出具体 reason）。
+      const unstableChain = unstableReplayChainReason(
+        baseFeatureName,
+        chainFeatureNames,
+        (n) => doc.value.objects.find((o) => o.name === n)?.type,
+      );
+      if (unstableChain !== undefined) {
+        // qq 的 unstable-chain 门（Pattern/Mirrored/Loft/Thickness 链前缀）跳过
         // 重放式 remap；但「跳过」不能变成「赌原始 EdgeN」——翻译器在缺
         // remap 条目时按恒等序发射 cad.fillet，078 Fillet（Base=Pocket003，
         // 链含 Mirrored）实测运行期选错边 E_FILLET_RADIUS_TOO_LARGE，
@@ -1558,6 +1558,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
             if (freezeRoot(src, `equivalence-gate:runtime-error:${runtimeError}`)) changed = true;
           }
         } else {
+          const failedThisPass: { src: (typeof gateSources)[number]; reason: string }[] = [];
           for (const r of results) {
             const src = gateSources.find((s) => s.name === r.name);
             if (!src) continue;
@@ -1594,7 +1595,24 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
             }
             if (r.certificate) rootGateFailures.set(src.name, r.certificate);
             const reason = `equivalence-gate:${r.certificate?.reason ?? r.error ?? 'no-certificate'}`;
-            if (freezeRoot(src, reason)) changed = true;
+            failedThisPass.push({ src, reason });
+          }
+          if (failedThisPass.length > 0) {
+            // W3-1 附带修复：同一 pass 内只冻结最上游失败根，依赖失败根的
+            // 下游根推迟到下一 pass 重裁（避免上游试验失败连带把本可通过的
+            // 下游根冻结成 L3′，见 gate-failure-order.ts / library/006）。
+            const deps = collectVariableDeps(
+              [gen.code, ...gen.files.map((f) => f.code)],
+              gen.objects,
+            );
+            const { freeze } = partitionGateFailures(
+              failedThisPass.map((f) => ({ key: f.src.name, varName: f.src.variable })),
+              deps,
+            );
+            for (const f of failedThisPass) {
+              if (!freeze.has(f.src.name)) continue;
+              if (freezeRoot(f.src, f.reason)) changed = true;
+            }
           }
         }
         if (!changed && witnessAdded) {

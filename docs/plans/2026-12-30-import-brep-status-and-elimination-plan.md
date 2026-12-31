@@ -592,6 +592,16 @@
     确认指向已更新的 `dist` 且对应 `.js` mtime 已刷新、转换器重跑结果真的变化。注意 `npm install` 可能按 lockfile 覆盖本地 link；长期正式接入走上游发新版 + 本仓升级 `@faicad/faijs-all` 依赖。
 - **W3 完成标准**：每次只处理一个 Top 原因，新增/修改样本在 **0.57.1** 下 roundtrip PASS（报告无 fail/skip）+ v2 MATCH（或说明后的基线 NEAR 不劣化证据），相对同代码 HEAD 基线 import 不上升，受影响单测补齐并通过 `npm run typecheck && npm run build`，记录对应 reason 前后数量；代码+单测+分析文档+新增 `roundtrip-pass.txt` 条目同一次（或紧随）commit 推双远端，**push 前先 pull**。
 
+**W3-1 执行记录（2027-01-01，本仓落地；详见 `docs/analysis/2027-01-01-w3-1-unstable-chain-prefix.md`）**
+
+- **前提**：本仓 `main` 先同步 `gitcode/main` 的 `5b4421df`（`@faicad/faijs-all` 0.58.0，`npm install` 后 0.58.0 生效）；0.58.0 下既有基线 `typecheck`/`lint`/`build`/全量单测 920 通过。以下 roundtrip/parity/单测均在最终代码 + 0.58.0 下重跑。
+- **目标原因（W2 Top-1）**：`fillet/chamfer-edge-lineage-unresolvable: unstable-chain` **140 对象 / 52 产品**；源档静态分解为 prefix-unstable 73、suffix-only-unstable 38、non-PD-base（loose）25、base-unstable 4。
+- **代码**：
+  - `src/edge-remap.ts`：新增 `UNSTABLE_REPLAY_FEATURE_TYPES` 与 `unstableReplayChainReason`（只检查重放覆盖的链前缀 `[0..Base]`）；`src/convert.ts` 接入并把非 PartDesign 基座交给既有 loose-tree replay（删除一刀切拒绝）；`src/edge-remap.test.ts` +3 测试。
+  - 附带修复 `src/gate-failure-order.ts`（`collectVariableDeps`/`partitionGateFailures`）+ `src/gate-failure-order.test.ts`（5 测试）+ `src/convert.ts` 接入：同一等价门 pass 的多失败根只冻结最上游一层，依赖失败根的下游根推迟下一 pass 重裁（消除 `library/006` 4→5 连带回归，并回收既有连带冻结的下游根）。`remap ok:false 不被 C2 绕过`、C1 策略门、ledger 不变量均未改。
+- **结果**：52 件复测全部 `ok:true`，**13 件 import 下降、0 件上升、0 件失败**，imports 合计 **340→319（−21）**（`library/031` 14→11、`library/038` 7→6、`library/078` 6→5、`library2/020` 6→5、`library2/021` 12→11、`library2/030` 31→28、`library2/085` 9→4、`library2/097` 4→3、`qq/65-34 (1)` 1→0、`qq/65-36 (1)` 2→1、`qq/65-36` 2→1、`qq/fiml lader` 3→2、`qq/瓶子概念` 5→4）；`unstable-chain` 原因对象 **140→77**。
+- **验收**：13 件变化样本 roundtrip **13/13 PASS**（fail=0/skip=0：`out/tmp-roundtrip-w3b.json` 11/11、`out/tmp-roundtrip-w3-added.json` 2/2）+ v2 parity **13/13 MATCH**（`out/tmp-parity-w3/` 11/11、`out/tmp-parity-w3-added/` 2/2，gateSummary/archive contract 全部通过）；`scripts/roundtrip-pass.txt` 按序新增 11 条（109→120）；`npm run test:unit` 77 文件 928 测试全绿，`typecheck`/`lint`/`build` 通过。
+
 **W4 — 已发选择链但产品 import 未降的拆解**
 
 1. 找出所有 **dressup 选边已参数化（发 `fillet`/`chamfer` 且 `edges` 为选择链或已证 selector）但产品 `imports === prevImport && prevImport > 0`** 的产品（0.55 典型如 `library2/056` 20 处选边、`library2/073` 8 处选边；0.57.1 名单以 W1/W0 数据为准），列出剩余 L3′ 对象类型、reason 与根终端 gate 结果（从 fresh census + 映射账本 + parity `rows.jsonl` 读取）。

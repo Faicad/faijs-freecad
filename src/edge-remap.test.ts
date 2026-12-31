@@ -15,7 +15,7 @@
  *     （reason 归因），绝不带猜测的序号发射。
  */
 import { describe, it, expect } from 'vitest'
-import { matchEdgeOrdinals, computeEdgeOrdinalRemap } from './edge-remap.js'
+import { matchEdgeOrdinals, computeEdgeOrdinalRemap, unstableReplayChainReason } from './edge-remap.js'
 import { translateObject } from './feature-translate.js'
 import { renderTopoRef } from './topology-ref.js'
 import type { EdgeRemapKernel } from './edge-remap.js'
@@ -790,5 +790,34 @@ describe('S2 curve-aware edge identity', () => {
     expect(id?.geometry).toBe('line')
     expect(id?.samples[0]).toEqual([0,0,0])
     expect(id?.samples[2]).toEqual([1,0,0])
+  })
+})
+
+describe('unstableReplayChainReason（W3-1：只看重放链前缀）', () => {
+  const types: Record<string, string> = {
+    Sketch: 'Sketcher::SketchObject',
+    Pad: 'PartDesign::Pad',
+    Pocket: 'PartDesign::Pocket',
+    Mirrored: 'PartDesign::Mirrored',
+    Polar: 'PartDesign::PolarPattern',
+    Thickness: 'PartDesign::Thickness',
+    Box: 'Part::Box',
+    Cut: 'Part::Cut',
+  }
+  const typeOf = (n: string) => types[n]
+
+  it('Base 之前/含 Base 的不可重放特征 → 命中并返回类型', () => {
+    expect(unstableReplayChainReason('Pocket', ['Sketch', 'Pad', 'Mirrored', 'Pocket'], typeOf)).toBe('PartDesign::Mirrored')
+    expect(unstableReplayChainReason('Polar', ['Pad', 'Polar'], typeOf)).toBe('PartDesign::PolarPattern')
+    expect(unstableReplayChainReason('Thickness', ['Pad', 'Thickness'], typeOf)).toBe('PartDesign::Thickness')
+  })
+
+  it('不可重放特征只在 Base 之后（重放不覆盖）→ 不阻断', () => {
+    expect(unstableReplayChainReason('Pad', ['Sketch', 'Pad', 'Mirrored', 'Pocket', 'Polar'], typeOf)).toBeUndefined()
+  })
+
+  it('非 PartDesign 图元/布尔基座（loose tree replay 覆盖）→ 不因基类被拒', () => {
+    expect(unstableReplayChainReason('Box', ['Box'], typeOf)).toBeUndefined()
+    expect(unstableReplayChainReason('Cut', ['Cut'], typeOf)).toBeUndefined()
   })
 })
