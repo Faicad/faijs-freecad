@@ -15,7 +15,7 @@
 export const ARCHIVE_CONTRACT_VERSION = 2;
 export const JUDGE_VERSION = 2;
 export const CONVERTER_VERSION = '0.36.0';
-export const FAIJS_PACKAGE_VERSION = '0.57.1';
+export const FAIJS_PACKAGE_VERSION = '0.58.0';
 export const OCCT_WASM_PACKAGE_VERSION = '5.29.0';
 
 export interface FaiArchiveSource {
