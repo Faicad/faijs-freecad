@@ -62,7 +62,6 @@ import { propLinkSubEntries } from './feature-translate.js';
 import { jsExpr } from './feature-translate.js';
 import type { Placement } from './placement.js';
 import { buildOrdinalSequenceWitnessFromHandles, extractSubshapeSignatures, type OrdinalSequenceWitnessResult, type SubshapeWitnessKernel } from './subshape-witness.js';
-import { extractMatchedEdgeTopoRoleExprs } from './topo-key-witness.js';
 import { quatToMatrix } from './placement.js';
 import { effectivePlacement } from './attachment.js';
 import { buildFaiZip } from './build-fai-zip.js';
@@ -1073,53 +1072,6 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     }
   }
   const parametricOrdinalWitnesses = new Map<string, OrdinalSequenceWitnessResult>();
-  // P2/S3 C1′: source EdgeN ordinals referenced on each sub-element anchor
-  // target. Used to extract the candidate TopoJournal role for exactly those
-  // edges (static geometry match) and emit `cad.topo` persistent identities.
-  const subshapeTargetOrdinals = new Map<string, Set<number>>();
-  const addTargetOrdinal = (target: string | undefined, ordinal: number): void => {
-    if (!target || !Number.isInteger(ordinal) || ordinal < 1) return;
-    const set = subshapeTargetOrdinals.get(target);
-    if (set) set.add(ordinal);
-    else subshapeTargetOrdinals.set(target, new Set([ordinal]));
-  };
-  const edgeOrdinalsFromSubs = (subs: readonly string[] | undefined): number[] => {
-    const out: number[] = [];
-    for (const s of subs ?? []) {
-      const m = /^Edge(\d+)$/.exec(s.trim());
-      if (!m) continue;
-      const n = Number(m[1]);
-      if (Number.isInteger(n) && n >= 1) out.push(n);
-    }
-    return out;
-  };
-  for (const obj of doc.value.objects) {
-    if (obj.type === 'PartDesign::Fillet' || obj.type === 'PartDesign::Chamfer') {
-      const base = linkSubOf(obj, 'Base');
-      if (!base?.obj) continue;
-      const direct = edgeOrdinalsFromSubs(base.subs);
-      if (direct.length > 0) {
-        for (const n of direct) addTargetOrdinal(base.obj, n);
-      } else {
-        const exp = dressupFaceExpansions.get(obj.name);
-        if (exp?.ok) for (const n of exp.edgeOrdinals) addTargetOrdinal(base.obj, n);
-      }
-    } else if (obj.type === 'Part::Fillet' || obj.type === 'Part::Chamfer') {
-      const base = linkSubOf(obj, 'Base');
-      if (!base?.obj) continue;
-      for (const e of filletEdgesData.get(obj.name) ?? []) addTargetOrdinal(base.obj, e.edge);
-    } else if (obj.type === 'PartDesign::ShapeBinder' || obj.type === 'PartDesign::SubShapeBinder') {
-      const entries = propLinkSubEntries(obj, 'Support');
-      if (entries?.length !== 1) continue;
-      const e = entries[0]!;
-      const rawSub = (e.sub ?? '').trim();
-      if (!rawSub || rawSub.includes('/')) continue;
-      const leaf = rawSub.includes('.') ? rawSub.slice(rawSub.lastIndexOf('.') + 1) : rawSub;
-      const m = /^Edge(\d+)$/.exec(leaf);
-      if (m) addTargetOrdinal(e.obj, Number(m[1]));
-    }
-  }
-  const parametricTopoRoleExprs = new Map<string, Map<number, string>>();
 
   // C1/C2/C4 (2026-09-28 plan): lift the document's leaf parameters BEFORE
   // codegen — the translator must know them to keep bound properties symbolic
@@ -1363,7 +1315,6 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       binderEdgeOnlyNames,
       binderWholeCloneProofNames,
       binderStaticDisabled,
-      parametricTopoRoleExprs,
     );
     const hasBinderObjects = doc.value.objects.some((o) =>
       o.type === 'PartDesign::ShapeBinder' || o.type === 'PartDesign::SubShapeBinder');
@@ -1476,7 +1427,6 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         // S1b：目标被冻结为 L3′ 后不再是参数化见证目标；后续生成按 direct-import
         // 路径选序号，陈旧见证不得再被消费。
         parametricOrdinalWitnesses.delete(src.name);
-        parametricTopoRoleExprs.delete(src.name);
         // N5（2026-12-28，library/101 + library2/048 桶和违规）：同一对象可能先被判
         // internal（no-output）、后在 runtimeError/重生成后路径被冻结；若不从
         // internal 集合移除就会同时计入 fallback 与 internal，导致
@@ -1498,7 +1448,6 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           channel?: 'surface';
           crossKernelPolicy: ReturnType<typeof crossKernelPolicyForReason>;
           ordinalWitness: boolean;
-          topoRequestedOrdinals?: readonly number[];
         }[] = [];
         for (const obj of doc.value.objects) {
           const name = obj.name;
@@ -1540,9 +1489,6 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
             // S1b：只有 Fillet/Chamfer/Surface::Filling 引用的参数化锚点目标才付
             // 全序列子形状签名比对的核开销。
             ordinalWitness: subshapeTargetNames.has(name),
-            topoRequestedOrdinals: subshapeTargetOrdinals.get(name)?.size
-              ? [...subshapeTargetOrdinals.get(name)!]
-              : undefined,
           };
           gateAttempted.add(name);
           // P3-1（library2/068，2026-12-29）：solid 通道的门内测量走 OCCT GProp
@@ -1588,7 +1534,6 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
               crossKernelPolicy: s.crossKernelPolicy,
               channel: s.channel,
               ordinalWitness: s.ordinalWitness,
-              topoRequestedOrdinals: s.topoRequestedOrdinals,
             })),
             tolerance: undefined,
           });
@@ -1602,16 +1547,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         }
         let changed = false;
         let witnessAdded = false;
-        let topoRoleAdded = false;
         const internalProbeCandidates = new Set<string>();
-        const needsTopoRoles = (name: string): boolean => {
-          const req = subshapeTargetOrdinals.get(name);
-          if (!req || req.size === 0) return false;
-          const have = parametricTopoRoleExprs.get(name);
-          if (!have) return true;
-          for (const n of req) if (!have.has(n)) return true;
-          return false;
-        };
         if (runtimeError) {
           // P3-1：已经通过转换期单链排练（gateCertificates）的对象在当前
           // 多模块产品执行失败时不直接连坐冻结——先冻结其余目标重生成；若
@@ -1636,7 +1572,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
               if (!gateFrozenNames.has(src.name)) gateInternalNames.add(src.name);
               if (subshapeTargetNames.has(src.name)
                 && !gateFrozenNames.has(src.name)
-                && (!parametricOrdinalWitnesses.has(src.name) || needsTopoRoles(src.name))
+                && !parametricOrdinalWitnesses.has(src.name)
                 && !internalOrdinalProbeAttempted.has(src.name)) {
                 internalProbeCandidates.add(src.name);
               }
@@ -1654,22 +1590,6 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
                 parametricOrdinalWitnesses.set(src.name, r.ordinalWitness);
                 witnessAdded = true;
               }
-              // P2/S3 C1′：候选 TopoJournal 角色表达式（源 EdgeN → role），
-              // 下游优先发 cad.topo；同样改变发射，需要重生成重跑门。
-              if (r.edgeTopoRoles?.size) {
-                const existing = parametricTopoRoleExprs.get(src.name);
-                if (existing) {
-                  for (const [ord, roleExpr] of r.edgeTopoRoles) {
-                    if (existing.get(ord) !== roleExpr) {
-                      existing.set(ord, roleExpr);
-                      topoRoleAdded = true;
-                    }
-                  }
-                } else {
-                  parametricTopoRoleExprs.set(src.name, new Map(r.edgeTopoRoles));
-                  topoRoleAdded = true;
-                }
-              }
               continue;
             }
             if (r.certificate) rootGateFailures.set(src.name, r.certificate);
@@ -1677,9 +1597,9 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
             if (freezeRoot(src, reason)) changed = true;
           }
         }
-        if (!changed && (witnessAdded || topoRoleAdded)) {
+        if (!changed && witnessAdded) {
           // S1b：新登记的参数化序号见证会把下游 Fillet/Chamfer/Filling 的选边从
-          // edgeRef/回退升级为 cad.edgeN ⇒ 产物已变，必须重生成并重跑等价门。
+          // edgeRef/回退升级为证明序号 ⇒ 产物已变，必须重生成并重跑等价门。
           changed = true;
         }
         // S3 FaceN / S1b 内部基座收口：对门执行里 no-output 的参数化基座，
@@ -1692,7 +1612,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           for (const name of internalProbeCandidates) {
             if (!gateFrozenNames.has(name)
               && subshapeTargetNames.has(name)
-              && (!parametricOrdinalWitnesses.has(name) || needsTopoRoles(name))) probeTargets.add(name);
+              && !parametricOrdinalWitnesses.has(name)) probeTargets.add(name);
           }
           if (probeTargets.size > 0) {
             const probeGen = runGenerate(probeTargets);
@@ -1728,7 +1648,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
               if (!probeExec.failed && probeExec.outputs) {
                 let probeKernel: SubshapeWitnessKernel | undefined;
                 for (const { targetName, probeVar } of probes) {
-                  if (parametricOrdinalWitnesses.has(targetName) && !needsTopoRoles(targetName)) continue;
+                  if (parametricOrdinalWitnesses.has(targetName)) continue;
                   const target = objectsByName.get(targetName);
                   const brpFile = target ? shapeBrpFile(target) : undefined;
                   const brp = brpFile ? memberText(unpacked.value, brpFile) : undefined;
@@ -1760,40 +1680,6 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
                       parametricOrdinalWitnesses.set(targetName, witness);
                       witnessAdded = true;
                     }
-                    // P2/S3 C1′：无论全序列 C2 见证是否通过，只要请求的源边能在
-                    // 候选边上按严格几何签名唯一匹配，就提取该候选边的持
-                    // 久 TopoJournal 角色表达式（cad.topo）。
-                    const requested = [...(subshapeTargetOrdinals.get(targetName) ?? [])];
-                    if (requested.length > 0 && needsTopoRoles(targetName)) {
-                      const extracted = extractMatchedEdgeTopoRoleExprs(
-                        probeKernel,
-                        srcHandle,
-                        candHandle as unknown,
-                        shapeVal,
-                        requested,
-                        GATE_TOLERANCE,
-                        witness,
-                      );
-                      if (extracted.roles.size > 0) {
-                        const existing = parametricTopoRoleExprs.get(targetName);
-                        if (existing) {
-                          for (const [ord, roleExpr] of extracted.roles) {
-                            if (existing.get(ord) !== roleExpr) {
-                              existing.set(ord, roleExpr);
-                              topoRoleAdded = true;
-                            }
-                          }
-                        } else {
-                          parametricTopoRoleExprs.set(targetName, new Map(extracted.roles));
-                          topoRoleAdded = true;
-                        }
-                      }
-                      if (process.env.FAIJS_GATE_TRACE) {
-                        console.error(
-                          `[gate-trace] ordinal-probe topo ${targetName} roles=${extracted.roles.size}/${requested.length} failures=${JSON.stringify([...extracted.failures.entries()])}`,
-                        );
-                      }
-                    }
                     if (process.env.FAIJS_GATE_TRACE) {
                       console.error(`[gate-trace] ordinal-probe ${targetName} ok=${witness.ok} reason=${witness.ok ? '' : witness.reason}`);
                     }
@@ -1807,9 +1693,8 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
             }
           }
         }
-        if (!changed && (witnessAdded || topoRoleAdded)) {
-          // 新登记的内部基座/门目标序号见证或 TopoKey 角色等同理会改变下游
-          // 发射（cad.edgeN / cad.topo），必须重生成并重跑等价门。
+        if (!changed && witnessAdded) {
+          // 新登记的内部基座/门目标序号见证会改变下游发射，必须重生成并重跑等价门。
           changed = true;
         }
         if (!changed) {

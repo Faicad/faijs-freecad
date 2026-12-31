@@ -10,6 +10,7 @@ import { arcSegment, lineSegment, type DraftContour } from './draft-draw.js';
 import type { FaceRebuild, PartFeatureRebuild, PrismRebuild, StackedChamferEdgeSpec, StackedChamferPrismRebuild, TurnedNutRebuild, WireRebuild } from './rebuild/brep-analytic.js';
 import type { SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
 import type { Placement } from './placement.js';
+import { isTopoRefExpr, renderTopoRef } from './topology-ref.js';
 
 function prop(
   name: string,
@@ -72,11 +73,12 @@ function linkSubProp(name: string, target: string, subs: string[]): [string, Fcs
   ];
 }
 
-/** Raw `cad.edgeRef(...)` expressions carried in a call's params (M6.1 edge anchors). */
+/** Rendered topology reference expressions carried in a call's params (M6.1 edge anchors). */
 function edgeExprs(call: { params: Record<string, unknown> }): string[] {
   const edges = call.params['edges'];
   if (!Array.isArray(edges)) throw new Error('edges param is not an array');
-  return edges.map((e) => (isJsExpr(e) ? e.__jsExpr : JSON.stringify(e)));
+  return edges.map((e) =>
+    isTopoRefExpr(e) ? renderTopoRef(e) : isJsExpr(e) ? e.__jsExpr : JSON.stringify(e));
 }
 
 describe('M4.1 whitelist', () => {
@@ -295,7 +297,7 @@ describe('P8 Part::Chamfer', () => {
     if (v.kind !== 'translated') return;
     expect(v.calls[0]!.op).toBe('cad.chamfer');
     expect(v.calls[0]!.inputs).toEqual(['Cut048']);
-    expect(edgeExprs(v.calls[0]!)).toEqual(['cad.edgeRef(Cut048, 38)', 'cad.edgeRef(Cut048, 12)']);
+    expect(edgeExprs(v.calls[0]!)).toEqual(['cad.edges(Cut048).nth(37)', 'cad.edges(Cut048).nth(11)']);
     expect(v.calls[0]!.params).toMatchObject({ type: 'equal', width: 7 });
   });
 
@@ -350,9 +352,9 @@ describe('P9 Part::Fillet', () => {
     expect(v.calls[0]!.op).toBe('cad.fillet');
     expect(v.calls[0]!.inputs).toEqual(['Sweep014']);
     expect(edgeExprs(v.calls[0]!)).toEqual([
-      'cad.edgeRef(Sweep014, 1)',
-      'cad.edgeRef(Sweep014, 3)',
-      'cad.edgeRef(Sweep014, 13)',
+      'cad.edges(Sweep014).nth(0)',
+      'cad.edges(Sweep014).nth(2)',
+      'cad.edges(Sweep014).nth(12)',
     ]);
     expect(v.calls[0]!.params).toMatchObject({ radius: 2 });
   });
@@ -1859,7 +1861,7 @@ describe('M4.6d Pad UpToFace solid-face (extrude-upto-face §4.3-C2.2)', () => {
       // FaceN ordinal passes through verbatim into the faceRef argument;
       // faceRef's enum order is calibrated to FreeCAD's FaceN (plan R-A).
       const upTo = call.params.upTo;
-      expect(isJsExpr(upTo) ? upTo.__jsExpr : upTo).toBe('cad.faceRef(other0, 3)');
+      expect(isTopoRefExpr(upTo) ? renderTopoRef(upTo) : upTo).toBe('cad.faces(other0).nth(2)');
       expect(v.reason).toBe('uptoface-via-faceRef');
     }
   });
@@ -2209,7 +2211,7 @@ describe('M6.1 Fillet / Chamfer (edge anchors via cad.edgeRef)', () => {
       const call = v.calls[0]!;
       expect(call.op).toBe('cad.fillet');
       expect(call.inputs).toEqual(['Pad001']);
-      expect(edgeExprs(call)).toEqual(['cad.edgeRef(Pad001, 17)', 'cad.edgeRef(Pad001, 18)']);
+      expect(edgeExprs(call)).toEqual(['cad.edges(Pad001).nth(16)', 'cad.edges(Pad001).nth(17)']);
       expect(call.params['radius']).toBe(4);
     }
   });
@@ -2224,7 +2226,7 @@ describe('M6.1 Fillet / Chamfer (edge anchors via cad.edgeRef)', () => {
     if (v.kind === 'translated') {
       const call = v.calls[0]!;
       expect(call.op).toBe('cad.chamfer');
-      expect(edgeExprs(call)).toEqual(['cad.edgeRef(Pad001, 11)']);
+      expect(edgeExprs(call)).toEqual(['cad.edges(Pad001).nth(10)']);
       expect(call.params).toMatchObject({ type: 'equal', width: 1 });
     }
   });
@@ -2239,7 +2241,7 @@ describe('M6.1 Fillet / Chamfer (edge anchors via cad.edgeRef)', () => {
     const v = translateObject(c, dep);
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(edgeExprs(v.calls[0]!)).toEqual(['cad.edgeRef(Pad001, 10)', 'cad.edgeRef(Pad001, 4)']);
+      expect(edgeExprs(v.calls[0]!)).toEqual(['cad.edges(Pad001).nth(9)', 'cad.edges(Pad001).nth(3)']);
       expect(v.calls[0]!.params).toMatchObject({ type: 'twoDistances', width1: 1, width2: 3 });
     }
   });
@@ -4192,7 +4194,7 @@ describe('P1-3 Thickness -> cad.shell', () => {
       expect(call.inputs).toEqual(['Pad001']);
       expect(call.params).toMatchObject({ thickness: 3, joinType: 'arc', outward: false });
       const open = call.params['openFaces'] as unknown[];
-      expect(open.map((e) => (isJsExpr(e) ? e.__jsExpr : e))).toEqual(['cad.faceRef(Pad001, 5)']);
+      expect(open.map((e) => (isTopoRefExpr(e) ? renderTopoRef(e) : isJsExpr(e) ? e.__jsExpr : e))).toEqual(['cad.faces(Pad001).nth(4)']);
     }
   });
 
@@ -4210,8 +4212,8 @@ describe('P1-3 Thickness -> cad.shell', () => {
       expect(call.inputs).toEqual(['Pad001']);
       expect(call.params).toMatchObject({ thickness: 1.5, joinType: 'intersection', outward: true });
       const open = call.params['openFaces'] as unknown[];
-      expect(open.map((e) => (isJsExpr(e) ? e.__jsExpr : e))).toEqual([
-        'cad.faceRef(Pad001, 2)', 'cad.faceRef(Pad001, 3)',
+      expect(open.map((e) => (isTopoRefExpr(e) ? renderTopoRef(e) : isJsExpr(e) ? e.__jsExpr : e))).toEqual([
+        'cad.faces(Pad001).nth(1)', 'cad.faces(Pad001).nth(2)',
       ]);
     }
   });

@@ -16,7 +16,6 @@ import type { Shape } from '@faicad/faijs/shape/types';
 import { brepOf, getSlot } from '@faicad/faijs/shape';
 import { getBrepApi } from '@faicad/faijs/brep/handle-bridge';
 import { resolveEdgeSelection, subShapeHandles, resolveStepHandles } from '@faicad/faijs/api/cadquery-selectors';
-import { journalOfShape, sameRole } from '@faicad/faijs/topology/journal';
 import { NodeFontProvider } from '@faicad/faijs/node';
 import { setFontLoader } from '@faicad/faijs/brep/text/fontRegistry';
 import { existsSync } from 'node:fs';
@@ -66,16 +65,8 @@ export interface RehearsalFacts {
   /** 选择器字符串 → 基体子形状枚举 1 起序号（按 job.selectors 顺序）。 */
   edgeSelections: Map<string, EdgeSelectionFact>;
   faceSelections: Map<string, EdgeSelectionFact>;
-  /** cad.topo 语句输出变量 → 转换期在 live 基体 journal 上解析出的 1 起子元素序号。 */
-  topoSelections?: Map<string, TopoSelectionFact>;
   /** 装配 `solve()/do_assemble()` 语句（stmtId）→ 求解前的成员刚体位姿（转换期从 live assembly 捕获）。 */
   assemblySolves: Map<string, AssemblySolveFact>;
-}
-
-export interface TopoSelectionFact {
-  kind: 'face' | 'edge' | 'vertex';
-  ordinal: number;
-  error?: string;
 }
 
 export interface AssemblyTransformFact {
@@ -325,97 +316,6 @@ function isShapeLike(v: unknown): v is Shape {
   );
 }
 
-interface LiveTopoKeyLike {
-  kind: 'face' | 'edge' | 'vertex';
-  origin: unknown;
-  role: unknown;
-}
-
-function isLiveTopoKey(v: unknown): v is LiveTopoKeyLike {
-  if (!v || typeof v !== 'object') return false;
-  const rec = v as Record<string, unknown>;
-  return (rec.kind === 'face' || rec.kind === 'edge' || rec.kind === 'vertex')
-    && isShapeLike(rec.origin)
-    && rec.role !== null && typeof rec.role === 'object';
-}
-
-/**
- * Resolve the live ordinal of a runtime TopoKey returned by cad.topo.
- *
- * cad.topo already verified the role exists uniquely on the origin Shape's
- * journal; we re-read the effective overlay view (top→parent, first-seen role
- * wins, kind-qualified tombstones block parents) to obtain its 0-based ordinal.
- * Fail closed on split/ambiguous/missing roles.
- */
-function resolveLiveTopoKeyOrdinal(key: LiveTopoKeyLike): TopoSelectionFact {
-  try {
-    const journal = journalOfShape(key.origin as never) as unknown as {
-      faceDeltas?: ReadonlyMap<unknown, ReadonlyMap<string, { role?: unknown; ordinals?: readonly number[]; state?: string }>>;
-      edgeDeltas?: ReadonlyMap<unknown, ReadonlyMap<string, { role?: unknown; ordinals?: readonly number[]; state?: string }>>;
-      vertexDeltas?: ReadonlyMap<unknown, ReadonlyMap<string, { role?: unknown; ordinals?: readonly number[]; state?: string }>>;
-      removed?: ReadonlyMap<unknown, ReadonlySet<string>>;
-      noTracking?: boolean;
-      parent?: unknown;
-    } | undefined;
-    if (!journal) return { kind: key.kind, ordinal: 0, error: 'no-journal' };
-    if (journal.noTracking === true) return { kind: key.kind, ordinal: 0, error: 'no-tracking-journal' };
-    const deltaOf = (layer: typeof journal) =>
-      key.kind === 'face' ? layer.faceDeltas : key.kind === 'edge' ? layer.edgeDeltas : layer.vertexDeltas;
-    const prefix = `${key.kind}\0`;
-    const seen = new Map<unknown, Map<string, { role?: unknown; ordinals?: readonly number[]; state?: string }>>();
-    const blocked = new Map<unknown, Set<string>>();
-    for (let layer: typeof journal = journal; layer; layer = layer.parent as typeof journal) {
-      for (const [origin, tombs] of layer.removed ?? []) {
-        for (const tomb of tombs) {
-          if (!tomb.startsWith(prefix)) continue;
-          const roleKey = tomb.slice(prefix.length);
-          if (seen.get(origin)?.has(roleKey) === true) continue;
-          let set = blocked.get(origin);
-          if (!set) {
-            set = new Set();
-            blocked.set(origin, set);
-          }
-          set.add(roleKey);
-        }
-      }
-      for (const [origin, roles] of deltaOf(layer) ?? []) {
-        let seenForOrigin = seen.get(origin);
-        const blockedForOrigin = blocked.get(origin);
-        for (const [roleKey, entity] of roles) {
-          if (seenForOrigin?.has(roleKey) === true || blockedForOrigin?.has(roleKey) === true) continue;
-          if (!seenForOrigin) {
-            seenForOrigin = new Map();
-            seen.set(origin, seenForOrigin);
-          }
-          seenForOrigin.set(roleKey, entity);
-        }
-      }
-    }
-    const matches: { role?: unknown; ordinals?: readonly number[]; state?: string }[] = [];
-    for (const roles of seen.values()) {
-      for (const entity of roles.values()) {
-        if (entity.role !== undefined) {
-          try {
-            if (sameRole(entity.role as never, key.role as never)) matches.push(entity);
-          } catch { /* uncomparable role */ }
-        }
-      }
-    }
-    if (matches.length !== 1) return { kind: key.kind, ordinal: 0, error: `role-matches:${matches.length}` };
-    const entity = matches[0]!;
-    if (entity.state !== 'alive' || !Array.isArray(entity.ordinals) || entity.ordinals.length !== 1) {
-      return { kind: key.kind, ordinal: 0, error: 'role-ambiguous-or-split' };
-    }
-    const ordinal0 = entity.ordinals[0]!;
-    if (!Number.isInteger(ordinal0) || ordinal0 < 0) {
-      return { kind: key.kind, ordinal: 0, error: `bad-ordinal:${String(ordinal0)}` };
-    }
-    return { kind: key.kind, ordinal: ordinal0 + 1 };
-  } catch (e) {
-    return { kind: key.kind, ordinal: 0, error: e instanceof Error ? e.message : String(e) };
-  }
-}
-
 /** 递归判断值是否包含形状对象（用于避免把运行时 Shape 当成标量进 scalars）。 */
 function containsShapeLike(v: unknown, depth = 0, seen = new Set<object>()): boolean {
   if (isShapeLike(v)) return true;
@@ -446,12 +346,11 @@ export async function rehearse(
   assemblySolveJobs?: AssemblySolveJob[],
   statementOutputs?: Map<string, string[]>,
   libs?: HostLibs,
-  topoVarNames?: ReadonlySet<string>,
 ): Promise<RehearsalFacts> {
   await ensureOcct();
   const out: RehearsalFacts = {
     shapes: new Map(), statementShapes: new Map(), outputs: [], scalars: new Map(),
-    edgeSelections: new Map(), faceSelections: new Map(), topoSelections: new Map(),
+    edgeSelections: new Map(), faceSelections: new Map(),
     assemblySolves: new Map(),
   };
   type LiveReader = {
@@ -536,10 +435,10 @@ export async function rehearse(
       }
     }
     : undefined;
-  const afterStatement = statementOutputs || topoVarNames
+  const afterStatement = statementOutputs
     ? (stmtId: string) => {
       if (snapshotError !== undefined) return;
-      const vars = statementOutputs?.get(stmtId) ?? [];
+      const vars = statementOutputs.get(stmtId) ?? [];
       if (vars.length > 0) {
         const snap = new Map<string, ShapeFacts>();
         for (const v of vars) {
@@ -553,13 +452,6 @@ export async function rehearse(
           }
         }
         if (snap.size > 0) out.statementShapes.set(stmtId, snap);
-      }
-      if (topoVarNames) {
-        for (const v of topoVarNames) {
-          const live = readLive?.(v);
-          if (!isLiveTopoKey(live)) continue;
-          out.topoSelections?.set(v, resolveLiveTopoKeyOrdinal(live));
-        }
       }
     }
     : undefined;

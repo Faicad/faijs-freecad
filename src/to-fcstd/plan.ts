@@ -34,6 +34,7 @@ import type { FrontendLine, FrontendResult } from './frontend.js';
 import { evalScalarExpr, evalStaticExpr, isHostRef } from './frontend.js';
 import type { AssemblyTransformFact, HostLibs, RehearsalFacts, ShapeFacts } from './rehearse.js';
 import { fprops, isFreeCadConstraintType } from './xml.js';
+import { selectionQueryKind, type TopoEntityKind } from '../topology-ref.js';
 
 /** 建模语句的已知 op（用于账本/非建模分类，未列出的 callee 一律 gap）。 */
 const MODELING_CALLEES = new Set([
@@ -91,7 +92,7 @@ const NON_MODELING_CALLEES = new Set([
   'getAppearance', 'toMesh', 'triangles',
   // 查询 / 度量 / 导出 / 诊断 / 装配与 PMI 信息查询：不产生 FC 几何对象，
   // 结果只供脚本内表达式使用（转换期已由 rehearsal 求值，不参与建模图）。
-  'length', 'bounds3D', 'validateSolid', 'checkShape', 'evolution', 'history', 'lineage',
+  'length', 'bounds3D', 'validateSolid', 'checkShape', 'evolution', 'lineage',
   'bandProfiles', 'sliceBandProfiles', 'formatBandProfilesSummary',
   'profileFromRings', 'sectionsToJson',
   'exportStl', 'exportBrep', 'exportStep', 'exportStepInfo', 'export3mf',
@@ -105,7 +106,8 @@ const NON_MODELING_CALLEES = new Set([
   'jointTrajectory', 'inverseKinematics', 'mechanismDOF',
   'viewCamera', 'projectView', 'projectSheet', 'setBooleanOperandValidation',
   'formatThreadHole', 'formatGeneralNote', 'asset',
-  'faceBySelector', 'faceFrame', 'planeFrame',
+  'faceFrame', 'planeFrame',
+  'select', 'sharedEdge', 'sharedEdges', 'created', 'explainSelector', 'explainSelection',
   'pmiItems', 'pmiOn', 'pmiDatums', 'pmiThreads', 'pmiGeneralNotes',
   'pmiGeneralSurfaceTextures', 'pmiLocalSurfaceTextures',
 ]);
@@ -139,59 +141,38 @@ function isShapeRef(v: unknown): v is ShapeRef {
   return !!v && typeof v === 'object' && '$shape' in (v as object) && typeof (v as ShapeRef).$shape === 'string';
 }
 
-interface EdgeRefMarker { $edgeRef: { base: string; edge: number } }
-function isEdgeRefMarker(v: unknown): v is EdgeRefMarker {
-  if (!v || typeof v !== 'object' || !('$edgeRef' in (v as object))) return false;
-  const e = (v as EdgeRefMarker).$edgeRef;
-  return !!e && typeof e.base === 'string' && typeof e.edge === 'number';
+interface EntityRefMarker {
+  $entityRef: { kind: TopoEntityKind; base: string; ordinal: number };
+}
+function isEntityRefMarker(v: unknown): v is EntityRefMarker {
+  if (!v || typeof v !== 'object' || !('$entityRef' in (v as object))) return false;
+  const e = (v as EntityRefMarker).$entityRef;
+  return !!e
+    && (e.kind === 'edge' || e.kind === 'face' || e.kind === 'vertex')
+    && typeof e.base === 'string'
+    && typeof e.ordinal === 'number' && Number.isInteger(e.ordinal) && e.ordinal >= 1;
 }
 
-interface FaceRefMarker { $faceRef: { base: string; face: number } }
-function isFaceRefMarker(v: unknown): v is FaceRefMarker {
-  if (!v || typeof v !== 'object' || !('$faceRef' in (v as object))) return false;
-  const e = (v as FaceRefMarker).$faceRef;
-  return !!e && typeof e.base === 'string' && typeof e.face === 'number';
-}
-
-// P1（2026-12-29）：cad.edgeN/faceN/vertexN 的拓扑序号引用标记——与 edgeRef 同口径
-// （1 起始、FreeCAD 同序号）；to-fcstd 只把它当「第 n 条边/面」的静态编号携带者，
-// 不重新解析拓扑（序号权威在转换期已按直接导入保存态静态证明）。
-interface EdgeNMarker { $edgeN: { base: string; edge: number } }
-function isEdgeNMarker(v: unknown): v is EdgeNMarker {
-  if (!v || typeof v !== 'object' || !('$edgeN' in (v as object))) return false;
-  const e = (v as EdgeNMarker).$edgeN;
-  return !!e && typeof e.base === 'string' && typeof e.edge === 'number';
-}
-interface FaceNMarker { $faceN: { base: string; face: number } }
-function isFaceNMarker(v: unknown): v is FaceNMarker {
-  if (!v || typeof v !== 'object' || !('$faceN' in (v as object))) return false;
-  const e = (v as FaceNMarker).$faceN;
-  return !!e && typeof e.base === 'string' && typeof e.face === 'number';
-}
-interface VertexNMarker { $vertexN: { base: string; vertex: number } }
-// vertexN 对偶：cad.vertexN 已由 faijs 提供（P0），但 to-fcstd 目前还没有
-// vertexN 标记的发射/解析分支；保留判定函数与类型，待 to-fcstd 支持子顶点引用时接线。
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-function isVertexNMarker(v: unknown): v is VertexNMarker {
-  if (!v || typeof v !== 'object' || !('$vertexN' in (v as object))) return false;
-  const e = (v as VertexNMarker).$vertexN;
-  return !!e && typeof e.base === 'string' && typeof e.vertex === 'number';
+/** faijs 0.57 topology selection query var: `cad.edges(base)` / faces / vertices. */
+interface SelectionQueryMarker { $selection: { kind: TopoEntityKind; base: string } }
+function isSelectionQueryMarker(v: unknown): v is SelectionQueryMarker {
+  if (!v || typeof v !== 'object' || !('$selection' in (v as object))) return false;
+  const s = (v as SelectionQueryMarker).$selection;
+  return !!s && typeof s.base === 'string'
+    && (s.kind === 'edge' || s.kind === 'face' || s.kind === 'vertex');
 }
 
 /**
- * S3/P2：cad.topo(kind, Base, role) 的转换期稳定拓扑引用标记。
- * rehearsal 已在 live 基体 TopoJournal 上把角色解析成 1 起子元素枚举序号；
- * to-fcstd 只携带该序号，不在计划期猜角色。
+ * faijs 0.57 retained `cad.edgeN/faceN/vertexN` as geometric sub-shape
+ * constructors, but they are NOT valid topology-slot selectors anymore.
+ * Keep them as an explicit marker so resolveEdgeNumbers/faceNumbers can fail
+ * closed with `topology-slot-non-entity:<callee>`.
  */
-interface TopoMarker {
-  $topo: { base: string; element: 'edge' | 'face' | 'vertex'; ordinal: number };
-}
-function isTopoMarker(v: unknown): v is TopoMarker {
-  if (!v || typeof v !== 'object' || !('$topo' in (v as object))) return false;
-  const t = (v as TopoMarker).$topo;
-  return !!t && typeof t.base === 'string'
-    && (t.element === 'edge' || t.element === 'face' || t.element === 'vertex')
-    && typeof t.ordinal === 'number' && Number.isInteger(t.ordinal) && t.ordinal >= 1;
+interface LegacyGeomMarker { $legacyGeom: 'edgeN' | 'faceN' | 'vertexN' }
+function isLegacyGeomMarker(v: unknown): v is LegacyGeomMarker {
+  if (!v || typeof v !== 'object' || !('$legacyGeom' in (v as object))) return false;
+  const g = (v as LegacyGeomMarker).$legacyGeom;
+  return g === 'edgeN' || g === 'faceN' || g === 'vertexN';
 }
 
 type ResolveResult = { ok: true; value: unknown } | { ok: false; reason: string };
@@ -1011,15 +992,12 @@ export function planFcstd(ctx: PlanContext): FcModel {
     if (typeof v !== 'function') scalarEnv[k] = v;
   }
   for (const [k, v] of Object.entries(frontend.paramValues)) scalarEnv[k] = v;
-  /** edgeRef/faceRef 语句产出的引用标记（var → marker）。 */
-  const edgeRefVars = new Map<string, unknown>();
-  const faceRefVars = new Map<string, unknown>();
-  /** P1：edgeN/faceN/vertexN 语句产出的拓扑序号引用标记（var → marker）。 */
-  const edgeNVars = new Map<string, unknown>();
-  const faceNVars = new Map<string, unknown>();
-  const vertexNVars = new Map<string, unknown>();
-  /** S3/P2：cad.topo 语句产出的稳定拓扑引用标记（var → marker）。 */
-  const topoVars = new Map<string, unknown>();
+  /** `cad.edges(base)` / `cad.faces(base)` / `cad.vertices(base)` query vars. */
+  const selectionQueryVars = new Map<string, { kind: TopoEntityKind; base: string }>();
+  /** `query.nth(idx0)` → EntityRef marker (1-based ordinal). */
+  const entityRefVars = new Map<string, unknown>();
+  /** `cad.edgeN/faceN/vertexN` (retained geometric sub-shape constructors). */
+  const legacyGeomVars = new Map<string, 'edgeN' | 'faceN' | 'vertexN'>();
   /** 形如 `r.shape` 的派生形状路径 → 已发射节点的 ShapeRef（autoHeal 等包装返回对象）。 */
   const shapeAliasByExpr = new Map<string, ShapeRef>();
   /** 草图节点名 → 平面法向（作为默认拉伸方向）。 */
@@ -1078,12 +1056,12 @@ export function planFcstd(ctx: PlanContext): FcModel {
           if (aliasOf && varToNode.has(aliasOf)) {
             return { ok: true, value: { $shape: varToNode.get(aliasOf)!, $var: name } };
           }
-          if (edgeRefVars.has(name)) return { ok: true, value: edgeRefVars.get(name) };
-          if (faceRefVars.has(name)) return { ok: true, value: faceRefVars.get(name) };
-          if (edgeNVars.has(name)) return { ok: true, value: edgeNVars.get(name) };
-          if (faceNVars.has(name)) return { ok: true, value: faceNVars.get(name) };
-          if (vertexNVars.has(name)) return { ok: true, value: vertexNVars.get(name) };
-          if (topoVars.has(name)) return { ok: true, value: topoVars.get(name) };
+          if (selectionQueryVars.has(name)) {
+            const q = selectionQueryVars.get(name)!;
+            return { ok: true, value: { $selection: { kind: q.kind, base: q.base } } };
+          }
+          if (entityRefVars.has(name)) return { ok: true, value: entityRefVars.get(name) };
+          if (legacyGeomVars.has(name)) return { ok: true, value: { $legacyGeom: legacyGeomVars.get(name) } };
           if (Object.prototype.hasOwnProperty.call(scalarEnv, name)) {
             const v = scalarEnv[name];
             return v === undefined ? { ok: false, reason: `unresolved-ref:${name}` } : { ok: true, value: v };
@@ -1124,50 +1102,23 @@ export function planFcstd(ctx: PlanContext): FcModel {
               }
             }
           }
-          if (call.callee === 'edgeRef' && Array.isArray(call.args)) {
+          if ((call.callee === 'edges' || call.callee === 'faces' || call.callee === 'vertices') && Array.isArray(call.args)) {
+            const kind = selectionQueryKind(call.callee);
             const a0 = call.args[0] as { kind?: unknown; name?: unknown } | undefined;
-            const n = call.args[1];
-            if (a0 && a0.kind === 'var-ref' && typeof a0.name === 'string'
-              && typeof n === 'number' && Number.isInteger(n) && n >= 1) {
-              return { ok: true, value: { $edgeRef: { base: a0.name, edge: n } } };
+            if (!kind) return { ok: false, reason: `entity-query-unsupported:${call.callee}` };
+            if (!a0 || (a0.kind !== 'var-ref' && a0.kind !== 'param-ref') || typeof a0.name !== 'string') {
+              return { ok: false, reason: 'entity-query-bad-base' };
             }
-            return { ok: false, reason: 'edgeRef-bad-args' };
+            if (call.args.length > 1) {
+              return { ok: false, reason: 'entity-query-selector-unsupported' };
+            }
+            return { ok: true, value: { $selection: { kind, base: a0.name } } };
           }
-          if (call.callee === 'faceRef' && Array.isArray(call.args)) {
-            const a0 = call.args[0] as { kind?: unknown; name?: unknown } | undefined;
-            const n = call.args[1];
-            if (a0 && a0.kind === 'var-ref' && typeof a0.name === 'string'
-              && typeof n === 'number' && Number.isInteger(n) && n >= 1) {
-              return { ok: true, value: { $faceRef: { base: a0.name, face: n } } };
-            }
-            return { ok: false, reason: 'faceRef-bad-args' };
+          if (call.callee === 'edgeRef' || call.callee === 'faceRef' || call.callee === 'topo') {
+            return { ok: false, reason: `legacy-topology-api:${call.callee}` };
           }
-          if (call.callee === 'edgeN' && Array.isArray(call.args)) {
-            const a0 = call.args[0] as { kind?: unknown; name?: unknown } | undefined;
-            const n = call.args[1];
-            if (a0 && a0.kind === 'var-ref' && typeof a0.name === 'string'
-              && typeof n === 'number' && Number.isInteger(n) && n >= 1) {
-              return { ok: true, value: { $edgeN: { base: a0.name, edge: n } } };
-            }
-            return { ok: false, reason: 'edgeN-bad-args' };
-          }
-          if (call.callee === 'faceN' && Array.isArray(call.args)) {
-            const a0 = call.args[0] as { kind?: unknown; name?: unknown } | undefined;
-            const n = call.args[1];
-            if (a0 && a0.kind === 'var-ref' && typeof a0.name === 'string'
-              && typeof n === 'number' && Number.isInteger(n) && n >= 1) {
-              return { ok: true, value: { $faceN: { base: a0.name, face: n } } };
-            }
-            return { ok: false, reason: 'faceN-bad-args' };
-          }
-          if (call.callee === 'vertexN' && Array.isArray(call.args)) {
-            const a0 = call.args[0] as { kind?: unknown; name?: unknown } | undefined;
-            const n = call.args[1];
-            if (a0 && a0.kind === 'var-ref' && typeof a0.name === 'string'
-              && typeof n === 'number' && Number.isInteger(n) && n >= 1) {
-              return { ok: true, value: { $vertexN: { base: a0.name, vertex: n } } };
-            }
-            return { ok: false, reason: 'vertexN-bad-args' };
+          if ((call.callee === 'edgeN' || call.callee === 'faceN' || call.callee === 'vertexN') && Array.isArray(call.args)) {
+            return { ok: true, value: { $legacyGeom: call.callee } };
           }
           return { ok: false, reason: `unsupported-arg-ref:${raw.kind}` };
         }
@@ -1223,7 +1174,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
     return file;
   };
 
-  /** fillet/chamfer edges 解析：字符串选择器用转换期解析事实，edgeRef 直接用 1 起枚举序。 */
+  /** fillet/chamfer edges 解析：字符串选择器用转换期解析事实，EntityRef 直接用 1 起序号。 */
   const resolveEdgeNumbers = (line: FrontendLine, baseVar: string, edgesRaw: unknown): number[] => {
     const specs = Array.isArray(edgesRaw) ? edgesRaw : edgesRaw === undefined ? [] : [edgesRaw];
     if (specs.length === 0) fail(`${line.callee}-no-edges`);
@@ -1236,17 +1187,14 @@ export function planFcstd(ctx: PlanContext): FcModel {
         const picked = fact.selections[strIdx++];
         if (!picked || picked.length === 0) fail(`edge-selector-empty:${spec}`);
         collected.push(...picked);
-      } else if (isEdgeRefMarker(spec)) {
-        if (spec.$edgeRef.base !== baseVar) fail(`edgeRef-base-mismatch:${spec.$edgeRef.base}`);
-        collected.push(spec.$edgeRef.edge);
-      } else if (isEdgeNMarker(spec)) {
-        // P1：cad.edgeN(base, n) 的 n 即 1 起 FreeCAD 同序号（同一保存态枚举序）。
-        if (spec.$edgeN.base !== baseVar) fail(`edgeN-base-mismatch:${spec.$edgeN.base}`);
-        collected.push(spec.$edgeN.edge);
-      } else if (isTopoMarker(spec)) {
-        if (spec.$topo.element !== 'edge') fail(`topo-element-mismatch:edge:${spec.$topo.element}`);
-        if (spec.$topo.base !== baseVar) fail(`topo-base-mismatch:${spec.$topo.base}`);
-        collected.push(spec.$topo.ordinal);
+      } else if (isEntityRefMarker(spec)) {
+        if (spec.$entityRef.kind !== 'edge') fail(`entity-ref-kind-mismatch:edge:${spec.$entityRef.kind}`);
+        if (spec.$entityRef.base !== baseVar) fail(`entity-ref-base-mismatch:${spec.$entityRef.base}`);
+        collected.push(spec.$entityRef.ordinal);
+      } else if (isLegacyGeomMarker(spec)) {
+        fail(`topology-slot-non-entity:${spec.$legacyGeom}`);
+      } else if (isSelectionQueryMarker(spec)) {
+        fail('topology-slot-non-entity:edge');
       } else {
         fail('edge-selection-unsupported');
       }
@@ -1256,7 +1204,7 @@ export function planFcstd(ctx: PlanContext): FcModel {
     return unique;
   };
 
-  /** shell openFaces 解析：字符串选择器用转换期解析事实，faceRef 直接用 1 起枚举序。 */
+  /** shell openFaces 解析：字符串选择器用转换期解析事实，EntityRef 直接用 1 起序号。 */
   const resolveFaceNumbers = (line: FrontendLine, baseVar: string, facesRaw: unknown, allowEmpty: boolean): number[] => {
     const specs = Array.isArray(facesRaw) ? facesRaw : facesRaw === undefined ? [] : [facesRaw];
     if (specs.length === 0) {
@@ -1272,16 +1220,14 @@ export function planFcstd(ctx: PlanContext): FcModel {
         const picked = fact.selections[strIdx++];
         if (!picked || picked.length === 0) fail(`face-selector-empty:${spec}`);
         collected.push(...picked);
-      } else if (isFaceRefMarker(spec)) {
-        if (spec.$faceRef.base !== baseVar) fail(`faceRef-base-mismatch:${spec.$faceRef.base}`);
-        collected.push(spec.$faceRef.face);
-      } else if (isFaceNMarker(spec)) {
-        if (spec.$faceN.base !== baseVar) fail(`faceN-base-mismatch:${spec.$faceN.base}`);
-        collected.push(spec.$faceN.face);
-      } else if (isTopoMarker(spec)) {
-        if (spec.$topo.element !== 'face') fail(`topo-element-mismatch:face:${spec.$topo.element}`);
-        if (spec.$topo.base !== baseVar) fail(`topo-base-mismatch:${spec.$topo.base}`);
-        collected.push(spec.$topo.ordinal);
+      } else if (isEntityRefMarker(spec)) {
+        if (spec.$entityRef.kind !== 'face') fail(`entity-ref-kind-mismatch:face:${spec.$entityRef.kind}`);
+        if (spec.$entityRef.base !== baseVar) fail(`entity-ref-base-mismatch:${spec.$entityRef.base}`);
+        collected.push(spec.$entityRef.ordinal);
+      } else if (isLegacyGeomMarker(spec)) {
+        fail(`topology-slot-non-entity:${spec.$legacyGeom}`);
+      } else if (isSelectionQueryMarker(spec)) {
+        fail('topology-slot-non-entity:face');
       } else {
         fail('face-selection-unsupported');
       }
@@ -2198,6 +2144,21 @@ export function planFcstd(ctx: PlanContext): FcModel {
       }
       // 链式接收者（expandChains 展开出的 `__cN.method(...)`）
       if (line.receiver) {
+        if (callee === 'nth') {
+          const q = selectionQueryVars.get(line.receiver);
+          if (!q) fail(`entity-selection-receiver-unmapped:${line.receiver}`);
+          const { positional, named } = resolveLine(line);
+          if (Object.keys(named).length > 0) fail('nth-bad-args');
+          const idx = positional[0];
+          if (typeof idx !== 'number' || !Number.isInteger(idx) || idx < 0) fail('nth-bad-index');
+          if (outVar) {
+            entityRefVars.set(outVar, {
+              $entityRef: { kind: q.kind, base: q.base, ordinal: idx + 1 },
+            });
+          }
+          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
+          continue;
+        }
         if (RECEIVER_QUERY_METHODS.has(callee)) {
           entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
           continue;
@@ -3858,72 +3819,57 @@ export function planFcstd(ctx: PlanContext): FcModel {
           shapeAliasByExpr.set(`${v}.shape`, { $shape: name, $var: v });
           break;
         }
-        case 'edgeRef': {
-          const baseVar = shapeVar(positional[0], 'edgeRef-base');
-          shapeRef(positional[0], 'edgeRef-base');
-          const edgeNo = num(positional[1], 'edgeRef.edge');
-          if (!Number.isInteger(edgeNo) || edgeNo < 1) fail('edgeRef-bad-edge');
-          const v = singleOut(line);
-          edgeRefVars.set(v, { $edgeRef: { base: baseVar, edge: edgeNo } });
+        case 'edges':
+        case 'faces':
+        case 'vertices': {
+          const kind = selectionQueryKind(callee);
+          if (!kind) fail(`entity-query-unsupported:${callee}`);
+          const baseVar = shapeVar(positional[0], `${callee}-base`);
+          shapeRef(positional[0], `${callee}-base`);
+          if (positional.length > 1 || Object.keys(named).length > 0) {
+            fail(`entity-selection-selector-unsupported:${callee}`);
+          }
+          if (line.outputs.length === 0) fail(`entity-selection-no-output:${callee}`);
+          for (const v of line.outputs) selectionQueryVars.set(v, { kind, base: baseVar });
           entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
           continue;
         }
-        case 'faceRef': {
-          const baseVar = shapeVar(positional[0], 'faceRef-base');
-          shapeRef(positional[0], 'faceRef-base');
-          const faceNo = num(positional[1], 'faceRef.face');
-          if (!Number.isInteger(faceNo) || faceNo < 1) fail('faceRef-bad-face');
-          const v = singleOut(line);
-          faceRefVars.set(v, { $faceRef: { base: baseVar, face: faceNo } });
-          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
-          continue;
+        case 'edgeRef':
+        case 'faceRef':
+        case 'topo': {
+          // faijs 0.57 移除了旧拓扑 API；旧 to-fcstd 脚本必须迁移到
+          // `cad.edges(base).nth(idx0)` / faces / vertices 选择链。
+          fail(`legacy-topology-api:${callee}`);
+          break;
         }
         case 'edgeN': {
-          // P1：cad.edgeN(shape, n) —— 1 起拓扑序号（FreeCAD EdgeN 同序号）。
-          const baseVar = shapeVar(positional[0], 'edgeN-base');
+          // faijs 0.57 保留的几何子形状构造器；不再是拓扑槽位引用（槽位里显式拒绝）。
+          shapeVar(positional[0], 'edgeN-base');
           shapeRef(positional[0], 'edgeN-base');
           const edgeNo = num(positional[1], 'edgeN.edge');
           if (!Number.isInteger(edgeNo) || edgeNo < 1) fail('edgeN-bad-edge');
           const v = singleOut(line);
-          edgeNVars.set(v, { $edgeN: { base: baseVar, edge: edgeNo } });
+          legacyGeomVars.set(v, 'edgeN');
           entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
           continue;
         }
         case 'faceN': {
-          const baseVar = shapeVar(positional[0], 'faceN-base');
+          shapeVar(positional[0], 'faceN-base');
           shapeRef(positional[0], 'faceN-base');
           const faceNo = num(positional[1], 'faceN.face');
           if (!Number.isInteger(faceNo) || faceNo < 1) fail('faceN-bad-face');
           const v = singleOut(line);
-          faceNVars.set(v, { $faceN: { base: baseVar, face: faceNo } });
+          legacyGeomVars.set(v, 'faceN');
           entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
           continue;
         }
         case 'vertexN': {
-          const baseVar = shapeVar(positional[0], 'vertexN-base');
+          shapeVar(positional[0], 'vertexN-base');
           shapeRef(positional[0], 'vertexN-base');
           const vNo = num(positional[1], 'vertexN.vertex');
           if (!Number.isInteger(vNo) || vNo < 1) fail('vertexN-bad-vertex');
           const v = singleOut(line);
-          vertexNVars.set(v, { $vertexN: { base: baseVar, vertex: vNo } });
-          entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
-          continue;
-        }
-        case 'topo': {
-          // S3/P2：cad.topo(kind, base, role) 的稳定角色引用；rehearsal 在 live 基体
-          // journal 上解析出 1 起枚举序号，计划期只携带该静态结果（不在计划期猜角色）。
-          const kindRaw = positional[0];
-          if (kindRaw !== 'edge' && kindRaw !== 'face' && kindRaw !== 'vertex') fail('topo-bad-kind');
-          const baseVar = shapeVar(positional[1], 'topo-base');
-          shapeRef(positional[1], 'topo-base');
-          const roleRaw = positional[2];
-          if (!roleRaw || typeof roleRaw !== 'object') fail('topo-bad-role');
-          const v = singleOut(line);
-          const fact = facts.topoSelections?.get(v);
-          if (!fact) fail(`topo-selection-fact-missing:${v}`);
-          if (fact.error) fail(`topo-selection-failed:${fact.error}`);
-          if (fact.kind !== kindRaw) fail(`topo-kind-mismatch:${fact.kind}:${kindRaw}`);
-          topoVars.set(v, { $topo: { base: baseVar, element: kindRaw, ordinal: fact.ordinal } });
+          legacyGeomVars.set(v, 'vertexN');
           entries.push({ statementId: line.id, callee, outputs: line.outputs, disposition: 'non-modeling', objects: [] });
           continue;
         }

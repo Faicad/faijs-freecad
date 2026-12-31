@@ -38,6 +38,9 @@ import { resolveDocumentRoots } from './doc-roots.js';
 import type { OrdinalSequenceWitnessResult } from './subshape-witness.js';
 import { resolveStaticSubelement, type StaticSubelementRequest, type StaticSubelementVerdict } from './static-subelement-resolver.js';
 import type { DressupFaceExpansion } from './dressup-face-expand.js';
+import {
+  renderTopoRef, isTopoRefExpr, collectTopoRefs, rewriteTopoRefBases, mapTopoRefBases,
+} from './topology-ref.js';
 
 function branchChordEnds(g: SketchGeom): [{ x: number; y: number }, { x: number; y: number }] | undefined {
   switch (g.kind) {
@@ -461,9 +464,6 @@ export function generateModel(
   binderWholeCloneProofNames?: ReadonlySet<string>,
   /** P1-6：true 时关闭参考 Binder 多支持/纯边证明展开（仅供 convert.ts 算基线 import 数）。 */
   binderStaticDisabled?: boolean,
-  /** P2/S3 C1′：转换期从候选 TopoJournal 提取并静态匹配成功的边角色表达式
-   *  （目标对象名 → 源 EdgeN(1-based) → `cad.topo` role 表达式）。 */
-  parametricTopoRoleExprs?: ReadonlyMap<string, ReadonlyMap<number, string>>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1171,10 +1171,7 @@ export function generateModel(
       // S1b: 参数化目标的序号见证只在 direct 路径不适用时消费；目标名 keyed
       // （gate 以对象名登记，与 req.targetName 同源）。
       const parametric = direct ? undefined : parametricOrdinalWitnesses?.get(req.targetName);
-      const topoRoleExpr = direct || req.elementType !== 'edge'
-        ? undefined
-        : parametricTopoRoleExprs?.get(req.targetName)?.get(req.ordinal);
-      return resolveStaticSubelement({ ...req, directImport: direct, parametricOrdinalWitness: parametric, topoRoleExpr });
+      return resolveStaticSubelement({ ...req, directImport: direct, parametricOrdinalWitness: parametric });
     };
     const verdict = translateObject(obj, (dep) => {
       // GOTCHA (test_geomop corpus, 2026-09-20): a dependency on a Body
@@ -1230,6 +1227,9 @@ export function generateModel(
           call.params!.members = members.map((m) =>
             typeof m === 'string' ? (variables.get(m) ?? m) : m,
           );
+        }
+        if (call.params) {
+          call.params = mapTopoRefBases(call.params, (b) => variables.get(b) ?? b);
         }
         call.out = v;
         calls.push(call);
@@ -1596,30 +1596,26 @@ export function generateModel(
             // （feature-translate 的 fDirectImport/chDirectImport 静态证明），Base 的
             // 保存态 .brp 即 FreeCAD Fillet.Base.Shape 的累计形状；不得重定向到 Body
             // 链头（链头是 union 产物，序号不再等于保存态枚举序）。保留原 base 与 edges。
-            // S3：任何 edgeN/faceN/vertexN 选边的 dressup 都不得改指链头。
-            const edgesAnchoredByEdgeN = (c.op === 'cad.fillet' || c.op === 'cad.chamfer') &&
-              Array.isArray((c.params as { edges?: unknown } | undefined)?.edges) &&
-              ((c.params as { edges: unknown[] }).edges).some((e) => isJsExpr(e) && /cad\.(?:edgeN|faceN|vertexN|topo)\(/.test(e.__jsExpr));
-            if ((c.op === 'cad.fillet' || c.op === 'cad.chamfer') && c.inputs?.[0] !== undefined && !edgesAnchoredByEdgeN) {
+            // faijs 0.57：拓扑槽位只接受 EntityRef（TopoRefExpr），retargetable=false 的
+            // 证明锚点保持原 base；全部可重定位时把输入与 edges base 一起改指链头。
+            const edgesParam = (c.params as { edges?: unknown } | undefined)?.edges;
+            const edgesTopoRefs = collectTopoRefs(edgesParam);
+            const edgesAllRetargetable = edgesTopoRefs.length === 0 || edgesTopoRefs.every((r) => r.retargetable);
+            if ((c.op === 'cad.fillet' || c.op === 'cad.chamfer') && c.inputs?.[0] !== undefined && edgesAllRetargetable) {
               c.inputs[0] = prev;
-              const edgesParam = (c.params as { edges?: unknown } | undefined)?.edges;
-              if (Array.isArray(edgesParam)) {
-                c.params!.edges = edgesParam.map((e) =>
-                  isJsExpr(e)
-                    ? jsExpr(e.__jsExpr.replace(/cad\.edgeRef\(\s*[A-Za-z_$][\w$]*\s*,/g, `cad.edgeRef(${prev},`))
-                    : e,
-                );
+              if (edgesParam !== undefined) {
+                c.params = { ...(c.params ?? {}), edges: rewriteTopoRefBases(edgesParam, prev) };
               }
             }
             if (c.op === 'cad.shell' && c.inputs?.[0] !== undefined) {
-              c.inputs[0] = prev;
               const openParam = (c.params as { openFaces?: unknown } | undefined)?.openFaces;
-              if (Array.isArray(openParam)) {
-                c.params!.openFaces = openParam.map((e) =>
-                  isJsExpr(e)
-                    ? jsExpr(e.__jsExpr.replace(/cad\.faceRef\(\s*[^,]+\s*,/g, `cad.faceRef(${prev},`))
-                    : e,
-                );
+              const openTopoRefs = collectTopoRefs(openParam);
+              const openAllRetargetable = openTopoRefs.length === 0 || openTopoRefs.every((r) => r.retargetable);
+              if (openAllRetargetable) {
+                c.inputs[0] = prev;
+                if (openParam !== undefined) {
+                  c.params = { ...(c.params ?? {}), openFaces: rewriteTopoRefBases(openParam, prev) };
+                }
               }
             }
             if (c.op === 'cad.extrude' && c.params.baseFeature !== undefined) {
@@ -2295,6 +2291,10 @@ export function generateModel(
         if (typeof v === 'string') return;
         if (Array.isArray(v)) return void v.forEach(scan);
         if (typeof v === 'object') {
+          if (isTopoRefExpr(v)) {
+            if (knownVars.has(v.baseVar)) out.push(v.baseVar);
+            return;
+          }
           if (isJsExpr(v)) {
             for (const m of (v.__jsExpr as string).matchAll(/[A-Za-z_$][\w$]*/g)) {
               if (knownVars.has(m[0])) out.push(m[0]);
@@ -3334,6 +3334,8 @@ export function generateModel(
     for (const p of mainParams) lines.push(p);
     const mainKeepVars = fanoutVars(emittedMain);
     const mainKept = new Set<string>();
+    const mainTopoHoist = createTopoHoistContext(emittedMain);
+    let mainHoistLines = 0;
     for (const c of emittedMain) {
       for (const ref of renderedRefsOf(c)) {
         if (mainKeepVars.has(ref) && !mainKept.has(ref)) {
@@ -3341,8 +3343,13 @@ export function generateModel(
           mainKept.add(ref);
         }
       }
-      const id = `s${lines.length - 2 - mainParams.length}`;
-      lines.push(`let ${c.out} = ${renderCadCall(c)}; // ${id} ${c.source}`);
+      const id = `s${lines.length - 2 - mainParams.length - mainHoistLines}`;
+      const hoisted = hoistCallTopoRefs(c, mainTopoHoist);
+      for (const l of hoisted.prelude) {
+        lines.push(l);
+        mainHoistLines++;
+      }
+      lines.push(`let ${c.out} = ${renderCadCall(hoisted.call)}; // ${id} ${c.source}`);
     }
     for (const l of rootPrelude) lines.push(l);
     if (productMembers.length > 1) {
@@ -3551,6 +3558,8 @@ function lowerBody(
   const keepVars = fanoutVars(calls);
   const kept = new Set<string>();
   const idBase = lines.length;
+  const topoHoist = createTopoHoistContext(calls);
+  let hoistLines = 0;
   for (const call of calls) {
     if (call.op !== 'identity') {
       for (const ref of renderedRefsOf(call)) {
@@ -3569,12 +3578,17 @@ function lowerBody(
       lines.push(`let ${call.out} = ${term}; // s? ${body} terminal`);
       continue;
     }
-    const id = `s${lines.length - idBase - plines.length}`;
-    if (call.fuseChildren) {
-      pushFusedExtrudeLines(lines, call, id);
+    const id = `s${lines.length - idBase - plines.length - hoistLines}`;
+    const hoisted = hoistCallTopoRefs(call, topoHoist);
+    for (const l of hoisted.prelude) {
+      lines.push(l);
+      hoistLines++;
+    }
+    if (hoisted.call.fuseChildren) {
+      pushFusedExtrudeLines(lines, hoisted.call, id);
       continue;
     }
-    lines.push(`let ${call.out} = ${renderCadCall(call)}; // ${id} ${call.source}`);
+    lines.push(`let ${hoisted.call.out} = ${renderCadCall(hoisted.call)}; // ${id} ${hoisted.call.source}`);
   }
   return lines.join('\n') + '\n';
 }
@@ -3868,6 +3882,8 @@ function lower(
   for (const p of plines) lines.push(p);
   const keepVars = fanoutVars(calls);
   const kept = new Set<string>();
+  const topoHoist = createTopoHoistContext(calls);
+  let hoistLines = 0;
   for (const call of calls) {
     if (call.op !== 'identity') {
       for (const ref of renderedRefsOf(call)) {
@@ -3877,12 +3893,17 @@ function lower(
         }
       }
     }
-    const id = `s${lines.length - 2 - plines.length}`; // statement id sN
-    if (call.fuseChildren) {
-      pushFusedExtrudeLines(lines, call, id);
+    const id = `s${lines.length - 2 - plines.length - hoistLines}`; // statement id sN
+    const hoisted = hoistCallTopoRefs(call, topoHoist);
+    for (const l of hoisted.prelude) {
+      lines.push(l);
+      hoistLines++;
+    }
+    if (hoisted.call.fuseChildren) {
+      pushFusedExtrudeLines(lines, hoisted.call, id);
       continue;
     }
-    lines.push(`let ${call.out} = ${renderCadCall(call)}; // ${id} ${call.source}`);
+    lines.push(`let ${hoisted.call.out} = ${renderCadCall(hoisted.call)}; // ${id} ${hoisted.call.source}`);
   }
   // final shape: union of root calls that nobody consumes; faijs scripts
   // end with the output-producing statement (no return, per fixtures).
@@ -4106,6 +4127,7 @@ function paramLines(params: readonly LeafParam[] | undefined, scan: string): str
  */
 function renderValue(v: unknown): string {
   if (isJsExpr(v)) return v.__jsExpr;
+  if (isTopoRefExpr(v)) return renderTopoRef(v);
   if (Array.isArray(v)) {
     // GOTCHA (C3, 2026-09-28): the check is `containsJsExpr`, not `some(isJsExpr)`
     // — a parameter-bearing literal is NESTED (`literals: [[0, 0, p_x]]`, the
@@ -4124,12 +4146,85 @@ function renderValue(v: unknown): string {
   return JSON.stringify(v);
 }
 
-/** True when a value is or (recursively) contains a `JsExpr` marker. */
+/** True when a value is or (recursively) contains a `JsExpr` or `TopoRefExpr` marker. */
 function containsJsExpr(v: unknown): boolean {
-  if (isJsExpr(v)) return true;
+  if (isJsExpr(v) || isTopoRefExpr(v)) return true;
   if (Array.isArray(v)) return v.some(containsJsExpr);
   if (v && typeof v === 'object') return Object.values(v as Record<string, unknown>).some(containsJsExpr);
   return false;
+}
+
+interface TopoHoistContext {
+  used: Set<string>;
+}
+
+/**
+ * faijs 0.57's module parser only accepts a selection chain as a top-level
+ * statement (`let e = cad.edges(base).nth(k);`); a chain nested inside an
+ * argument object/array fails with `unknown identifier "cad" in expression`
+ * when the module is imported. Hoist every TopoRefExpr in a call's params /
+ * literals into a preceding top-level statement and pass the bound variable.
+ * Names carry the defining call's output variable so hoisted bindings stay
+ * unique when to-fcstd flattens multiple modules into one analysis source.
+ */
+function createTopoHoistContext(calls: readonly CadCall[]): TopoHoistContext {
+  const used = new Set<string>();
+  for (const c of calls) {
+    if (c.out) used.add(c.out);
+    for (const i of c.inputs ?? []) used.add(i);
+    if (Array.isArray(c.params?.members)) {
+      for (const m of c.params.members) if (typeof m === 'string') used.add(m);
+    }
+  }
+  return { used };
+}
+
+function hoistCallTopoRefs(
+  call: CadCall,
+  ctx: TopoHoistContext,
+): { call: CadCall; prelude: string[] } {
+  const refs = [
+    ...collectTopoRefs(call.params),
+    ...collectTopoRefs(call.literals),
+  ];
+  if (refs.length === 0) return { call, prelude: [] };
+  const prelude: string[] = [];
+  const local = new Map<string, string>();
+  const outTag = call.out.replace(/[^A-Za-z0-9_$]/g, '_');
+  const bind = (v: unknown): unknown => {
+    if (isTopoRefExpr(v)) {
+      const key = `${v.kind}|${v.baseVar}|${v.ordinal}`;
+      let name = local.get(key);
+      if (!name) {
+        const base = `__topo_${outTag}_${prelude.length}`;
+        name = base;
+        let n = 0;
+        while (ctx.used.has(name)) name = `${base}_${n++}`;
+        ctx.used.add(name);
+        local.set(key, name);
+        prelude.push(`let ${name} = ${renderTopoRef(v)};`);
+      }
+      return jsExpr(name);
+    }
+    if (Array.isArray(v)) {
+      if (!v.some(containsJsExpr)) return v;
+      return v.map(bind);
+    }
+    if (v && typeof v === 'object') {
+      const entries = Object.entries(v as Record<string, unknown>);
+      if (!entries.some(([, val]) => containsJsExpr(val))) return v;
+      return Object.fromEntries(entries.map(([k, val]) => [k, bind(val)]));
+    }
+    return v;
+  };
+  return {
+    call: {
+      ...call,
+      params: call.params ? bind(call.params) as Record<string, unknown> : call.params,
+      literals: call.literals ? bind(call.literals) as unknown[] : call.literals,
+    },
+    prelude,
+  };
 }
 
 /**

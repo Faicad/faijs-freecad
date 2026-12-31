@@ -11,12 +11,14 @@
  * S3 gate release: the old policy freeze gates (`chained-dressup`,
  * `transformed-base`, `non-partdesign-base`, `on-subtractive-base`) are released
  * only when `releasePolicyGatesWithC2` is set (the convert-time certificate is
- * available) AND every selected edge carries either the persistent
- * `topo-lineage` witness (candidate TopoJournal role matched to the source
- * EdgeN by static geometry identity) or the S1b `parametric-ordinal-witness`
+ * available) AND every selected edge carries the S1b `parametric-ordinal-witness`
  * (C2 full-sequence signature equality between the emitted candidate and the
- * saved `.brp`). Persistent TopoKey emission takes precedence. Without such a
- * proof the gates stay closed with the exact legacy reasons.
+ * saved `.brp`). Without such a proof the gates stay closed with the exact
+ * legacy reasons.
+ *
+ * faijs 0.57 removed the TopoJournal/`cad.topo` persistent-role API, so the
+ * former `topo-lineage` evidence path is gone: parametric targets emit the
+ * current-state selection chain anchored on their saved direct base shape.
  */
 import type { EdgeOrdinalRemap } from './edge-remap.js';
 import type { StaticSubelementRequest, StaticSubelementVerdict } from './static-subelement-resolver.js';
@@ -71,14 +73,11 @@ export interface DressupEdgeAdjudicationInput {
 export type DressupEdgeVerdict =
   | {
       kind: 'shape-expression';
-      argStyle: 'edgeN' | 'edgeRef' | 'topoRef';
+      argStyle: 'edgeN' | 'edgeRef';
       ordinals: number[];
-      /** For argStyle=topoRef: per-edge `cad.topo(...)` expressions. */
-      edgeExprs?: string[];
       evidence:
         | 'direct-import-ordinal'
         | 'parametric-ordinal-witness'
-        | 'topo-lineage'
         | 'edge-remap'
         | 'identity-remap';
       releasedPolicies: string[];
@@ -111,7 +110,7 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
   const ordinals = input.edgeOrdinals ? [...input.edgeOrdinals] : undefined;
   const hasOrdinals = ordinals !== undefined && ordinals.length > 0;
   const proofs = (
-    evidence: 'parametric-ordinal-witness' | 'topo-lineage',
+    evidence: 'parametric-ordinal-witness',
     ns: readonly number[] | undefined,
   ): StaticSubelementVerdict[] | undefined => {
     if (!input.resolve || !input.baseName || ns === undefined || ns.length === 0) return undefined;
@@ -132,12 +131,7 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
   // checks the remapped ordinals (then emits the original EdgeN on success).
   const c2CheckOrdinals = isPd ? ordinals : mappedPre;
   const witnessProven = !directLike && proofs('parametric-ordinal-witness', c2CheckOrdinals) !== undefined;
-  // Persistent TopoKey lineage is matched against the *source* EdgeN ordinals.
-  // It does not depend on remap's runtime ordinal, but remap drift still fails
-  // closed below (never bypassed).
-  const topoProofs = !directLike ? proofs('topo-lineage', ordinals) : undefined;
-  const topoProven = topoProofs !== undefined;
-  const paramProven = witnessProven || topoProven;
+  const paramProven = witnessProven;
   const release = input.releasePolicyGatesWithC2 === true && paramProven;
   const releasedPolicies: string[] = [];
 
@@ -218,16 +212,6 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
       evidence: 'direct-import-ordinal', releasedPolicies,
     };
   }
-  if (topoProven && topoProofs) {
-    return {
-      kind: 'shape-expression',
-      argStyle: 'topoRef',
-      ordinals,
-      edgeExprs: topoProofs.map((p) => (p.kind === 'shape-expression' ? p.expr : '')),
-      evidence: 'topo-lineage',
-      releasedPolicies,
-    };
-  }
   if (isPd && paramProven) {
     return {
       kind: 'shape-expression', argStyle: 'edgeN', ordinals,
@@ -263,7 +247,7 @@ export type SubelementReferenceVerdict =
   | {
       kind: 'shape-expression';
       expr: string;
-      evidence: 'direct-import-ordinal' | 'parametric-ordinal-witness' | 'topo-lineage' | 'geom-selector';
+      evidence: 'direct-import-ordinal' | 'parametric-ordinal-witness' | 'geom-selector';
     }
   | { kind: 'fallback-l3'; reason: string };
 

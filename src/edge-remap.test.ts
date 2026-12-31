@@ -17,6 +17,7 @@
 import { describe, it, expect } from 'vitest'
 import { matchEdgeOrdinals, computeEdgeOrdinalRemap } from './edge-remap.js'
 import { translateObject } from './feature-translate.js'
+import { renderTopoRef } from './topology-ref.js'
 import type { EdgeRemapKernel } from './edge-remap.js'
 import type { FcstdObject } from './document.js'
 
@@ -680,17 +681,16 @@ describe('translateObject × edgeRemaps（G3-2b）', () => {
   const translate = (remaps: Map<string, { ok: true; map: Map<number, number> }> | Map<string, { ok: false; reason: string }>) =>
     translateObject(fillet, () => 'sk', docObjects, undefined, undefined, undefined, undefined, remaps as never)
 
-  it('ok:true 的 remap → edgeRef 序号替换（16→13, 4→4）', () => {
+  it('ok:true 的 remap → EntityRef 序号替换（16→13, 4→4）', () => {
     const remaps = new Map([['Fillet', { ok: true as const, map: new Map<number, number>([[16, 13], [4, 4]]) }]])
     const v = translate(remaps)
     expect(v.kind).toBe('translated')
     if (v.kind === 'translated') {
       expect(v.calls[0]?.op).toBe('cad.fillet')
-      const params = JSON.stringify(v.calls[0]?.params)
+      const edges = (v.calls[0]!.params as { edges?: Parameters<typeof renderTopoRef>[0][] }).edges ?? []
+      const rendered = edges.map((e) => renderTopoRef(e))
       // ordinals remapped 16->13 (Edge4 unchanged); base is the inputVar ('sk')
-      expect(params).toContain('cad.edgeRef(sk, 13)')
-      expect(params).toContain('cad.edgeRef(sk, 4)')
-      expect(params).not.toContain('cad.edgeRef(sk, 16)')
+      expect(rendered).toEqual(['cad.edges(sk).nth(12)', 'cad.edges(sk).nth(3)'])
     }
   })
 

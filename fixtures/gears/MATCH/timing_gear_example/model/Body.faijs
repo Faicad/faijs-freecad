@@ -8,5 +8,6 @@ let LinearPattern__inst0 = cad.linearPattern(Pad, [-4.440892098500626e-16,3.3306
 let Pad001 = cad.extrude(Sketch001, { length: 7, normal: [0,0,1] }); // s5 Pad001
 let Pocket_cut = cad.extrude(Sketch002, { length: 1000000, normal: [0,0,-1] }); // s6 Pocket
 let Chamfer = cad.import_brep({ asset: "PartShape14" }); // s7 Chamfer
-let Fillet = cad.fillet(Chamfer, { edges: [cad.edgeN(Chamfer, 3)], radius: 0.5 }); // s8 Fillet
+let __topo_Fillet_0 = cad.edges(Chamfer).nth(2);
+let Fillet = cad.fillet(Chamfer, { edges: [__topo_Fillet_0], radius: 0.5 }); // s8 Fillet
 let assembly = Fillet; // s? Body terminal

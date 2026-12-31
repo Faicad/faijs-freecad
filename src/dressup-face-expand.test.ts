@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { expandDressupFaceSelection, type DressupFaceExpansion } from './dressup-face-expand.js'
 import type { EdgeRemapKernel } from './edge-remap.js'
 import { translateObject, isJsExpr, type CadCall } from './feature-translate.js'
+import { isTopoRefExpr, renderTopoRef } from './topology-ref.js'
 import type { FcstdObject, FcstdProperty } from './document.js'
 import type { StaticSubelementRequest, StaticSubelementVerdict } from './static-subelement-resolver.js'
 
@@ -122,8 +123,7 @@ function tr(
 }
 const edgeNStrings = (call: CadCall): string[] =>
   ((call.params as { edges?: unknown[] } | undefined)?.edges ?? [])
-    .filter((e) => isJsExpr(e))
-    .map((e) => (e as { __jsExpr: string }).__jsExpr)
+    .map((e) => (isTopoRefExpr(e) ? renderTopoRef(e) : isJsExpr(e) ? (e as { __jsExpr: string }).__jsExpr : ''))
 
 describe('S3 C3: FaceN expansion enters dressup translation as one call', () => {
   it('emits one cad.fillet call with the expanded edge list for a direct-import Base', () => {
@@ -135,7 +135,7 @@ describe('S3 C3: FaceN expansion enters dressup translation as one call', () => 
     if (v.kind !== 'translated') return
     expect(v.calls).toHaveLength(1)
     expect(v.calls[0]!.op).toBe('cad.fillet')
-    expect(edgeNStrings(v.calls[0]!)).toEqual(['cad.edgeN(BasePad, 4)', 'cad.edgeN(BasePad, 17)'])
+    expect(edgeNStrings(v.calls[0]!)).toEqual(['cad.edges(BasePad).nth(3)', 'cad.edges(BasePad).nth(16)'])
   })
 
   it('emits edgeN via C2 parametric witness once the base target has an ordinal witness', () => {
@@ -149,7 +149,7 @@ describe('S3 C3: FaceN expansion enters dressup translation as one call', () => 
     expect(v.kind).toBe('translated')
     if (v.kind !== 'translated') return
     expect(v.calls[0]!.op).toBe('cad.fillet')
-    expect(edgeNStrings(v.calls[0]!)).toEqual(['cad.edgeN(Pad001, 1)', 'cad.edgeN(Pad001, 2)'])
+    expect(edgeNStrings(v.calls[0]!)).toEqual(['cad.edges(Pad001).nth(0)', 'cad.edges(Pad001).nth(1)'])
   })
 
   it('keeps an explicit static-subelement fallback when expansion failed or no proof exists', () => {

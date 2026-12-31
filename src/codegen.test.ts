@@ -1241,7 +1241,7 @@ describe('M5 codegen', () => {
     expect(all).toContain('position: [0,0,984]');
   });
 
-  it('renders JsExpr edge anchors verbatim for Fillet/Chamfer (M6.1)', () => {
+  it('renders topology reference edge anchors as selection chains for Fillet/Chamfer (M6.1)', () => {
     const fillet = withLinkSub(
       simpleObj('PartDesign::Fillet', 'Fillet', { Radius: { value: '4' } }),
       'Base', 'Box', ['Edge17', 'Edge18'],
@@ -1254,10 +1254,17 @@ describe('M5 codegen', () => {
     const r = generateModel(doc, new Map(), NO_CONTOURS, 't');
     const f = r.objects.find((o) => o.name === 'Fillet');
     expect(f).toMatchObject({ disposition: 'translated' });
-    // the edge refs must survive as live calls against the base variable,
-    // not as JSON-encoded literals.
-    expect(r.code).toContain('let Fillet = cad.fillet(Box, { edges: [cad.edgeRef(Box, 17), cad.edgeRef(Box, 18)], radius: 4 });');
+    // faijs 0.57: the edge refs must survive as live selection chains against
+    // the base variable, not as JSON-encoded literals. Selection chains nested
+    // inside an argument object are rejected by the 0.57 module parser
+    // (`unknown identifier "cad" in expression`), so codegen binds them to
+    // preceding top-level statements and passes the variables to the call.
+    expect(r.code).toContain('let __topo_Fillet_0 = cad.edges(Box).nth(16);');
+    expect(r.code).toContain('let __topo_Fillet_1 = cad.edges(Box).nth(17);');
+    expect(r.code).toContain('let Fillet = cad.fillet(Box, { edges: [__topo_Fillet_0, __topo_Fillet_1], radius: 4 });');
+    expect(r.code).not.toContain('{ edges: [cad.edges(');
     expect(r.code).not.toContain('"__jsExpr"');
+    expect(r.code).not.toContain('"__topoRef"');
   });
 
   it('keeps plain array params byte-identical (no JsExpr present)', () => {
@@ -2837,9 +2844,9 @@ describe('A1 Draft emission — closed contours are faces, open contours are wir
 // edges on the CUMULATIVE Body shape (frozen Pad003 .brp: 30 edges; the
 // per-step rebuild: 6; replayed-chain fingerprint overlap 30/30 — probe
 // scripts, fcstd-port). The codegen must retarget both the fillet's input
-// and the cad.edgeRef bases at the chain accumulator, or the run dies with
+// and the retargetable selection chains at the chain accumulator, or the run dies with
 // `edge ordinal 16 out of range [1, 6]`.
-describe('G3-1: fillet/chamfer edgeRefs anchor at the chain accumulator', () => {
+describe('G3-1: retargetable fillet/chamfer topology refs anchor at the chain accumulator', () => {
   function bodyWith(members: string[]): FcstdObject {
     const body = simpleObj('PartDesign::Body', 'Body');
     body.properties.set('Group', {
@@ -2856,7 +2863,7 @@ describe('G3-1: fillet/chamfer edgeRefs anchor at the chain accumulator', () => 
     return body;
   }
 
-  it('retargets cad.edgeRef(Fillet base) and the fillet input at the chain head', () => {
+  it('retargets selection-chain bases and the fillet input at the chain head', () => {
     const doc: FcstdDocument = {
       objects: [
         bodyWith(['Pad001', 'Pad003', 'Fillet']),
@@ -2882,10 +2889,10 @@ describe('G3-1: fillet/chamfer edgeRefs anchor at the chain accumulator', () => 
     // (Body__chain = Pad001 + Pad003 fused), never the 6-edge per-step Pad003.
     // 聚合层 DCE（2026-12-23）后这些语句在 Body 模块里，跨文件检查。
     const all = r.files.map((f) => f.code).join('\n');
-    expect(all).toMatch(/cad\.edgeRef\(Body__chain, 16\)/);
-    expect(all).toMatch(/cad\.edgeRef\(Body__chain, 4\)/);
+    expect(all).toMatch(/cad\.edges\(Body__chain\)\.nth\(15\)/);
+    expect(all).toMatch(/cad\.edges\(Body__chain\)\.nth\(3\)/);
     expect(all).toMatch(/cad\.fillet\(Body__chain,/);
-    expect(all).not.toMatch(/cad\.edgeRef\(Pad003,/);
+    expect(all).not.toMatch(/cad\.edges\(Pad003\)/);
   });
 });
 

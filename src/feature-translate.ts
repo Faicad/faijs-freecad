@@ -24,6 +24,11 @@ import type { SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
 import type { StaticSubelementRequest, StaticSubelementVerdict } from './static-subelement-resolver.js';
 import { adjudicateDressupEdges, adjudicateSubelementReference, type DressupEdgeVerdict } from './dressup-edge-verdict.js';
 import type { DressupFaceExpansion } from './dressup-face-expand.js';
+import {
+  topoRef,
+  type TopoRefExpr,
+  topologySlotError,
+} from './topology-ref.js';
 
 /** FreeCAD 属性角度以「度」序列化；faijs 0.51 起脚本面角度槽基单位是**弧度**。 */
 const DEG_TO_RAD = Math.PI / 180;
@@ -235,7 +240,7 @@ export interface CadCall {
  * A raw JS expression argument that M5 renders verbatim instead of JSON-encoding.
  *
  * Needed when a call argument is itself a function call against a variable that
- * only exists at run time — e.g. `cad.edgeRef(baseShape, 17)` for the edge selection
+ * only exists at run time — e.g. `cad.edges(baseShape).nth(16)` for the edge selection
  * of a Fillet/Chamfer (the EdgeTopoRef must be resolved against the live base
  * shape, so it cannot be baked into the IR as a literal).
  */
@@ -1683,8 +1688,8 @@ function parseEdgeSubs(subs: readonly string[]): number[] | undefined {
  * Returns undefined when the selection is not a plain `FaceN` reference (e.g. a
  * TNaming-modified name `"Face__20f_..."`, an `Edge*`/`Vertex*` selection, or a
  * multi-face set) so the caller can bake with an explicit reason instead of
- * guessing. The ordinal is consumed by `cad.faceRef`, whose face enumeration
- * order is calibrated to match FreeCAD's `FaceN` (plan §4.3-C2 / R-A).
+ * guessing. The ordinal is consumed by `cad.faces(base).nth(n - 1)`, whose face
+ * enumeration order is calibrated to match FreeCAD's `FaceN` (plan §4.3-C2 / R-A).
  */
 function parseFaceSub(subs: readonly string[]): number | undefined {
   if (subs.length !== 1) return undefined;
@@ -1695,13 +1700,13 @@ function parseFaceSub(subs: readonly string[]): number | undefined {
 }
 
 /**
- * Build the `edges` argument for a fillet/chamfer call: one `cad.edgeRef(base, N)`
- * expression per FreeCAD edge ordinal. The refs must be resolved against the
- * live base shape at run time (an `EdgeTopoRef` is a two-face role pair, which
- * only the runtime naming layer knows), so they enter the IR as `JsExpr`.
+ * Build the `openFaces` argument for a shell call: one
+ * `cad.faces(base).nth(N - 1)` topological reference per FreeCAD face ordinal.
+ * Retargetable: codegen may re-anchor both the shell input and the references
+ * at the accumulated Body chain head.
  */
-function faceRefArgs(baseVar: string, ordinals: readonly number[]): JsExpr[] {
-  return ordinals.map((n) => jsExpr(`cad.faceRef(${baseVar}, ${n})`));
+function faceEntityArgs(baseVar: string, ordinals: readonly number[]): TopoRefExpr[] {
+  return ordinals.map((n) => topoRef('face', baseVar, n, true));
 }
 
 /** Parse every `FaceN` sub-element name into 1-based ordinals (all-or-nothing). */
@@ -1717,19 +1722,24 @@ function parseFaceSubs(subs: readonly string[]): number[] | undefined {
   return out.length > 0 ? out : undefined;
 }
 
-function edgeRefArgs(baseVar: string, ordinals: readonly number[]): JsExpr[] {
-  return ordinals.map((n) => jsExpr(`cad.edgeRef(${baseVar}, ${n})`));
+/**
+ * Remapped fallback edge references: `cad.edges(base).nth(N - 1)`.
+ * Retargetable: codegen re-anchors the input and references at the Body chain head.
+ */
+function edgeEntityArgs(baseVar: string, ordinals: readonly number[]): TopoRefExpr[] {
+  return ordinals.map((n) => topoRef('edge', baseVar, n, true));
 }
 
 /**
  * P0/P1（2026-12-29 plans/2026-12-29-p1-5-surface-filling-blockers.md §2.3）：
  * FreeCAD `EdgeN` 同序号选边——仅当 baseVar **静态证明**是「直接 import_brep 该
- * 目标自身保存态 .brp 字节、且未被 cad.place 包装」的直接导入变量时使用。
- * 序号权威 = 同一份 BREP 字节在内核里的 TopExp 枚举序（FreeCAD 与 faijs 同核），
- * 不存在重建链/变换引入的漂移；结果对错仍由转换期等价门裁决，失败即冻结 L3′。
+ * 目标自身保存态 .brp 字节、且未被 cad.place 包装」的直接导入变量时使用
+ * （或参数化全序列签名见证 ok）。序号权威 = 同一份 BREP 字节在内核里的 TopExp
+ * 枚举序（FreeCAD 与 faijs 同核），不存在重建链/变换引入的漂移；结果对错仍由
+ * 转换期等价门裁决，失败即冻结 L3′。锚定保存态基体，retargetable=false。
  */
-function edgeNArgs(baseVar: string, ordinals: readonly number[]): JsExpr[] {
-  return ordinals.map((n) => jsExpr(`cad.edgeN(${baseVar}, ${n})`));
+function anchoredEdgeEntityArgs(baseVar: string, ordinals: readonly number[]): TopoRefExpr[] {
+  return ordinals.map((n) => topoRef('edge', baseVar, n, false));
 }
 
 /**
@@ -2109,7 +2119,7 @@ function shapeAssetCall(obj: FcstdObject, assetFile: string): CadCall {
 /**
  * G3-2i（2026-12-21，fixtures/library）：dressup / 依赖缺失等无法参数化重放时，
  * 若该特征自身的冻结 `.Shape` 可用，则以 `cad.import_brep` 忠实发射——不赌运行期
- * edgeRef 序号、不静默降级为 gap。仅允许在调用点已经判定参数化路径不可行后使用
+ * 拓扑引用序号、不静默降级为 gap。仅允许在调用点已经判定参数化路径不可行后使用
  * （成功路径仍走原参数化分支）。
  *
  * 与 G3-2h 同族：G3-2h 只覆盖「Base 本身是 dressup」的链式情形；本兜底覆盖
@@ -2165,13 +2175,10 @@ function dressupFallbackResult(
 }
 
 /** S3: turn a shape-expression verdict into cad.fillet/chamfer edges args. */
-function dressupEdgeArgs(baseVar: string, verdict: Extract<DressupEdgeVerdict, { kind: 'shape-expression' }>): ReturnType<typeof edgeNArgs> {
-  if (verdict.argStyle === 'topoRef' && verdict.edgeExprs?.length === verdict.ordinals.length) {
-    return verdict.edgeExprs.map((e) => jsExpr(e));
-  }
+function dressupEdgeArgs(baseVar: string, verdict: Extract<DressupEdgeVerdict, { kind: 'shape-expression' }>): TopoRefExpr[] {
   return verdict.argStyle === 'edgeN'
-    ? edgeNArgs(baseVar, verdict.ordinals)
-    : edgeRefArgs(baseVar, verdict.ordinals);
+    ? anchoredEdgeEntityArgs(baseVar, verdict.ordinals)
+    : edgeEntityArgs(baseVar, verdict.ordinals);
 }
 
 /** 阵列原件解析结果（PolarPattern/LinearPattern 共用）。 */
@@ -2833,7 +2840,7 @@ export function translateObject(
   /** P1（2026-12-29）：静态判定「该变量是目标对象保存态 .brp 的直接 import_brep 结果、
    *  未被 cad.place 包装」——只有这种变量上的 FreeCAD EdgeN 序号可被静态证明
    *  （同核同字节同枚举序）。由 codegen 以**实时集合**提供（Kahn 顺序保证目标先翻译），
-   *  缺省保守返回 false（走原有 edgeRef/冻结路径）。 */
+   *  缺省保守返回 false（走原有选择链/冻结路径）。 */
   isDirectImportVar?: (varName: string) => boolean,
   /** P1-8（2026-12-29）：转换期静态验证的减性刀体重建计划（Pocket / Hole），
    *  keyed 对象名（computeSubtractiveToolPlans）。缺省/无键 ⇒ 保持原有 L3′ 回退。 */
@@ -3819,11 +3826,14 @@ export function translateObject(
       // FreeCAD Thickness.Reversed=true 表示向实体内部偏置；faijs shell
       // `outward` 默认 false（向内），只在不 Reversed 时向外。
       const outward = !propBool(obj, 'Reversed');
+      const openFaces = faceEntityArgs(baseVar, faces);
+      const slotErr = topologySlotError(openFaces, 'face', 'openFaces');
+      if (slotErr) return frozenShapeFallback(obj, shapeCarriers, slotErr);
       return {
         kind: 'translated',
         calls: [{
           out, op: 'cad.shell', source: obj.name, inputs: [baseVar],
-          params: { openFaces: faceRefArgs(baseVar, faces), thickness: value, joinType, outward },
+          params: { openFaces, thickness: value, joinType, outward },
         }],
         reason: 'pd-thickness-shell',
       };
@@ -3844,12 +3854,15 @@ export function translateObject(
       if (joinType === undefined) {
         return frozenShapeFallback(obj, shapeCarriers, `thickness-unsupported-join:${join}`);
       }
+      const openFaces = faceEntityArgs(baseVar, faces);
+      const slotErr = topologySlotError(openFaces, 'face', 'openFaces');
+      if (slotErr) return frozenShapeFallback(obj, shapeCarriers, slotErr);
       return {
         kind: 'translated',
         calls: [{
           out, op: 'cad.shell', source: obj.name, inputs: [baseVar],
           params: {
-            openFaces: faceRefArgs(baseVar, faces),
+            openFaces,
             thickness: Math.abs(signed),
             joinType,
             outward: signed > 0,
@@ -4605,12 +4618,12 @@ export function translateObject(
         // extrude-upto-face plan §4.3-C1: when the target is a datum plane
         // (PartDesign::Plane — an infinite plane, not a solid face), the
         // extrude length is the exact signed distance from the profile plane
-        // to the datum plane. Zero bake, no faceRef needed.
+        // to the datum plane. Zero bake, no face reference needed.
         const upTo = propLinkSub(obj, 'UpToFace');
         if (upTo && docObjects) {
           const target = docObjects.find((o) => o.name === upTo.obj);
           // C1 (extrude-upto-face §4.3-C1): datum plane (infinite plane) →
-          // exact signed distance → cad.extrude({ length }). No faceRef needed.
+          // exact signed distance → cad.extrude({ length }). No face reference needed.
           if (target && target.type === 'PartDesign::Plane') {
             const pl = placementOf(target);
             // datum plane normal = placement R * local +Z
@@ -4679,10 +4692,10 @@ export function translateObject(
           }
           // C2.2 (extrude-upto-face §4.3-C2 point 2): solid-feature target →
           // reference its face by ordinal via `cad.extrude({ upTo:
-          // cad.faceRef(targetVar, N) })`. faceRef's ordinal is calibrated to
+          // cad.faces(targetVar).nth(N - 1) })`. The ordinal is calibrated to
           // match FreeCAD's `FaceN` (R-A, same TopExp::MapShapes + IndexedMap
-          // enumeration as edgeRef); the runtime naming layer resolves the ref
-          // against the live target shape, so it enters the IR as a JsExpr.
+          // enumeration as edges); faijs 0.57 accepts an EntityRef in the upTo
+          // slot, so it enters the IR as a structured TopoRefExpr.
           if (target) {
             const targetVar = inputVar(upTo.obj);
             if (targetVar) {
@@ -4705,12 +4718,15 @@ export function translateObject(
                   }
                   return { kind: 'baked', reason: 'uptoface-nonplanar-missing-shape' };
                 }
+                const upToRef = topoRef('face', targetVar, faceN, false);
+                const slotErr = topologySlotError(upToRef, 'face', 'upTo');
+                if (slotErr) return { kind: 'baked', reason: slotErr };
                 return {
                   kind: 'translated',
                   reason: 'uptoface-via-faceRef',
                   calls: [{
                     out, op: 'cad.extrude', source: obj.name, inputs: [profileVar],
-                    params: { upTo: jsExpr(`cad.faceRef(${targetVar}, ${faceN})`) },
+                    params: { upTo: upToRef },
                   }],
                 };
               }
@@ -6130,11 +6146,14 @@ export function translateObject(
         releasePolicyGatesWithC2: true,
       });
       if (verdict.kind === 'fallback-l3') return dressupFallbackResult(obj, shapeCarriers, verdict, 'fillet');
+      const filletEdges = dressupEdgeArgs(baseVar as string, verdict);
+      const filletSlotErr = topologySlotError(filletEdges, 'edge', 'edges');
+      if (filletSlotErr) return frozenShapeFallback(obj, shapeCarriers, filletSlotErr);
       return {
         kind: 'translated',
         calls: [{
           out, op: 'cad.fillet', source: obj.name, inputs: [baseVar as string],
-          params: { edges: dressupEdgeArgs(baseVar as string, verdict), radius: radius as number },
+          params: { edges: filletEdges, radius: radius as number },
         }],
         reason: 'fillet',
       };
@@ -6175,6 +6194,8 @@ export function translateObject(
       });
       if (verdict.kind === 'fallback-l3') return dressupFallbackResult(obj, shapeCarriers, verdict, 'chamfer');
       const edges = dressupEdgeArgs(baseVar as string, verdict);
+      const pdChamferSlotErr = topologySlotError(edges, 'edge', 'edges');
+      if (pdChamferSlotErr) return frozenShapeFallback(obj, shapeCarriers, pdChamferSlotErr);
       // ChamferType enum (FeatureChamfer.cpp:55): 0 "Equal distance" (the
       // default when the property is absent, i.e. files predating it),
       // 1 "Two distances", 2 "Distance and Angle".
@@ -6254,6 +6275,8 @@ export function translateObject(
       });
       if (verdict.kind === 'fallback-l3') return dressupFallbackResult(obj, shapeCarriers, verdict, 'chamfer');
       const chLooseEdges = dressupEdgeArgs(chBaseVar as string, verdict);
+      const chSlotErr = topologySlotError(chLooseEdges, 'edge', 'edges');
+      if (chSlotErr) return frozenShapeFallback(obj, shapeCarriers, chSlotErr);
       // Asymmetric size1 != size2 (two-distance chamfer): 0 corpus
       // occurrences; the Size1/Size2 face-side correspondence to
       // cad.chamfer twoDistances width1/width2 is unverified — frozen Shape.
@@ -6307,6 +6330,8 @@ export function translateObject(
       });
       if (verdict.kind === 'fallback-l3') return dressupFallbackResult(obj, shapeCarriers, verdict, 'fillet');
       const fLooseEdges = dressupEdgeArgs(fBaseVar as string, verdict);
+      const fSlotErr = topologySlotError(fLooseEdges, 'edge', 'edges');
+      if (fSlotErr) return frozenShapeFallback(obj, shapeCarriers, fSlotErr);
       return {
         kind: 'translated',
         calls: [{
@@ -6694,7 +6719,7 @@ export function translateObject(
       });
       // Sections rendered as a positional array literal. Remap-safe: inputVar
       // already returns the renamed var (deps are processed before dependents,
-      // cf. the fillet edgeRefArgs JsExpr precedent).
+      // cf. the fillet edgeEntityArgs TopoRefExpr precedent).
       calls.push({
         out, op: 'cad.loft', source: obj.name, inputs: [],
         literals: [jsExpr(`[${placedVars.join(', ')}]`)], params,

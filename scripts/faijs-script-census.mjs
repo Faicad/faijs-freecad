@@ -121,7 +121,7 @@ export function analyzeZipBytes(bytes) {
   const hasL2 = hasProfile || hasSketchOnPlane || contourAssets > 0;
   const hasCreateSketch = sketchCalls > 0;
   // Utility/inspection ops do not by themselves make a product parametric geometry.
-  const UTILITY_OPS = new Set(['isSolid', 'isCompound', 'volume', 'childShapes', 'reverseShape', 'place', 'clone', 'edgeRef', 'compound']);
+  const UTILITY_OPS = new Set(['isSolid', 'isCompound', 'volume', 'childShapes', 'reverseShape', 'place', 'clone', 'edges', 'faces', 'vertices', 'nth', 'first', 'unique', 'compound']);
   const hasPrimitiveModelingOp = Object.entries(opHistogram).some(([op, count]) => count > 0 && !UTILITY_OPS.has(op) && op !== 'import_brep' && op !== 'profile' && op !== 'sketchOnPlane' && op !== 'createSketch' && op !== 'sketch');
   const hasAnyModelingOp = Object.keys(opHistogram).length > 0;
 

@@ -17,6 +17,7 @@ import {
 } from './subshape-witness.js';
 import { resolveStaticSubelement } from './static-subelement-resolver.js';
 import { translateObject, isJsExpr, type CadCall } from './feature-translate.js';
+import { isTopoRefExpr, renderTopoRef } from './topology-ref.js';
 import { generateModel } from './codegen.js';
 import { certifyGeneratedProduct } from './equivalence-gate.js';
 import type { FcstdDocument, FcstdObject, FcstdProperty } from './document.js';
@@ -256,8 +257,7 @@ const trWithResolver = (
 
 const edgeStrings = (call: CadCall): string[] =>
   ((call.params as { edges?: unknown[] }).edges ?? [])
-    .filter((e) => isJsExpr(e))
-    .map((e) => (e as { __jsExpr: string }).__jsExpr);
+    .map((e) => (isTopoRefExpr(e) ? renderTopoRef(e) : isJsExpr(e) ? (e as { __jsExpr: string }).__jsExpr : ''));
 
 const boundaryStrings = (call: CadCall): string[] =>
   ((call.params as { boundary?: unknown[] }).boundary ?? [])
@@ -275,13 +275,13 @@ describe('S1b: Fillet/Chamfer/Filling use cad.edgeN for witnessed parametric tar
     const v = trWithResolver(f, dep, [f], () => false, parametricResolver);
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(edgeStrings(v.calls[0]!)).toEqual(['cad.edgeN(Pad001, 17)', 'cad.edgeN(Pad001, 18)']);
+      expect(edgeStrings(v.calls[0]!)).toEqual(['cad.edges(Pad001).nth(16)', 'cad.edges(Pad001).nth(17)']);
     }
     // 无见证/失败 ⇒ 保持旧 edgeRef 口径
     const fallback = trWithResolver(f, dep, [f], () => false, () => ({ kind: 'fallback-l3', reason: 'target-ordinal-unproven:Pad001' }));
     expect(fallback.kind).toBe('translated');
     if (fallback.kind === 'translated') {
-      expect(edgeStrings(fallback.calls[0]!)).toEqual(['cad.edgeRef(Pad001, 17)', 'cad.edgeRef(Pad001, 18)']);
+      expect(edgeStrings(fallback.calls[0]!)).toEqual(['cad.edges(Pad001).nth(16)', 'cad.edges(Pad001).nth(17)']);
     }
   });
 
@@ -296,7 +296,7 @@ describe('S1b: Fillet/Chamfer/Filling use cad.edgeN for witnessed parametric tar
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
       expect(v.calls[0]!.op).toBe('cad.chamfer');
-      expect(edgeStrings(v.calls[0]!)).toEqual(['cad.edgeN(Pocket011, 3)']);
+      expect(edgeStrings(v.calls[0]!)).toEqual(['cad.edges(Pocket011).nth(2)']);
     }
     // 链式 dressup（Base 是 PartDesign::Fillet）：C2 见证成立时 S3 裁决器放行
     const filletBase = obj('PartDesign::Fillet', 'Fillet0', []);
@@ -308,7 +308,7 @@ describe('S1b: Fillet/Chamfer/Filling use cad.edgeN for witnessed parametric tar
     expect(v2.kind).toBe('translated');
     if (v2.kind === 'translated') {
       expect(v2.calls[0]!.op).toBe('cad.fillet');
-      expect(edgeStrings(v2.calls[0]!)).toEqual(['cad.edgeN(Fillet0, 1)']);
+      expect(edgeStrings(v2.calls[0]!)).toEqual(['cad.edges(Fillet0).nth(0)']);
     }
   });
 
@@ -320,7 +320,7 @@ describe('S1b: Fillet/Chamfer/Filling use cad.edgeN for witnessed parametric tar
     const v = trWithResolver(c, dep, [c], () => false, parametricResolver);
     expect(v.kind).toBe('translated');
     if (v.kind === 'translated') {
-      expect(edgeStrings(v.calls[0]!)).toEqual(['cad.edgeN(Pad001, 11)']);
+      expect(edgeStrings(v.calls[0]!)).toEqual(['cad.edges(Pad001).nth(10)']);
       expect(v.calls[0]!.params).toMatchObject({ type: 'equal', width: 1 });
     }
   });
@@ -390,40 +390,32 @@ describe('S1b: equivalence gate ordinal witness', () => {
     return entry!.kernel.toBREP!(entry!.solid);
   }
 
-  it('resolveStaticSubelement prefers topoRoleExpr (persistent identity) over ordinal witness', () => {
-    const topo = resolveStaticSubelement({
+  it('resolveStaticSubelement requires direct import or parametric ordinal witness (no persistent topo role in 0.57)', () => {
+    const fallback = resolveStaticSubelement({
       targetVar: 'Base', targetName: 'Base', elementType: 'edge', ordinal: 2, directImport: false,
-      topoRoleExpr: '{"type":"indexed","base":"prof-top","index":0}',
-      parametricOrdinalWitness: { ok: false, reason: 'should-not-be-used' },
     });
-    expect(topo).toEqual({
-      kind: 'shape-expression',
-      expr: `cad.topo('edge', Base, {"type":"indexed","base":"prof-top","index":0})`,
-      evidence: 'topo-lineage',
+    expect(fallback).toEqual({
+      kind: 'fallback-l3', reason: 'target-ordinal-unproven:Base',
     });
-    const unsupported = resolveStaticSubelement({
+    const param = resolveStaticSubelement({
       targetVar: 'Base', targetName: 'Base', elementType: 'face', ordinal: 1, directImport: false,
-      topoRoleExpr: '{"type":"indexed","base":"prof-top","index":0}',
+      parametricOrdinalWitness: { ok: true, counts: { face: 6, edge: 12, vertex: 8 } } as never,
     });
-    expect(unsupported).toMatchObject({
-      kind: 'fallback-l3', reason: 'topo-lineage-unsupported-element:face',
+    expect(param).toMatchObject({
+      kind: 'shape-expression', expr: 'cad.faceN(Base, 1)', evidence: 'parametric-ordinal-witness',
     });
   })
 
-  it('attaches edgeTopoRoles when requested and the certificate passes', async () => {
+  it('does not attach removed edgeTopoRoles on 0.57 certificates', async () => {
     const source = await brepTextOf('let part0 = cad.box(10, 20, 30);');
     const gate = await certifyGeneratedProduct({
       mainSource: 'let part0 = cad.box(10, 20, 30);',
       modules: [],
-      sources: [{
-        name: 'Box', variable: 'part0', sourceBrepText: source,
-        topoRequestedOrdinals: [1],
-      }],
+      sources: [{ name: 'Box', variable: 'part0', sourceBrepText: source, ordinalWitness: true }],
     });
-    expect(gate.results[0]?.certificate?.ok).toBe(true);
-    const role = gate.results[0]?.edgeTopoRoles?.get(1);
-    expect(role).toBeTruthy();
-    expect(role!).toMatch(/"type":"(?:named|indexed|instance|adjacent)"/);
+    const result = gate.results[0] as unknown as Record<string, unknown>;
+    expect(result.certificate).toBeTruthy();
+    expect(result.edgeTopoRoles).toBeUndefined();
   });
 
   it('attaches ordinalWitness only when requested and the certificate passes', async () => {

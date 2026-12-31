@@ -314,12 +314,12 @@ const u = cad.unifySameDomain(b)
 
   itf('filletVariable（单边线性 r1→r2）→ 原生 Part::Fillet.Edges，FreeCAD 重算体积一致', async () => {
     const code = `const b = cad.box(10, 10, 10)
-const f = cad.filletVariable(b, cad.edgeRef(b, 1), 1, 3)
+const f = cad.filletVariable(b, cad.edges(b).nth(0), 1, 3)
 `;
     const res = await convertFaijsToFcstd(code, { label: 'filletVariable' });
     expect(res.ledger.gaps).toEqual([]);
     expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
-      ['box', 'native'], ['edgeRef', 'non-modeling'], ['filletVariable', 'native'],
+      ['box', 'native'], ['edges', 'non-modeling'], ['nth', 'non-modeling'], ['filletVariable', 'native'],
     ]);
     const fnode = res.model.nodes.find((n) => n.type === 'Part::Fillet')!;
     expect(fnode.fidelity).toBe('native');
@@ -674,9 +674,9 @@ const f = cad.fillet(b, { edges: '|Z', radius: 2 })
     expect(v.report?.['f']?.volume).toBeCloseTo((100 - 4 * (4 - Math.PI)) * 10, 1);
   }, 180000);
 
-  itf('fillet（cad.edgeRef(b, 1)）→ 单边圆角 Part::Fillet，FreeCAD 重算体积正确', async () => {
+  itf('fillet（cad.edges(b).nth(0)）→ 单边圆角 Part::Fillet，FreeCAD 重算体积正确', async () => {
     const code = `const b = cad.box(10, 10, 10)
-const f = cad.fillet(b, { edges: [cad.edgeRef(b, 1)], radius: 2 })
+const f = cad.fillet(b, { edges: [cad.edges(b).nth(0)], radius: 2 })
 `;
     const res = await convertFaijsToFcstd(code, { label: 'filletref' });
     expect(res.ledger.gaps).toEqual([]);
@@ -692,11 +692,12 @@ const f = cad.fillet(b, { edges: [cad.edgeRef(b, 1)], radius: 2 })
     expect(v.report?.['f']?.volume).toBeCloseTo(1000 - (4 - Math.PI) * 10, 1);
   }, 180000);
 
-  itf('fillet（cad.topo 稳定角色引用）→ 解析为同序号 Part::Fillet Edge1，FreeCAD 重算体积正确', async () => {
+  itf('fillet（cad.edges(b) 查询 + nth 选择链）→ 解析为 Part::Fillet Edge1，FreeCAD 重算体积正确', async () => {
     const code = `const b = cad.box(10, 10, 10)
-const f = cad.fillet(b, { edges: [cad.topo('edge', b, {"type":"adjacent","faces":[{"type":"named","name":"front"},{"type":"named","name":"left"}]})], radius: 2 })
+const e = cad.edges(b).nth(0)
+const f = cad.fillet(b, { edges: [e], radius: 2 })
 `;
-    const res = await convertFaijsToFcstd(code, { label: 'fillet-topo' });
+    const res = await convertFaijsToFcstd(code, { label: 'fillet-chain' });
     expect(res.ledger.gaps).toEqual([]);
     expect(res.model.nodes.map((n) => [n.name, n.type])).toEqual([
       ['b', 'Part::Box'],
@@ -730,7 +731,7 @@ const c = cad.chamfer(b, { edges: '|Z', type: 'equal', width: 2 })
     expect(v.report?.['c']?.volume).toBeCloseTo(920, 1);
 
     const two = `const b = cad.box(10, 10, 10)
-const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'twoDistances', width1: 1, width2: 3 })
+const c = cad.chamfer(b, { edges: [cad.edges(b).nth(0)], type: 'twoDistances', width1: 1, width2: 3 })
 `;
     const r2 = await convertFaijsToFcstd(two, { label: 'chamfer2' });
     expect(r2.ledger.gaps).toEqual([]);
@@ -740,7 +741,7 @@ const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'twoDistances', wid
     expect(v2.report?.['c']?.volume).toBeCloseTo(985, 1);
 
     const da = `const b = cad.box(10, 10, 10)
-const c = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: 'distanceAngle', width: 2, angle: DEGREE(60) })
+const c = cad.chamfer(b, { edges: [cad.edges(b).nth(0)], type: 'distanceAngle', width: 2, angle: DEGREE(60) })
 `;
     const r3 = await convertFaijsToFcstd(da, { label: 'chamfer3' });
     expect(r3.ledger.gaps).toEqual([]);
@@ -1604,7 +1605,7 @@ const u = cad.unifySameDomain(b)
 const u = cad.unifySameDomain(b)
 `, '5ef6acd1a274ae5413eddbb96bbad0dbf637a27da95e749c334928ab45df2917'],
       ['draft', `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
-const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
+const p1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0)], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
 `, '340fa74cbe884ada0094de543da52f3dc0512acd467e00cda767daf1b07db75a'],
       ['drill', `const part0 = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })
 const part1 = cad.fai_drill(part0, { diameter: 2.5, depth: 0, position: [0, 0, 10], direction: 'z' })
@@ -2043,7 +2044,7 @@ const { front, back } = cad.fai_split(b, { normal: [0, 0, 1], offset: 0, cutMode
 
   itf('Phase 2 参考宏对拍：defeature（移除特征面并填补）', async () => {
     const code = `const b = cad.box(10, 10, 10)
-const d = cad.defeature(b, [cad.faceRef(b, 1)])
+const d = cad.defeature(b, [cad.faces(b).nth(0)])
 `;
     const res = await runOpRefParity('defeature', code, ['b'], 'd', { face: 1 });
     if (!res) return;
@@ -2052,7 +2053,7 @@ const d = cad.defeature(b, [cad.faceRef(b, 1)])
 
   itf('Phase 2 参考宏对拍：draft（单面拔模 3°）', async () => {
     const code = `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
-const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
+const p1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0)], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
 `;
     const res = await runOpRefParity('draft', code, ['p0'], 'p1', {
       face: 1,
@@ -2066,13 +2067,14 @@ const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neu
 
   itf('Phase 1 原生组合：draft 单面拔模 → PartDesign::Body + FeatureBase + Plane + Draft，FreeCAD 重算一致', async () => {
     const code = `const p0 = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
-const p1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
+const p1 = cad.draft(p0, { faces: [cad.faces(p0).nth(0)], angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })
 `;
     const res = await convertFaijsToFcstd(code, { label: 'draftNative' });
     expect(res.ledger.gaps).toEqual([]);
     expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
       ['box', 'native'],
-      ['faceRef', 'non-modeling'],
+      ['faces', 'non-modeling'],
+      ['nth', 'non-modeling'],
       ['draft', 'composed'],
     ]);
     const parsed = await parseDocumentXml(res.documentXml);

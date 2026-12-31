@@ -6,6 +6,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { translateObject, isJsExpr, type CadCall } from './feature-translate.js'
+import { isTopoRefExpr, renderTopoRef } from './topology-ref.js'
 import type { FcstdObject, FcstdProperty } from './document.js'
 
 function prop(
@@ -108,8 +109,7 @@ const tr = (
 
 const edgeNStrings = (call: CadCall): string[] =>
   ((call.params as { edges?: unknown[] } | undefined)?.edges ?? [])
-    .filter((e) => isJsExpr(e))
-    .map((e) => (e as { __jsExpr: string }).__jsExpr)
+    .map((e) => (isTopoRefExpr(e) ? renderTopoRef(e) : isJsExpr(e) ? (e as { __jsExpr: string }).__jsExpr : ''))
 
 describe('P1: PartDesign::Fillet/Chamfer edgeN on direct-import Base', () => {
   it('Fillet emits cad.edgeN(base, n) when Base var is a proven direct import', () => {
@@ -121,7 +121,7 @@ describe('P1: PartDesign::Fillet/Chamfer edgeN on direct-import Base', () => {
     if (v.kind !== 'translated') return
     const call = v.calls[0]!
     expect(call.op).toBe('cad.fillet')
-    expect(edgeNStrings(call)).toEqual(['cad.edgeN(FrozenCarrier, 3)', 'cad.edgeN(FrozenCarrier, 1)'])
+    expect(edgeNStrings(call)).toEqual(['cad.edges(FrozenCarrier).nth(2)', 'cad.edges(FrozenCarrier).nth(0)'])
   })
 
   it('Fillet without the proof keeps the fail-closed chained-dressup shape-asset fallback', () => {
@@ -145,7 +145,7 @@ describe('P1: PartDesign::Fillet/Chamfer edgeN on direct-import Base', () => {
     expect(v.kind).toBe('translated')
     if (v.kind !== 'translated') return
     expect(v.calls[0]!.op).toBe('cad.fillet')
-    expect(edgeNStrings(v.calls[0]!)).toEqual(['cad.edgeN(FrozenInner, 4)', 'cad.edgeN(FrozenInner, 5)'])
+    expect(edgeNStrings(v.calls[0]!)).toEqual(['cad.edges(FrozenInner).nth(3)', 'cad.edges(FrozenInner).nth(4)'])
     // Base var itself (not the chain union) is the fillet's input
     expect(v.calls[0]!.inputs).toEqual(['FrozenInner'])
   })
@@ -159,7 +159,7 @@ describe('P1: PartDesign::Fillet/Chamfer edgeN on direct-import Base', () => {
     if (v.kind !== 'translated') return
     const call = v.calls[0]!
     expect(call.op).toBe('cad.chamfer')
-    expect(edgeNStrings(call)).toEqual(['cad.edgeN(CutVar, 2)', 'cad.edgeN(CutVar, 6)'])
+    expect(edgeNStrings(call)).toEqual(['cad.edges(CutVar).nth(1)', 'cad.edges(CutVar).nth(5)'])
     expect((call.params as { width?: number }).width).toBe(1.5)
   })
 })
