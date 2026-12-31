@@ -196,6 +196,8 @@ class Worker {
       "if (!bundle || typeof bundle.runWorker !== 'function') throw new Error('native bundle missing runWorker');",
       'return await bundle.runWorker();',
     ].join('\n');
+    const heapEnv = Number(proc.env.FAIJS_NATIVE_OCCT_HEAP_BYTES);
+    const nativeOcctHeapBytes = Number.isFinite(heapEnv) && heapEnv > 0 ? Math.floor(heapEnv) : 512 * 1024 * 1024;
     const request = {
       bundlePath: bundle,
       script,
@@ -205,6 +207,7 @@ class Worker {
         cwd: proc.cwd(),
         env: this.fontPath ? { FAIJS_DEFAULT_FONT: this.fontPath } : {},
         planegcsWasmPath: planegcsPath,
+        nativeOcctHeapBytes,
       },
     };
     fs.writeFileSync(requestPath, JSON.stringify(request), 'utf8');

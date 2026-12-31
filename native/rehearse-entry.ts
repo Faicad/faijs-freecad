@@ -6,6 +6,28 @@ import {
   exportBuilderSketchBreps,
 } from '../src/to-fcstd/rehearse-core.ts';
 
+// native host 启动时默认以 16 MiB 注入堆安装原生 OCCT（occt-native-host 的
+// DEFAULT_HEAP_BYTES）；大样本的三角化/布尔结果会直接触发 “injected HEAP exhausted”。
+// 这里在运行任何 rehearsal 之前把默认内核替换为更大的注入堆（静态配置，不是失败重试）。
+function configureNativeOcctHeap(): void {
+  const g = globalThis as unknown as Record<string, any>;
+  const host = g.FaijsHost;
+  const native = g.FaicadOcctNative;
+  if (!host || !native || typeof native.installFromGlobal !== 'function') return;
+  const requested = g.__headlessGlobals?.nativeOcctHeapBytes;
+  const heapBytes = typeof requested === 'number' && Number.isFinite(requested) && requested > 0
+    ? Math.floor(requested)
+    : 512 * 1024 * 1024;
+  try {
+    host.disposeOcct?.();
+  } catch { /* 初始内核尚未创建或已释放 */ }
+  const ok = native.installFromGlobal(host, { heapBytes });
+  if (ok !== true) {
+    throw new Error('[faijs-freecad-native] installFromGlobal with custom heap failed');
+  }
+}
+configureNativeOcctHeap();
+
 function fsRead(path) {
   const fs = globalThis.__headlessFs;
   if (!fs) throw new Error('[faijs-freecad-native] __headlessFs is unavailable');

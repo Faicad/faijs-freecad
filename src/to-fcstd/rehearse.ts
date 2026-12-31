@@ -31,9 +31,67 @@ export { applyBrepLocation } from './rehearse-core.js';
 
 type Placement = { px: number; py: number; pz: number; q0: number; q1: number; q2: number; q3: number };
 
+/**
+ * native headless 宿主运行在 ClearScript V8 中，堆上限远小于 Node 进程；rehearsal 会把
+ * 每个输出的 BREP 文本同时持在事实表中并经 JSON-RPC 返回。资产体积超过下述静态阈值时
+ * （如 015：92 KiB 源码 + 25 MiB 资产、125 个输出），该事实表会逼近宿主堆上限；源码
+ * 阈值只兜底极端单文件（014：120 KiB 源码 + 9 MiB 资产可在 native 240s 内完成，必须保留
+ * native 路径）。这是执行前的确定性输入判定，不是运行期失败重试：超限负载固定走 Node
+ * occt-wasm 路径。
+ */
+export const NATIVE_REHEARSAL_MAX_CODE_CHARS = 192 * 1024;
+export const NATIVE_REHEARSAL_MAX_ASSET_BYTES = 20 * 1024 * 1024;
+/**
+ * native host 在多层 `cad.compound({ members: [cad.clone(...)] })` 嵌套克隆重资产形状时
+ * 会耗尽 ClearScript V8 堆并卡死在 `rehearse` 请求里（050/051：深度 3，13/10 个 0.6 MB
+ * BREP 经多级 clone 复制后事实表膨胀；014 深度 2、9 MB 资产可在 native 240s 内完成）。
+ * 这是对生成脚本 DAG 的静态判定：克隆嵌套深度 > 2 固定走 Node。
+ */
+export const NATIVE_REHEARSAL_MAX_COMPOUND_CLONE_DEPTH = 2;
+
+/** 静态估算生成脚本里 `cad.compound` 成员的 `cad.clone` 嵌套深度（无法解析的成员按 0 处理）。 */
+export function estimateCompoundCloneDepth(code: string): number {
+  const depth = new Map<string, number>();
+  let max = 0;
+  for (const raw of code.split(/\r?\n/)) {
+    const m = /^\s*(?:let|const|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(.+?);\s*(?:\/\/.*)?$/.exec(raw.trim());
+    if (!m) continue;
+    const [, name, expr] = m;
+    let d = 0;
+    const cloneTop = /^cad\.clone\s*\(\s*([A-Za-z_$][\w$]*)\s*\)/.exec(expr);
+    if (cloneTop) {
+      d = (depth.get(cloneTop[1]) ?? 0) + 1;
+    } else if (/^cad\.compound\s*\(/.test(expr)) {
+      const open = expr.indexOf('[');
+      const close = expr.lastIndexOf(']');
+      if (open >= 0 && close > open) {
+        for (const part of expr.slice(open + 1, close).split(',')) {
+          const token = part.trim();
+          const c = /^cad\.clone\s*\(\s*([A-Za-z_$][\w$]*)\s*\)$/.exec(token);
+          const ref = c ? c[1] : token;
+          if (!/^[A-Za-z_$][\w$]*$/.test(ref)) continue;
+          d = Math.max(d, (depth.get(ref) ?? 0) + (c ? 1 : 0));
+        }
+      }
+    }
+    depth.set(name, d);
+    if (d > max) max = d;
+  }
+  return max;
+}
+
+export function isNativeRehearsalPayloadWithinLimits(code: string, assets?: AssetBytesMap): boolean {
+  if (code.length > NATIVE_REHEARSAL_MAX_CODE_CHARS) return false;
+  if (estimateCompoundCloneDepth(code) > NATIVE_REHEARSAL_MAX_COMPOUND_CLONE_DEPTH) return false;
+  if (!assets) return true;
+  let total = 0;
+  for (const bytes of Object.values(assets)) total += bytes.byteLength;
+  return total <= NATIVE_REHEARSAL_MAX_ASSET_BYTES;
+}
+
 type NativeExecutorModule = typeof import('./native-executor.js');
 
-async function nativeExecutorFor(code: string, libs?: HostLibs): Promise<import('./native-executor.js').NativeExecutor | null> {
+async function nativeExecutorFor(code: string, libs?: HostLibs, assets?: AssetBytesMap): Promise<import('./native-executor.js').NativeExecutor | null> {
   // 进程内自定义库对象无法跨进程序列化：这类调用固定走 Node 路径。
   if (libs && Object.keys(libs).length > 0) return null;
   if (typeof process === 'undefined' || !(process as { versions?: { node?: string } }).versions?.node) return null;
@@ -45,6 +103,7 @@ async function nativeExecutorFor(code: string, libs?: HostLibs): Promise<import(
   //   而 native rehearsal 刻意跳过三角化（defer 不物化）→ 回退 Node 路径保持原语义。
   if (/\bcad_mesh\b/.test(code)) return null;
   if (/\b(?:setFaceColor|setFaceMaterial)\b/.test(code)) return null;
+  if (!isNativeRehearsalPayloadWithinLimits(code, assets)) return null;
   const mod: NativeExecutorModule = await import('./native-executor.js');
   return mod.getNativeExecutor();
 }
@@ -63,7 +122,7 @@ export async function rehearse(
   statementOutputs?: Map<string, string[]>,
   libs?: HostLibs,
 ): Promise<RehearsalFacts> {
-  const native = await nativeExecutorFor(code, libs);
+  const native = await nativeExecutorFor(code, libs, assets);
   if (native) {
     return native.rehearse({ code, params, selectorJobs, assets, assemblySolveJobs, statementOutputs });
   }
@@ -77,7 +136,7 @@ export async function exportLocalizedBreps(
   assets?: AssetBytesMap,
   libs?: HostLibs,
 ): Promise<Map<string, string>> {
-  const native = await nativeExecutorFor(code, libs);
+  const native = await nativeExecutorFor(code, libs, assets);
   if (native) {
     return native.exportLocalizedBreps({ code, params, specs, assets });
   }
@@ -91,7 +150,7 @@ export async function exportBuilderSketchBreps(
   assets?: AssetBytesMap,
   libs?: HostLibs,
 ): Promise<(string | undefined)[]> {
-  const native = await nativeExecutorFor(code, libs);
+  const native = await nativeExecutorFor(code, libs, assets);
   if (native) {
     return native.exportBuilderSketchBreps({ code, params, specs, assets });
   }

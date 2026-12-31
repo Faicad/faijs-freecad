@@ -13,6 +13,7 @@ import { verifyFcstdDocument, verifyFcstdEntries } from './selfcheck.js';
 import type { FcLedger, FcModel, FcNode } from './ir.js';
 import { FcGapError } from './ir.js';
 import { bundleLocalModules } from './modules.js';
+import { invalidShapesToReject } from './invalid-shape-inheritance.js';
 
 export interface ConvertToFcstdOptions {
   /** 转换期参数覆盖（参数特化）。 */
@@ -193,15 +194,9 @@ export async function convertFaijsToFcstd(code: string, opts: ConvertToFcstdOpti
   // 忠实导入）、compound（容器，成员无效由成员自身语句拦截，避免同一原因重复放大）
   // 与 clone（变为 App::Link 无 Shape 缓存，几何来自链接源；cloneMembers 对导入开壳
   // 形状做结构复制的 invalid 旗标继承自被排除的 import_brep 源，不应误报为退化结果）。
-  const invalidShapes = [...facts.shapes.entries()]
-    .filter(([name, f]) => {
-      if (!f.invalid) return false;
-      const line = frontend.lines.find((l) => l.receiver === name || l.outputs?.includes(name));
-      if (!line) return false;
-      return line.callee !== 'import_brep' && line.callee !== 'import_step'
-        && line.callee !== 'compound' && line.callee !== 'clone';
-    })
-    .map(([name]) => name);
+  // 从被排除的外部导入传递下来的 invalidity（如 native OCCT 对无效源 BREP 的镜像/布尔
+  // 结果仍报 invalid）同样不是本仓制造的退化结果，不能据此拒发。
+  const invalidShapes = invalidShapesToReject(facts.shapes, frontend.lines);
   if (invalidShapes.length > 0) {
     const first = invalidShapes[0]!;
     const line = frontend.lines.find((l) => l.receiver === first || l.outputs?.includes(first));

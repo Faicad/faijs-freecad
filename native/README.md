@@ -13,6 +13,23 @@ faijs-native headless 进程（原生 OCCT + V8），不再在 Node 里运行 oc
 - `assets/planegcs.wasm`：草图求解器资产，必须与 `@faicad/faijs` 内嵌的 planegcs glue 版本一致
   （1.2.0；1.3.0 会 LinkError）。来源与校验值见 `assets/README.md`。
 
+## 原生 OCCT 注入堆
+
+headless 宿主启动时默认按 16 MiB 注入堆安装原生 OCCT，大样本的三角化/布尔结果会触发
+`injected HEAP exhausted`。`rehearse-entry.ts` 在运行任何 rehearsal 之前调用
+`FaicadOcctNative.installFromGlobal(FaijsHost, { heapBytes })` 重新安装内核，默认 512 MiB；
+可用环境变量 `FAIJS_NATIVE_OCCT_HEAP_BYTES` 调整（由 `native-executor.ts` 通过请求 globals 传入）。
+
+## 大负载静态回退 Node
+
+ClearScript V8 宿主堆容量小于 Node 进程，而 rehearsal 事实表会同时持有全部输出 BREP 文本
+并经 JSON-RPC 回传。执行前按输入静态判定：源码超过 192 KiB、资产字节合计超过 20 MiB，或
+生成脚本中 `cad.compound({ members: [cad.clone(...)] })` 的克隆嵌套深度超过 2 时，
+`rehearse.ts` 固定走 Node occt-wasm 路径（例如 `library/015.FCStd`：92 KiB 源码 + 25 MiB
+资产、125 个输出；`050/051.FCStd` 多层 compound clone 深度 3；`014.FCStd` 120 KiB 源码
++ 9 MiB 资产、clone 深度 2 仍走 native）。这是输入/DAG 判定而非运行期失败重试；命中后
+native 路径不再参与。
+
 ## 构建
 
 `npm run build` 末尾执行 `scripts/build-native-bundle.mjs`，产出：

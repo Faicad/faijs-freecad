@@ -99,27 +99,33 @@
 
 ## 4. 还有多少地方依赖 `import_brep`
 
-> 本节 4.1–4.4 数字均为 `09316dbf`（0.55）及 12-30 定向记录；0.57.1 的全量刷新在 W0 执行。
+> 本节 4.1 已更新为 0.57.1（2026-12-31）fresh census；4.2–4.4 数字仍为 `09316dbf`（0.55）及 12-30 定向记录。
 
-### 4.1 脚本级（`09316dbf` 0.55 全量 fresh 基线，503 件）
+### 4.1 脚本级（0.57.1 fresh 基线，503 件；括号内为 0.55 `09316dbf` 对比）
 
-| 指标 | 数值 | 占比 |
-|---|---:|---:|
-| 含 `cad.import_brep` 产品 | 344 | 68.39% |
-| 零 import 产品 | 159 | 31.61% |
-| — 纯 L1 参数化（无 import、无 L2、有建模 op） | 146 | 29.03% |
-| — 纯 L2（无 import、有 profile/sketchOnPlane/contour） | 10 | 1.99% |
-| — 无几何/结构性产品（`non_geometric` 2 + `structural_non_geometric` 1） | 3 | 0.60% |
-| 仅 import 主导（`hasImportBrep && !hasCreateSketch && !hasL2`，见下注） | 123 | 24.45% |
-| `import_brep` + `createSketch`/L2 混合 | 221 | 43.94% |
-| `cad.import_brep` 调用总数 | 3,483 | — |
-| `.brp` 资产数 | 4,599 | — |
-| `cad.sketchOnPlane` / `cad.createSketch` / `cad.profile` 调用 | 4,124 / 1,806 / 26 | — |
-| `assets/*.contour.json` | 127 | — |
+数据来源：`out/census-057-baseline.json/.md`（输入 `out/p3-1-closure/parity/input-list.txt` 503 行，`sourceCounts.freshConvert=503`，`failed=0`）。`092`/`093` 默认 300s 超时后用 `--timeout 1800` 补跑并覆盖合并。
 
-> **123 / 221 分类口径注（`scripts/faijs-script-census.mjs:377` 与源档实查）**：`productsImportOnlyNoParam=123` 的判定只是 `hasImportBrep && !hasCreateSketch && !hasL2`，**并不排除 `box`/`union`/`fillet` 等无草图建模 op**（123 件中有 **20 件** `hasPrimitiveModelingOp=true`），因此不能标注为“无任何 L1/L2 的全裸导入”。同样，**脚本输出以 import 为主 ≠ 源档无特征历史**：实查这 123 件源 `Document.xml`，**114 件源档含 PartDesign 特征 / Python 代理 / `Part` 拉伸扫掠圆角等非裸几何对象**（仅至多 9 件接近纯 raw 源），它们是把特征全部跑成了 L3′ 的结果。源档“无特征历史裸 BREP”应按源对象类型统计（参考 §5.1 `Part::Feature` 口径）。221 对应 `hasImportBrep && (hasCreateSketch || hasL2)`。另注：0.57.1 的 census 脚本已把 `edges/faces/vertices/nth/...` 加入 `UTILITY_OPS`，所以纯选择链不会让 `hasPrimitiveModelingOp` 变成 true。
+| 指标 | 0.57.1 数值 | 0.57.1 占比 | 0.55 数值（对比） |
+|---|---:|---:|---:|
+| 含 `cad.import_brep` 产品 | 343 | 68.19% | 344（68.39%） |
+| 零 import 产品 | 160 | 31.81% | 159（31.61%） |
+| — 纯 L1 参数化（无 import、无 L2、有建模 op） | 148 | 29.42% | 146（29.03%） |
+| — 纯 L2（无 import、有 profile/sketchOnPlane/contour） | 9 | 1.79% | 10（1.99%） |
+| — 无几何/结构性产品（`non_geometric` 2 + `structural_non_geometric` 1） | 3 | 0.60% | 3（0.60%） |
+| 仅 import 主导（`hasImportBrep && !hasCreateSketch && !hasL2`，见下注） | 127 | 25.25% | 123（24.45%） |
+| `import_brep` + `createSketch`/L2 混合 | 216 | 42.94% | 221（43.94%） |
+| `cad.import_brep` 调用总数 | 3,303 | — | 3,483 |
+| `.brp` 资产数 | 4,344 | — | 4,599 |
+| `cad.sketchOnPlane` / `cad.createSketch` / `cad.profile` 调用 | 4,153 / 1,774 / 24 | — | 4,124 / 1,806 / 26 |
+| `assets/*.contour.json` | 120 | — | 127 |
 
-对比 12-28 基线（493 件共有子集，剔除 gears 10，0.55）：含 import 产品 329→334（+5）；调用 6,948→3,449（−50.4%）；`.brp` 7,945→4,564；`sketchOnPlane` 562→4,118。
+- 其他 0.57.1 指标：含 profile 产品 14、含 sketchOnPlane 产品 88、含 L2 产品 132、含 createSketch 产品 318、`productsWithoutImportBrep=160`、`productsWithImportBrep=343`。
+- 0.55→0.57.1 变化：含 import 产品 344→343（−1）、零 import 159→160、纯 L1 146→148（+2）、`.brp` 资产 4,599→4,344（−255）、`import_brep` 调用 3,483→3,303（−180，−5.2%）；`sketchOnPlane` +29、`createSketch` −32、`profile` −2、`contour` −7。整体与 0.57.1 的 native rehearsal / 静态回退 / W0 改写收官一致，无回退。
+- 交叉校验：fresh census 的 202 行与 W1 202 件 `imports` 逐件 diff=0（`out/verify-census-w1.mjs`），`qq/混合吊坠.FCStd` 在 HEAD/W1/fresh census 均为 3。
+
+> **127 / 216 分类口径注（`scripts/faijs-script-census.mjs:377` 与源档实查）**：`productsImportOnlyNoParam` 的判定只是 `hasImportBrep && !hasCreateSketch && !hasL2`，**并不排除 `box`/`union`/`fillet` 等无草图建模 op**（0.55 的 123 件中有 **20 件** `hasPrimitiveModelingOp=true`），因此不能标注为“无任何 L1/L2 的全裸导入”。同样，**脚本输出以 import 为主 ≠ 源档无特征历史**：0.55 实查这 123 件源 `Document.xml`，**114 件源档含 PartDesign 特征 / Python 代理 / `Part` 拉伸扫掠圆角等非裸几何对象**（仅至多 9 件接近纯 raw 源），它们是把特征全部跑成了 L3′ 的结果。源档“无特征历史裸 BREP”应按源对象类型统计（参考 §5.1 `Part::Feature` 口径）。216 对应 `hasImportBrep && (hasCreateSketch || hasL2)`；0.57.1 的 census 脚本已把 `edges/faces/vertices/nth/...` 加入 `UTILITY_OPS`，所以纯选择链不会让 `hasPrimitiveModelingOp` 变成 true。
+
+对比 12-28 基线（493 件共有子集，剔除 gears 10，0.55）：含 import 产品 329→344→343（+5 → −1）；调用 6,948→3,449→3,303（−50.4% → −4.2%）；`.brp` 7,945→4,564→4,344；`sketchOnPlane` 562→4,118→4,153。
 
 ### 4.2 对象账本（503 件，`09316dbf` `rows.jsonl`，0.55）
 
@@ -498,14 +504,22 @@
 - **代码与测试**：
   - `src/topology-ref.ts`/`src/topology-ref.test.ts`：`hasLegacyTopologyCallText` → `hasForbiddenTopologySlotCallText`（仅 `topologySlotError` 槽位检查使用，`GEOMETRIC_SUBSHAPE_CALLEES` 仍单独识别 `occt.edgeN/faceN/vertexN`）；`DressupEdgeVerdict.argStyle` → `'anchored' | 'retargetable'`，同步 `feature-translate.ts`、`dressup-edge-verdict.test.ts`；清理 `codegen.ts`/`convert.ts`/`to-fcstd/plan.ts`/`feature-translate.test.ts` 过时 `cad.edgeN`/`cad.edgeRef` 发射注释。
   - 新增 `src/batch-dressup-metrics.ts` + `src/batch-dressup-metrics.test.ts`（4 测试）与 `scripts/batch-dressup-check.ts`：去掉 `opHistogram.fillet+chamfer>0` 过滤，支持 `--list`/`--baseline-json`/`--out`（覆盖写）与 positional wanted；同代码基线 `prevImport` 从 JSON 读取，旧 census 仅作 `censusImport` 参考；输出 `edgeChains`（OCCT nth 链 + 显式 OCCT selector 查询/Selection）、`geomEdgeCalls`（`occt.edgeN/faceN/vertexN` 几何例外）以及 `legacyCadGeomCalls`/`nthMissingKernel` 违规计数（均要求 0）；`s.zip` 缺失/异常输出 `imports:null, ok:false, error`。
-  - 验证：`src/topology-ref.test.ts`+`src/dressup-edge-verdict.test.ts`+`src/batch-dressup-metrics.test.ts` 18 passed；其余定向 8 文件 345 passed；全量 `npm run test:unit` **73 文件 904 测试全绿**；`vitest.integration.config.ts src/to-fcstd/to-fcstd.test.ts` **50 passed / 63 skipped**；`npm run typecheck && npm run lint && npm run build` 通过。
+  - 验证：`src/topology-ref.test.ts`+`src/dressup-edge-verdict.test.ts`+`src/batch-dressup-metrics.test.ts` 18 passed；其余定向 8 文件 345 passed；全量 `npm run test:unit` **76 文件 920 测试全绿**；`vitest.integration.config.ts src/to-fcstd/to-fcstd.test.ts` **50 passed / 63 skipped**；`npm run typecheck && npm run lint && npm run build` 通过。
 - **源清单与 0.57.1 同代码基线（已完成）**：
   - `out/dressup-batch-list.txt`：按源 `Document.xml` 中 `PartDesign/Part::Fillet/Chamfer` 扫描 503 件输入，**202 件**（排序去重、每行相对 `fixtures/`）。
   - `out/dressup-head-baseline-057.json`（同代码 HEAD + faijs 0.57.1 预跑，**202/202 `ok:true`**，`rel → importBrepCalls`）；辅助汇总 `out/dressup-head-summary-057.json`：`imports` 合计 **2,306**（含 import 199 件，零 import 3 件）、`edgeChains` **239**（33 件有选择链）、`geomEdgeCalls` **86**、`legacyCadGeomCalls` **0**、`nthMissingKernel` **0**、`fillet` 26 / `chamfer` 11（30 件有 dressup 调用）。相对旧 0.55 census 有 46 件变化（44 降、2 升：`library/055` 15→16、`library2/085` 8→9），后续 W1 回归以本 JSON 为 `prevImport` 基线。
 - **`scripts/roundtrip-pass.txt` 与 073**：
   - `../library2/056.FCStd` 已移到 `017` 与 `063` 之间；`../library2/073.FCStd` 补验通过后插在 `069` 之后，形成序列 `014,017,056,063,069,073`，清单合计 **109 个非注释条目（文件 119 行）**。
   - `library2/073.FCStd` 在 0.57.1 下转换通过（`imports:4, edgeChains:8, chamfer:2, ok:true`）。此前 Node 执行路径在 `to-fcstd` `rehearse` 的大型 `import_brep` 资产上 >20min 未返回；提交 `f5ea31df` 将转换期 rehearsal 默认切换到 faijs-native headless 后端后，`node scripts/roundtrip-gate.mjs --only out/tmp-073-only.txt --report out/roundtrip-073-0571.json` 实测 **PASS 约 34s**：`total=1, pass=1, fail=0, skip=0`，detail `{roots:1, regenerated:12, matched:1, missing:[]}`，已按序插入清单。
-- **未在本轮重跑的重任务**：`scripts/roundtrip-pass.txt` 全量 109 条 roundtrip 回归、全量 503 件 fresh census（`out/census-057-baseline.json`）与全量 v2 parity 尚未执行；W0 的开发、单测/构建验证、清单排序与 073 补验、202 件源 dressup 同代码基线落盘已完成。
+- **native rehearsal 收尾（W0 续）**：
+  - `native/rehearse-entry.ts` + `src/to-fcstd/native-executor.ts`：native OCCT 注入堆默认从宿主 16 MiB 提升为 512 MiB（可用 `FAIJS_NATIVE_OCCT_HEAP_BYTES` 调整），解决大样本 `injected HEAP exhausted`。
+  - `src/to-fcstd/invalid-shape-inheritance.ts` + `convert.ts` + 单测：把从被豁免的外部导入（`import_brep`/`import_step`）继承 invalid 旗标的派生形状一并豁免，避免把源档自带无效 BREP 误报为本仓退化；4 测试通过。
+  - `src/to-fcstd/rehearse.ts` + `rehearse-selection.test.ts`：执行前静态判定 native 负载上限——源码 192 KiB、资产 20 MiB，以及生成脚本 `cad.compound` 成员的 `cad.clone` 嵌套深度 > 2（050/051 深度 3 会卡死 native host；014 深度 2 仍走 native）；5 测试通过。
+  - 验证：`npm run test:unit` 76 文件 920 测试全绿、`to-fcstd.test.ts` 50 passed/63 skipped、`typecheck`/`lint`/`build` 通过；3 个重写 fixture + 5 件 dressup 定向 v2 parity 仍 MATCH（`out/fcstd-parity-w0-rewritten/`、`out/fcstd-parity-dressup-w0-057/`）。
+- **本轮已重跑的关键基线**：
+  - **全量 roundtrip 109 条**：4 分片先跑 105/109，4 个重型样本（050/051 native rehearsal 600s 超时；092/093 30min gate 超时）改为直接 worker 重跑全部 PASS（050：roots 6/regenerated 36/matched 6，约 33.5min；051：6/34/6，约 27.4min；092/093：102/103/102，约 19/18.4min）；`out/roundtrip-057-baseline.json` 合并结果 **total=109, pass=109, fail=0, skip=0**。`scripts/roundtrip-pass.txt` 仍为 109 条（4 个重型样本原本已在清单中）。`scripts/roundtrip-gate.mjs` 样本级超时放宽到 60min（0.57.1 Node 路径下 050 约 33.5min，30min 会误杀）；CI parity job 总超时 240min。
+  - **全量 fresh census 503 件**：`out/census-057-baseline.json/.md`，**total=503 / analyzed=503 / failed=0**（`sourceCounts.freshConvert=503`）。`092/093` 因默认 300s 单样本超时后用 `--timeout 1800` 补跑成功（均 `CONVERTED`，`importBrep=62`，已覆盖合并）；W1 202 行 imports 与 fresh census 逐件 **diffCount=0**（`out/verify-census-w1.mjs`）。聚合摘要：含 import 产品 343（68.19%）、零 import 160、纯 L1 148、纯 L2 9、`import_brep` 调用 3,303、`.brp` 资产 4,344、`sketchOnPlane` 4,153、`createSketch` 1,774（§4.1 已更新为 0.57.1 数字并保留 0.55 对比）。
+  - **v2 parity**：W0 要求的 3 个重写 fixture + 5 件 dressup 定向集已 MATCH；全量 503 件 v2 parity 本轮资源不足未重跑（按 §7.6 W0 第 2 步“资源允许时”条款记录为遗留项）。
 
 **W1 — 全量源 dressup 扩批与基线刷新（W0 已 commit 后纯跑数据，不改翻译逻辑）**
 

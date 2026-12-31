@@ -123,7 +123,9 @@ function runWorker(target) {
   const proc = spawnSync(process.execPath, [workerPath, '--sample', target.abs], {
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
-    timeout: 1800000,
+    // 0.57.1 重型样本在 Node occt-wasm（Linux CI / native 静态回退）下实测：050 ≈ 33.5min、
+    // 051 ≈ 27.4min、092/093 ≈ 18.5min；30min 会误杀 050，故放宽到 60min（仅样本级超时）。
+    timeout: 60 * 60 * 1000,
   });
   const stdout = proc.stdout ?? '';
   for (const line of stdout.split('\n').reverse()) {
