@@ -2040,8 +2040,15 @@ function gateOverrideOut(
   gen: GenResult,
 ): string | undefined {
   if (obj.type === 'PartDesign::Body') {
-    if (!gen.files.some((f) => f.body === obj.name)) return undefined;
-    return gen.files.length === 1 ? 'assembly' : `${obj.name}_out`;
+    const file = gen.files.find((f) => f.body === obj.name);
+    if (!file) return undefined;
+    // The Body module's terminal variable is chosen by codegen's single/multi-
+    // Body partition (`assembly` vs `<Body>_out`), which is NOT equivalent to
+    // `gen.files.length === 1`: loose document roots (e.g. Compound) can keep
+    // the multi-term naming while only one Body module file exists. Read the
+    // actual emitted terminal alias so the freeze override hits that call.
+    const m = /^let\s+(\w+)\s*=.*;\s*\/\/\s*s\?\s+\S+ terminal\s*$/m.exec(file.code);
+    return m ? m[1]! : `${obj.name}_out`;
   }
   return runtimeVariable;
 }

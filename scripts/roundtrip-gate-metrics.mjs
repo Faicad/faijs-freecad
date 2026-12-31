@@ -61,6 +61,23 @@ export function memberNamesOf(o) {
   return out;
 }
 
+/** App::Link 的 LinkedObject（XLink）目标对象名。 */
+export function linkedObjectNameOf(o) {
+  const p = o.properties.get('LinkedObject');
+  if (!p) return undefined;
+  let out;
+  const walk = (n) => {
+    if (!n || out) return;
+    if (n.tagName === 'XLink' && n.attributes?.name) {
+      out = n.attributes.name;
+      return;
+    }
+    for (const c of n.children ?? []) walk(c);
+  };
+  walk(p);
+  return out;
+}
+
 /**
  * 递归求每个对象的世界系度量。返回 Map<name, {solids, volume, bbox}>。
  * 内部构建的句柄缓存到函数结束统一释放（同一对象被多个父引用时复用）。
@@ -93,7 +110,14 @@ export function effectiveMetricsByObject({ doc, entries, kernel }) {
           h = moved;
         }
       } else {
-        const childHandles = memberNamesOf(o).map((m) => build(m)).filter(Boolean);
+        // App::Link（to-fcstd 的 cad.clone 产物）没有自己的 Shape 缓存，几何来自
+        // LinkedObject；LinkTransform=true 时再叠加 Link 自身的 Placement。此前只认
+        // Links/Group 成员，导致 clone 及其 place/bodyplace 容器在再生成侧不可求值，
+        // 035/049/094 的真值根被误判成 missing。包一层 compound 保证句柄独立，
+        // 避免与被链接对象共用同一条释放路径。
+        const linked = linkedObjectNameOf(o);
+        const childHandles = (linked ? [build(linked)] : memberNamesOf(o).map((m) => build(m)))
+          .filter(Boolean);
         if (childHandles.length === 0) return null;
         h = kernel.makeCompound(childHandles);
         const pl = placementOfObject(o);
