@@ -102,6 +102,7 @@
 ../library2/056.FCStd
 ../library2/063.FCStd
 ../library2/069.FCStd
+../library2/073.FCStd
 ../qq/41.FCStd
 ../qq/65-38.FCStd
 ../qq/三角剑吊坠.FCStd
