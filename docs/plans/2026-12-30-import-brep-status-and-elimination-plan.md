@@ -1,7 +1,7 @@
 # fcstd → faijs 转换进展、import_brep 残余与去冻结实施方案（2026-12-30，2026-12-31 按 faijs 0.57.1 更新）
 
 > 范围：`faijs-freecad` 全量 503 件语料（`out/p3-1-closure/parity/input-list.txt`）。
-> **当前代码与依赖快照（2027-01-01 W4 复核）**：本仓 HEAD **`f97704ff`**（W3-4 已收口并双远端推送）；`package.json` 声明 `@faicad/faijs-all: ^0.58.0`，本仓实际安装 `node_modules/@faicad/faijs` 为 **`0.58.0`**（npm 实体目录，非软链）。下方 12-31 的 `c2e5b063` / `0.57.1` 快照为历史记录，已过时。
+> **当前代码与依赖快照（2027-01-01 W5 复核）**：W4 收口提交 **`41f61cbc`**、W5 集合式身份见证见 §7.6 与 `docs/analysis/2027-01-01-w5-set-identity-witness.md`；`package.json` 声明 `@faicad/faijs-all: ^0.58.0`，本仓实际安装 `node_modules/@faicad/faijs` 为 **`0.58.0`**（npm 实体目录，非软链）。下方 12-31 的 `c2e5b063` / `0.57.1` 快照为历史记录，已过时。
 > **存量统计口径声明**：本文 §4、§5.4、§7.3/§7.5 中的全量账本与 import 统计数字，除特别注明外均来自 **faijs 0.55 时期**的 P3-1 收口提交 `09316dbf`（脚本级 503 件 fresh census + `parity/run/rows.jsonl`）与 12-28 对象级归档审计。**0.57.0→0.57.1 拓扑迁移（`cdab5626` → `c2e5b063`）尚未重跑全量 fresh census 与全量 parity/roundtrip**——这些存量数字用于反映问题结构与源档侧规模，不可直接当作 0.57.1 的验收零点；W0 第一项就是重测 0.57.1 基线并刷新。源档侧事实（如源 `Document.xml` 含 Fillet/Chamfer 的 **202 件**产品、Python 代理分布、`Part::Feature` 源对象数）与 faijs 版本无关，仍然有效。
 > **定位**：本文总结现状、冻结构成与去冻结方案；既有详细方案见 `docs/plans/2026-12-28-import-brep-reduction-plan.md`、`docs/plans/2026-12-29-static-subelement-edge-lineage-plan.md`、`docs/plans/2026-12-29-p1-8-pocket-hole-parametric-rebuild-plan.md`。0.57 拓扑 API 迁移的专项方案见 `docs/plans/2026-12-31-faijs-topology-api-refactor-plan.md`，faijs 0.57.1 官方拓扑模型说明见 **`C:\my\faijs\docs\topology.zh.md`**。
 >
@@ -642,6 +642,12 @@
 - 根终端：`crossKernelPolicyForReason` 白名单纳入 `structural`；`pairWitnessFaces` 跨类型配对、`surfaceSampleMaxDist` 裁剪域采样、未裁剪敏感面 bbox 预筛 2e-2；`to-fcstd` 把 `applyMatrix` 纳入 computed 快照；roundtrip 判据改为体积/重心/表面积积分不变量严格比对 + 松 bbox 粗合理性检查。015/016 imports **15→1**（仅 Body020 诚实 L3′），Body028 根复现，roundtrip **15/15 PASS**，回归 014/017/056 3/3 PASS，清单 124→126。
 - 后继原因：圆锥接缝母线旋转的 `replay domain drift`（`sameConeSeam`）与 `ChamferType=2`（重放 + 45° 静态等距改写）已落地；`chained-dressup` / `chamfer-on-subtractive-base` 的残余定位为 C2 全序列见证对内部基座边序/圆不变量漂移，保持 fail-closed，归属后续「集合式边身份见证」工作包。
 - v2 parity：014 MATCH；015/016 不在 CI 关键回归名单，本地 015 MISMATCH（Body028 `optimalBoundingBox` 控制凸包差 0.0056，`vertexBBox` 见证 3.1e-9）、016/017 NEAR（GProp 积分噪声 1e-5–7.8e-5），如实披露、不伪造见证。
+
+**W5 — 集合式子形状身份见证（2027-01-01 已执行，详见 `docs/analysis/2027-01-01-w5-set-identity-witness.md`）**
+
+- C2 全序列见证增加 `set-identity` 分支：严格全序列失败时，要求 edge/face/vertex 三类签名多重集完全相同并给出双射 `ordinalMap`；`static-subelement-resolver` 与 `dressup-edge-verdict` 发射映射后的候选序号。`GATE_TOLERANCE=1e-8` 与 fail-closed 不变，无运行期试探。
+- 实测：`qq/三星galxy t9.FCStd` imports **2→1**、`qq/播放器.FCStd` **5→4**；roundtrip 4/4 PASS（含 015/016），清单 126→128；CI v2 parity 9/9 MATCH；单测 77 文件 955 全绿。
+- 残余 `chained-dressup`（`三星g9` `Fillet005`、`iPhone se5` `Chamfer002`/`Chamfer` 等）经 `set-diag` 证实是内部基座真实几何漂移（0.55 mm 顶点位移、倒角整体移位）与 ~1.9e-7 单精度噪声，不是枚举序置换；继续 fail-closed，归属阶段 3 前驱链重放 / 基座重建能力。
 
 1. 找出所有 **dressup 选边已参数化（发 `fillet`/`chamfer` 且 `edges` 为选择链或已证 selector）但产品 `imports === prevImport && prevImport > 0`** 的产品（0.55 典型如 `library2/056` 20 处选边、`library2/073` 8 处选边；0.57.1 名单以 W1/W0 数据为准），列出剩余 L3′ 对象类型、reason 与根终端 gate 结果（从 fresh census + 映射账本 + parity `rows.jsonl` 读取）。
 2. 区分两类：A. 剩余冻结对象本身可翻译（进入阶段 2–4 对应工作包）；B. 剩余对象已 native 但根 gate/DCE 裁掉（进入阶段 5 根链认证，不在 dressup 代码里打补丁）。

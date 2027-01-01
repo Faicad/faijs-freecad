@@ -1704,7 +1704,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
                       witnessAdded = true;
                     }
                     if (process.env.FAIJS_GATE_TRACE) {
-                      console.error(`[gate-trace] ordinal-probe ${targetName} ok=${witness.ok} reason=${witness.ok ? '' : witness.reason}`);
+                      console.error(`[gate-trace] ordinal-probe ${targetName} ok=${witness.ok} mode=${witness.ok ? (witness.mode ?? 'ordinal-sequence') : '-'} reason=${witness.ok ? '' : witness.reason}`);
                     }
                   } finally {
                     try { srcKernel.release(srcHandle); } catch { /* best-effort */ }

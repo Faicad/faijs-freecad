@@ -19,6 +19,8 @@ export type StaticSubelementVerdict =
         | 'direct-import-ordinal'
         | 'parametric-ordinal-witness'
         | 'geom-selector';
+      /** 候选 1-based 序号（集合式见证下可能与源 ordinal 不同）。 */
+      ordinal?: number;
     }
   | { kind: 'fallback-l3'; reason: string };
 
@@ -60,7 +62,8 @@ export function resolveStaticSubelement(req: StaticSubelementRequest): StaticSub
       };
     }
     const count = req.parametricOrdinalWitness.counts[req.elementType];
-    if (req.ordinal > count) {
+    const mapped = req.parametricOrdinalWitness.ordinalMap?.[req.elementType]?.[req.ordinal - 1] ?? req.ordinal;
+    if (req.ordinal > count || !Number.isInteger(mapped) || mapped < 1 || mapped > count) {
       return {
         kind: 'fallback-l3',
         reason: `parametric-ordinal-out-of-range:${req.targetName}:${req.elementType}${req.ordinal}>${count}`,
@@ -68,8 +71,9 @@ export function resolveStaticSubelement(req: StaticSubelementRequest): StaticSub
     }
     return {
       kind: 'shape-expression',
-      expr: `${ctor}(${req.targetVar}, ${req.ordinal})`,
+      expr: `${ctor}(${req.targetVar}, ${mapped})`,
       evidence: 'parametric-ordinal-witness',
+      ordinal: mapped,
     };
   }
   return { kind: 'fallback-l3', reason: `target-ordinal-unproven:${req.targetName}` };

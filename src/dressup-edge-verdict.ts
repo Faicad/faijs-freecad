@@ -130,8 +130,16 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
   // C2: PartDesign checks the requested ordinals; Part-workbench's legacy path
   // checks the remapped ordinals (then emits the original EdgeN on success).
   const c2CheckOrdinals = isPd ? ordinals : mappedPre;
-  const witnessProven = !directLike && proofs('parametric-ordinal-witness', c2CheckOrdinals) !== undefined;
+  const c2Proofs = !directLike ? proofs('parametric-ordinal-witness', c2CheckOrdinals) : undefined;
+  const witnessProven = c2Proofs !== undefined;
   const paramProven = witnessProven;
+  // W5：集合式见证下 C2 证明携带「源序号 → 候选序号」映射，发射必须取候选序号；
+  // 全序列见证（或 mock resolver 未给 ordinal）退化为原 ordinals。
+  const c2Ordinals = (fallback: readonly number[]): number[] =>
+    c2Proofs
+      ? c2Proofs.map((p, i) =>
+        (p.kind === 'shape-expression' && typeof p.ordinal === 'number' ? p.ordinal : fallback[i]!))
+      : [...fallback];
   const release = input.releasePolicyGatesWithC2 === true && paramProven;
   const releasedPolicies: string[] = [];
 
@@ -214,13 +222,13 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
   }
   if (isPd && paramProven) {
     return {
-      kind: 'shape-expression', argStyle: 'retargetable', ordinals,
+      kind: 'shape-expression', argStyle: 'retargetable', ordinals: c2Ordinals(ordinals ?? []),
       evidence: 'parametric-ordinal-witness', releasedPolicies,
     };
   }
   if (!isPd && paramProven) {
     return {
-      kind: 'shape-expression', argStyle: 'anchored', ordinals,
+      kind: 'shape-expression', argStyle: 'anchored', ordinals: c2Ordinals(ordinals ?? []),
       evidence: 'parametric-ordinal-witness', releasedPolicies,
     };
   }

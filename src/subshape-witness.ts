@@ -46,6 +46,10 @@ export interface SubshapeSignature {
 
 export interface OrdinalSequenceWitness {
   ok: true;
+  /** W5：'ordinal-sequence' = 全序列逐位相等；'set-identity' = 几何签名双射。 */
+  mode?: 'ordinal-sequence' | 'set-identity';
+  /** W5：源 1-based 序号 → 候选 1-based 序号（仅 set-identity 给出；缺省视为恒等）。 */
+  ordinalMap?: Partial<Record<SubshapeType, number[]>>;
   counts: Record<SubshapeType, number>;
   /** Ordinal (1-based) → signature token, kept for audit/debug. */
   tokens: Record<SubshapeType, string[]>;
@@ -375,18 +379,88 @@ function compareWithSeamInfo(
   return { ok: true };
 }
 
+function canonicalPoints(points: readonly (readonly number[])[]): [number, number, number][] {
+  return points
+    .map((p) => [p[0]!, p[1]!, p[2]!] as [number, number, number])
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+}
+
+/**
+ * W5：与参数起点 / 采样方向无关的子形状几何签名相等判据。
+ * 圆用圆心/轴/半径不变量（等价于 compareWithSeamInfo），其余用排序后的
+ * 采样点集合（允许边方向反转）；绝不跳过 seam 边的几何核对。
+ */
+function signatureEqual(
+  se: SubshapeSignature,
+  sa: SubshapeSignature,
+  tolerance: number,
+): boolean {
+  if (se.geometry !== sa.geometry) return false;
+  if (Math.abs(se.measure - sa.measure) > tolerance * Math.max(1, Math.abs(se.measure))) return false;
+  if (se.geometry === 'circle' && se.points.length === 3 && sa.points.length === 3) {
+    const ce = circleInvariant(se.points);
+    const ca = circleInvariant(sa.points);
+    if (ce && ca) {
+      return Math.abs(ce.radius - ca.radius) <= tolerance
+        && vecDist(ce.center, ca.center) <= tolerance
+        && vecDist(ce.axis, ca.axis) <= tolerance;
+    }
+  }
+  if (se.points.length !== sa.points.length) return false;
+  const pe = canonicalPoints(se.points);
+  const pa = canonicalPoints(sa.points);
+  return pe.every((p, k) => vecDist(p, pa[k]!) <= tolerance);
+}
+
+/**
+ * W5：集合式子形状身份见证。证明源与候选在 edge/face/vertex 三类上各自
+ * 是同一几何签名多重集，并给出源 1-based 序号 → 候选 1-based 序号的双射。
+ * 任一源签名无匹配、双射冲突或计数不同即 fail-closed。
+ * 该证明与 C2 序号全等采用同一几何签名字典，只是不要求枚举序相同；
+ * 转换期据 ordinalMap 发射候选序号，不引入运行期试探。
+ */
+function buildSetIdentityWitness(
+  expected: Record<SubshapeType, SubshapeSignature[]>,
+  actual: Record<SubshapeType, SubshapeSignature[]>,
+  tolerance: number,
+): { ok: true; ordinalMap: Record<SubshapeType, number[]> } | { ok: false; reason: string } {
+  const ordinalMap = {} as Record<SubshapeType, number[]>;
+  for (const type of ['edge', 'face', 'vertex'] as const) {
+    const e = expected[type];
+    const a = actual[type];
+    if (e.length !== a.length) return { ok: false, reason: `${type} count ${e.length} != ${a.length}` };
+    const candidates = e.map((sig, idx) => ({
+      idx,
+      matches: a.flatMap((t, j) => (signatureEqual(sig, t, tolerance) ? [j] : [])),
+    }));
+    const unmatched = candidates.find((c) => c.matches.length === 0);
+    if (unmatched) return { ok: false, reason: `set-identity-unmatched:${type}${unmatched.idx + 1}` };
+    // 约束最紧的先分配，保证严格双射；完全同签名的子形状可互换。
+    candidates.sort((x, y) => x.matches.length - y.matches.length || x.idx - y.idx);
+    const used = new Array<boolean>(a.length).fill(false);
+    const map = new Array<number>(e.length).fill(0);
+    for (const c of candidates) {
+      const j = c.matches.find((m) => !used[m]);
+      if (j === undefined) return { ok: false, reason: `set-identity-ambiguous:${type}${c.idx + 1}` };
+      used[j] = true;
+      map[c.idx] = j + 1;
+    }
+    ordinalMap[type] = map;
+  }
+  return { ok: true, ordinalMap };
+}
+
 /** Fail-closed cap: too many subshapes means the witness would be unbounded work. */
 export const MAX_ORDINAL_WITNESS_SUBSHAPES = 4000;
 
 /**
- * S1b: compare the full subshape signature sequence of a parametric target's
+ * S1b / W5: compare the full subshape signature of a parametric target's
  * emitted candidate shape against the source object's saved `.brp` handle.
  *
- * Only a complete ordinal-by-ordinal equality (same counts, same geometry /
- * measure / sample points at every index) proves that the candidate's
- * TopExp subshape enumeration is identical to FreeCAD's saved enumeration, so
- * `cad.edgeN/faceN/vertexN(targetVar, N)` may reuse the source ordinal N.
- * Any mismatch / kernel error / over-cap fails closed (`ok: false`).
+ * 首选全序列逐位相等（'ordinal-sequence'）；若仅枚举序不同，则要求 edge /
+ * face / vertex 三类签名各自构成完全相同的多重集并给出一一双射
+ * （'set-identity'，附 `ordinalMap`）。两者都凭转换期静态证明确定候选序号，
+ * 任何计数 / 签名 / 双射 / 内核错误与超预算均 fail-closed（`ok: false`）。
  */
 export function buildOrdinalSequenceWitnessFromHandles(
   kernel: SubshapeWitnessKernel,
@@ -410,17 +484,20 @@ export function buildOrdinalSequenceWitnessFromHandles(
     const cmp = srcSeam && candSeam
       ? compareWithSeamInfo(source, candidate, tolerance, srcSeam, candSeam)
       : compareSubshapeSignatures(source, candidate, tolerance);
-    if (!cmp.ok) return { ok: false, reason: cmp.reason };
     const toTokens = (sigs: SubshapeSignature[]) => sigs.map(tokenizeSignature);
-    return {
-      ok: true,
-      counts: { edge: candidate.edge.length, face: candidate.face.length, vertex: candidate.vertex.length },
-      tokens: {
-        edge: toTokens(candidate.edge),
-        face: toTokens(candidate.face),
-        vertex: toTokens(candidate.vertex),
-      },
+    const counts = { edge: candidate.edge.length, face: candidate.face.length, vertex: candidate.vertex.length };
+    const tokens = {
+      edge: toTokens(candidate.edge),
+      face: toTokens(candidate.face),
+      vertex: toTokens(candidate.vertex),
     };
+    if (!cmp.ok) {
+      // W5：集合式边身份见证——只有完整双射成立才提供 ordinalMap。
+      const setCmp = buildSetIdentityWitness(source, candidate, tolerance);
+      if (!setCmp.ok) return { ok: false, reason: cmp.reason };
+      return { ok: true, mode: 'set-identity', ordinalMap: setCmp.ordinalMap, counts, tokens };
+    }
+    return { ok: true, mode: 'ordinal-sequence', counts, tokens };
   } catch (e) {
     return { ok: false, reason: e instanceof Error ? e.message : String(e) };
   }

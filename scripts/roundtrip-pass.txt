@@ -135,3 +135,5 @@
 ../qq/三星g9.FCStd
 ../qq/录音笔.FCStd
 ../qq/香氛喷雾.FCStd
+../qq/三星galxy t9.FCStd
+../qq/播放器.FCStd

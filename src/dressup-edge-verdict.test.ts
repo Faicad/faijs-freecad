@@ -52,6 +52,22 @@ describe('S3 unified dressup edge verdict', () => {
     if (open.kind === 'shape-expression') expect(open.releasedPolicies).toContain('chained-dressup')
   })
 
+  it('emits mapped candidate ordinals for a set-identity C2 witness', () => {
+    const mappedResolver: NonNullable<DressupEdgeAdjudicationInput['resolve']> = (req) => ({
+      kind: 'shape-expression',
+      expr: `occt.edgeN(${req.targetVar}, 5)`,
+      evidence: 'parametric-ordinal-witness',
+      ordinal: 5,
+    })
+    const v = adjudicateDressupEdges(baseInput({
+      baseType: 'PartDesign::Fillet', edgeOrdinals: [2], resolve: mappedResolver,
+    }))
+    expect(v).toMatchObject({
+      kind: 'shape-expression', argStyle: 'retargetable', evidence: 'parametric-ordinal-witness', ordinals: [5],
+    })
+    if (v.kind === 'shape-expression') expect(v.releasedPolicies).toContain('chained-dressup')
+  })
+
   it('fails closed without a C2 ordinal witness (faijs 0.57 removed topo-lineage)', () => {
     const v = adjudicateDressupEdges(baseInput({
       baseType: 'PartDesign::Fillet', edgeOrdinals: [2, 3], resolve: noProofResolver,

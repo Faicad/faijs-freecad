@@ -103,14 +103,28 @@ describe('S1b: buildOrdinalSequenceWitnessFromHandles', () => {
     if (res.ok) expect(res.counts).toEqual({ edge: 2, face: 1, vertex: 2 });
   });
 
-  it('fails closed when the candidate ordinal order drifts', () => {
+  it('certifies a pure subshape permutation via set-identity witness with an ordinal map', () => {
     const { kernel, live } = makeKernel();
     const src = kernel.fromBREP('src');
     const cand = kernel.fromBREP('cand');
     (live.get(cand) as FakeShape).edges.reverse();
     const res = buildOrdinalSequenceWitnessFromHandles(kernel, src, cand, 1e-8);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.mode).toBe('set-identity');
+      expect(res.ordinalMap?.edge).toEqual([2, 1]);
+    }
+  });
+
+  it('fails closed when candidate geometry drifts (no set-identity bijection)', () => {
+    const { kernel, live } = makeKernel();
+    const src = kernel.fromBREP('src');
+    const cand = kernel.fromBREP('cand');
+    (live.get(cand) as FakeShape).edges.reverse();
+    (live.get(cand) as FakeShape).edges[1]!.len = 9.5;
+    const res = buildOrdinalSequenceWitnessFromHandles(kernel, src, cand, 1e-8);
     expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.reason).toMatch(/edge1/);
+    if (!res.ok) expect(res.reason).toMatch(/edge/);
   });
 
   it('fails closed when the kernel throws on subshape extraction', () => {
@@ -140,6 +154,23 @@ describe('S1b: static-subelement-resolver parametric ordinal witness', () => {
       kind: 'shape-expression',
       expr: 'occt.edgeN(Pad, 2)',
       evidence: 'parametric-ordinal-witness',
+      ordinal: 2,
+    });
+  });
+
+  it('emits the mapped candidate ordinal for a set-identity witness', () => {
+    expect(resolveStaticSubelement({
+      ...base,
+      parametricOrdinalWitness: {
+        ...witness,
+        mode: 'set-identity',
+        ordinalMap: { edge: [2, 1] },
+      },
+    })).toEqual({
+      kind: 'shape-expression',
+      expr: 'occt.edgeN(Pad, 1)',
+      evidence: 'parametric-ordinal-witness',
+      ordinal: 1,
     });
   });
 
