@@ -1551,6 +1551,88 @@ function validateFaijsLanguage(code: string, opts: FrontendOptions): void {
 }
 
 /**
+ * W6 阶段 2（2027-01-01）：`cad.childShapes(base)[idx]` 取子件的回放线补全。
+ *
+ * faijs metadata 提取器只把「RHS 是直接 cad 调用」的赋值当语句；`let c0 =
+ * cad.childShapes(base)[0]` 会被 hoistNestedCadChains 拆成
+ *   const __inline_chain_1 = cad.childShapes(base)
+ *   let c0 = __inline_chain_1[0]
+ * 其中索引赋值不是 metadata 语句，计划器看不到 c0。这里把 hoist 出来的
+ * childShapes 临时量 + 对它的整数字面量下标取项识别出来，替换为一条合成的
+ * `childShapes` 行（positional = [base var-ref, index 字面量]），让 to-fcstd
+ * 能按 faijs 内核 rehearsal 的 BREP 事实为 c0 生成 computed Part::Feature 快照。
+ * 仅当临时量除声明与取项外无其它引用时才改写；其它形态保持原样（照旧显式 gap）。
+ */
+function rewriteChildShapesPickLines(code: string, lines: FrontendLine[]): FrontendLine[] {
+  const ast = parseScriptAstFull(code);
+  if (!ast || !Array.isArray(ast.body)) return lines;
+  const temps = new Map<string, { base: string; start: number }>();
+  const picks = new Map<string, { varName: string; index: number; start: number }[]>();
+  for (const stmt of ast.body as AstNode[]) {
+    if (stmt.type !== 'VariableDeclaration') continue;
+    const decls = (stmt.declarations ?? []) as AstNode[];
+    if (decls.length !== 1) continue;
+    const d = decls[0]!;
+    if (d.id?.type !== 'Identifier' || !d.init) continue;
+    const varName = String(d.id.name);
+    const init = d.init;
+    if (init.type === 'CallExpression') {
+      const callee = init.callee;
+      const isCadChildShapes = callee?.type === 'MemberExpression'
+        && callee.computed !== true
+        && callee.object?.type === 'Identifier' && String(callee.object.name) === 'cad'
+        && callee.property?.type === 'Identifier' && String(callee.property.name) === 'childShapes';
+      const args = (init.arguments ?? []) as AstNode[];
+      if (isCadChildShapes && args.length === 1 && args[0]?.type === 'Identifier') {
+        temps.set(varName, { base: String(args[0].name), start: Number(stmt.start ?? 0) });
+        continue;
+      }
+    }
+    if (init.type === 'MemberExpression' && init.computed === true && init.object?.type === 'Identifier') {
+      const tname = String(init.object.name);
+      const prop = init.property;
+      if (prop && prop.type === 'Literal' && typeof prop.value === 'number'
+        && Number.isInteger(prop.value) && prop.value >= 0 && temps.has(tname)) {
+        const list = picks.get(tname) ?? [];
+        list.push({ varName, index: prop.value, start: Number(stmt.start ?? 0) });
+        picks.set(tname, list);
+      }
+    }
+  }
+  if (picks.size === 0) return lines;
+  const out: FrontendLine[] = [];
+  const rewrittenTemps = new Set<string>();
+  for (const line of lines) {
+    if (line.callee !== 'childShapes' || line.outputs.length !== 1) { out.push(line); continue; }
+    const tname = line.outputs[0]!;
+    const temp = temps.get(tname);
+    const itsPicks = picks.get(tname);
+    if (!temp || !itsPicks || itsPicks.length === 0) { out.push(line); continue; }
+    // 其它引用（如显式 keep(__inline_chain_1) 或传参）出现时不改写，保持显式 gap。
+    const refCount = (code.match(new RegExp(`\\b${tname}\\b`, 'g')) ?? []).length;
+    if (refCount !== 1 + itsPicks.length) { out.push(line); continue; }
+    rewrittenTemps.add(tname);
+    const sorted = [...itsPicks].sort((a, b) => a.start - b.start);
+    for (let k = 0; k < sorted.length; k++) {
+      const pick = sorted[k]!;
+      out.push({
+        id: `${line.id}p${k}`,
+        callee: 'childShapes',
+        namespace: line.namespace ?? 'cad',
+        positional: [{ kind: 'var-ref', name: temp.base }, pick.index],
+        args: {},
+        outputs: [pick.varName],
+        refs: [temp.base],
+        hasComputedArgs: false,
+      });
+    }
+  }
+  // 存在 picks 但对应 childShapes 行未被改写的临时量：保守退回原行（前面已 out.push）。
+  void rewrittenTemps;
+  return out;
+}
+
+/**
  * 解析 faijs 源码为转换前端结果。
  */
 export function analyzeFaijs(code: string, opts: FrontendOptions = {}): FrontendResult {
@@ -1596,7 +1678,7 @@ export function analyzeFaijs(code: string, opts: FrontendOptions = {}): Frontend
   }
   const specializedCode = specializeParamLines(expandedCode, md.params.map((p) => p.name), opts.params);
 
-  const lines: FrontendLine[] = md.lines.map((l) => {
+  const rawLines: FrontendLine[] = md.lines.map((l) => {
     const anyLine = l as unknown as { receiver?: string; namespace?: string };
     return {
       id: l.id,
@@ -1610,6 +1692,8 @@ export function analyzeFaijs(code: string, opts: FrontendOptions = {}): Frontend
       hasComputedArgs: !!l.hasComputedArgs,
     };
   });
+  // W6：`cad.childShapes(base)[idx]` 取子件的合成行（见 rewriteChildShapesPickLines）。
+  const lines: FrontendLine[] = rewriteChildShapesPickLines(expandedCode, rawLines);
 
   const keep: string[] = [];
   for (const k of (md.keep ?? []) as unknown[]) {

@@ -654,7 +654,9 @@
 3. 每个产品输出拆解条目（汇总成 `docs/analysis/...` 表格）：`prevImport → imports`、剩余 L3′ 列表、根 gate 原因、下一步所属阶段。
    **W4 完成标准**：上述每个产品都有“剩余冻结清单 + 归属阶段”，不以“选边已改选择链”视为完成。
 
-**W6 — 后续阶段开工门槛（不在本批立即做）**
+**W6 — Python 代理 CompoundFilter 静态翻译（2027-01-01 已执行，详见 `docs/analysis/2027-01-01-w6-compound-filter-static.md`）**
+
+- 阶段 2 首批 `CompoundTools.CompoundFilter._CompoundFilter`（498 对象/25 产品，全部 `specific items`）：`src/compound-filter.ts` 严格代理识别 + FreeCAD flags 语义 + 转换期静态子件计划（`selectBaseSelf`/`preNormalizeSolid` 兼容 faijs `import_brep` 单 solid 解包与原生布尔保留 compound 差异）；`feature-translate`/`codegen` 发射 `cad.childShapes(Base)[idx]` 或 `cad.compound`，计划不成立 fail-closed 走自身 L3′/baked；`to-fcstd` 合成 childShapes computed 快照节点；等价门仅对 `compound-filter-*` 归 `structural-witness`。无运行期试探，容差不变。实测 25 个 CF 产品 imports **1092→812**（19 降 6 平 0 升，失败 0，brp 资产 1263→929）；定向 roundtrip 4/4 PASS，FreeCAD v2 parity 4/4 + CI 9 件 9/9 MATCH；`scripts/roundtrip-pass.txt` 128→130（新增 `../qq/01.FCStd`、`../qq/拆分目标实例.FCStd`）；单测 78 文件 970 全绿。其余 FilterType 分支与后续 A/B 类仍按下列门槛推进：
 
 - 阶段 2（Python 代理）：按 `docs/analysis/2026-12-30-python-proxy-usage-analysis.md` 的 A 类静态可展开序开工；CompoundFilter 仅对 Base 可转换期静态展开子列表的分支先行，Base 为 L3′ 的分支先核对 0.57.1 脚本面几何子形状提取能力，缺能力则登记 `op-gap`（非 block 终态）；B 类先向上游提 op 需求，不造硬编码特判。
 - 阶段 3（raw BREP）：按 P3 spike tier 顺序推进；每个 tier 过 `certifyEmission` 同核证书 + 真实样本 parity，不放宽容差。

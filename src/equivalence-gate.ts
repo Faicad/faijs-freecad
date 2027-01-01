@@ -70,7 +70,9 @@ export type CrossKernelPolicy = 'reject' | 'structural-witness';
  * - `shapebinder-*` / `subshapebinder-*`（P1-6 Binder 子形状/多成员/整对象 clone）；
  * - `structural`（W4：`PartDesign::Body` 等结构对象的根终端——其发射体是成员
  *   特征链的聚合，跨内核敏感曲面（B-spline 等）使 Solid 聚合标量门在测量前
- *   直接拒；改为由结构化几何恒等见证裁决，见 `evaluateStructuralWitnessOf`）。
+ *   直接拒；改为由结构化几何恒等见证裁决，见 `evaluateStructuralWitnessOf`）；
+ * - `compound-filter-*`（W6：CompoundFilter 只做 Base 子件选择，不造新几何；
+ *   子件自身可能含 B-spline 面，标量门无法证其恒等，改由结构化几何恒等见证裁决）。
  * 归因成立前默认 `'reject'` 不变。
  */
 export function crossKernelPolicyForReason(reason: string | undefined): CrossKernelPolicy {
@@ -81,6 +83,7 @@ export function crossKernelPolicyForReason(reason: string | undefined): CrossKer
       || reason.startsWith('filling-fillSurface')
       || reason.startsWith('shapebinder-')
       || reason.startsWith('subshapebinder-')
+      || reason.startsWith('compound-filter-')
     )
   ) return 'structural-witness';
   return 'reject';

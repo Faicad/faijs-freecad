@@ -38,6 +38,7 @@ import { resolveDocumentRoots } from './doc-roots.js';
 import type { OrdinalSequenceWitnessResult } from './subshape-witness.js';
 import { resolveStaticSubelement, type StaticSubelementRequest, type StaticSubelementVerdict } from './static-subelement-resolver.js';
 import type { DressupFaceExpansion } from './dressup-face-expand.js';
+import type { CompoundFilterPlan } from './compound-filter.js';
 import {
   renderTopoRef, isTopoRefExpr, collectTopoRefs, rewriteTopoRefBases, mapTopoRefBases,
 } from './topology-ref.js';
@@ -538,6 +539,9 @@ export function generateModel(
   binderWholeCloneProofNames?: ReadonlySet<string>,
   /** P1-6：true 时关闭参考 Binder 多支持/纯边证明展开（仅供 convert.ts 算基线 import 数）。 */
   binderStaticDisabled?: boolean,
+  /** W6 阶段 2（2027-01-01）：CompoundFilter 转换期静态计划（convert.ts 读取 Base
+   *  保存态 .brp 的同质子件表并解析 items 后产出）。ok 才翻译为 cad.childShapes 取子件。 */
+  compoundFilterPlans?: ReadonlyMap<string, CompoundFilterPlan>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1267,7 +1271,7 @@ export function generateModel(
       frozenSketchNames,
       multiSolidShapeAssets,
       wireProfileObjects,
-      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled, profileFaceSketchNames);
+      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled, profileFaceSketchNames, compoundFilterPlans);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`
     // 在运行期必然抛 `hasAnyTopology` false（loadBrep 拒绝空资产）。转换期静态
@@ -4337,6 +4341,16 @@ function renderCadCall(c: CadCall): string {
     const args: string[] = [renderValue(boundary)];
     if (options !== undefined) args.push(renderValue(options));
     return `cad.fillSurface(${args.join(', ')})`;
+  }
+  if (c.op === 'cad.childShapes') {
+    // W6 阶段 2：CompoundFilter 取 Base 的第 index 个直接子件。faijs 0.58.0 脚本面
+    // 的 cad.childShapes(shape) 返回 Shape[]，按下标取项即 `cad.childShapes(base)[idx]`。
+    // `inputs` 只承载消费关系（base 变量），这里渲染带下标的取子件表达式。
+    const base = c.inputs?.[0];
+    const idx = params.index;
+    if (typeof base === 'string' && typeof idx === 'number' && Number.isInteger(idx) && idx >= 0) {
+      return `cad.childShapes(${base})[${idx}]`;
+    }
   }
   if (c.op === 'cad.subtract' && params.clearance !== undefined) {
     const [base, tool] = c.inputs;

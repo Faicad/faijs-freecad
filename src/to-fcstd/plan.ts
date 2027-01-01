@@ -3874,6 +3874,36 @@ export function planFcstd(ctx: PlanContext): FcModel {
           shapeAliasByExpr.set(`${v}.shape`, { $shape: name, $var: v });
           break;
         }
+        case 'childShapes': {
+          // W6 阶段 2（2027-01-01）：`cad.childShapes(base)[idx]` 取直接子件。
+          // 只接受 frontend.rewriteChildShapesPickLines 合成的行形态：
+          // positional = [base var-ref, 整数字面量 index]。结果几何由 faijs 内核
+          // rehearsal 以真实运行算出（facts.shapes[out].brep），这里登记为已登记的
+          // op 级 computed Part::Feature 快照（FreeCAD 无原生的任意层级 childShapes
+          // 对象类型；语义 notes 记录 op-algorithm:faijs-kernel）。
+          if (positional.length !== 2 || typeof positional[1] !== 'number'
+            || !Number.isInteger(positional[1]) || positional[1] < 0) {
+            fail('childShapes-index-unsupported');
+          }
+          shapeVar(positional[0], 'childShapes-base');
+          shapeRef(positional[0], 'childShapes-base');
+          const v = singleOut(line);
+          const fact = facts.statementShapes?.get(line.id)?.get(v) ?? facts.shapes.get(v);
+          const brep = fact?.brep;
+          if (!brep) fail(`childShapes-brep-missing:${v}`);
+          const name = allocName(v);
+          const props = baseProps(name);
+          props.set('Shape', fprops.partShape(`${name}.Shape.brp`));
+          pushNode({
+            name, type: 'Part::Feature', statementId: line.id, fidelity: 'computed', props, outputVar: v, brep,
+            notes: [
+              'op-level-computed:childShapes', 'op-algorithm:faijs-kernel', 'snapshot-no-link',
+              `source-statement:${line.id}`,
+            ],
+          });
+          if (fact) liveFacts.set(v, fact);
+          break;
+        }
         case 'edges':
         case 'faces':
         case 'vertices': {

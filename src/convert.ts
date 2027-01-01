@@ -35,6 +35,7 @@ import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node';
 import { installPlanegcsDistanceRefCompat } from './planegcs-distance-ref-compat.js';
 import { classifySketch } from '@faicad/faijs/sketch';
 import { resolveExternalGeometry, resolveExternalAlternatives, resolveMirrorPlaneFace, shapeBrpFile } from './external-geo.js';
+import { computeCompoundFilterPlans, isCompoundFilterProxy, type CompoundFilterPlan, type CompoundFilterPlanKernel } from './compound-filter.js';
 import type { ExternalLink } from './external-geo.js';
 import { computeEdgeOrdinalRemap, unstableReplayChainReason, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
 import { collectVariableDeps, partitionGateFailures } from './gate-failure-order.js';
@@ -722,6 +723,24 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     }
   }
 
+  // W6 阶段 2（2027-01-01）：CompoundFilter 静态计划。Base 的保存态 Shape `.brp`
+  // 就是 FreeCAD 当时 childShapes() 的输入；同一 occt 内核读它判定顶层类型/同质
+  // 子件档与数量，再按 FreeCAD 同款 flags 规则解析 items（int / slice / Invert），
+  // 越界、混合 compound、非 specific-items 一律静态拒绝（对象保持自身 L3′）。
+  const compoundFilterPlans = new Map<string, CompoundFilterPlan>();
+  const compoundFilterObjects = doc.value.objects.filter((o) => isCompoundFilterProxy(o));
+  if (compoundFilterObjects.length > 0) {
+    try {
+      const kernel = (await initOcctWasm()) as unknown as CompoundFilterPlanKernel;
+      for (const [name, plan] of computeCompoundFilterPlans(doc.value, unpacked.value.members, kernel)) {
+        compoundFilterPlans.set(name, plan);
+      }
+    } catch (e) {
+      const why = `compound-filter-plan-kernel-unavailable:${e instanceof Error ? e.message : String(e)}`;
+      for (const o of compoundFilterObjects) compoundFilterPlans.set(o.name, { ok: false, reason: why });
+    }
+  }
+
   // P8: parse the binary PropertyFilletEdges members for Part::Chamfer /
   // Part::Fillet objects (edge selection + sizes do NOT live in Document.xml).
   const filletEdgesData = new Map<string, FilletEdgeEntry[]>();
@@ -1320,6 +1339,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       binderEdgeOnlyNames,
       binderWholeCloneProofNames,
       binderStaticDisabled,
+      compoundFilterPlans,
     );
     const hasBinderObjects = doc.value.objects.some((o) =>
       o.type === 'PartDesign::ShapeBinder' || o.type === 'PartDesign::SubShapeBinder');
@@ -1347,6 +1367,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         binderEdgeOnlyNames,
         binderWholeCloneProofNames,
         true,
+        compoundFilterPlans,
       );
       const candImports = countImportBrep(gen);
       const legacyImports = countImportBrep(legacyGen);

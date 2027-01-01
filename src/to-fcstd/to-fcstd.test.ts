@@ -2451,3 +2451,36 @@ const p = cad.place(m, { rotation: [0, 0, 0, 1], position: [0, 10, 0] })
     expect(p.props.get('Shape')).toBeTruthy();
   }, 30000);
 });
+
+describe('childShapes 计算快照（CompoundFilter 静态翻译回放）', () => {
+  itf('cad.childShapes(comp)[idx] 逐子件取件 → computed 快照节点，不留 gap', async () => {
+    const code = `let a = cad.box(10, 10, 10)
+let b = cad.box(5, 5, 5, { pnt: [20, 0, 0] })
+let comp = cad.compound({ members: [a, b] })
+let c0 = cad.childShapes(comp)[0]
+let c1 = cad.childShapes(comp)[1]
+c0.keep()
+c1.keep()
+`;
+    const res = await convertFaijsToFcstd(code, { label: 'childShapesPick' });
+    expect(res.ledger.gaps).toEqual([]);
+    const entries = res.ledger.entries.filter((e) => e.callee === 'childShapes');
+    expect(entries.map((e) => [e.statementId, e.disposition, e.outputs])).toEqual([
+      ['s4p0', 'computed', ['c0']],
+      ['s6p0', 'computed', ['c1']],
+    ]);
+    for (const [varName, vol] of [['c0', 1000], ['c1', 125]] as [string, number][]) {
+      const node = res.model.nodes.find((n) => n.outputVar === varName)!;
+      expect(node.type).toBe('Part::Feature');
+      expect(node.fidelity).toBe('computed');
+      expect(node.brep).toBeTruthy();
+      expect(node.props.get('Shape')).toBeTruthy();
+      expect(res.expected[varName]?.volume).toBeCloseTo(vol, 1);
+    }
+    const parsed = await parseDocumentXml(res.documentXml);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.objects.filter((o) => o.name === 'c0' || o.name === 'c1').map((o) => o.type))
+      .toEqual(['Part::Feature', 'Part::Feature']);
+  }, 30000);
+});

@@ -24,6 +24,7 @@ import type { SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
 import type { StaticSubelementRequest, StaticSubelementVerdict } from './static-subelement-resolver.js';
 import { adjudicateDressupEdges, adjudicateSubelementReference, type DressupEdgeVerdict } from './dressup-edge-verdict.js';
 import type { DressupFaceExpansion } from './dressup-face-expand.js';
+import { isCompoundFilterProxy, type CompoundFilterPlan } from './compound-filter.js';
 import {
   selectorNeedsOcctKernel,
   topoRef,
@@ -2909,6 +2910,10 @@ export function translateObject(
    *  Pipe 的 Spine 需要真实路径 wire；闭环面轮廓不能静态证明可作为 sweep 路径，
    *  必须保持 L3′（如 曲面异形吊坠 Sketch003 → sweepRaw 运行期体积不匹配）。 */
   profileFaceSketchNames?: ReadonlySet<string>,
+  /** W6 阶段 2（2027-01-01）：CompoundFilter._CompoundFilter 静态计划（convert.ts
+   *  用 occt 内核读 Base 保存态 .brp 的同质子件表 + items 解析验证后预计算）。
+   *  ok 才发射 `cad.childShapes(Base)[idx]`；缺省/失败保持对象自身 L3′ shape-asset。 */
+  compoundFilterPlans?: ReadonlyMap<string, CompoundFilterPlan>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -3765,6 +3770,125 @@ export function translateObject(
         }
       }
     }
+  }
+  // W6 阶段 2（docs/analysis/2026-12-30-python-proxy-usage-analysis.md A 类条件项）：
+  // CompoundFilter (Part::FeaturePython, Proxy=CompoundTools.CompoundFilter._CompoundFilter)
+  // specific items 模式。转换期预计算计划（compound-filter.ts）已用 occt 内核核过
+  // Base 保存态是同质子件复合体且 items 全部落在子件数内；这里只做确定性发射：
+  //   单选中项 → cad.childShapes(Base)[idx]（FreeCAD 单子项直接取该子形状）
+  //   多选中项 → 逐项取子件再 cad.compound({ members })（FreeCAD makeCompound(rst)）
+  // 缺计划/计划失败：保持对象自身保存态 Shape 的 L3′ shape-asset（不静默丢弃）。
+  if (obj.type === 'Part::FeaturePython' && isCompoundFilterProxy(obj)) {
+    const plan = compoundFilterPlans?.get(obj.name);
+    if (!plan || !plan.ok) {
+      const why = plan ? plan.reason : 'compound-filter-plan-missing';
+      if (shapeCarriers?.has(obj.name)) {
+        return {
+          kind: 'translated',
+          calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+          reason: `shape-asset: ${why}`,
+        };
+      }
+      return { kind: 'baked', reason: why };
+    }
+    const baseName = propLink(obj, 'Base');
+    const baseVar = baseName ? inputVar(baseName) : undefined;
+    if (!baseName || !baseVar) {
+      const why = `compound-filter-base-var-unresolved:${baseName ?? 'none'}`;
+      if (shapeCarriers?.has(obj.name)) {
+        return {
+          kind: 'translated',
+          calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+          reason: `shape-asset: ${why}`,
+        };
+      }
+      return { kind: 'baked', reason: why };
+    }
+    const selected = plan.selected;
+    if (plan.selectBaseSelf) {
+      // Base 保存态是「单 solid 的 compound」。faijs import_brep 会把它解包成
+      // solid，而原生建模 op 可能保留 compound；用单成员 compound 包一层再
+      // childShapes[0] 取回其唯一 solid，两种运行态都得到确定性的 solid 结果，
+      // 等同 FreeCAD 对单子件 solid 的选择。
+      const baseTmp = `${obj.name}__cfbase`;
+      return {
+        kind: 'translated',
+        calls: [
+          {
+            out: baseTmp, op: 'cad.compound', source: obj.name, inputs: [baseVar],
+            noPositionalArgs: true, params: { members: [baseVar] },
+          },
+          {
+            out: obj.name, op: 'cad.childShapes', source: obj.name, inputs: [baseTmp],
+            params: { index: 0 },
+          },
+        ],
+        reason: 'compound-filter-specific-item',
+      };
+    }
+    if (plan.preNormalizeSolid) {
+      // Base 保存态本身是 solid：先把 BaseVar（可能是 solid，也可能是被原生布尔
+      // 包成单 solid 的 compound）规范化为确定性的 solid，再取 FreeCAD 直接
+      // 子件（solid→shell）。
+      const baseTmp = `${obj.name}__cfbase`;
+      const solidTmp = `${obj.name}__cfsolid`;
+      const calls: CadCall[] = [
+        {
+          out: baseTmp, op: 'cad.compound', source: obj.name, inputs: [baseVar],
+          noPositionalArgs: true, params: { members: [baseVar] },
+        },
+        {
+          out: solidTmp, op: 'cad.childShapes', source: obj.name, inputs: [baseTmp],
+          params: { index: 0 },
+        },
+      ];
+      if (selected.length === 1) {
+        calls.push({
+          out: obj.name, op: 'cad.childShapes', source: obj.name, inputs: [solidTmp],
+          params: { index: selected[0]! },
+        });
+        return { kind: 'translated', calls, reason: 'compound-filter-specific-item' };
+      }
+      const memberVars: string[] = [];
+      for (let k = 0; k < selected.length; k++) {
+        const v = `${obj.name}__cf${k}`;
+        calls.push({
+          out: v, op: 'cad.childShapes', source: obj.name, inputs: [solidTmp],
+          params: { index: selected[k]! },
+        });
+        memberVars.push(v);
+      }
+      calls.push({
+        out: obj.name, op: 'cad.compound', source: obj.name, inputs: memberVars,
+        noPositionalArgs: true, params: { members: memberVars },
+      });
+      return { kind: 'translated', calls, reason: 'compound-filter-specific-items' };
+    }
+    if (selected.length === 1) {
+      return {
+        kind: 'translated',
+        calls: [{
+          out: obj.name, op: 'cad.childShapes', source: obj.name, inputs: [baseVar],
+          params: { index: selected[0]! },
+        }],
+        reason: 'compound-filter-specific-item',
+      };
+    }
+    const calls: CadCall[] = [];
+    const memberVars: string[] = [];
+    for (let k = 0; k < selected.length; k++) {
+      const v = `${obj.name}__cf${k}`;
+      calls.push({
+        out: v, op: 'cad.childShapes', source: obj.name, inputs: [baseVar],
+        params: { index: selected[k]! },
+      });
+      memberVars.push(v);
+    }
+    calls.push({
+      out: obj.name, op: 'cad.compound', source: obj.name, inputs: memberVars,
+      noPositionalArgs: true, params: { members: memberVars },
+    });
+    return { kind: 'translated', calls, reason: 'compound-filter-specific-items' };
   }
   if (!isWhitelisted(obj.type) && shapeCarriers?.has(obj.name) && obj.properties.has('SubShape')) {
     // The result cache is a real, addressable solid: downstream features
