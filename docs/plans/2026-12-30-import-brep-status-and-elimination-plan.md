@@ -469,7 +469,7 @@
 
 ### 7.6 实施交接卡（0.57.1 开工顺序、命令与完成定义）
 
-> 顺序 **W0 → W1 → W2 → W3 → W4**（W5 为后续阶段门槛）。路径默认相对 `C:\my\faijs-freecad`；上游相对 `C:\my\faijs`；FreeCAD 源码相对 `../FreeCAD`（本机 `C:\my\FreeCAD` 已确认存在）。所有转换结论必须在**转换期**静态判定；转换器内部调用内核建模、`cad.edges(shape, sel)`、`lineageOfShape`/`resolveEntity` 并用 try/catch 收集静态证据是**允许的转换期行为**，产物脚本内禁止任何运行期试探/换边/兜底或降容差。
+> 顺序 **W0 → W1 → W2 → W3 → W4 → W5**（集合式身份见证）；**W6** 为后续阶段开工门槛。路径默认相对 `C:\my\faijs-freecad`；上游相对 `C:\my\faijs`；FreeCAD 源码相对 `../FreeCAD`（本机 `C:\my\FreeCAD` 已确认存在）。所有转换结论必须在**转换期**静态判定；转换器内部调用内核建模、`cad.edges(shape, sel)`、`lineageOfShape`/`resolveEntity` 并用 try/catch 收集静态证据是**允许的转换期行为**，产物脚本内禁止任何运行期试探/换边/兜底或降容差。
 
 **W0 — 0.57.1 基线重测、迁移收尾与批处理工具改造（先做完再扩批）**
 
@@ -654,7 +654,7 @@
 3. 每个产品输出拆解条目（汇总成 `docs/analysis/...` 表格）：`prevImport → imports`、剩余 L3′ 列表、根 gate 原因、下一步所属阶段。
    **W4 完成标准**：上述每个产品都有“剩余冻结清单 + 归属阶段”，不以“选边已改选择链”视为完成。
 
-**W5 — 后续阶段开工门槛（不在本批立即做）**
+**W6 — 后续阶段开工门槛（不在本批立即做）**
 
 - 阶段 2（Python 代理）：按 `docs/analysis/2026-12-30-python-proxy-usage-analysis.md` 的 A 类静态可展开序开工；CompoundFilter 仅对 Base 可转换期静态展开子列表的分支先行，Base 为 L3′ 的分支先核对 0.57.1 脚本面几何子形状提取能力，缺能力则登记 `op-gap`（非 block 终态）；B 类先向上游提 op 需求，不造硬编码特判。
 - 阶段 3（raw BREP）：按 P3 spike tier 顺序推进；每个 tier 过 `certifyEmission` 同核证书 + 真实样本 parity，不放宽容差。
