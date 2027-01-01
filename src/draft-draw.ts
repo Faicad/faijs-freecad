@@ -646,6 +646,21 @@ export function isDraft2DObject(obj: FcstdObject): boolean {
 }
 
 /**
+ * W7（2027-01-02）：ArchSectionPlane._SectionPlane 的冻结 Shape 是一个平面矩形面
+ * （`Part.makePlane` + Placement），没有实体建模语义；复用 Draft 2D 的静态 L2
+ * 解析重建路径（从冻结 .brp 读取解析线框 → `cad.sketchOnPlane`），消除辅助平面
+ * 的 `import_brep`。仅识别 FreeCAD 内置 SectionPlane 代理，其他 App::FeaturePython
+ * 保持原处置。
+ */
+export function isArchSectionPlaneObject(obj: FcstdObject): boolean {
+  if (obj.type !== 'App::FeaturePython') return false;
+  const pa = obj.properties.get('Proxy')?.children[0]?.attributes;
+  if (pa?.['class'] !== '_SectionPlane') return false;
+  const mod = pa?.['module'];
+  return mod === 'ArchSectionPlane' || mod === 'BIM.ArchSectionPlane' || mod === 'BIM' || mod === 'Arch';
+}
+
+/**
  * Read one wireframe payload's edge polylines, dropping degenerate ones.
  *
  * `edgeGroups` is a flat `[pointStart, byteEnd, edgeHash]` triple per edge, in

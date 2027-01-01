@@ -49,7 +49,7 @@ import { extractContours, solveSketch, toFreeCadGeoms, maxPointDistance } from '
 import type { Contour } from '@faicad/faijs/sketch';
 import { fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs/sketch';
 import type { SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
-import { isDraft2DObject, extractDraftDrawing } from './draft-draw.js';
+import { isDraft2DObject, isArchSectionPlaneObject, extractDraftDrawing } from './draft-draw.js';
 import type { DraftDrawing } from './draft-draw.js';
 import { generateModel, groupMemberNames, isObjectVisible, type GenResult } from './codegen.js';
 import { resolveCandidateDocRoots } from './candidate-doc-roots.js';
@@ -657,7 +657,7 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // The superseded `cad.draw` pen-chain emission was removed.
   const draftDrawings = new Map<string, DraftDrawing>();
   for (const obj of doc.value.objects) {
-    if (!isDraft2DObject(obj)) continue;
+    if (!isDraft2DObject(obj) && !isArchSectionPlaneObject(obj)) continue;
     if (!obj.properties.get('Shape')?.children[0]?.attributes['file']) continue; // no frozen shape → not drawable
     try {
       const d = await extractDraftDrawing(obj, unpacked.value, placements.get(obj.name));

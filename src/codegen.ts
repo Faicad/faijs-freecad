@@ -1103,7 +1103,7 @@ export function generateModel(
     // name. No contour variable exists to leak into the root `cad.compound`
     // aggregate any more — the data lives inside the calls' `params`.
     const drawing = draftDrawings?.get(name);
-    if (drawing && obj.type === 'Part::Part2DObjectPython') {
+    if (drawing && (obj.type === 'Part::Part2DObjectPython' || obj.type === 'App::FeaturePython')) {
       const v = emitVar(name);
       variables.set(name, v);
       // A3 parity with the sketch path: the object's Placement becomes the lift

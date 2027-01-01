@@ -32,6 +32,7 @@ import {
   draftPointMapper,
   draftTolerance,
   isDraft2DObject,
+  isArchSectionPlaneObject,
   isLocalPlanarDraftShape,
   lineSegment,
   reverseSegment,
@@ -100,6 +101,22 @@ describe('isDraft2DObject', () => {
     expect(isDraft2DObject(draftObj('Part::Part2DObjectPython'))).toBe(true);
     expect(isDraft2DObject(draftObj('Part::Feature'))).toBe(false);
     expect(isDraft2DObject(draftObj('Sketcher::SketchObject'))).toBe(false);
+  });
+});
+
+describe('isArchSectionPlaneObject', () => {
+  function proxyObj(type: string, module: string, cls: string): FcstdObject {
+    return {
+      name: 'Section', type,
+      properties: new Map([['Proxy', { name: 'Proxy', children: [{ attributes: { module, class: cls }, children: [] }] }]]),
+    } as unknown as FcstdObject;
+  }
+  it('matches FreeCAD ArchSectionPlane._SectionPlane only', () => {
+    expect(isArchSectionPlaneObject(proxyObj('App::FeaturePython', 'ArchSectionPlane', '_SectionPlane'))).toBe(true);
+    expect(isArchSectionPlaneObject(proxyObj('App::FeaturePython', 'BIM.ArchSectionPlane', '_SectionPlane'))).toBe(true);
+    expect(isArchSectionPlaneObject(proxyObj('App::FeaturePython', 'ArchSectionPlane', '_ViewProvider'))).toBe(false);
+    expect(isArchSectionPlaneObject(proxyObj('App::FeaturePython', 'Other', '_SectionPlane'))).toBe(false);
+    expect(isArchSectionPlaneObject(proxyObj('Part::FeaturePython', 'ArchSectionPlane', '_SectionPlane'))).toBe(false);
   });
 });
 

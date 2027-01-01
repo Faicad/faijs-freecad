@@ -99,6 +99,10 @@
 099.FCStd
 100.FCStd
 101.FCStd
+../library2/003.FCStd
+../library2/005.FCStd
+../library2/008.FCStd
+../library2/009.FCStd
 ../library2/014.FCStd
 ../library2/015.FCStd
 ../library2/016.FCStd
