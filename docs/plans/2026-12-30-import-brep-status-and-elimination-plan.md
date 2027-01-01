@@ -602,6 +602,17 @@
 - **结果**：52 件复测全部 `ok:true`，**13 件 import 下降、0 件上升、0 件失败**，imports 合计 **340→319（−21）**（`library/031` 14→11、`library/038` 7→6、`library/078` 6→5、`library2/020` 6→5、`library2/021` 12→11、`library2/030` 31→28、`library2/085` 9→4、`library2/097` 4→3、`qq/65-34 (1)` 1→0、`qq/65-36 (1)` 2→1、`qq/65-36` 2→1、`qq/fiml lader` 3→2、`qq/瓶子概念` 5→4）；`unstable-chain` 原因对象 **140→77**。
 - **验收**：13 件变化样本 roundtrip **13/13 PASS**（fail=0/skip=0：`out/tmp-roundtrip-w3b.json` 11/11、`out/tmp-roundtrip-w3-added.json` 2/2）+ v2 parity **13/13 MATCH**（`out/tmp-parity-w3/` 11/11、`out/tmp-parity-w3-added/` 2/2，gateSummary/archive contract 全部通过）；`scripts/roundtrip-pass.txt` 按序新增 11 条（109→120）；`npm run test:unit` 77 文件 928 测试全绿，`typecheck`/`lint`/`build` 通过。
 
+**W3-2 执行记录（2027-01-01，本仓落地；详见 `docs/analysis/2027-01-01-w3-2-replay-domain-gbox-sync.md`）**
+
+- **前提**：HEAD `21ec9a43`（W3-1 已双远端推送）；`@faicad/faijs-all` 0.58.0。
+- **目标原因（W2 Top-2）**：`fillet/chamfer-edge-lineage-unresolvable: replay domain drift` **98 对象 / 43 产品**（fillet 88、chamfer 10）。43 件轨迹普查：B4 count-diff 85 行、B5 equal-count-geom-diff 15 行；引用边为闭合边（顶点数 1）的 59/98 对象仍受 F-2 守卫约束。
+- **代码**：
+  - `src/feature-translate.ts`：新增导出双向棱柱口径 `bidirectionalReach(pair)`（仅无 expr 数值且静态异号返回 `{forward,backward}`，哨兵钳 1e4；带表达式返回 undefined），`bidirectionalPairExtrude` 复用；新增导出 `pocketCutDirSignOf`（含 `Direction` 与 `Reversed`）替换 Pocket 内联 `cutDirSign`；导出 `propScalar` 供重放同口径判定。
+  - `src/edge-remap.ts`：新增 `replayBidirectionalExtrude`（镜像 `extrudeRangeKernel`：`translate(-n*backward)` + 单次 `extrude(n*(forward+backward))`），替换 `ThroughAll` 非单侧与通用 `SideType !== 'one'` 的旧双棱柱 fuse；路径选择改用 `sideReachPairSym(propScalar(...))` 符号对（表达式绑定长度在运行期走双棱柱，重放保持双棱柱，修复首轮 `library2/029` 1→5 回归与 `library/082` 假性 native）；Pocket `d` 改用 `pocketCutDirSignOf`。
+  - 单测：`src/edge-remap.test.ts`（Midplane 回放更新为 translate+单次 extrude；新增表达式绑定回落双棱柱用例）+ `src/feature-translate.test.ts`（`bidirectionalReach` 与 `pocketCutDirSignOf` 共 2 用例）；临时 trace 埋点已移除。
+- **结果**：drift 43 产品最终原因普查（`out/w3-2-reasons-final/`、`out/w3-2-reason-stats.json`）43/43 `ok:true`，**drift 对象 98→94、涉及产品 43→42**；释放 3 对象：`qq/山峰吊坠` Fillet（产品 imports **1→0**、fillet 1→2）+ `library2/063` Fillet001/Fillet002（imports 5→5、l3 9→7）；其余域对齐但未释放对象诚实保持 L3′（081/087/015/016/017/064/qiuwang 的 reason 重分类见分析文档）。指标池 `out/w3-2-pool-fixed/`（42 件）相对 W2 基线 imports 仅 `qq/山峰吊坠` 下降，0 上升；W3-1 52 件回归池 `out/w3-1-pool-check/` 52/52 `ok:true`、0 失败、imports 0 上升（仅 `library2/063` l3 9→7）。
+- **验收**：`082.FCStd`、`../qq/山峰吊坠.FCStd` roundtrip **2/2 PASS**（fail=0/skip=0，`out/tmp-roundtrip-w3-2.json`；两件原已在 `scripts/roundtrip-pass.txt`，清单维持 120 条）+ v2 parity **2/2 MATCH**（`out/tmp-parity-w3-2/`：gateSummaryChecked=2、archiveContractChecked=2）；`npm run test:unit` 77 文件 931 测试全绿；`typecheck`/`lint`/`build` 通过。
+
 **W4 — 已发选择链但产品 import 未降的拆解**
 
 1. 找出所有 **dressup 选边已参数化（发 `fillet`/`chamfer` 且 `edges` 为选择链或已证 selector）但产品 `imports === prevImport && prevImport > 0`** 的产品（0.55 典型如 `library2/056` 20 处选边、`library2/073` 8 处选边；0.57.1 名单以 W1/W0 数据为准），列出剩余 L3′ 对象类型、reason 与根终端 gate 结果（从 fresh census + 映射账本 + parity `rows.jsonl` 读取）。

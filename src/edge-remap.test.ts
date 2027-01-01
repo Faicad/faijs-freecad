@@ -167,7 +167,7 @@ describe('computeEdgeOrdinalRemap × G3-5 恒等回退证伪（R-1）', () => {
     zipComment: '',
   })
 
-  it('Midplane pad → 双臂棱柱 fuse 回放（N-4.3，镜像运行期发射）', async () => {
+  it('Midplane pad → 单条双向棱柱回放（W3-2 同步运行期 G-BOX，镜像 extrudeRangeKernel）', async () => {
     const doc = {
       objects: [
         simpleObj('Sketcher::SketchObject', 'Sketch001', { Shape: { file: 'Sketch001.Shape.brp' } }),
@@ -196,7 +196,7 @@ describe('computeEdgeOrdinalRemap × G3-5 恒等回退证伪（R-1）', () => {
     if (r.ok) expect(r.map.get(1)).toBe(1)
   })
 
-  it('Midplane 回放构造 = 两次半长 extrude + 一次 fuse（钉死运行期镜像）', async () => {
+  it('Midplane 回放构造 = translate + 单次 extrude（W3-2 G-BOX 同步，无草图面相触缝）', async () => {
     const calls: string[] = []
     const doc = {
       objects: [
@@ -210,6 +210,9 @@ describe('computeEdgeOrdinalRemap × G3-5 恒等回退证伪（R-1）', () => {
     } as never
     await computeEdgeOrdinalRemap({
       kernel: fakeKernel({
+        translate: (_s: unknown, dx: number, dy: number, dz: number) => {
+          calls.push(`translate:${dx},${dy},${dz}`); return { id: 'moved' }
+        },
         extrude: (_s: unknown, dx: number, dy: number, dz: number) => {
           calls.push(`extrude:${dx},${dy},${dz}`)
           return { id: 'prism' }
@@ -223,8 +226,47 @@ describe('computeEdgeOrdinalRemap × G3-5 恒等回退证伪（R-1）', () => {
       baseBrpFile: 'Pad001.Shape.brp',
       only: [1],
     })
-    // ±2.5 about the sketch plane (Length 5 → half 2.5), then one fuse
-    expect(calls).toEqual(['extrude:0,0,2.5', 'extrude:0,0,-2.5', 'fuse'])
+    // extrudeRangeKernel：先沿 -n*backward(=2.5) 平移，再沿 n 拉伸 backward+forward=5。
+    expect(calls).toEqual(['translate:0,0,-2.5', 'extrude:0,0,5'])
+  })
+
+  it('Symmetric Pad 的 Length 带表达式绑定 → 回放保持双棱柱 extrude+fuse（运行期未走单棱柱）', async () => {
+    const calls: string[] = []
+    const pad = simpleObj('PartDesign::Pad', 'Pad001', {
+      Profile: { value: 'Sketch001' }, SideType: { value: '2' }, Length: { value: '10' },
+      Shape: { file: 'Pad001.Shape.brp' },
+    })
+    pad.properties.set('ExpressionEngine', {
+      name: 'ExpressionEngine', type: 'App::PropertyExpressionEngine', tagName: 'Property',
+      children: [{
+        name: 'ExpressionEngine', type: '', tagName: 'ExpressionEngine',
+        children: [{
+          name: 'Expression', type: '', tagName: 'Expression', children: [],
+          valueXml: '', valueText: '', attributes: { path: 'Length', expression: '<<Spreadsheet>>.L_dim' },
+        }],
+        valueXml: '', valueText: '', attributes: { count: '1' },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    } as never)
+    const doc = {
+      objects: [simpleObj('Sketcher::SketchObject', 'Sketch001', { Shape: { file: 'Sketch001.Shape.brp' } }), pad],
+      typeIndex: new Map(), meta: new Map(),
+    } as never
+    await computeEdgeOrdinalRemap({
+      kernel: fakeKernel({
+        extrude: (_s: unknown, dx: number, dy: number, dz: number) => {
+          calls.push(`extrude:${dx},${dy},${dz}`); return { id: 'prism' }
+        },
+        fuse: () => { calls.push('fuse'); return { id: 'fused' } },
+      }),
+      doc: doc as never,
+      archive: archiveOf('Sketch001.Shape.brp', 'Pad001.Shape.brp') as never,
+      chainFeatureNames: ['Pad001'],
+      baseFeatureName: 'Pad001',
+      baseBrpFile: 'Pad001.Shape.brp',
+      only: [1],
+    })
+    expect(calls).toEqual(['extrude:0,0,5', 'extrude:0,0,-5', 'fuse'])
   })
 
   it('重放执行失败（fuse 抛错）→ ok:false 诚实 bake，Body 链也不再豁免', async () => {

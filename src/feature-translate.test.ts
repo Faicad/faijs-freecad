@@ -3,7 +3,7 @@
  * M4.3 booleans, M4.6 Pad/Pocket).
  */
 import { describe, it, expect } from 'vitest';
-import { translateObject, isWhitelisted, placementPos, isJsExpr, prepareContoursForEmission, type CadCall } from './feature-translate.js';
+import { translateObject, isWhitelisted, placementPos, isJsExpr, prepareContoursForEmission, pocketCutDirSignOf, bidirectionalReach, type CadCall } from './feature-translate.js';
 import type { FcstdObject, FcstdProperty } from './document.js';
 import { parseFilletEdges, type FilletEdgeEntry } from './fillet-edges.js';
 import { arcSegment, lineSegment, type DraftContour } from './draft-draw.js';
@@ -1337,6 +1337,29 @@ describe('M4.6 Pad/Pocket', () => {
       expect(v.calls[0]!.op).toBe('cad.extrude');
       expect(v.calls[0]!.params).toEqual({ length: 5, backwardLength: 5 });
     }
+  });
+
+  it('bidirectionalReach mirrors runtime single-prism only for numeric opposite pair; expr-bound pair stays two-prism', () => {
+    // W3-2：edge-remap 重放必须与运行期发射走同一条路径。运行期 pair 若带
+    // 参数表达式（082 Pad Length=<<Spreadsheet>>.L_dim），bidirectionalPairExtrude
+    // 返回 undefined → 发射双棱柱；重放不能拿数值碰巧走单棱柱（拓扑域错位）。
+    expect(bidirectionalReach({ a: { value: 5 }, b: { value: -5 } })).toEqual({ forward: 5, backward: 5 });
+    expect(bidirectionalReach({ a: { value: 5, expr: '(p_L) / 2' }, b: { value: -5, expr: '-((p_L) / 2)' } })).toBeUndefined();
+    expect(bidirectionalReach({ a: 1e6, b: -1e6 })).toEqual({ forward: 1e4, backward: 1e4 });
+  });
+
+  it('pocketCutDirSignOf: stored Direction parallel to sketch normal overrides default; Reversed flips', () => {
+    const sketch = obj('Sketcher::SketchObject', 'Sketch', []);
+    const pl: Placement = { p: [0, 0, 0], q: [0, 0, 0, 1] }; // normal +Z
+    const dir = (z: string, reversed: boolean) => obj('PartDesign::Pocket', 'Pocket', [
+      prop('Direction', { name: 'PropertyVector', attrs: { valueX: '0', valueY: '0', valueZ: z } }),
+      prop('Reversed', { name: 'Bool', attrs: { value: reversed ? 'true' : 'false' } }),
+    ]);
+    expect(pocketCutDirSignOf(dir('1', false), sketch, pl)).toBe(1); // Direction=+normal
+    expect(pocketCutDirSignOf(dir('-1', false), sketch, pl)).toBe(-1); // Direction=-normal
+    expect(pocketCutDirSignOf(dir('1', true), sketch, pl)).toBe(-1);
+    const noDir = obj('PartDesign::Pocket', 'Pocket', [prop('Reversed', { name: 'Bool', attrs: { value: 'false' } })]);
+    expect(pocketCutDirSignOf(noDir, sketch, pl)).toBe(-1); // 默认 -normal
   });
 
   // GOTCHA (P3-1, corpus 2026-09-23): FreeCAD serializes Transformed features

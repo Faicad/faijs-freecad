@@ -34,7 +34,8 @@ import type { FcstdDocument, FcstdObject } from './document.js';
 import { memberText, type FcstdArchive } from './unpack.js';
 import { shapeBrpFile } from './external-geo.js';
 import { placementOf, quatToMatrix, applyPlacement, type Placement } from './placement.js';
-import { featureTypeOf, resolveAxisRef, sameSideSpan, sideModeOf, sideReachPair, type SideMode } from './feature-translate.js';
+import { featureTypeOf, resolveAxisRef, sameSideSpan, sideModeOf, sideReachPair, sideReachPairSym, type SideMode } from './feature-translate.js';
+import { bidirectionalReach, pocketCutDirSignOf, propScalar } from './feature-translate.js';
 
 /** 一条边的指纹：两端顶点坐标（0.1 nm 量化、排序），构造史无关。 */
 export type EdgeFp = [number, number, number][];
@@ -710,6 +711,33 @@ export function buildLooseReplayOps(
 }
 
 /**
+ * W3-2 G-BOX sync：镜像运行期 `cad.extrude({ length, backwardLength })` 的单条双向
+ * 棱柱（faijs extrudeRangeKernel：面沿 -n 平移 backward，再沿 +n 拉伸
+ * forward+backward）。旧重放把两端异号拆成两条棱柱再 fuse，草图面上留下运行期
+ * 不存在的相触缝（symmetric/TwoSides Pad 会把轮廓边各多切一份），重放域比冻结
+ * 域多出一整圈边。返回 undefined 表示非双向情形，调用方走既有分支。
+ */
+function replayBidirectionalExtrude(
+  kernel: EdgeRemapKernel,
+  faceShape: unknown,
+  n: readonly [number, number, number],
+  pair: { a: number; b: number },
+): { shape: unknown } | { error: string } | undefined {
+  const reach = bidirectionalReach(pair);
+  if (!reach) return undefined;
+  try {
+    const moved = kernel.translate(faceShape, -n[0] * reach.backward, -n[1] * reach.backward, -n[2] * reach.backward);
+    const span = reach.backward + reach.forward;
+    const shape = kernel.extrude(moved, n[0] * span, n[1] * span, n[2] * span);
+    if (moved && typeof kernel.release === 'function') { try { kernel.release(moved); } catch { /* ignore */ } }
+    if (!shape) return { error: 'kernel bidirectional extrude returned nothing' };
+    return { shape };
+  } catch (e) {
+    return { error: `kernel bidirectional extrude threw: ${String(e).slice(0, 80)}` };
+  }
+}
+
+/**
  * 单步形状：一个特征「自己这一步」贡献的几何（非累积）。
  * - Pad/Revolution：冻结 profile sketch 面（.brp 已带全局坐标）挤出/旋转；
  * - Pocket/Cut 的工具棱柱：同上（调用方决定 add/cut）；
@@ -793,25 +821,13 @@ function singleStepShape(
         // feature-translate 的 Pocket ThroughAll + 非单侧分支逐字一致。
         const side: SideMode = sideModeOf(obj);
         if (side !== 'one') {
+          // W3-2 G-BOX sync: ThroughAll TwoSides/Symmetric 的运行期发射走
+          // bidirectionalPairExtrude（±1e6 哨兵钳到 ±1e4，单条双向棱柱）；旧重放
+          // 的双棱柱 fuse 与运行期域分叉（草图面缝）。镜像同一构造。
           const half = len;
-          // N-5.3: ThroughAll + 非单侧 — mirror the RUNTIME emission
-          // （feature-translate 的 Pocket SideMode 分支）：两个棱柱关于草图
-          // 平面对称、FUSE 成对称棱柱，再从基体减掉。单侧棱柱与运行期口径
-          // 分叉（fuse 缝 + 非对称边分布）——census: 18 个 ThroughAll 口袋里
-          // 13 个带对称属性，单侧构造会让链重放切失败或漂移。Reversed 在对称
-          // 棱柱上是几何无操作（与 Length 分支同理）。
-          let pos: unknown;
-          let neg: unknown;
-          let shape: unknown;
-          try {
-            pos = kernel.extrude(faceShape, n[0] * half, n[1] * half, n[2] * half);
-            neg = kernel.extrude(faceShape, -n[0] * half, -n[1] * half, -n[2] * half);
-            shape = kernel.fuse(pos, neg, [], 1e-7);
-          } catch (e) {
-            return { ok: false, reason: `kernel through-all midplane extrude/fuse threw: ${String(e).slice(0, 80)}` };
-          }
-          if (!shape) return { ok: false, reason: 'kernel through-all midplane fuse returned nothing' };
-          return { ok: true, shape };
+          const bidi = replayBidirectionalExtrude(kernel, faceShape, n, { a: half, b: -half });
+          if (bidi) return 'error' in bidi ? { ok: false, reason: bidi.error } : { ok: true, shape: bidi.shape };
+          return { ok: false, reason: 'through-all midplane bidirectional reach unavailable' };
         }
         const intoMaterial = true;
         const sign = (intoMaterial !== reversed ? -1 : 1);
@@ -842,14 +858,19 @@ function singleStepShape(
         // d 的符号由特征种类与 Reversed 决定，必须与发射端逐字一致，否则重放
         // 的边分布与真实链分叉、静默污染映射表。remap 的消费者是运行期
         // edgeRef，重放必须与发射链的构造一致。Census: 57 件产品带此形态。
-        const d: 1 | -1 = isPad ? (reversed ? -1 : 1) : (reversed ? 1 : -1);
+        const d: 1 | -1 = isPad ? (reversed ? -1 : 1) : pocketCutDirSignOf(obj, sketch, sketch ? placementOf(sketch) : undefined);
         const pair = sideReachPair(len, propNum(obj, 'Length2'), side, d);
+        // 路径选择必须与运行期一样按**符号标量（带 expr）**判定：表达式绑定的
+        // 端点（如 029 的 `(p_LiPoHeight)/2`）在运行期 sameSideSpan /
+        // bidirectionalReach 返回 undefined，实际发射的是双棱柱 fuse；重放若拿
+        // 数值碰巧走单棱柱，几何域虽等、拓扑枚举序会与运行期分叉。
+        const pairSym = sideReachPairSym(propScalar(obj, 'Length'), propScalar(obj, 'Length2'), side, d);
         // C3-D7 (2026-12-21)：与运行期发射同步——两端点同侧（L2<0）时跨度为
         // [lo,hi]，不含草图面。单次 kernel.extrude 只能表达含 0 的区间 ⇒ 拉伸
         // 厚度 T=hi−lo 再沿轴平移 lo（kernel.translate），否则 fuse 出的
         // `[0,a]∪[0,b]` 多一块贴面材料（Pocket 过切 / Pad 多料）。带表达式绑定
         // （非数字端点）时 sameSideSpan 返回 undefined，退回旧双棱柱口径。
-        const span = sameSideSpan(pair);
+        const span = sameSideSpan(pairSym);
         if (span) {
           let shape: unknown;
           try {
@@ -861,6 +882,16 @@ function singleStepShape(
           if (!shape) return { ok: false, reason: 'kernel same-side translate returned nothing' };
           return { ok: true, shape };
         }
+        // W3-2 G-BOX sync: 两端异号时运行期发射单条双向棱柱（bidirectionalPairExtrude：
+        // cad.extrude({length, backwardLength}) → extrudeRangeKernel），旧重放把两条
+        // 棱柱 fuse，草图面上多出整圈相触缝（frozen 单棱柱没有）。重放改为镜像运行期
+        // 的 translate + 单次 extrude，把域对齐回冻结单棱柱；含表达式绑定或同号
+        // 时运行期并未走单棱柱，保持旧双棱柱 fuse。
+        const bidiReach = bidirectionalReach(pairSym);
+        const bidi = bidiReach
+          ? replayBidirectionalExtrude(kernel, faceShape, n, { a: bidiReach.forward, b: -bidiReach.backward })
+          : undefined;
+        if (bidi) return 'error' in bidi ? { ok: false, reason: bidi.error } : { ok: true, shape: bidi.shape };
         let pos: unknown;
         let neg: unknown;
         let shape: unknown;

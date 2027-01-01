@@ -1003,7 +1003,7 @@ interface SymScalar {
  * cancel the caller's explicit `*-expression-non-constant` bake — the pad would
  * emit a stale length instead of reporting the gap.
  */
-function propScalar(obj: FcstdObject, name: string): SymScalar | undefined {
+export function propScalar(obj: FcstdObject, name: string): SymScalar | undefined {
   const bound = expressionBindingOf(obj, name);
   if (bound && bound.value === undefined) return undefined;
   const value = propNum(obj, name);
@@ -1475,6 +1475,36 @@ function sketchExtrudeAxis(
 }
 
 /**
+ * Pocket 切削方向符号（与发射端共用的唯一口径）：默认沿 -草图法向，
+ * Reversed 翻转；文件中显式 `Direction` 与草图法向平行时以它为准。
+ * edge-remap 的重放棱柱端点必须用同一个符号，否则 Two sides / Symmetric
+ * 双向棱柱的 forward/backward 会对调（重放域与运行期域错位）。
+ */
+export function pocketCutDirSignOf(
+  obj: FcstdObject,
+  sketch: FcstdObject | undefined,
+  sketchPlacement?: Placement,
+): 1 | -1 {
+  const reversed = propBool(obj, 'Reversed');
+  let cutDirSign: 1 | -1 = reversed ? 1 : -1;
+  const pocketDir = propVecXYZ(obj, 'Direction');
+  if (pocketDir && sketch) {
+    const skPl = sketchPlacement ?? placementOf(sketch);
+    const skM = quatToMatrix(skPl.q);
+    const n: [number, number, number] = [skM[2]!, skM[5]!, skM[8]!];
+    const dl = Math.hypot(pocketDir[0]!, pocketDir[1]!, pocketDir[2]!);
+    const nl = Math.hypot(n[0]!, n[1]!, n[2]!);
+    const dot = dl > 0 && nl > 0
+      ? (pocketDir[0]! * n[0]! + pocketDir[1]! * n[1]! + pocketDir[2]! * n[2]!) / (dl * nl)
+      : 0;
+    if (Math.abs(Math.abs(dot) - 1) < 1e-5) {
+      cutDirSign = ((dot > 0 ? 1 : -1) * (reversed ? -1 : 1)) as 1 | -1;
+    }
+  }
+  return cutDirSign;
+}
+
+/**
  * G-BOX（2026-12-25，fixtures/qq `Gear Box` Body065）：两条**只在草图面相触**
  * 的拉伸棱柱经 `cad.union` 合成的刀具体有缺陷——Pocket077 切后残留近零厚度
  * 共面残膜（低层 0.76 mm³、bbox ymin 比真值低 34mm），且 union 缝使面数膨胀
@@ -1489,7 +1519,21 @@ function sketchExtrudeAxis(
  * 哨兵量级（ThroughAll ±1e6）行程钳到 BIDIRECTIONAL_SENTINEL_CLAMP：内核对
  * 超深单向刀体在曲面目标上静默截断（1e5 半切、1e6 全无操作），钳深后仍
  * 贯穿零件且保留单体无接缝收益。
+ *
+ * 运行期与 edge-remap 重放共用此口径：两端异号时返回
+ * `{forward > 0, backward > 0}`；表达式绑定（非数值）或同号/含零时返回
+ * undefined（回落双棱柱）。
  */
+export function bidirectionalReach(pair: { a: number | SymScalar; b: number | SymScalar }): { forward: number; backward: number } | undefined {
+  const a = typeof pair.a === 'number' ? pair.a : pair.a.expr !== undefined ? undefined : pair.a.value;
+  const b = typeof pair.b === 'number' ? pair.b : pair.b.expr !== undefined ? undefined : pair.b.value;
+  if (a === undefined || b === undefined) return undefined;
+  if (!(a > 0 && b < 0) && !(a < 0 && b > 0)) return undefined;
+  const clampSentinel = (v: number) =>
+    Math.abs(v) >= SENTINEL_MAGNITUDE ? Math.sign(v) * BIDIRECTIONAL_SENTINEL_CLAMP : v;
+  return { forward: clampSentinel(Math.max(a, b)), backward: -clampSentinel(Math.min(a, b)) };
+}
+
 export function bidirectionalPairExtrude(
   out: string,
   obj: FcstdObject,
@@ -1497,15 +1541,11 @@ export function bidirectionalPairExtrude(
   pair: { a: SymScalar; b: SymScalar },
   axis?: { carriesFrame: boolean; n: [number, number, number] },
 ): CadCall | undefined {
-  const a = pair.a.expr === undefined ? pair.a.value : undefined;
-  const b = pair.b.expr === undefined ? pair.b.value : undefined;
-  if (a === undefined || b === undefined) return undefined;
-  if (!(a > 0 && b < 0) && !(a < 0 && b > 0)) return undefined;
-  const clampSentinel = (v: number) =>
-    Math.abs(v) >= SENTINEL_MAGNITUDE ? Math.sign(v) * BIDIRECTIONAL_SENTINEL_CLAMP : v;
+  const reach = bidirectionalReach(pair);
+  if (!reach) return undefined;
   const params: Record<string, unknown> = {
-    length: clampSentinel(Math.max(a, b)),
-    backwardLength: -clampSentinel(Math.min(a, b)),
+    length: reach.forward,
+    backwardLength: reach.backward,
   };
   // frame carrier 的轮廓面已在世界系：params 形态不会被 codegen M8.3 改写，
   // 必须自带世界法向（否则内核缺省 +Z 拉出轮廓平面）。局部系保持缺省 +Z，
@@ -4941,7 +4981,6 @@ export function translateObject(
     case 'PartDesign::Pocket': {
       const profile = profileLink(obj);
       const lenSym = propScalar(obj, 'Length');
-      const reversed = propBool(obj, 'Reversed');
       // Stored `Direction` (when present and parallel to the sketch normal) is
       // authoritative for which side of the sketch the cut grows toward;
       // `Reversed` flips it. Default (no Direction property) is the historical
@@ -4949,24 +4988,7 @@ export function translateObject(
       // flips to +normal. (015/016/017 Pocket014-017 store Direction=+normal on
       // free-standing sketches; ignoring it cut the empty side and left the
       // body uncut.)
-      let cutDirSign: 1 | -1 = reversed ? 1 : -1;
-      {
-        const pocketDir = propVecXYZ(obj, 'Direction');
-        const profObj = profile ? docObjects?.find((o) => o.name === profile) : undefined;
-        if (pocketDir && profObj) {
-          const skPl = placements?.get(profile!) ?? placementOf(profObj);
-          const skM = quatToMatrix(skPl.q);
-          const n: [number, number, number] = [skM[2]!, skM[5]!, skM[8]!];
-          const dl = Math.hypot(pocketDir[0]!, pocketDir[1]!, pocketDir[2]!);
-          const nl = Math.hypot(n[0]!, n[1]!, n[2]!);
-          const dot = dl > 0 && nl > 0
-            ? (pocketDir[0]! * n[0]! + pocketDir[1]! * n[1]! + pocketDir[2]! * n[2]!) / (dl * nl)
-            : 0;
-          if (Math.abs(Math.abs(dot) - 1) < 1e-5) {
-            cutDirSign = ((dot > 0 ? 1 : -1) * (reversed ? -1 : 1)) as 1 | -1;
-          }
-        }
-      }
+      const cutDirSign = pocketCutDirSignOf(obj, profile ? docObjects?.find((o) => o.name === profile) : undefined, profile ? placements?.get(profile) : undefined);
       // 同 Pad：FC ≥1.1 走 SideType（弃用的 Midplane 保存时恒 false）。
       const sideMode = sideModeOf(obj);
       const base = propLink(obj, 'BaseFeature');
