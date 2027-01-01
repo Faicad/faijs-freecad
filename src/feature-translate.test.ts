@@ -4714,3 +4714,56 @@ describe('W6b-2: BOPTools FeatureSlice → cad.split', () => {
   });
 });
 
+describe('W7b: TubeFeature and Part::Compound simple App::Link alias', () => {
+  const tubeObj = (outer = '18', inner = '15', height = '20'): FcstdObject =>
+    obj('Part::FeaturePython', 'Tube', [
+      prop('Proxy', { name: 'Python', attrs: { module: 'BasicShapes.Shapes', class: 'TubeFeature' } }),
+      prop('OuterRadius', { name: 'Float', attrs: { value: outer } }),
+      prop('InnerRadius', { name: 'Float', attrs: { value: inner } }),
+      prop('Height', { name: 'Float', attrs: { value: height } }),
+    ]);
+
+  it('emits outer cylinder minus inner cylinder; no import', () => {
+    const tube = tubeObj();
+    const v = translateObject(tube, () => undefined);
+    expect(v).toMatchObject({ kind: 'translated', reason: 'basic-tube' });
+    if (v.kind !== 'translated') return;
+    expect(v.calls.map((c) => c.op)).toEqual(['cad.cylinder', 'cad.cylinder', 'cad.subtract']);
+    expect(v.calls[0]!.params).toMatchObject({ radius: 18, height: 20 });
+    expect(v.calls[1]!.params).toMatchObject({ radius: 15, height: 20 });
+    expect(v.calls[2]).toMatchObject({ out: 'Tube', inputs: ['Tube__outer', 'Tube__inner'] });
+  });
+
+  it('invalid inner>=outer falls back to shape-asset when frozen carrier exists', () => {
+    const tube = tubeObj('10', '10', '20');
+    const arity = (translateObject as unknown as { length: number }).length;
+    const args: unknown[] = new Array(arity).fill(undefined);
+    args[0] = tube;
+    args[1] = () => undefined;
+    args[3] = new Set(['Tube']);
+    const v = (translateObject as unknown as (...a: unknown[]) => ReturnType<typeof translateObject>)(...args);
+    expect(v).toMatchObject({ kind: 'translated', reason: 'shape-asset: tube-invalid-params' });
+  });
+
+  it('Part::Compound resolves identity single App::Link to linked object variable', () => {
+    const link = obj('App::Link', 'Tube_CutLink', [
+      prop('LinkedObject', { name: 'XLink', attrs: { name: 'Tube' } }),
+      prop('Scale', { name: 'Float', attrs: { value: '1' } }),
+      prop('ElementCount', { name: 'Integer', attrs: { value: '0' } }),
+      prop('LinkPlacement', { name: 'PropertyPlacement', attrs: { Px: '0', Py: '0', Pz: '0', Q0: '0', Q1: '0', Q2: '0', Q3: '1' } }),
+    ]);
+    const compound = obj('Part::Compound', 'SectionCutCompound', [
+      prop('Links', { name: 'LinkList', attrs: { count: '1' } }, [{ name: 'Link', attrs: { value: 'Tube_CutLink' } }]),
+    ]);
+    const v = translateObject(
+      compound,
+      (d) => (d === 'Tube' ? 'Tube0' : undefined),
+      [link, compound],
+    );
+    expect(v).toMatchObject({ kind: 'translated', reason: 'compound' });
+    if (v.kind === 'translated') {
+      expect(v.calls[0]).toMatchObject({ op: 'cad.compound', inputs: ['Tube0'], params: { members: ['Tube0'] } });
+    }
+  });
+});
+

@@ -3592,6 +3592,50 @@ export function translateObject(
     }
   }
 
+  // W7b（2027-01-02）：Part::FeaturePython + BasicShapes.Shapes.TubeFeature。
+  // FreeCAD 源码 makeTube：外圆柱（沿 +Z）减内圆柱（仅当 0 < inner < outer）；
+  // 参数全部在 XML 属性里，静态发射 cad.cylinder / cad.subtract，零 import。
+  // 非法参数/缺属性保持既有 shape-asset（有冻结 Shape 时）或 baked。
+  if (obj.type === 'Part::FeaturePython') {
+    const pa = obj.properties.get('Proxy')?.children[0]?.attributes;
+    if (pa?.['module'] === 'BasicShapes.Shapes' && pa?.['class'] === 'TubeFeature') {
+      const outer = propNum(obj, 'OuterRadius');
+      const inner = propNum(obj, 'InnerRadius');
+      const height = propNum(obj, 'Height');
+      if (
+        outer === undefined || inner === undefined || height === undefined ||
+        !Number.isFinite(outer) || !Number.isFinite(inner) || !Number.isFinite(height) ||
+        outer <= 0 || height <= 0 || inner < 0 || inner >= outer
+      ) {
+        if (shapeCarriers?.has(obj.name)) {
+          return {
+            kind: 'translated',
+            calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+            reason: 'shape-asset: tube-invalid-params',
+          };
+        }
+        return { kind: 'baked', reason: 'tube-invalid-params' };
+      }
+      const outerVar = `${obj.name}__outer`;
+      const calls: CadCall[] = [{
+        out: outerVar, op: 'cad.cylinder', source: obj.name, inputs: [],
+        params: { radius: outer, height, pnt: [0, 0, 0] },
+      }];
+      if (inner > 0) {
+        const innerVar = `${obj.name}__inner`;
+        calls.push({
+          out: innerVar, op: 'cad.cylinder', source: obj.name, inputs: [],
+          params: { radius: inner, height, pnt: [0, 0, 0] },
+        });
+        calls.push({ out: obj.name, op: 'cad.subtract', source: obj.name, inputs: [outerVar, innerVar], params: {} });
+      } else {
+        // 无内孔：外圆柱本身就是 Tube 结果，但输出变量必须是对象名而不是辅助变量。
+        calls[0]!.out = obj.name;
+      }
+      return { kind: 'translated', calls, reason: 'basic-tube' };
+    }
+  }
+
   // qq 2026-12-22: Draft Array (Part::FeaturePython with ArrayType/Base,
   // Proxy "Array") has NO stored Shape file (Shape is live Python output), so
   // it fell through to python-opaque and any Part::Fuse(Base=Body,
@@ -4484,9 +4528,36 @@ export function translateObject(
         // Body..Body005 + Offset，漏掉 Body 只剩 1 个 solid / 真理 6 个）。
         // 只滤掉确实没有 Shape 语义的类型。
         if (member.type === 'PartDesign::Body') return true;
+        // 简单 App::Link 可能是成员几何别名（SectionCutCompound -> Tube_CutLink
+        // -> Tube）；保留给下面的别名解析，非恒等/多元素 Link 仍会落到 fallback。
+        if (member.type === 'App::Link') return true;
         return !isNonModelingType(member.type);
       });
-      const vars = geometryMembers.map((m) => inputVar(m));
+      const vars = geometryMembers.map((m) => {
+        const direct = inputVar(m);
+        if (direct) return direct;
+        const member = objectsByName.get(m);
+        if (!member || member.type !== 'App::Link') return undefined;
+        // 本地同文档、恒等 LinkPlacement/Placement、Scale=1、无元素展开的简单
+        // App::Link 只是 linked object 的别名；Part::Compound 里可直接用其变量。
+        const xlink = member.properties.get('LinkedObject')?.children[0];
+        const target = xlink?.attributes['name'] ?? xlink?.attributes['value'];
+        if (!target) return undefined;
+        if (!isIdentityPlacement(placementOf(member))) return undefined;
+        const lp = member.properties.get('LinkPlacement')?.children[0]?.attributes;
+        if (lp && (
+          Number(lp['Px'] ?? 0) !== 0 || Number(lp['Py'] ?? 0) !== 0 || Number(lp['Pz'] ?? 0) !== 0 ||
+          Number(lp['Q0'] ?? 0) !== 0 || Number(lp['Q1'] ?? 0) !== 0 || Number(lp['Q2'] ?? 0) !== 0 ||
+          Number(lp['Q3'] ?? 1) !== 1
+        )) return undefined;
+        const scale = propNum(member, 'Scale');
+        if (scale !== undefined && Math.abs(scale - 1) > 1e-12) return undefined;
+        const scaleVec = propVec(member, 'ScaleVector');
+        if (scaleVec && scaleVec.some((x) => Math.abs(x - 1) > 1e-12)) return undefined;
+        const elemCount = propNum(member, 'ElementCount');
+        if (elemCount !== undefined && elemCount !== 0) return undefined;
+        return inputVar(target);
+      });
       // P1.6 (2026-09-28, arduino-mega corpus): a Part::Compound with an EMPTY
       // Links list (`<LinkList count="0">`) serializes no members at all —
       // FreeCAD dissolved them. The compound still carries its frozen result

@@ -147,3 +147,5 @@
 ../qq/ship.FCStd
 ../qq/testaglin.FCStd
 ../qq/LOCK-TISSO.FCStd
+../qq/圆环.FCStd
+../qq/圆环 (1).FCStd
