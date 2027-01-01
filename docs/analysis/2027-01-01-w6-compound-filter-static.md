@@ -94,6 +94,6 @@
 
 ## 4. 残余与后续
 
-- 语料中实际存在的 CompoundFilter 全为 `specific items` + 单整数 + 非 Invert，本次已覆盖；源码其余 `bypass` / `collision-pass` / `window-*` 分支语料为 0，按 W6 原则不硬编码特判、留待出现真实样本后按源码补齐。
+- 语料中实际存在的 CompoundFilter 全为 `specific items` + 单整数 + 非 Invert，本次已覆盖。源码其余 `bypass` / `collision-pass` / `window-*` 分支在语料中为 0：**暂停实现与验证**——没有真实样本就无法验证这些分支的代码是否正确，按用户口径不写未经验证的代码，留待出现真实样本后再按源码补齐。
 - Base 为 L3′ 的分支已按 0.58.0 `cad.childShapes` 脚本面能力直接静态翻译（静态子件表来自保存态 `.brp` 解包成员，非运行期试探）；缺资产/混合结构/子件档不一致对象继续走各自诚实 L3′ 或 baked，非 `blocked` 终态。
 - 阶段 2 后续 A 类（Draft Clone/Array、Wire/Circle/Point/Rectangle、Arch 元数据）与 B 类上游 `split`/`booleanFragments`/`connect`/`bspline` 等仍按 `docs/plans/2026-12-30-import-brep-status-and-elimination-plan.md` §7.6 原门槛逐项推进。

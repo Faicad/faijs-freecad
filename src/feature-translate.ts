@@ -3732,11 +3732,17 @@ export function translateObject(
   // unresolvable-base clones fall through to the existing shape-asset route.
   if (obj.type === 'Part::FeaturePython') {
     const proxyAttrs = obj.properties.get('Proxy')?.children[0]?.attributes;
-    if (
-      proxyAttrs?.['class'] === '_Clone' &&
-      (proxyAttrs['module'] === undefined || proxyAttrs['module'] === 'Draft') &&
-      docObjects
-    ) {
+    const proxyModule = proxyAttrs?.['module'];
+    const proxyClass = proxyAttrs?.['class'];
+    // FreeCAD 0.21+/1.x aliases: legacy Draft._Clone (module 'Draft' or unset,
+    // class '_Clone') and new draftobjects.clone.Clone share one implementation
+    // (draftobjects/clone.py `_Clone = Clone`). Both persist Objects/Scale/Fuse
+    // and the clone's own Placement; current corpus has single-object/unfused
+    // instances only, multi-object clones still fall through to shape-asset.
+    const isDraftCloneProxy =
+      (proxyClass === '_Clone' && (proxyModule === undefined || proxyModule === 'Draft')) ||
+      (proxyClass === 'Clone' && proxyModule === 'draftobjects.clone');
+    if (isDraftCloneProxy && docObjects) {
       const members = propLinkList(obj, 'Objects');
       if (members.length === 1) {
         const baseName = members[0]!;

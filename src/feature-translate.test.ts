@@ -738,12 +738,12 @@ describe('M4.6 Pad/Pocket', () => {
   const draftCloneObj = (
     name: string,
     objects: string[],
-    opts: { placement?: string; scale?: [number, number, number] } = {},
+    opts: { placement?: string; scale?: [number, number, number]; module?: string; cls?: string } = {},
   ): FcstdObject =>
     obj('Part::FeaturePython', name, [
       prop('Objects', { name: 'LinkList', attrs: { count: String(objects.length) } },
         objects.map((o) => ({ name: 'Link', attrs: { value: o } }))),
-      prop('Proxy', { name: 'Python', attrs: { module: 'Draft', class: '_Clone', value: 'IkNsb25lIg==', encoded: 'yes' } }),
+      prop('Proxy', { name: 'Python', attrs: { module: opts.module ?? 'Draft', class: opts.cls ?? '_Clone', value: 'IkNsb25lIg==', encoded: 'yes' } }),
       prop('Placement', { name: 'PropertyPlacement', attrs: { Px: '0', Py: '0', Pz: '0', Q0: '0', Q1: '0', Q2: '0', Q3: '1' } }),
       prop('Scale', { name: 'PropertyVector', attrs: {
         valueX: String(opts.scale?.[0] ?? 1), valueY: String(opts.scale?.[1] ?? 1), valueZ: String(opts.scale?.[2] ?? 1),
@@ -802,6 +802,22 @@ describe('M4.6 Pad/Pocket', () => {
     if (v.kind === 'translated') {
       expect(v.calls.map((c) => c.op)).toEqual(['cad.scale', 'cad.clone']);
       expect(v.calls[0]).toMatchObject({ inputs: ['pad0'], params: { factor: [0.5, 0.5, 1] } });
+    }
+  });
+
+  it('P1-2: new Draft Clone alias (draftobjects.clone.Clone) emits the same clone chain', () => {
+    const base = obj('PartDesign::Pad', 'Pad001', []);
+    const clone = draftCloneObj('Clone', ['Pad001'], { module: 'draftobjects.clone', cls: 'Clone' });
+    const v = translateObject(
+      clone,
+      (dep) => (dep === 'Pad001' ? 'pad0' : undefined),
+      [base, clone],
+      new Set(['Clone']),
+    );
+    expect(v).toMatchObject({ kind: 'translated', reason: 'draft-clone' });
+    if (v.kind === 'translated') {
+      expect(v.calls).toHaveLength(1);
+      expect(v.calls[0]).toMatchObject({ out: 'Clone', op: 'cad.clone', inputs: ['pad0'] });
     }
   });
 
