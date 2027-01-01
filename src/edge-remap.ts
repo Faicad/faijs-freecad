@@ -61,6 +61,15 @@ export interface CurveEdgeMatcher {
   sameGeometry(a: CurveEdgeIdentity, b: CurveEdgeIdentity, tol?: number): boolean;
 }
 
+/** W4：接缝边邻接曲面的几何参数（occt-wasm `surfaceData` 子集）。 */
+interface SeamSurfaceData {
+  kind?: string;
+  axis?: { x: number; y: number; z: number };
+  location?: { x: number; y: number; z: number };
+  semiAngle?: number;
+  refRadius?: number;
+}
+
 /** 重映射判定（computeEdgeOrdinalRemap 的结果；失败 ⇒ 调用方对该特征 bake）。 */
 export type EdgeOrdinalRemap = { ok: true; map: Map<number, number> } | { ok: false; reason: string };
 
@@ -242,6 +251,10 @@ export interface EdgeRemapKernel {
   /** occt-wasm L1: chamfer on edge handles (G3-2g replay). `distance` mirrors
    *  the occt-wasm ChamferDistance (scalar = symmetric setback). */
   chamfer(solid: unknown, edges: unknown[], distance: unknown): unknown;
+  /** W4: occt-wasm L1 distance+angle chamfer（PartDesign ChamferType=2）。
+   *  `angleDeg` 为**度**（原始 occt-wasm `chamferDistAngle` 形参口径，与 faijs
+   *  `cad.chamfer({type:'distanceAngle', angle:<rad>})` 经适配层转度后同源）。 */
+  chamferDistAngle?(solid: unknown, edges: unknown[], distance: number, angleDeg: number): unknown;
   release(shape: unknown): void;
   /** N-5.1: occt-wasm L1 face construction from solved contours (raw kernel,
    *  no brep-engine assembly) — lets the replay build the SAME face the
@@ -276,10 +289,10 @@ export type ReplayOp =
   | { op: 'base'; shape: unknown }
   /** G3-2f: constant-radius fillet on edges matched by frozen fingerprint. */
   | { op: 'fillet'; radius: number; edgeFps: EdgeFp[]; edgeKeys?: (ClosedCurveKey | undefined)[]; edgeCurves?: (CurveEdgeIdentity | undefined)[] }
-  /** G3-2g: chamfer on edges matched by frozen fingerprint (equal-distance
-   *  and two-distances forms; distanceAngle needs per-edge reference faces and
-   *  is not replayable). */
-  | { op: 'chamfer'; distance: number | { distance1: number; distance2: number }; edgeFps: EdgeFp[]; edgeKeys?: (ClosedCurveKey | undefined)[]; edgeCurves?: (CurveEdgeIdentity | undefined)[] }
+  /** G3-2g: chamfer on edges matched by frozen fingerprint. `distance` 为数值 =
+   *  等距倒角；`{distance1,distance2}` = 双距倒角；`angleDeg` 存在时为距离+角度
+   *  （degree，FreeCAD ChamferType=2 的 Size+Angle 原值）。 */
+  | { op: 'chamfer'; distance: number | { distance1: number; distance2: number }; angleDeg?: number; edgeFps: EdgeFp[]; edgeKeys?: (ClosedCurveKey | undefined)[]; edgeCurves?: (CurveEdgeIdentity | undefined)[] }
   /** N-5.3: Pad UpToLast — clip a long prism against the running chain's far
    *  bbox face (the support's last/first face along the extrude normal), then
    *  fuse (pad) / cut (pocket) it into the accumulated chain at exec time. */
@@ -318,9 +331,11 @@ function edgeOrdinalsOf(subs: readonly string[]): number[] | undefined {
  * computeEdgeOrdinalRemap 的 frozenPrints 同一口径）；replayChain 执行到该 op
  * 时按指纹在当前重放链上唯一选边（多命中 ⇒ 失败 ⇒ 调用方 bake）。
  *
- * Fillet：`Radius`。Chamfer：ChamferType 0（等距 `Size`）与 1（双距
- * Size/Size2）可由 occt-wasm `chamfer` 表达；类型 2（距离+角度，需逐边参考
- * 面）与 UseAllEdges / 非 EdgeN 选择 ⇒ 诚实失败（不猜）。
+ * Fillet：`Radius`。Chamfer：ChamferType 0（等距 `Size`）、1（双距 Size/Size2）
+ * 与 2（距离+角度 `Size`/`Angle[度]`，W4）分别由 occt-wasm 的 `chamfer` /
+ * `chamferDistAngle` 重放（与运行期 `cad.chamfer` 各 type 同内核入口，同一
+ * 构造历史）；缺对应内核入口或参数非法 ⇒ 诚实失败（不猜）。UseAllEdges /
+ * 非 EdgeN 选择 ⇒ 失败。
  */
 function replayFilletLikeOp(
   obj: FcstdObject,
@@ -409,7 +424,18 @@ function replayFilletLikeOp(
     }
     return { ok: true, op: { op: 'chamfer', distance: { distance1: size, distance2: size2 }, edgeFps: fps, edgeKeys: keys, edgeCurves: curves } };
   }
-  return { ok: false, reason: `chamfer type ${type} (distanceAngle / per-edge refs) not replayable` };
+  if (type === 2) {
+    // W4：ChamferType=2 = 距离+角度（FreeCAD 属性 Size + Angle[度]）。运行期
+    // feature-translate 以 cad.chamfer({type:'distanceAngle', width, angle:弧度})
+    // 发射、经适配层转度后调 kernel.chamferDistAngle；重放走同一内核入口保持
+    // 同一构造历史（角度沿用 FreeCAD 原值度数，与 occt-wasm 形参一致）。
+    const angleDeg = propNum(obj, 'Angle');
+    if (size === undefined || !(size > 0) || angleDeg === undefined || !(angleDeg > 0 && angleDeg < 90)) {
+      return { ok: false, reason: 'chamfer-bad-distance-angle' };
+    }
+    return { ok: true, op: { op: 'chamfer', distance: size, angleDeg, edgeFps: fps, edgeKeys: keys, edgeCurves: curves } };
+  }
+  return { ok: false, reason: `chamfer type ${type} (per-edge refs / unknown enum) not replayable` };
 }
 
 /**
@@ -610,7 +636,14 @@ export function replayChain(
         handles.push(hits[0]);
       }
       try {
-        chain = kernel.chamfer(solid.shape, handles, op.distance);
+        if (op.angleDeg !== undefined) {
+          if (typeof kernel.chamferDistAngle !== 'function') {
+            return { ok: false, reason: 'chamfer replay: kernel.chamferDistAngle unavailable' };
+          }
+          chain = kernel.chamferDistAngle(solid.shape, handles, op.distance as number, op.angleDeg);
+        } else {
+          chain = kernel.chamfer(solid.shape, handles, op.distance);
+        }
       } catch (e) {
         return { ok: false, reason: `chain replay chamfer failed: ${String(e).slice(0, 80)}` };
       }
@@ -1229,6 +1262,47 @@ function replayDomainMatches(
   if (unmatchedReplay.some((j) => !replayIsSeam![j])) return fail();
   if (unmatchedFrozen.length !== unmatchedReplay.length) return fail();
   if (unmatchedReplay.length === 0) return fail();
+  // W4：圆锥接缝母线过锥顶，方向随 u=0 参考方位角转动——同一圆锥在两种构造
+  // 下母线方向不平行（三星g9 / 三星galxy t9「frozen 137/216/306 vs replay
+  // 同数」漂移即由此）。方向判据不成立时，改证「两条直线接缝落在同一几何圆锥
+  // 上」（类型/轴/顶点/半角/参考半径一致）：接缝位置是参数化产物，不是几何差。
+  const adjacentSeamSurface = (shape: unknown, edge: unknown): SeamSurfaceData | undefined => {
+    const kk = k as unknown as {
+      getSubShapes?: (s: unknown, t: string) => unknown[];
+      surfaceData?: (f: unknown) => SeamSurfaceData | undefined;
+    };
+    if (typeof kk.getSubShapes !== 'function' || typeof kk.surfaceData !== 'function') return undefined;
+    const eh = edgeHashOf(k, edge);
+    if (eh === undefined) return undefined;
+    try {
+      for (const f of kk.getSubShapes(shape, 'face')) {
+        for (const fe of kk.getSubShapes(f, 'edge')) {
+          if (edgeHashOf(k, fe) === eh) {
+            const sd = kk.surfaceData(f);
+            return sd ? { kind: sd.kind, axis: sd.axis, location: sd.location, semiAngle: sd.semiAngle, refRadius: sd.refRadius } : undefined;
+          }
+        }
+      }
+    } catch { /* surface query unavailable */ }
+    return undefined;
+  };
+  const sameConeSeam = (i: number, j: number): boolean => {
+    const sa = adjacentSeamSurface(frozenShape, frozenEdges[i]!);
+    const sb = adjacentSeamSurface(replayShape, replayEdges[j]!);
+    if (!sa || !sb || sa.kind !== 'cone' || sb.kind !== 'cone') return false;
+    if (sa.semiAngle === undefined || sb.semiAngle === undefined) return false;
+    if (Math.abs(sa.semiAngle - sb.semiAngle) > 1e-6) return false;
+    if (sa.refRadius === undefined || sb.refRadius === undefined) return false;
+    if (Math.abs(sa.refRadius - sb.refRadius) > 1e-6) return false;
+    if (!sa.axis || !sb.axis || !sa.location || !sb.location) return false;
+    const la = Math.hypot(sa.axis.x, sa.axis.y, sa.axis.z);
+    const lb = Math.hypot(sb.axis.x, sb.axis.y, sb.axis.z);
+    if (!(la > 1e-12) || !(lb > 1e-12)) return false;
+    const dot = Math.abs((sa.axis.x * sb.axis.x + sa.axis.y * sb.axis.y + sa.axis.z * sb.axis.z) / (la * lb));
+    if (Math.abs(dot - 1) > 1e-6) return false;
+    const locDist = Math.hypot(sa.location.x - sb.location.x, sa.location.y - sb.location.y, sa.location.z - sb.location.z);
+    return locDist <= 1e-5;
+  };
   // 接缝边补配：类型/长度一致（直线还要求方向平行，忽略位置与正负向）。
   const seamCompat = (i: number, j: number): boolean => {
     const a = curveEdgeIdentity(k, frozenEdges[i]!);
@@ -1241,7 +1315,7 @@ function replayDomainMatches(
       const la = Math.hypot(...da); const lb = Math.hypot(...db);
       if (!(la > 1e-12) || !(lb > 1e-12)) return false;
       const dot = Math.abs((da[0]! * db[0]! + da[1]! * db[1]! + da[2]! * db[2]!) / (la * lb));
-      if (Math.abs(dot - 1) > 1e-6) return false;
+      if (Math.abs(dot - 1) > 1e-6 && !sameConeSeam(i, j)) return false;
     }
     return true;
   };

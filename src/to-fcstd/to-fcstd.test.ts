@@ -467,6 +467,21 @@ const m = cad.applyMatrix(b, [[0, -1, 0, 5], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 
     expect(v2.report?.['m']?.volume).toBeCloseTo(6000, 1);
   }, 240000);
 
+it('W4 applyMatrix 非刚性（斜切）→ computed 快照，不再是 faijs-to-fcstd gap', async () => {
+  const code = `const b = cad.box(10, 20, 30)
+const m = cad.applyMatrix(b, [[1, 0.2, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
+`;
+  const res = await convertFaijsToFcstd(code, { label: 'shear' });
+  expect(res.ledger.gaps).toEqual([]);
+  expect(res.ledger.entries.map((e) => [e.callee, e.disposition])).toEqual([
+    ['box', 'native'], ['applyMatrix', 'computed'],
+  ]);
+  const node = res.model.nodes.find((n) => n.outputVar === 'm')!;
+  expect(node.type).toBe('Part::Feature');
+  expect(node.fidelity).toBe('computed');
+  expect(node.notes).toContain('op-level-computed:applyMatrix');
+});
+
 itf('shell（">Z" 选择器）→ Part::Thickness，FreeCAD 重算体积一致', async () => {
     const code = `const b = cad.box(20, 20, 10, { pnt: [0, 0, 0] })
 const s = cad.shell(b, { openFaces: '>Z', thickness: 2 })

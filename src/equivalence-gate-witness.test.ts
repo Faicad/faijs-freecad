@@ -93,6 +93,68 @@ describe('P3 structural-witness gate', () => {
     expect(crossKernelPolicyForReason('shape-asset: fallback')).toBe('reject');
     expect(crossKernelPolicyForReason(undefined)).toBe('reject');
     expect(crossKernelPolicyForReason('rebuilt: filling-fillSurface')).toBe('reject');
+    // W4：PartDesign::Body 等结构对象的根终端（codegen reason='structural'）纳入；
+    // 必须是精确 reason 匹配，不做前缀匹配。
+    expect(crossKernelPolicyForReason('structural')).toBe('structural-witness');
+    expect(crossKernelPolicyForReason('structural-body')).toBe('reject');
+  });
+
+  it('structural-witness pairs an analytic plane face with a geometry-identical bspline face', async () => {
+    // W4（library2/015 Body019）：源保存态是 plane 面，候选参数化链是面积/质心
+    // 逐位一致的 bspline 面。跨类型配对后仍由双向表面采样与写出可逆性裁决。
+    const box = await handleOf('let part0 = cad.box(10, 10, 2);');
+    const nsSrc = `let part0 = cad.nurbsSurface({
+      degreeU: 1, degreeV: 1,
+      poles: [
+        [[0, 0, 0], [0, 10, 0]],
+        [[10, 0, 0], [10, 10, 0]],
+      ],
+      knotsU: [0, 1], knotsV: [0, 1],
+      multiplicitiesU: [2, 2], multiplicitiesV: [2, 2],
+    });`;
+    const ns = await handleOf(nsSrc);
+    const faces = box.kernel.getSubShapes(box.handle, 'face');
+    const boxFace = faces.find((f) => {
+      const b = box.kernel.getBoundingBox(f, false);
+      return Math.abs(b.zmin) < 1e-5 && Math.abs(b.zmax) < 1e-5;
+    });
+    expect(boxFace).toBeTruthy();
+    expect(String(box.kernel.surfaceType(boxFace!))).toBe('plane');
+    expect(String(ns.kernel.surfaceType(ns.handle))).toBe('bspline');
+    const cert = evaluateHandlePair({
+      kernel: box.kernel,
+      srcHandle: boxFace!,
+      candHandle: ns.handle,
+      sourceBrepSha256: 'x',
+      tolerance: GATE_TOLERANCE,
+      channel: 'surface',
+      crossKernelPolicy: 'structural-witness',
+    });
+    expect(cert.ok).toBe(true);
+    expect(cert.crossKernelWitness?.faces.unmatched).toBe(0);
+    expect(cert.crossKernelWitness?.faces.maxAreaRel).toBeLessThanOrEqual(1e-12);
+    // 异几何不得因跨类型配对放行：翘曲的双线性/二次 bspline 面面积与质心均不同。
+    const warped = await handleOf(`let part0 = cad.nurbsSurface({
+      degreeU: 2, degreeV: 2,
+      poles: [
+        [[0, 0, 0], [0, 5, 0], [0, 10, 0]],
+        [[5, 0, 0], [5, 5, 5], [5, 10, 0]],
+        [[10, 0, 0], [10, 5, 0], [10, 10, 0]],
+      ],
+      knotsU: [0, 1], knotsV: [0, 1],
+      multiplicitiesU: [3, 3], multiplicitiesV: [3, 3],
+    });`);
+    const bad = evaluateHandlePair({
+      kernel: box.kernel,
+      srcHandle: boxFace!,
+      candHandle: warped.handle,
+      sourceBrepSha256: 'x',
+      tolerance: GATE_TOLERANCE,
+      channel: 'surface',
+      crossKernelPolicy: 'structural-witness',
+    });
+    expect(bad.ok).toBe(false);
+    expect(bad.reason).toMatch(/^cross-kernel-witness:/);
   });
 
   it('default reject policy is unchanged: identical bspline surfaces fail before measuring', async () => {
@@ -160,6 +222,27 @@ describe('P3 structural-witness gate', () => {
     expect(cert2.ok).toBe(true);
     expect(cert2.crossKernelWitness!.ok).toBe(true);
     expect(cert2.crossKernelWitness!.nurbsDataEqual).toBe(false);
+  });
+
+  it('structural-witness FAILs when candidate merges periodic B-spline boundary edges', async () => {
+    // W4（library2/060 Body002）：候选将周期 B-spline 面多段边界合并为单长边
+    // （最大单边 55.26→110.52），occt-wasm 体积/面积逐位一致，但 FreeCAD GProp
+    // 积分漂移 0.3%/0.9% 使 parity v2 MISMATCH。见证须在拓扑保真判据上 fail-closed。
+    const a = await handleOf(nurbsSrc(0));
+    const b = await handleOf(nurbsSrc(0));
+    const stub = { __mergedLongEdgeStub: true };
+    const k = wrapKernel(a.kernel, {
+      getSubShapes: (h: unknown, t: string) => {
+        const res = a.kernel.getSubShapes(h as never, t as never);
+        return h === b.handle && t === 'edge' ? [...res, stub] : res;
+      },
+      getLength: (e: unknown) => (e as { __mergedLongEdgeStub?: boolean }).__mergedLongEdgeStub
+        ? 1000
+        : a.kernel.getLength(e as never),
+    });
+    const cert = runPair(a, b, k, WITNESS);
+    expect(cert.ok).toBe(false);
+    expect(cert.reason).toBe('cross-kernel-witness:edge-split-topology-mismatch');
   });
 
   it('structural-witness FAILs topology mismatch (face count differs)', async () => {

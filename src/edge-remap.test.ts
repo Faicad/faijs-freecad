@@ -15,10 +15,10 @@
  *     （reason 归因），绝不带猜测的序号发射。
  */
 import { describe, it, expect } from 'vitest'
-import { matchEdgeOrdinals, computeEdgeOrdinalRemap, unstableReplayChainReason, closedCircleKey, sameClosedCircleKey, closedCurveKey, sameClosedCurveKey } from './edge-remap.js'
+import { matchEdgeOrdinals, computeEdgeOrdinalRemap, unstableReplayChainReason, closedCircleKey, sameClosedCircleKey, closedCurveKey, sameClosedCurveKey, replayChain } from './edge-remap.js'
 import { translateObject } from './feature-translate.js'
 import { renderTopoRef } from './topology-ref.js'
-import type { EdgeRemapKernel } from './edge-remap.js'
+import type { EdgeRemapKernel, ReplayOp } from './edge-remap.js'
 import type { FcstdObject } from './document.js'
 
 /** 两个端点的边指纹 */
@@ -1083,6 +1083,49 @@ describe('W3-3 closed-circle edge identity and seam-tolerant remap', () => {
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.reason).toContain('replay domain drift')
   })
+
+  it('W4 圆锥接缝母线旋转（同圆锥不同参考方位角）→ 同圆锥见证通过', async () => {
+    const openF = line('lf', [0, 0, 0], [4, 0, 0])
+    const openR = line('lr', [0, 0, 0], [4, 0, 0])
+    const seamF = line('sf', [1, 0, 0], [1, 0, 1])
+    const seamR = line('sr', [-1, 0, 0], [-0.5, 0, Math.sqrt(0.75)])
+    const frozen: ShapeDef = { edges: [openF, seamF], faces: [['lf', 'sf'], ['lf']] }
+    const replay: ShapeDef = { edges: [seamR, openR], faces: [['sr', 'lr'], ['lr']] }
+    const kernel = makeKernel({ 'brp:Pad001.Shape.brp': frozen, extruded: replay })
+    const cone = (semiAngle: number) => ({
+      kind: 'cone',
+      axis: { x: 0, y: 0, z: 1 },
+      location: { x: 0, y: 0, z: 0 },
+      semiAngle,
+      refRadius: 1,
+    })
+    kernel.surfaceData = (f: any) => (f?.__faceEdgeIds?.includes('sf') || f?.__faceEdgeIds?.includes('sr'))
+      ? cone(0.5) : undefined
+    const r = await computeEdgeOrdinalRemap({
+      kernel: kernel as never,
+      doc,
+      archive: archiveOf('Sketch001.Shape.brp', 'Pad001.Shape.brp') as never,
+      chainFeatureNames: ['Pad001'],
+      baseFeatureName: 'Pad001',
+      baseBrpFile: 'Pad001.Shape.brp',
+      only: [1],
+    })
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.map.get(1)).toBe(2)
+
+    // 不同圆锥半角 ⇒ 不是同一几何圆锥，仍须 fail-closed
+    kernel.surfaceData = (f: any) => cone(f?.__faceEdgeIds?.includes('sr') ? 0.6 : 0.5)
+    const r2 = await computeEdgeOrdinalRemap({
+      kernel: kernel as never,
+      doc,
+      archive: archiveOf('Sketch001.Shape.brp', 'Pad001.Shape.brp') as never,
+      chainFeatureNames: ['Pad001'],
+      baseFeatureName: 'Pad001',
+      baseBrpFile: 'Pad001.Shape.brp',
+      only: [1],
+    })
+    expect(r2.ok).toBe(false)
+  })
 })
 
 describe('W3-4 closedCurveKey (non-circle closed curves)', () => {
@@ -1128,5 +1171,43 @@ describe('W3-4 closedCurveKey (non-circle closed curves)', () => {
     const k = curveKernel('circle', 2 * Math.PI * 2, (t) => [2 * Math.cos(t), 2 * Math.sin(t), 0], 0, 2 * Math.PI);
     const key = closedCurveKey(k, {});
     expect(key?.kind).toBe('circle');
+  });
+});
+
+describe('W4 chamfer distance+angle replay (PartDesign ChamferType=2)', () => {
+  const solidKernel = (over: Partial<EdgeRemapKernel> = {}): EdgeRemapKernel =>
+    fakeKernel({
+      getSubShapes: (_shape: unknown, type: string) => (type === 'solid' ? [{ id: 'solid' }] : []),
+      ...over,
+    });
+
+  it('replays through kernel.chamferDistAngle with the FreeCAD degree angle', () => {
+    const calls: { solid: unknown; edges: unknown[]; distance: number; angleDeg: number }[] = [];
+    const kernel = solidKernel({
+      chamfer: () => { throw new Error('equal-distance chamfer must not be used for type 2'); },
+      chamferDistAngle: (solid, edges, distance, angleDeg) => {
+        calls.push({ solid, edges, distance, angleDeg });
+        return { id: 'chamfered-angle' };
+      },
+    });
+    const ops: ReplayOp[] = [
+      { op: 'base', shape: { id: 'base' } },
+      { op: 'chamfer', distance: 1.5, angleDeg: 30, edgeFps: [] },
+    ];
+    const r = replayChain(ops, kernel);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.chain).toEqual({ id: 'chamfered-angle' });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ distance: 1.5, angleDeg: 30 });
+  });
+
+  it('fails closed when the kernel lacks chamferDistAngle', () => {
+    const ops: ReplayOp[] = [
+      { op: 'base', shape: { id: 'base' } },
+      { op: 'chamfer', distance: 1.5, angleDeg: 30, edgeFps: [] },
+    ];
+    const r = replayChain(ops, solidKernel({ chamferDistAngle: undefined }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toContain('chamferDistAngle');
   });
 });

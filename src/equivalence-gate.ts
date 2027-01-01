@@ -43,6 +43,14 @@ export const GATE_WITNESS_SAMPLE_REL_TOL = 1e-6;
 export const GATE_WITNESS_PAIR_AREA_REL_TOL = 1e-3;
 export const GATE_WITNESS_PAIR_COM_REL_TOL = 1e-4;
 export const GATE_WITNESS_BBOX_REL_TOL = 1e-5;
+/**
+ * W4：含未裁剪敏感面（B-spline 控制凸包）时，松 bbox 仅是控制点外扩而非几何紧界。
+ * 旋转坐标系下 V1 读入 vs V3 读回的控制凸包/容差外扩可差 ~5.6e-3 相对量
+ * （016 Body028：dVol=1.5e-9、dCOM=1.5e-10、面签名面积差 3.5e-8，而
+ * dBBox=5.6e-3），真实几何由后续面配对 + 双向表面采样 + 写出可逆性裁决。
+ * 因此此档仅作宏观合理性检查，不放宽 GATE_TOLERANCE，也不替代结构化见证。
+ */
+export const GATE_WITNESS_BBOX_REL_TOL_UNTRIMMED = 2e-2;
 export const GATE_WITNESS_SAMPLE_GRID = 8;
 export const GATE_WITNESS_VERTEX_CAP = 400;
 
@@ -57,13 +65,24 @@ export type CrossKernelPolicy = 'reject' | 'structural-witness';
 
 /**
  * 启用 `structural-witness` 的唯一入口：按 translator reason 白名单，
- * **禁止**按样本文件名或单样本特判。目前在册：P2 `Surface::Filling` 的
- * `filling-fillSurface`，以及 P1-6 的 `shapebinder-*` / `subshapebinder-*`
- * （Binder 子形状/多成员/整对象 clone 的几何见证；仍由见证判据裁决）。
+ * **禁止**按样本文件名或单样本特判。目前在册：
+ * - `filling-fillSurface`（P2 `Surface::Filling`）；
+ * - `shapebinder-*` / `subshapebinder-*`（P1-6 Binder 子形状/多成员/整对象 clone）；
+ * - `structural`（W4：`PartDesign::Body` 等结构对象的根终端——其发射体是成员
+ *   特征链的聚合，跨内核敏感曲面（B-spline 等）使 Solid 聚合标量门在测量前
+ *   直接拒；改为由结构化几何恒等见证裁决，见 `evaluateStructuralWitnessOf`）。
  * 归因成立前默认 `'reject'` 不变。
  */
 export function crossKernelPolicyForReason(reason: string | undefined): CrossKernelPolicy {
-  if (typeof reason === 'string' && (reason.startsWith('filling-fillSurface') || reason.startsWith('shapebinder-') || reason.startsWith('subshapebinder-'))) return 'structural-witness';
+  if (
+    typeof reason === 'string'
+    && (
+      reason === 'structural'
+      || reason.startsWith('filling-fillSurface')
+      || reason.startsWith('shapebinder-')
+      || reason.startsWith('subshapebinder-')
+    )
+  ) return 'structural-witness';
   return 'reject';
 }
 
@@ -726,6 +745,7 @@ interface HandlePairGateInput {
 type WitnessKernel = BrepEngineApi & {
   projectPointOnFace?: (face: BrepHandle, point: BrepVec3) => BrepVec3;
   fromBREP?: (data: string) => BrepHandle;
+  classifyPointOnFace?: (face: BrepHandle, u: number, v: number) => string;
 };
 
 function isSensitiveSurfaceType(typ: string): boolean {
@@ -810,6 +830,12 @@ function pointToFacesDistPruned(
 /**
  * `fromFace` 的参数域 (grid+1)^2 均匀采样（含边界），每点到 `toFace` 表面的距离取最坏值。
  * 与 FreeCAD v2 `_surface_sample_dist` 同口径（独立于 GProp 积分的表面恒等证据）。
+ *
+ * W4（library2/015 Body019）：跨类型配对（平面 vs 几何等价的 bspline 面）时，
+ * bspline 面的 `uvBounds` 是底层曲面片参数域，可能大于裁剪后的面区域；把裁剪域
+ * 外的 UV 采样点也投影到对侧**裁剪面**会得到无意义的大距离而误拒同一几何面。
+ * 内核提供 `classifyPointOnFace` 时只采样落在本面裁剪域内（`in`/`on`）的网格点
+ * （面内点集恒等才是判据）；缺该能力时退回全参数域采样（保守，只多不会少）。
  */
 function surfaceSampleMaxDist(
   kernel: BrepEngineApi,
@@ -824,12 +850,23 @@ function surfaceSampleMaxDist(
   } catch {
     return null;
   }
+  const classify = typeof wk.classifyPointOnFace === 'function'
+    ? (u: number, v: number): boolean => {
+        try {
+          const c = wk.classifyPointOnFace!(fromFace, u, v);
+          return c === 'in' || c === 'on';
+        } catch {
+          return true;
+        }
+      }
+    : () => true;
   let worst = 0;
   let sampled = 0;
   for (let i = 0; i <= grid; i++) {
     for (let j = 0; j <= grid; j++) {
       const u = b.uMin + ((b.uMax - b.uMin) * i) / grid;
       const v = b.vMin + ((b.vMax - b.vMin) * j) / grid;
+      if (!classify(u, v)) continue;
       let p: BrepVec3;
       try {
         p = kernel.pointOnSurface(fromFace, u, v);
@@ -852,7 +889,16 @@ interface WitnessFacePair {
   comDist: number;
 }
 
-/** 一对一贪心面配对：同曲面类型 + GProp 面积相对差 ≤ tol + 质心距离 ≤ tol*scale。 */
+/**
+ * 一对一贪心面配对：同曲面类型 + GProp 面积相对差 ≤ tol + 质心距离 ≤ tol*scale。
+ *
+ * W4（library2/015 Body019）：同一张平面在源保存态是解析 `plane`，候选参数化
+ * 链（Groove/Revolution 布尔后的面）是几何等价的 `bspline` 面——面积与质心
+ * 逐位一致，只有类型标签不同。先按同类型配一轮，剩余面再允许跨类型按面积/
+ * 质心配一轮；跨类型配对只是候选，随后 `evaluateStructuralWitnessOf` 的双向
+ * 表面采样（1e-6*scale）与写出可逆性判据仍逐对验证两面是同一几何面，超差即
+ * FAIL（fail-closed），不会因类型放宽而放行异几何面。
+ */
 function pairWitnessFaces(
   kernel: BrepEngineApi,
   truthFaces: readonly BrepHandle[],
@@ -880,44 +926,47 @@ function pairWitnessFaces(
     } catch { com = null; }
     return { f, type, area, com, used: false };
   };
+  const truth = truthFaces.map(describe);
   const cand = candFaces.map(describe);
   const pairs: WitnessFacePair[] = [];
-  let unmatched = 0;
   let maxAreaRel = 0;
   let maxComDist = 0;
-  for (const tf of truthFaces) {
-    const t = describe(tf);
-    let best = -1;
-    let bestScore = Number.POSITIVE_INFINITY;
-    let bestAr = 0;
-    let bestCd = 0;
-    if (t.type && t.com && Number.isFinite(t.area)) {
-      for (let i = 0; i < cand.length; i++) {
-        const c = cand[i]!;
-        if (c.used || c.type !== t.type || !c.com || !Number.isFinite(c.area)) continue;
-        const ar = Math.abs(c.area - t.area) / Math.max(Math.abs(t.area), 1e-12);
-        const cd = vecDist(c.com, t.com);
-        if (ar <= GATE_WITNESS_PAIR_AREA_REL_TOL && cd <= GATE_WITNESS_PAIR_COM_REL_TOL * scale) {
-          const score = ar + cd / scale;
-          if (score < bestScore) {
-            bestScore = score;
-            best = i;
-            bestAr = ar;
-            bestCd = cd;
+  const pairPass = (crossType: boolean): void => {
+    for (const t of truth) {
+      if (t.used) continue;
+      let best = -1;
+      let bestScore = Number.POSITIVE_INFINITY;
+      let bestAr = 0;
+      let bestCd = 0;
+      if (t.type && t.com && Number.isFinite(t.area)) {
+        for (let i = 0; i < cand.length; i++) {
+          const c = cand[i]!;
+          if (c.used || !c.com || !Number.isFinite(c.area)) continue;
+          if (crossType ? c.type === t.type : c.type !== t.type) continue;
+          const ar = Math.abs(c.area - t.area) / Math.max(Math.abs(t.area), 1e-12);
+          const cd = vecDist(c.com, t.com);
+          if (ar <= GATE_WITNESS_PAIR_AREA_REL_TOL && cd <= GATE_WITNESS_PAIR_COM_REL_TOL * scale) {
+            const score = ar + cd / scale;
+            if (score < bestScore) {
+              bestScore = score;
+              best = i;
+              bestAr = ar;
+              bestCd = cd;
+            }
           }
         }
       }
+      if (best < 0) continue;
+      t.used = true;
+      cand[best]!.used = true;
+      pairs.push({ truth: t.f, candidate: cand[best]!.f, areaRel: bestAr, comDist: bestCd });
+      maxAreaRel = Math.max(maxAreaRel, bestAr);
+      maxComDist = Math.max(maxComDist, bestCd);
     }
-    if (best < 0) {
-      unmatched++;
-      continue;
-    }
-    cand[best]!.used = true;
-    pairs.push({ truth: tf, candidate: cand[best]!.f, areaRel: bestAr, comDist: bestCd });
-    maxAreaRel = Math.max(maxAreaRel, bestAr);
-    maxComDist = Math.max(maxComDist, bestCd);
-  }
-  return { pairs, unmatched, maxAreaRel, maxComDist };
+  };
+  pairPass(false);
+  pairPass(true);
+  return { pairs, unmatched: truth.length - pairs.length, maxAreaRel, maxComDist };
 }
 
 function nurbsPayloadOf(kernel: BrepEngineApi, face: BrepHandle): BrepNurbsSurfaceData | null {
@@ -980,6 +1029,39 @@ function nurbsPayloadEqual(a: BrepNurbsSurfaceData, b: BrepNurbsSurfaceData, sca
     }
   }
   return true;
+}
+
+/**
+ * W4：周期 seam 退化边（长度 < 1e-7）计数。候选若把周期 B-spline 面的多段
+ * 边界合并成单边、丢掉退化 seam 边，occt-wasm 读回体积/面积仍可逐位一致，
+ * 但 FreeCAD GProp 对该面的数值积分会显著漂移（library2/060 Body002：
+ * occt-wasm 差 3.9e-9/1e-9，parity v2 差 3e-3/9e-3 ⇒ MISMATCH）。
+ * 因此结构化见证要求退化 seam 边分解保持，不靠放宽 parity 判据掩盖。
+ */
+function degenerateEdgeCountOf(kernel: BrepEngineApi, handle: BrepHandle): number | null {
+  try {
+    const edges = kernel.getSubShapes(handle, 'edge');
+    let n = 0;
+    for (const e of edges) {
+      let len: number;
+      try { len = kernel.getLength(e); } catch { return null; }
+      if (!Number.isFinite(len) || len < 1e-7) n++;
+    }
+    return n;
+  } catch { return null; }
+}
+
+/** 最长单边长度：捕获周期 B-spline 边界分段被合并成单长边（060 Body002：55.26→110.52）。 */
+function maxEdgeLengthOf(kernel: BrepEngineApi, handle: BrepHandle): number | null {
+  try {
+    let max = 0;
+    for (const e of kernel.getSubShapes(handle, 'edge')) {
+      let len: number;
+      try { len = kernel.getLength(e); } catch { return null; }
+      if (Number.isFinite(len) && len > max) max = len;
+    }
+    return max;
+  } catch { return null; }
 }
 
 /**
@@ -1086,9 +1168,10 @@ function evaluateStructuralWitnessOf(
     w.reason = 'bbox-unavailable';
     return w;
   }
+  const bboxTol = untrimmed > 0 ? GATE_WITNESS_BBOX_REL_TOL_UNTRIMMED : GATE_WITNESS_BBOX_REL_TOL;
   if (
-    w.bbox.maxSizeRel > GATE_WITNESS_BBOX_REL_TOL
-    || w.bbox.maxCenterRel > GATE_WITNESS_BBOX_REL_TOL
+    w.bbox.maxSizeRel > bboxTol
+    || w.bbox.maxCenterRel > bboxTol
   ) {
     w.reason = untrimmed > 0 ? 'untrimmed-face-bbox-risk' : 'bbox-delta-exceeds-tolerance';
     return w;
@@ -1178,6 +1261,26 @@ function evaluateStructuralWitnessOf(
   }
   w.nurbsDataEqual = sawNurbs ? allNurbsEqual : null;
   if (wTrace) console.error(`[gate-trace] witness nurbs ms=${Date.now() - wT0} sawNurbs=${sawNurbs}`);
+  const tDeg = degenerateEdgeCountOf(kernel, srcHandle);
+  const cDeg = degenerateEdgeCountOf(kernel, candHandle);
+  if (tDeg === null || cDeg === null) {
+    w.reason = 'degenerate-edge-count-unavailable';
+    return w;
+  }
+  if (tDeg !== cDeg) {
+    w.reason = 'degenerate-seam-edge-count-mismatch';
+    return w;
+  }
+  const tMax = maxEdgeLengthOf(kernel, srcHandle);
+  const cMax = maxEdgeLengthOf(kernel, candHandle);
+  if (tMax === null || cMax === null) {
+    w.reason = 'max-edge-length-unavailable';
+    return w;
+  }
+  if (Math.abs(tMax - cMax) > 1e-6 * Math.max(tMax, 1)) {
+    w.reason = 'edge-split-topology-mismatch';
+    return w;
+  }
   w.writerRoundtrip.source = writerRoundtripCheck(wk, srcHandle, scale);
   if (wTrace) console.error(`[gate-trace] witness writer-source ms=${Date.now() - wT0} ok=${w.writerRoundtrip.source}`);
   w.writerRoundtrip.candidate = writerRoundtripCheck(wk, candHandle, scale);

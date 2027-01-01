@@ -62,7 +62,8 @@ export function isReleasedDressup(
 export function isNativeDressupEmissionReason(reason: string): boolean {
   return reason === 'fillet' || reason === 'part-fillet'
     || reason === 'chamfer-equal' || reason === 'chamfer-two-distances'
-    || reason === 'chamfer-distance-angle' || reason === 'part-chamfer-equal';
+    || reason === 'chamfer-distance-angle' || reason === 'chamfer-distance-angle-45-equal'
+    || reason === 'part-chamfer-equal';
 }
 
 export function classifyDressupReason(

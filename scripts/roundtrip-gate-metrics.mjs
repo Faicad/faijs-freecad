@@ -153,8 +153,23 @@ export function effectiveMetricsByObject({ doc, entries, kernel }) {
         if (v === undefined || v > 1e-9) solids++;
       }
       const volume = Math.abs(Number(kernel.getVolume(h)));
-      const b = kernel.getBoundingBox(h);
-      metrics.set(o.name, { solids, volume, bbox: [b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax] });
+      // W4（library2/015 Body028）：包围盒统一取内核**松包围盒**（`precise:false`，
+      // 解析面/BSpline 控制凸包 + 容差外包），与转换期等价门 `measure()` 的
+      // `getBoundingBox(handle, false)` 同口径。不能用默认的精确极值搜索：occt-wasm
+      // 对同一几何的 B-spline 旋转面在「源档 V1 读入」与「V3 写出后读回」两个句柄上
+      // 给出互相矛盾的结果（Body028：xmax 147.0078 vs 149.2717，真实几何最大值 147.0067），
+      // 是 OCCT 精确极值搜索对 V3 读回面的数值外扩，不是几何差（体积相对差 7.3e-10）。
+      // 对拍门禁比较的是两个同内核度量；W4 起松包围盒仅作宏观合理性检查，
+      // 严格等价由重心/表面积/体积积分不变量承担（见 roundtrip-gate-worker.mjs）。
+      const b = kernel.getBoundingBox(h, { precise: false });
+      // W4：B-spline 控制凸包会让松 bbox 在 V1/V3 间外扩不等（015 Body019 差 14.2mm，
+      // 而体积相对差仅 1.15e-9）。补重心与表面积这两个积分型几何不变量，
+      // 让对拍门禁可在剔除控制凸包假差的同时保持对平移/形变的严格判别。
+      let com = null;
+      try { const c = kernel.getCenterOfMass(h); com = [c.x, c.y, c.z]; } catch { /* */ }
+      let area = 0;
+      try { area = Math.abs(Number(kernel.getSurfaceArea(h))); } catch { /* */ }
+      metrics.set(o.name, { solids, volume, area, com, bbox: [b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax] });
     } catch {
       /* 无法求值的对象不参与载体 */
     }

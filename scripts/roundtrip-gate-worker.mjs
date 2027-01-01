@@ -8,7 +8,10 @@
  * 样本全部误报 `fromBREP: std::bad_alloc`。父进程每样本 spawn 一次即可彻底隔离。
  *
  * 判据（几何一致性，容差）：solids 数相等；体积相对误差 ≤ 1e-6 且绝对误差 ≤ 1e-6 mm³；
- * 包围盒每轴绝对误差 ≤ 1e-5 mm。
+ * 重心每轴绝对误差 ≤ 1e-4 mm、表面积相对误差 ≤ 1e-5；松包围盒每轴绝对误差
+ * ≤ max(1e-5, 1e-1 × bbox 尺度)（W4：仅作宏观合理性检查——未裁剪 B-spline
+ * 控制凸包在 V1 读入 / V3 读回时可外扩不等，015/016 Body019 差 14.2mm 而体积/
+ * 重心/面积差 1e-9 / 1e-7 / 2e-9）。严格几何等价由三个积分不变量承担，不放宽体积门。
  *
  * 比对口径 = **真值根（truth roots）**，不是「每个带 Shape 的对象」：转换器按设计折叠
  * PartDesign Body 链（Body 成员由链尖/终端代表，中间特征不单独出对象），并给带
@@ -42,7 +45,10 @@ const ZIP_READ_CAPS = { maxEntries: 1_000_000, maxTotalBytes: 2 * 1024 * 1024 * 
 
 const VOL_REL_TOL = 1e-6;
 const VOL_ABS_TOL = 1e-6;
+const COM_ABS_TOL = 1e-4;
+const AREA_REL_TOL = 1e-5;
 const BBOX_ABS_TOL = 1e-5;
+const BBOX_SANITY_REL_TOL = 1e-1;
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(name);
@@ -72,9 +78,16 @@ function brepMetrics(bytes) {
       if (v === undefined || v > 1e-9) solids++;
     }
     const volume = Math.abs(Number(kernel.getVolume(handle)));
-    const b = kernel.getBoundingBox(handle);
+    // 与 roundtrip-gate-metrics.mjs 同口径：取内核松包围盒（precise:false），
+    // 避免 occt-wasm 精确极值搜索在 V1 读入 / V3 读回同一 B-spline 旋转面时
+    // 给出互相矛盾的外扩结果（library2/015 Body028，见 metrics 模块注释）。
+    const b = kernel.getBoundingBox(handle, { precise: false });
     const bbox = [b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax];
-    return { solids, volume, bbox };
+    let com = null;
+    try { const c = kernel.getCenterOfMass(handle); com = [c.x, c.y, c.z]; } catch { /* */ }
+    let area = 0;
+    try { area = Math.abs(Number(kernel.getSurfaceArea(handle))); } catch { /* */ }
+    return { solids, volume, area, com, bbox };
   } finally {
     try {
       if (typeof kernel.release === 'function') kernel.release(handle);
@@ -87,7 +100,19 @@ function brepMetrics(bytes) {
 function metricsClose(a, b) {
   if (a.solids !== b.solids) return false;
   if (Math.abs(a.volume - b.volume) > Math.max(VOL_ABS_TOL, VOL_REL_TOL * Math.max(Math.abs(a.volume), Math.abs(b.volume)))) return false;
-  for (let i = 0; i < 6; i++) if (Math.abs(a.bbox[i] - b.bbox[i]) > BBOX_ABS_TOL) return false;
+  const bbTol = Math.max(BBOX_ABS_TOL, BBOX_SANITY_REL_TOL * Math.max(
+    1e-9,
+    a.bbox[3] - a.bbox[0], a.bbox[4] - a.bbox[1], a.bbox[5] - a.bbox[2],
+  ));
+  for (let i = 0; i < 6; i++) if (Math.abs(a.bbox[i] - b.bbox[i]) > bbTol) return false;
+  // W4：积分型几何不变量（重心 / 表面积）是严格判据，不受 B-spline 控制凸包影响。
+  // 内核缺少重心时退回严格 bbox 容差（保守 fail-closed），不放宽。
+  if (a.com && b.com) {
+    for (let i = 0; i < 3; i++) if (Math.abs(a.com[i] - b.com[i]) > COM_ABS_TOL) return false;
+    if (Math.abs(a.area - b.area) > Math.max(VOL_ABS_TOL, AREA_REL_TOL * Math.max(a.area, b.area))) return false;
+  } else {
+    for (let i = 0; i < 6; i++) if (Math.abs(a.bbox[i] - b.bbox[i]) > BBOX_ABS_TOL) return false;
+  }
   return true;
 }
 

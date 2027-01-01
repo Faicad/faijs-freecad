@@ -7,7 +7,8 @@
 # 已知上游失败（xfail 语义）见 scripts/roundtrip-xfail.json：命中条目的 fail 记
 # xfail 不计失败；样本转 pass/skip 立即判 xpass=fail，强制移除过期条目。
 #
-# 收录口径：本门禁几何一致（solids 数 / 精确体积 / 包围盒逐对象一致，
+# 收录口径：本门禁几何一致（solids 数 / 精确体积 / 重心 / 表面积逐对象一致，
+# 包围盒仅作宏观合理性检查——W4 起避免未裁剪 B-spline 控制凸包假差；
 001.FCStd
 002.FCStd
 003.FCStd
@@ -99,6 +100,8 @@
 100.FCStd
 101.FCStd
 ../library2/014.FCStd
+../library2/015.FCStd
+../library2/016.FCStd
 ../library2/017.FCStd
 ../library2/020.FCStd
 ../library2/021.FCStd

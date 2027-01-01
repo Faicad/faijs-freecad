@@ -1,7 +1,7 @@
 # fcstd → faijs 转换进展、import_brep 残余与去冻结实施方案（2026-12-30，2026-12-31 按 faijs 0.57.1 更新）
 
 > 范围：`faijs-freecad` 全量 503 件语料（`out/p3-1-closure/parity/input-list.txt`）。
-> **当前代码与依赖快照（2026-12-31 复核）**：本仓 HEAD **`c2e5b063`**（`chore: upgrade faijs to 0.57.1 (occt subshape namespace + kernel-gated nth)`）；`package.json` 声明 `@faicad/faijs-all: ^0.57.1`，本仓实际安装 `node_modules/@faicad/faijs` 为 **`0.57.1`**（npm 实体目录，非软链；`@faicad/faijs-all@0.57.1` 的依赖声明为 `^0.57.0`，首次升级需 `npm update @faicad/faijs` 才会把 core 实际提到 0.57.1）；上游 npm 最新版本同为 **`0.57.1`**。
+> **当前代码与依赖快照（2027-01-01 W4 复核）**：本仓 HEAD **`f97704ff`**（W3-4 已收口并双远端推送）；`package.json` 声明 `@faicad/faijs-all: ^0.58.0`，本仓实际安装 `node_modules/@faicad/faijs` 为 **`0.58.0`**（npm 实体目录，非软链）。下方 12-31 的 `c2e5b063` / `0.57.1` 快照为历史记录，已过时。
 > **存量统计口径声明**：本文 §4、§5.4、§7.3/§7.5 中的全量账本与 import 统计数字，除特别注明外均来自 **faijs 0.55 时期**的 P3-1 收口提交 `09316dbf`（脚本级 503 件 fresh census + `parity/run/rows.jsonl`）与 12-28 对象级归档审计。**0.57.0→0.57.1 拓扑迁移（`cdab5626` → `c2e5b063`）尚未重跑全量 fresh census 与全量 parity/roundtrip**——这些存量数字用于反映问题结构与源档侧规模，不可直接当作 0.57.1 的验收零点；W0 第一项就是重测 0.57.1 基线并刷新。源档侧事实（如源 `Document.xml` 含 Fillet/Chamfer 的 **202 件**产品、Python 代理分布、`Part::Feature` 源对象数）与 faijs 版本无关，仍然有效。
 > **定位**：本文总结现状、冻结构成与去冻结方案；既有详细方案见 `docs/plans/2026-12-28-import-brep-reduction-plan.md`、`docs/plans/2026-12-29-static-subelement-edge-lineage-plan.md`、`docs/plans/2026-12-29-p1-8-pocket-hole-parametric-rebuild-plan.md`。0.57 拓扑 API 迁移的专项方案见 `docs/plans/2026-12-31-faijs-topology-api-refactor-plan.md`，faijs 0.57.1 官方拓扑模型说明见 **`C:\my\faijs\docs\topology.zh.md`**。
 >
@@ -637,7 +637,11 @@
 - **结果**：13 个共同产品 imports **53→50（−3）**、0 产品上升，released 对象 **43→146（+103）**；015/016/017 三件全部 dressup 对象 released（27/27、27/27、16/16，共 70/70）；`matched 0 chain edges` 标签 35→0、`chain replay fuse failed` 标签 11→0；`qq/录音笔` imports 1→0（fillet 0→4）、`qq/FIML STD` imports 5→3（chamfer 0→2）、`qq/曲面头盔建模实例` released 2/16→8/16。如实登记 `qq/播放器` 4 个下游 Fillet 由 native 转 `chained-dressup`（imports 1→1 未回退，总 released 9→12）。015/016 的 Body 根终端 gate 仍整根 `import_brep`（imports 15→15），roundtrip 仍 FAIL `Body028 root not reproduced`，已披露且不纳入 pass 清单，转 W4 根链拆解。
 - **验收**：`../qq/FIML STD.FCStd` roundtrip PASS（`out/tmp-rt-fimlstd.json`）+ v2 parity MATCH（`out/tmp-parity-w3-4-fimlstd/`）；regression 6 件（`library2/017.FCStd`、`library/098.FCStd`、`qq/fiml lader.FCStd`、`qq/录音笔.FCStd`、`qq/香氛喷雾.FCStd`、`qq/三星g9.FCStd`）roundtrip **6/6 PASS**（`out/tmp-roundtrip-w3-4.json` 017 + `out/tmp-rt-a.json` + `out/tmp-rt-b.json`）+ v2 parity **6/6 MATCH**（`out/tmp-parity-w3-4/`）；`015/016` roundtrip FAIL 如实披露；`scripts/roundtrip-pass.txt` 追加 `../qq/FIML STD.FCStd`（123→124）；`npm run test:unit` 77 文件 946 测试全绿；`typecheck`/`lint`/`build` 通过。
 
-**W4 — 已发选择链但产品 import 未降的拆解**
+**W4 — 已发选择链但产品 import 未降的拆解（2027-01-01 已执行，详见 `docs/analysis/2027-01-01-w4-root-witness-and-dressup-successors.md`）**
+
+- 根终端：`crossKernelPolicyForReason` 白名单纳入 `structural`；`pairWitnessFaces` 跨类型配对、`surfaceSampleMaxDist` 裁剪域采样、未裁剪敏感面 bbox 预筛 2e-2；`to-fcstd` 把 `applyMatrix` 纳入 computed 快照；roundtrip 判据改为体积/重心/表面积积分不变量严格比对 + 松 bbox 粗合理性检查。015/016 imports **15→1**（仅 Body020 诚实 L3′），Body028 根复现，roundtrip **15/15 PASS**，回归 014/017/056 3/3 PASS，清单 124→126。
+- 后继原因：圆锥接缝母线旋转的 `replay domain drift`（`sameConeSeam`）与 `ChamferType=2`（重放 + 45° 静态等距改写）已落地；`chained-dressup` / `chamfer-on-subtractive-base` 的残余定位为 C2 全序列见证对内部基座边序/圆不变量漂移，保持 fail-closed，归属后续「集合式边身份见证」工作包。
+- v2 parity：014 MATCH；015/016 不在 CI 关键回归名单，本地 015 MISMATCH（Body028 `optimalBoundingBox` 控制凸包差 0.0056，`vertexBBox` 见证 3.1e-9）、016/017 NEAR（GProp 积分噪声 1e-5–7.8e-5），如实披露、不伪造见证。
 
 1. 找出所有 **dressup 选边已参数化（发 `fillet`/`chamfer` 且 `edges` 为选择链或已证 selector）但产品 `imports === prevImport && prevImport > 0`** 的产品（0.55 典型如 `library2/056` 20 处选边、`library2/073` 8 处选边；0.57.1 名单以 W1/W0 数据为准），列出剩余 L3′ 对象类型、reason 与根终端 gate 结果（从 fresh census + 映射账本 + parity `rows.jsonl` 读取）。
 2. 区分两类：A. 剩余冻结对象本身可翻译（进入阶段 2–4 对应工作包）；B. 剩余对象已 native 但根 gate/DCE 裁掉（进入阶段 5 根链认证，不在 dressup 代码里打补丁）。

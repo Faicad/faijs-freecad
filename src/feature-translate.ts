@@ -6262,6 +6262,24 @@ export function translateObject(
         if (size === undefined || !(size > 0) || angleDeg === undefined || !(angleDeg > 0 && angleDeg < 90)) {
           return frozenShapeFallback(obj, shapeCarriers, 'chamfer-bad-distance-angle');
         }
+        // W4 (2026-01-01, iPhone se5)：45° 距离角倒角 = 两面等距的 equal 倒角。
+        // occt-wasm 0.58 的 raw `chamferDistAngle` 只收 TopoDS_Solid，而
+        // `cad.union`（Pad 链头合并）返回单 solid 的 Compound 句柄——对链头发射
+        // distanceAngle 会在运行期炸 `chamferDistAngle: TopoDS::Solid`（实测
+        // cad.box 双体 union 后 distanceAngle 失败、equal 成功）。equal 走
+        // chamferWithHistory 接受 compound，且 45° 几何逐位相同（occt 对拍：
+        // vol 5993.6625 / area 2188.154664466 两者一致）。这里静态改写，发射
+        // 的脚本永不撞内核的 Solid 强转；非 45° 仍走 distanceAngle。
+        if (Math.abs(angleDeg - 45) < 1e-9) {
+          return {
+            kind: 'translated',
+            calls: [{
+              out, op: 'cad.chamfer', source: obj.name, inputs: [baseVar as string],
+              params: { edges, type: 'equal', width: size },
+            }],
+            reason: 'chamfer-distance-angle-45-equal',
+          };
+        }
         return {
           kind: 'translated',
           calls: [{

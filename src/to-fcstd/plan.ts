@@ -76,7 +76,7 @@ const REGISTERED_COMPUTED_CALLEES = new Set([
   'approximateCurve', 'interpolateCurve', 'curveDegreeElevate', 'curveKnotInsert', 'curveKnotRemove',
   'sketch', 'sketchOnFace', 'sketchOnSurface', 'halfSpace', 'fai_extrude', 'text', 'removeHolesFromFace',
   'rotate', 'locate', 'offset', 'heal', 'simplify', 'fixShape', 'healSolid', 'fixSelfIntersection',
-  'complexExtrude', 'twistExtrude', 'roof', 'boss', 'thread', 'convexHull', 'makeBaseBox', 'ellipsoid',
+  'complexExtrude', 'twistExtrude', 'roof', 'boss', 'thread', 'convexHull', 'makeBaseBox', 'ellipsoid', 'applyMatrix',
   'sweep', 'loft', 'fillSurface',
   'fromMesh',
 ]);

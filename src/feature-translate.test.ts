@@ -2269,6 +2269,23 @@ describe('M6.1 Fillet / Chamfer (anchored edge selection chains)', () => {
     }
   });
 
+  it('translates ChamferType=2 with a 45° angle as the symmetric equal chamfer', () => {
+    // W4: 45° distance+angle == equal distance; avoids occt-wasm
+    // chamferDistAngle's TopoDS_Solid cast failure on a union-compound base.
+    const c = obj('PartDesign::Chamfer', 'Chamfer', [
+      base('Pad001', ['Edge7']),
+      prop('ChamferType', { name: 'Integer', attrs: { value: '2' } }),
+      prop('Size', { name: 'Float', attrs: { value: '2' } }),
+      prop('Angle', { name: 'Float', attrs: { value: '45' } }),
+    ]);
+    const v = translateObject(c, dep);
+    expect(v.kind).toBe('translated');
+    if (v.kind === 'translated') {
+      expect(v.calls[0]!.params).toMatchObject({ type: 'equal', width: 2 });
+      expect(v.reason).toBe('chamfer-distance-angle-45-equal');
+    }
+  });
+
   it('translates ChamferType=2 as distanceAngle (FC 度 → 脚本面弧度)', () => {
     const c = obj('PartDesign::Chamfer', 'Chamfer', [
       base('Pad001', ['Edge7']),
