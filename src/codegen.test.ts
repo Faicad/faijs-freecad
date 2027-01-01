@@ -5,7 +5,7 @@
  * cad.extrude / cad.subtract calls).
  */
 import { describe, it, expect } from 'vitest';
-import { generateModel } from './codegen.js';
+import { generateModel, bodyActiveChainNames, featureBaseChain } from './codegen.js';
 import { planeBasis } from './placement.js';
 import type { Contour } from '@faicad/faijs/sketch';
 import type { FcstdDocument, FcstdObject, FcstdProperty } from './document.js';
@@ -3062,5 +3062,64 @@ describe('P0-4: revival does not double-apply a baked sketch plane frame', () =>
     const bodyFile = r.files.find((f) => f.path === 'model/Body.faijs');
     expect(bodyFile?.code).toContain('let gate_witness_Pad001 = Body__chain;');
     expect(bodyFile?.code).toContain('let Body__chain = cad.union(Pad, Pad001);');
+  });
+});
+
+describe('W3-4 active BaseFeature ancestor chain', () => {
+  const obj = (type: string, name: string, props: Record<string, Record<string, string>> = {}) => simpleObj(type, name, props);
+
+  it('featureBaseChain follows BaseFeature from root to tip, skipping detached Model branches', () => {
+    const objects = [
+      obj('Sketcher::SketchObject', 'Sketch'),
+      obj('PartDesign::Pad', 'Pad', { BaseFeature: { value: 'Sketch' } }),
+      obj('PartDesign::Fillet', 'Fillet', { BaseFeature: { value: 'Pad' } }),
+      obj('PartDesign::Fillet', 'Fillet001', { BaseFeature: { value: 'Pad' } }),
+      obj('PartDesign::Pad', 'Pad001', { BaseFeature: { value: 'Fillet001' } }),
+    ];
+    expect(featureBaseChain(objects as never, 'Pad001')).toEqual(['Sketch', 'Pad', 'Fillet001', 'Pad001']);
+  });
+
+  it('bodyActiveChainNames keeps only the Tip ancestor chain when Model carries hidden branches', () => {
+    const objects = [
+      obj('Sketcher::SketchObject', 'Sketch'),
+      obj('PartDesign::Pad', 'Pad', { BaseFeature: { value: 'Sketch' } }),
+      obj('PartDesign::Fillet', 'Fillet', { BaseFeature: { value: 'Pad' } }),
+      obj('PartDesign::Fillet', 'Fillet001', { BaseFeature: { value: 'Pad' } }),
+      obj('PartDesign::Pad', 'Pad001', { BaseFeature: { value: 'Fillet001' } }),
+    ];
+    const body = simpleObj('PartDesign::Body', 'Body', { Tip: { value: 'Pad001' } });
+    body.properties.set('Model', {
+      name: 'Model', type: 'App::PropertyLinkList', tagName: 'Property',
+      children: [{
+        name: 'Model', type: '', tagName: 'LinkList',
+        children: ['Sketch', 'Pad', 'Fillet', 'Fillet001', 'Pad001'].map((m) => ({
+          name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: m },
+        })),
+        valueXml: '', valueText: '', attributes: { count: '5' },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    });
+    const active = bodyActiveChainNames(body, objects as never);
+    expect(active).toEqual(new Set(['Sketch', 'Pad', 'Fillet001', 'Pad001']));
+  });
+
+  it('bodyActiveChainNames falls back (undefined) for implicit old-style Model without usable Tip chain', () => {
+    const objects = [
+      obj('PartDesign::Pad', 'Pad'),
+      obj('PartDesign::Pad', 'Pad001', { BaseParent: { value: 'Body' } }),
+    ];
+    const body = simpleObj('PartDesign::Body', 'Body', {});
+    body.properties.set('Model', {
+      name: 'Model', type: 'App::PropertyLinkList', tagName: 'Property',
+      children: [{
+        name: 'Model', type: '', tagName: 'LinkList',
+        children: ['Pad', 'Pad001'].map((m) => ({
+          name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: m },
+        })),
+        valueXml: '', valueText: '', attributes: { count: '2' },
+      }],
+      valueXml: '', valueText: '', attributes: {},
+    });
+    expect(bodyActiveChainNames(body, objects as never)).toBeUndefined();
   });
 });

@@ -50,6 +50,9 @@ const DEG_TO_RAD = Math.PI / 180;
  * 的可行区间一致，故共用本常量而非另立阈值。
  */
 const POCKET_PRISM_FUZZY = 1e-6;
+/** P1-8 减性刀体 plan 的运行时 `cad.subtract` 必须带此 fuzzyValue；重放侧读取以镜像
+ *  同一内核布尔选项（occt `booleanOp` 的 fuzzy 会改变相交边分裂/合并域）。 */
+export const SUBTRACTIVE_TOOL_FUZZY = POCKET_PRISM_FUZZY;
 
 /** 极/环阵列减性折叠布尔的 BOP Fuzzy：与 pocket-prism 同口径（见上）。 */
 const PATTERN_CUT_FUZZY = POCKET_PRISM_FUZZY;

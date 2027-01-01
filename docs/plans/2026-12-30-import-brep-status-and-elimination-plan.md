@@ -624,6 +624,19 @@
 - **结果**：21 产品最终原因普查 21/21 `ok:true`（`out/w3-3-census-final.jsonl`），imports 合计 **78→75（−3）**、0 产品上升，released 对象 50→57；释放/恢复 9 对象：`library/098` Fillet001（imports 2→1）、`qq/香氛喷雾` Fillet/Fillet002/Fillet003/Fillet005/Chamfer/Chamfer002（imports 7→5、fillet 0→6，Fillet001/004 经 seam 容忍见证保持 native）、`qq/录音笔` Fillet001、`qq/三星g9` Chamfer；如实登记 `qq/香氛喷雾` Chamfer001/003 由 native 回退 L3′（需重放域圆锥 seam 方向匹配，实验性放宽会触发运行期 `nth(10)` 越界，已回退 fail-closed）。目标 68 对象中 3 个 released，其余解除本层阻塞后重分类为后续原因（26 `chain replay matched 0`、26 上游非圆闭合边 Fillet028…050 degenerate、3 fuse 失败等）；含 degenerate reason 对象 73→30。
 - **验收**：`098.FCStd`、`../qq/三星g9.FCStd`、`../qq/录音笔.FCStd`、`../qq/香氛喷雾.FCStd` roundtrip **4/4 PASS**（fail=0/skip=0，`out/tmp-roundtrip-w3-3.json`）+ v2 parity **4/4 MATCH**（`out/tmp-parity-w3-3/`：gateSummaryChecked=4、archiveContractChecked=4）；`scripts/roundtrip-pass.txt` 按序追加 3 个新 MATCH 条目（120→123）；`npm run test:unit` 77 文件 940 测试全绿；`typecheck`/`lint`/`build` 通过。
 
+**W3-4 执行记录（2027-01-01，本仓落地；详见 `docs/analysis/2027-01-01-w3-4-closed-curve-and-chain-replay.md`）**
+
+- **前提**：HEAD `46b3ace7`（W3-3 已双远端推送）；`@faicad/faijs-all` 0.58.0。
+- **目标原因**：① 上游 Fillet 引用非圆闭合边（Groove/BSpline，26 对象，集中于 `library2/015/016/017`）；② 链重放 `a referenced edge matched 0 chain edges`（26 对象）与 `chain replay fuse failed`（3 对象）。
+- **代码**：
+  - `src/edge-remap.ts`：多岛轮廓分层与 `kernel.makeCompound`；非圆曲线段复用运行期同源 `toContourBlueprints`/`liftCurve2dToPlane`/`makePlane` 精确抬升；raw `revolve` axis 统一对象签名；减性刀体 plan 逐 op 重放（`planContoursToSketch`/`buildContourFaceOnPlan`/`obliqueShearOfPlan`/`replaySubtractiveToolPlan`，含 `generalTransform`、fuzzy `booleanOp` cut）；`ClosedCurveKey`（32 等分采样）+ `sameClosedCurveEdge` 跨内核 `projectPointOnEdge` 兜底；开放边同端点重复指纹用曲线身份消歧（`edgeCurves`/`sameOpenCurveEdge`/`selectFilletEdgeHits`）；`Revolution`/`Groove` `ReferenceAxis` 不可解析时 reset 为冻结 Shape base；布尔分割粒度不同的 `shapeGeometricallyEquivalent && edgeSetsCoincide` 边界等价兜底（严格体积/面积/质心/bbox + 双向边覆盖，fail-closed）。
+  - `src/feature-translate.ts`：导出 `SUBTRACTIVE_TOOL_FUZZY = POCKET_PRISM_FUZZY`（1e-6）。
+  - `src/codegen.ts` / `src/convert.ts`：BaseFeature 祖先链 helpers（`featureBaseChain`/`activeChainByBody` 等），重放链使用 `featureBaseChain(...) ?? bodyFeatureNames(...)`；把 `subtractiveToolPlans` 传入 `computeEdgeOrdinalRemap`。
+  - `src/dressup-edge-verdict.ts`：`isPd && paramProven` 的 `argStyle` 由 `anchored` 改 `retargetable`，避免参数化序号见证锚定 Pad 导致运行期 `nth(...)` 越界（对应单测同步更新）。
+  - 单测：`src/edge-remap.test.ts`、`src/codegen.test.ts`、`src/dressup-edge-verdict.test.ts` 更新/新增；清理全部临时 `FAIJS_DEBUG_*` 埋点。
+- **结果**：13 个共同产品 imports **53→50（−3）**、0 产品上升，released 对象 **43→146（+103）**；015/016/017 三件全部 dressup 对象 released（27/27、27/27、16/16，共 70/70）；`matched 0 chain edges` 标签 35→0、`chain replay fuse failed` 标签 11→0；`qq/录音笔` imports 1→0（fillet 0→4）、`qq/FIML STD` imports 5→3（chamfer 0→2）、`qq/曲面头盔建模实例` released 2/16→8/16。如实登记 `qq/播放器` 4 个下游 Fillet 由 native 转 `chained-dressup`（imports 1→1 未回退，总 released 9→12）。015/016 的 Body 根终端 gate 仍整根 `import_brep`（imports 15→15），roundtrip 仍 FAIL `Body028 root not reproduced`，已披露且不纳入 pass 清单，转 W4 根链拆解。
+- **验收**：`../qq/FIML STD.FCStd` roundtrip PASS（`out/tmp-rt-fimlstd.json`）+ v2 parity MATCH（`out/tmp-parity-w3-4-fimlstd/`）；regression 6 件（`library2/017.FCStd`、`library/098.FCStd`、`qq/fiml lader.FCStd`、`qq/录音笔.FCStd`、`qq/香氛喷雾.FCStd`、`qq/三星g9.FCStd`）roundtrip **6/6 PASS**（`out/tmp-roundtrip-w3-4.json` 017 + `out/tmp-rt-a.json` + `out/tmp-rt-b.json`）+ v2 parity **6/6 MATCH**（`out/tmp-parity-w3-4/`）；`015/016` roundtrip FAIL 如实披露；`scripts/roundtrip-pass.txt` 追加 `../qq/FIML STD.FCStd`（123→124）；`npm run test:unit` 77 文件 946 测试全绿；`typecheck`/`lint`/`build` 通过。
+
 **W4 — 已发选择链但产品 import 未降的拆解**
 
 1. 找出所有 **dressup 选边已参数化（发 `fillet`/`chamfer` 且 `edges` 为选择链或已证 selector）但产品 `imports === prevImport && prevImport > 0`** 的产品（0.55 典型如 `library2/056` 20 处选边、`library2/073` 8 处选边；0.57.1 名单以 W1/W0 数据为准），列出剩余 L3′ 对象类型、reason 与根终端 gate 结果（从 fresh census + 映射账本 + parity `rows.jsonl` 读取）。

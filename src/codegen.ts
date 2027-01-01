@@ -327,7 +327,7 @@ export function isSelfReferentialBinder(obj: FcstdDocument['objects'][number]): 
  */
 export function bodyFeatureNames(
   obj: FcstdDocument['objects'][number],
-  objects?: FcstdDocument['objects'],
+  objects?: readonly FcstdDocument['objects'][number][],
 ): string[] {
   for (const prop of ['Model', 'Group']) {
     const list = obj.properties.get(prop)?.children[0];
@@ -344,6 +344,80 @@ export function bodyFeatureNames(
     if (names.length > 0) return names;
   }
   return [];
+}
+
+function firstLinkValue(obj: FcstdDocument['objects'][number], prop: string): string | undefined {
+  const v = obj.properties.get(prop)?.children[0]?.attributes['value'];
+  return v && v.length > 0 ? v : undefined;
+}
+
+/**
+ * W3-4：沿 BaseFeature 链接回溯到根，返回「根 → upto」的实际累积链。
+ * FreeCAD Body.Model 会保留已脱离 Tip 祖先链的隐藏/废弃分支（例如播放器的
+ * Fillet002 与 Fillet003 同在 Pad001 上，但只有 Fillet003 被后续 Pad002 引用）。
+ * 链重放/链折叠若照 Model 顺序把废弃分支也叠进链，第 2 个 dressup 会在被
+ * 前一个分支改坏的拓扑/边指纹上找边 → matched 0 chain edges 或边数漂移。
+ * 这里只按 BaseFeature[+Base] 的真实祖先关系取链（按原始链接回溯，根处可能含
+ * Sketch 等材料无关来源节点；buildReplayOps / codegen 链折叠按类型跳过它们）。
+ * 无法从 upto 建链时返回 undefined 交由调用方回退。
+ */
+export function featureBaseChain(
+  objects: readonly FcstdDocument['objects'][number][],
+  uptoName: string,
+): string[] | undefined {
+  const byName = new Map(objects.map((o) => [o.name, o]));
+  if (!byName.has(uptoName)) return undefined;
+  const rev: string[] = [];
+  const seen = new Set<string>();
+  let cur: string | undefined = uptoName;
+  while (cur && !seen.has(cur)) {
+    const o = byName.get(cur);
+    if (!o) return undefined;
+    seen.add(cur);
+    rev.push(cur);
+    const bf = firstLinkValue(o, 'BaseFeature');
+    const baseObj = firstLinkValue(o, 'Base');
+    // 少数 dressup/旧文件只序列化 Base（无 BaseFeature），Base 的首对象即真实基体。
+    cur = bf ?? baseObj;
+  }
+  return rev.reverse();
+}
+
+const CHAIN_MATERIAL_TYPES = new Set([
+  'PartDesign::Plane', 'PartDesign::Line', 'PartDesign::CoordinateSystem',
+  'PartDesign::ShapeBinder', 'PartDesign::SubShapeBinder', 'Part::SubShapeBinder',
+]);
+
+/**
+ * 某 Body 实际进入 Tip 累积链的特征名集合（按 BaseFeature/Base 祖先链）。
+ * 用于 codegen 链折叠时跳过脱离 Tip 祖先链的隐藏分支（它们仍照常翻译/记账，
+ * 但不污染活链的 prev）。若文档没有 Tip 或链链接缺失（旧式隐式顺序文件），
+ * 返回 undefined → 调用方保持原有「Body.Model/文档顺序全量折叠」口径。
+ */
+export function bodyActiveChainNames(
+  body: FcstdDocument['objects'][number],
+  objects: readonly FcstdDocument['objects'][number][],
+): Set<string> | undefined {
+  const model = bodyFeatureNames(body, objects);
+  if (model.length === 0) return undefined;
+  const byName = new Map(objects.map((o) => [o.name, o]));
+  const tip = firstLinkValue(body, 'Tip') ?? [...model].reverse().find((n) => {
+    const o = byName.get(n);
+    return o !== undefined && o.type.startsWith('PartDesign::') && !CHAIN_MATERIAL_TYPES.has(o.type);
+  });
+  if (!tip) return undefined;
+  const chain = featureBaseChain(objects, tip);
+  if (!chain || chain.length === 0) return undefined;
+  const materialModel = model.filter((n) => {
+    const o = byName.get(n);
+    return o !== undefined && o.type.startsWith('PartDesign::') && !CHAIN_MATERIAL_TYPES.has(o.type);
+  });
+  // 隐式顺序旧文件：祖先链只剩 Tip 一个节点，但 Model 有多个实体特征 → 回退。
+  if (chain.length === 1 && materialModel.length > 1) return undefined;
+  // 祖先链接中途丢失（链覆盖不到 Model 里排在链首之前的实体特征）→ 回退。
+  const firstChainIdx = materialModel.indexOf(chain.find((n) => materialModel.includes(n)) ?? '');
+  if (firstChainIdx > 0) return undefined;
+  return new Set(chain);
 }
 
 /**
@@ -637,11 +711,14 @@ export function generateModel(
   // subtracts. cad.group is NOT used inside a Body (that is assembly
   // semantics); cross-Body grouping stays in lower()'s root handling (M10).
   const memberToBody = new Map<string, string>();
+  const activeChainByBody = new Map<string, Set<string>>();
   for (const obj of doc.objects) {
     if (obj.type !== 'PartDesign::Body') continue;
     for (const m of bodyFeatureNames(obj, doc.objects)) {
       if (!memberToBody.has(m)) memberToBody.set(m, obj.name);
     }
+    const active = bodyActiveChainNames(obj, doc.objects);
+    if (active) activeChainByBody.set(obj.name, active);
   }
   // 051（2026-12-27）：DocumentObjectGroup 的运行期 Shape 会把可见的
   // Part::Plane 成员（真实矩形面）一并 compound 进来，即使真值根选择把
@@ -1566,7 +1643,7 @@ export function generateModel(
         (solidlessShapeAssets?.has(name) === true &&
           verdict.calls.length === 1 &&
           verdict.calls[0]!.op === 'cad.import_brep');
-      if (body && !solidlessReference) {
+      if (body && !solidlessReference && (activeChainByBody.get(body)?.has(name) ?? true)) {
         const prev = chainVar.get(body);
         // UpToLast/UpToFirst: FreeCAD's "up to" support is the Body's ACCUMULATED
         // shape, NOT only the immediate BaseFeature link — retarget the kernel

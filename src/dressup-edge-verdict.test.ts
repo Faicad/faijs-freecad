@@ -47,7 +47,7 @@ describe('S3 unified dressup edge verdict', () => {
       baseType: 'PartDesign::Fillet', resolve: parametricResolver,
     }))
     expect(open).toMatchObject({
-      kind: 'shape-expression', argStyle: 'anchored', evidence: 'parametric-ordinal-witness', ordinals: [2],
+      kind: 'shape-expression', argStyle: 'retargetable', evidence: 'parametric-ordinal-witness', ordinals: [2],
     })
     if (open.kind === 'shape-expression') expect(open.releasedPolicies).toContain('chained-dressup')
   })

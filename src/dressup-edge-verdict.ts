@@ -214,7 +214,7 @@ export function adjudicateDressupEdges(input: DressupEdgeAdjudicationInput): Dre
   }
   if (isPd && paramProven) {
     return {
-      kind: 'shape-expression', argStyle: 'anchored', ordinals,
+      kind: 'shape-expression', argStyle: 'retargetable', ordinals,
       evidence: 'parametric-ordinal-witness', releasedPolicies,
     };
   }

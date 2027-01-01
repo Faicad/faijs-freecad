@@ -114,6 +114,7 @@
 ../qq/65-36 (1).FCStd
 ../qq/65-36.FCStd
 ../qq/65-38.FCStd
+../qq/FIML STD.FCStd
 ../qq/fiml lader.FCStd
 ../qq/三角剑吊坠.FCStd
 ../qq/启明星.FCStd

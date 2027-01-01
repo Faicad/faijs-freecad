@@ -34,8 +34,14 @@ import type { FcstdDocument, FcstdObject } from './document.js';
 import { memberText, type FcstdArchive } from './unpack.js';
 import { shapeBrpFile } from './external-geo.js';
 import { placementOf, quatToMatrix, applyPlacement, type Placement } from './placement.js';
-import { featureTypeOf, resolveAxisRef, sameSideSpan, sideModeOf, sideReachPair, sideReachPairSym, type SideMode } from './feature-translate.js';
-import { bidirectionalReach, pocketCutDirSignOf, propScalar } from './feature-translate.js';
+import { featureTypeOf, prepareContoursForEmission, resolveAxisRef, sameSideSpan, sideModeOf, sideReachPair, sideReachPairSym, type SideMode } from './feature-translate.js';
+import { bidirectionalReach, pocketCutDirSignOf, propScalar, SUBTRACTIVE_TOOL_FUZZY } from './feature-translate.js';
+import type { SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
+import type { PrismRebuild, RevoluteRebuild } from './rebuild/brep-analytic.js';
+import type { DraftContour } from './draft-draw.js';
+import { toContourBlueprints } from '@faicad/faijs/api/profile';
+import { liftCurve2dToPlane } from '@faicad/faijs/geometry2d/bridge/lift-on-plane';
+import { makePlane } from '@faicad/faijs/geometry2d/bridge/plane';
 
 /** 一条边的指纹：两端顶点坐标（0.1 nm 量化、排序），构造史无关。 */
 export type EdgeFp = [number, number, number][];
@@ -228,7 +234,7 @@ export interface EdgeRemapKernel {
   /** §6.2: 旋转扫掠（BRepPrimAPI_MakeRevol）——把面绕 `{point,direction}`
    *  轴旋转 `angleRad` 弧度。签名与 occt-wasm L1 `OcctKernel.revolve` 逐项
    *  对齐（convert.ts 把 initOcctWasm() 的返回直接当本接口用，不再包一层）。 */
-  revolve(shape: unknown, axis: { point: [number, number, number]; direction: [number, number, number] }, angleRad: number): unknown;
+  revolve(shape: unknown, axis: { point: { x: number; y: number; z: number }; direction: { x: number; y: number; z: number } }, angleRad: number): unknown;
   fuse(a: unknown, b: unknown, tools: unknown[], tol: number): unknown;
   cut(a: unknown, b: unknown, tools: unknown[], tol: number): unknown;
   /** occt-wasm L1: constant-radius fillet on edge handles (G3-2f replay). */
@@ -247,6 +253,10 @@ export interface EdgeRemapKernel {
   makeWire(edges: unknown[]): unknown;
   makeFace(wire: unknown): unknown;
   addHolesInFace(face: unknown, holes: unknown[]): unknown;
+  /** W3-4: 多岛轮廓（不相交独立闭合轮廓）合成 face compound，与运行期
+   *  `cad.createSketch`（buildShapeFromBlueprints 多岛 → makeCompound(faces)）
+   *  的产物同形；重放单步剖面特征必须逐字复刻。 */
+  makeCompound?(shapes: unknown[]): unknown;
   /** N-5.3: world AABB of a shape — drives the upTo truncation plane. */
   getBoundingBox(shape: unknown): { xmin: number; ymin: number; zmin: number; xmax: number; ymax: number; zmax: number };
   /** N-5.3: infinite half-space solid bounded by the plane through `origin`
@@ -254,19 +264,22 @@ export interface EdgeRemapKernel {
   halfSpace(origin: { x: number; y: number; z: number }, normal: { x: number; y: number; z: number }): unknown;
   /** N-5.3: boolean intersection (BRepAlgoAPI_Common) — long-prism ∩ half-space. */
   common(a: unknown, b: unknown): unknown;
+  /** W3-4: raw occt-wasm 仿射变换（3×4 行主序 12 元；非相似矩阵用，如斜棱柱剪切）。
+   *  与运行期 `cad.applyMatrix → applyAffineBrep → kernel.generalTransform` 同源。 */
+  generalTransform?(shape: unknown, m12: readonly number[]): unknown;
 }
 
 /** 链上单个特征的重放指令（由 `buildReplayOps` 从 doc 对象图提取）。 */
 export type ReplayOp =
-  | { op: 'add'; shape: unknown; kind: 'fuse' }
-  | { op: 'cut'; shape: unknown }
+  | { op: 'add'; shape: unknown; kind: 'fuse'; fuzzyValue?: number }
+  | { op: 'cut'; shape: unknown; fuzzyValue?: number }
   | { op: 'base'; shape: unknown }
   /** G3-2f: constant-radius fillet on edges matched by frozen fingerprint. */
-  | { op: 'fillet'; radius: number; edgeFps: EdgeFp[]; edgeKeys?: (ClosedCircleKey | undefined)[] }
+  | { op: 'fillet'; radius: number; edgeFps: EdgeFp[]; edgeKeys?: (ClosedCurveKey | undefined)[]; edgeCurves?: (CurveEdgeIdentity | undefined)[] }
   /** G3-2g: chamfer on edges matched by frozen fingerprint (equal-distance
    *  and two-distances forms; distanceAngle needs per-edge reference faces and
    *  is not replayable). */
-  | { op: 'chamfer'; distance: number | { distance1: number; distance2: number }; edgeFps: EdgeFp[]; edgeKeys?: (ClosedCircleKey | undefined)[] }
+  | { op: 'chamfer'; distance: number | { distance1: number; distance2: number }; edgeFps: EdgeFp[]; edgeKeys?: (ClosedCurveKey | undefined)[]; edgeCurves?: (CurveEdgeIdentity | undefined)[] }
   /** N-5.3: Pad UpToLast — clip a long prism against the running chain's far
    *  bbox face (the support's last/first face along the extrude normal), then
    *  fuse (pad) / cut (pocket) it into the accumulated chain at exec time. */
@@ -351,46 +364,50 @@ function replayFilletLikeOp(
     return { ok: false, reason: `${obj.type}: Edge ordinal out of frozen Base range (1..${edges.length})` };
   }
   const fps: EdgeFp[] = [];
-  const keys: (ClosedCircleKey | undefined)[] = [];
+  const keys: (ClosedCurveKey | undefined)[] = [];
+  const curves: (CurveEdgeIdentity | undefined)[] = [];
   for (const n of ordinals) {
     const edge = edges[n - 1]!;
     const fp = edgeFingerprint(kernel, edge);
     if (fp.length < 2) {
-      // W3-3：链上上游 dressup 本身可以引用闭合圆边（F-2 只约束最终发射的
-      // EdgeN→序号映射；这里只是重放中间体）。用 seam 无关的圆几何身份记录，
-      // 供 replayChain 在重放链上唯一匹配；非圆闭合边仍诚实判 degenerate。
-      const key = closedCircleKey(kernel, edge);
+      // W3-4：链上 dressup 引用非圆闭合边（闭合 BSpline/Groove 旋转边）时，
+      // 用一般闭合曲线身份（类型+弧长+循环采样）记录，供 replayChain 唯一匹配。
+      const key = closedCurveKey(kernel, edge);
       if (!key) {
         kernel.release(frozen);
         return { ok: false, reason: `${obj.type}: a referenced edge is degenerate (vertex count < 2)` };
       }
       fps.push(fp);
       keys.push(key);
+      curves.push(undefined);
       continue;
     }
     fps.push(fp);
     keys.push(undefined);
+    // W3-4b：开放边端点指纹可能撞车（015 Groove046 Edge19/20 同端点，一条短
+    // 弧一条长绕回 BSpline）。记录曲线身份（类型+弧长+采样）用于多命中消歧。
+    curves.push(curveEdgeIdentity(kernel, edge));
   }
   kernel.release(frozen);
 
   if (obj.type === 'PartDesign::Fillet') {
     const radius = propNum(obj, 'Radius');
     if (radius === undefined || !(radius > 0)) return { ok: false, reason: 'fillet-bad-radius' };
-    return { ok: true, op: { op: 'fillet', radius, edgeFps: fps, edgeKeys: keys } };
+    return { ok: true, op: { op: 'fillet', radius, edgeFps: fps, edgeKeys: keys, edgeCurves: curves } };
   }
   // PartDesign::Chamfer
   const type = Math.round(propNum(obj, 'ChamferType') ?? 0);
   const size = propNum(obj, 'Size');
   if (type === 0) {
     if (size === undefined || !(size > 0)) return { ok: false, reason: 'chamfer-bad-size' };
-    return { ok: true, op: { op: 'chamfer', distance: size, edgeFps: fps, edgeKeys: keys } };
+    return { ok: true, op: { op: 'chamfer', distance: size, edgeFps: fps, edgeKeys: keys, edgeCurves: curves } };
   }
   if (type === 1) {
     const size2 = propNum(obj, 'Size2');
     if (size === undefined || !(size > 0) || size2 === undefined || !(size2 > 0)) {
       return { ok: false, reason: 'chamfer-bad-two-distances' };
     }
-    return { ok: true, op: { op: 'chamfer', distance: { distance1: size, distance2: size2 }, edgeFps: fps, edgeKeys: keys } };
+    return { ok: true, op: { op: 'chamfer', distance: { distance1: size, distance2: size2 }, edgeFps: fps, edgeKeys: keys, edgeCurves: curves } };
   }
   return { ok: false, reason: `chamfer type ${type} (distanceAngle / per-edge refs) not replayable` };
 }
@@ -409,6 +426,7 @@ export function buildReplayOps(
   uptoFeatureName: string,
   domainCounts?: ReadonlyMap<string, number>,
   emittedSketchContours?: ReadonlyMap<string, SketchContour[]>,
+  subtractiveToolPlans?: ReadonlyMap<string, SubtractiveToolPlan>,
 ): { ok: true; ops: ReplayOp[] } | { ok: false; reason: string } {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   const ops: ReplayOp[] = [];
@@ -447,7 +465,29 @@ export function buildReplayOps(
       if (name === uptoFeatureName) break;
       continue;
     }
-    const prism = singleStepShape(obj, doc, archive, kernel, domainCounts, emittedSketchContours);
+    // W3-4c：Revolution/Groove 的轴引用解析不了（如 015 Groove029 的
+    // ReferenceAxis=Sketch069 Edge1）时，运行期翻译器同样返回 baked 并走
+    // frozen Shape 资产导入（feature-translate `*-edge-axis-unsupported`）。
+    // 运行期链在这一步被冻结结果整体替换，不是对旧累积体做 cut/revolve；
+    // 重放必须同步 reset 到同一冻结 Shape，后续序号域才与运行期一致。
+    if ((obj.type === 'PartDesign::Revolution' || obj.type === 'PartDesign::Groove')
+      && !resolveAxisRef(obj, 'ReferenceAxis')) {
+      const brpFile = shapeBrpFile(obj);
+      if (!brpFile) return { ok: false, reason: `${name}: ${obj.type}-edge-axis-unsupported and no frozen Shape` };
+      const brp = memberText(archive, brpFile);
+      if (!brp) return { ok: false, reason: `${name}: frozen member ${brpFile} missing` };
+      let shape: unknown;
+      try {
+        shape = kernel.fromBREP(brp);
+      } catch (e) {
+        return { ok: false, reason: `${name}: fromBREP(${brpFile}) threw: ${String(e).slice(0, 80)}` };
+      }
+      if (!shape) return { ok: false, reason: `${name}: fromBREP(${brpFile}) returned nothing` };
+      ops.push({ op: 'base', shape });
+      if (name === uptoFeatureName) break;
+      continue;
+    }
+    const prism = singleStepShape(obj, doc, archive, kernel, domainCounts, emittedSketchContours, subtractiveToolPlans);
     if (!prism.ok) return { ok: false, reason: `${name}: ${prism.reason}` };
     if (prism.upTo) {
       // N-5.3: UpToLast Pad — the clip against the accumulated chain is deferred
@@ -456,7 +496,10 @@ export function buildReplayOps(
     } else if (ops.length === 0 && obj.type !== 'PartDesign::Pocket' && obj.type !== 'Part::Cut' && obj.type !== 'PartDesign::Groove') {
       ops.push({ op: 'base', shape: prism.shape });
     } else if (obj.type === 'PartDesign::Pocket' || obj.type === 'Part::Cut' || obj.type === 'PartDesign::Groove') {
-      ops.push({ op: 'cut', shape: prism.shape });
+      const fuzzyValue = obj.type === 'PartDesign::Pocket' && subtractiveToolPlans?.has(obj.name)
+        ? SUBTRACTIVE_TOOL_FUZZY
+        : undefined;
+      ops.push({ op: 'cut', shape: prism.shape, ...(fuzzyValue !== undefined ? { fuzzyValue } : {}) });
     } else {
       ops.push({ op: 'add', shape: prism.shape, kind: 'fuse' });
     }
@@ -510,7 +553,24 @@ export function replayChain(
       }
     } else if (op.op === 'cut') {
       try {
-        chain = kernel.cut(chain!, op.shape, [], 1e-7);
+        if (op.fuzzyValue !== undefined) {
+          // W3-4: 运行期 pdCutParams({fuzzyValue}) 经 `kernel.booleanOp` 执行；重放
+          // 同一选项，否则近共面/近相切交线会被内核切成不同边域（015 Pocket009
+          // 实测 replay 8 edges vs frozen/runtime 10 edges）。
+          const k = kernel as unknown as {
+            booleanOp?: (kind: number, args: unknown[], tools: unknown[], options: Record<string, unknown>) => { result?: unknown } | unknown;
+          };
+          if (typeof k.booleanOp === 'function') {
+            const data = k.booleanOp(1, [chain!], [op.shape], { fuzzyValue: op.fuzzyValue });
+            const res = data && typeof data === 'object' && 'result' in data ? (data as { result?: unknown }).result : data;
+            if (!res) return { ok: false, reason: 'chain replay cut failed: booleanOp returned no result' };
+            chain = res;
+          } else {
+            chain = kernel.cut(chain!, op.shape, [], op.fuzzyValue);
+          }
+        } else {
+          chain = kernel.cut(chain!, op.shape, [], 1e-7);
+        }
       } catch (e) {
         return { ok: false, reason: `chain replay cut failed: ${String(e).slice(0, 80)}` };
       }
@@ -524,12 +584,8 @@ export function replayChain(
       for (let i = 0; i < op.edgeFps.length; i++) {
         const fp = op.edgeFps[i]!;
         const key = op.edgeKeys?.[i];
-        const hits = fp.length < 2
-          ? (key ? edges.filter((h) => { const ck = closedCircleKey(kernel, h); return ck !== undefined && sameClosedCircleKey(key, ck); }) : [])
-          : edges.filter((h) => sameFp(edgeFingerprint(kernel, h), fp));
-        if (hits.length !== 1) {
-          return { ok: false, reason: `fillet replay: a referenced edge matched ${hits.length} chain edges (need 1)` };
-        }
+        const hits = selectFilletEdgeHits(kernel, edges, fp, key, op.edgeCurves?.[i]);
+        if (hits.length !== 1) return { ok: false, reason: `fillet replay: a referenced edge matched ${hits.length} chain edges (need 1)` };
         handles.push(hits[0]);
       }
       try {
@@ -547,9 +603,7 @@ export function replayChain(
       for (let i = 0; i < op.edgeFps.length; i++) {
         const fp = op.edgeFps[i]!;
         const key = op.edgeKeys?.[i];
-        const hits = fp.length < 2
-          ? (key ? edges.filter((h) => { const ck = closedCircleKey(kernel, h); return ck !== undefined && sameClosedCircleKey(key, ck); }) : [])
-          : edges.filter((h) => sameFp(edgeFingerprint(kernel, h), fp));
+        const hits = selectFilletEdgeHits(kernel, edges, fp, key, op.edgeCurves?.[i]);
         if (hits.length !== 1) {
           return { ok: false, reason: `chamfer replay: a referenced edge matched ${hits.length} chain edges (need 1)` };
         }
@@ -704,6 +758,183 @@ export function closedCircleKey(kernel: EdgeRemapKernel, edgeHandle: unknown): C
   }
 }
 
+export type ClosedCurveKey = ClosedCircleKey | {
+  kind: 'curve';
+  geometry: string;
+  length: number;
+  /** 沿参数等分的闭合采样序列（不含重复的终点）；比较时允许循环移位与反向。 */
+  samples: [number, number, number][];
+};
+
+export function sameClosedCurveKey(a: ClosedCurveKey, b: ClosedCurveKey, tol = 1e-4): boolean {
+  if (a.kind === 'circle' || b.kind === 'circle') {
+    return a.kind === 'circle' && b.kind === 'circle' && sameClosedCircleKey(a, b, tol);
+  }
+  if (a.geometry !== b.geometry) return false;
+  if (!Number.isFinite(a.length) || !Number.isFinite(b.length)) return false;
+  if (Math.abs(a.length - b.length) > Math.max(1e-3, 1e-5 * Math.max(a.length, b.length))) return false;
+  const n = a.samples.length;
+  if (n === 0 || b.samples.length !== n) return false;
+  // 闭合曲线的 seam 起点/遍历方向取决于构造历史：允许循环移位与反向比较。
+  const near = (p: [number, number, number], q: [number, number, number]): boolean =>
+    Math.abs(p[0] - q[0]) <= tol && Math.abs(p[1] - q[1]) <= tol && Math.abs(p[2] - q[2]) <= tol;
+  for (let shift = 0; shift < n; shift++) {
+    let fwd = true; let rev = true;
+    for (let i = 0; i < n; i++) {
+      const p = a.samples[i]!;
+      if (fwd && !near(p, b.samples[(i + shift) % n]!)) fwd = false;
+      if (rev && !near(p, b.samples[((shift - i) % n + n) % n]!)) rev = false;
+      if (!fwd && !rev) break;
+    }
+    if (fwd || rev) return true;
+  }
+  return false;
+}
+
+/**
+ * W3-4：一般闭合边身份。圆走精确解析 key；非圆闭合曲线（如闭合 BSpline /
+ * Groove 旋转出的闭合边）用曲线类型、弧长和 16 点参数采样（允许 seam 循环
+ * 移位/反向）刻画。开放边/退化边返回 undefined（调用方保持 fail-closed）。
+ */
+export function closedCurveKey(kernel: EdgeRemapKernel, edgeHandle: unknown): ClosedCurveKey | undefined {
+  const circle = closedCircleKey(kernel, edgeHandle);
+  if (circle) return circle;
+  const k = kernel as EdgeRemapKernel & {
+    curveType?: (e: unknown) => string;
+    curveParameters?: (e: unknown) => { first: number; last: number };
+    curvePointAtParam?: (e: unknown, p: number) => { x: number; y: number; z: number };
+    curveLength?: (e: unknown) => number;
+  };
+  if (typeof k.curveType !== 'function' || typeof k.curveParameters !== 'function'
+    || typeof k.curvePointAtParam !== 'function' || typeof k.curveLength !== 'function') {
+    return undefined;
+  }
+  try {
+    const geometry = String(k.curveType(edgeHandle));
+    if (geometry === 'point' || geometry === 'line') return undefined;
+    const { first, last } = k.curveParameters(edgeHandle);
+    if (!Number.isFinite(first) || !Number.isFinite(last) || !(last > first)) return undefined;
+    const length = Number(k.curveLength(edgeHandle));
+    // 退化极点边（revolve 把轴上线段压成点，length≈1e-14）不是闭合曲线，
+    // 必须保持 key=undefined 由单点指纹处理，不能误判成"闭合曲线"。
+    if (!(length > 1e-7) || !Number.isFinite(length)) return undefined;
+    const span = last - first;
+    const pointAt = k.curvePointAtParam.bind(k);
+    const sampleAt = (fraction: number): [number, number, number] | undefined =>
+      finiteXYZ(pointAt(edgeHandle, first + span * fraction));
+    const start = sampleAt(0);
+    const end = sampleAt(1);
+    if (!start || !end) return undefined;
+    if (Math.hypot(start[0] - end[0], start[1] - end[1], start[2] - end[2]) > 1e-4) return undefined;
+    const samples: [number, number, number][] = [];
+    const N = 32;
+    for (let i = 0; i < N; i++) {
+      const p = sampleAt(i / N);
+      if (!p) return undefined;
+      samples.push(p);
+    }
+    return { kind: 'curve', geometry, length, samples };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * W3-4：闭合曲线几何一致性判定（带内核投影兜底）。两侧由不同 OCCT 版本/构造
+ * 史生成的同一条 BSpline 旋转交线，参数化会有微小漂移（实测 015 等分点坐标差
+ * 达 0.011mm，但弧长一致到 1e-8）；参数等分点逐点比对会误拒。先用纯数据 key
+ * 快判；不中时用 `projectPointOnEdge` 把一侧采样点投影到另一侧真实边上，要求
+ * 点到曲线的最大距离 ≤ tol（默认 0.1µm）且同曲线类型/弧长。这是几何等价判据，
+ * 仍 fail-closed（缺投影方法返回 false）。
+ */
+function sameClosedCurveEdge(
+  kernel: EdgeRemapKernel,
+  key: ClosedCurveKey,
+  edge: unknown,
+  edgeKey?: ClosedCurveKey,
+  frozenEdge?: unknown,
+  tol = 1e-4,
+): boolean {
+  const ck = edgeKey ?? closedCurveKey(kernel, edge);
+  if (!ck) return false;
+  if (sameClosedCurveKey(key, ck, tol)) return true;
+  if (key.kind !== 'curve' || ck.kind !== 'curve') return false;
+  if (key.geometry !== ck.geometry) return false;
+  if (!Number.isFinite(key.length) || !Number.isFinite(ck.length)) return false;
+  if (Math.abs(key.length - ck.length) > Math.max(1e-3, 1e-5 * Math.max(key.length, ck.length))) return false;
+  const k = kernel as EdgeRemapKernel & {
+    projectPointOnEdge?: (e: unknown, p: { x: number; y: number; z: number }) => { point?: { x: number; y: number; z: number } } | undefined;
+  };
+  if (typeof k.projectPointOnEdge !== 'function') return false;
+  const projectAll = (samples: readonly [number, number, number][], target: unknown): boolean => {
+    try {
+      for (const p of samples) {
+        const q = k.projectPointOnEdge!(target, { x: p[0], y: p[1], z: p[2] });
+        const pt = q?.point;
+        if (!pt) return false;
+        const d = Math.hypot(p[0] - pt.x, p[1] - pt.y, p[2] - pt.z);
+        if (!(d <= tol)) return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (!projectAll(key.samples, edge)) return false;
+  if (frozenEdge !== undefined && !projectAll(ck.samples, frozenEdge)) return false;
+  return true;
+}
+
+/**
+ * W3-4b：开放边曲线身份一致性（跨内核容差 + 投影兜底）。仅用于端点指纹多命中
+ * 时的消歧：同几何类型、弧长一致（相对 1e-5 / 至少 1e-3），采样点直接比中或
+ * 把冻结侧采样点投影到候选边（≤0.1µm）。缺投影能力时退回参数采样比对。
+ */
+function sameOpenCurveEdge(
+  kernel: EdgeRemapKernel,
+  a: CurveEdgeIdentity,
+  edgeB: unknown,
+  b: CurveEdgeIdentity,
+  tol = 1e-4,
+): boolean {
+  if (a.geometry !== b.geometry) return false;
+  if (!Number.isFinite(a.length) || !Number.isFinite(b.length)) return false;
+  if (Math.abs(a.length - b.length) > Math.max(1e-3, 1e-5 * Math.max(a.length, b.length))) return false;
+  if (sameCurveEdgeIdentity(a, b, tol)) return true;
+  const k = kernel as EdgeRemapKernel & {
+    projectPointOnEdge?: (e: unknown, p: { x: number; y: number; z: number }) => { point?: { x: number; y: number; z: number } } | undefined;
+  };
+  if (typeof k.projectPointOnEdge !== 'function') return false;
+  try {
+    for (const p of a.samples) {
+      const q = k.projectPointOnEdge(edgeB, { x: p[0], y: p[1], z: p[2] });
+      const pt = q?.point;
+      if (!pt) return false;
+      if (Math.hypot(p[0] - pt.x, p[1] - pt.y, p[2] - pt.z) > tol) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 链上 dressup 选边：开放边先按冻结端点指纹筛，多命中时用曲线身份消歧。 */
+function selectFilletEdgeHits(
+  kernel: EdgeRemapKernel,
+  edges: readonly unknown[],
+  fp: EdgeFp,
+  key: ClosedCurveKey | undefined,
+  curve: CurveEdgeIdentity | undefined,
+): unknown[] {
+  if (fp.length < 2) return key ? edges.filter((h) => sameClosedCurveEdge(kernel, key, h)) : [];
+  const byFp = edges.filter((h) => sameFp(edgeFingerprint(kernel, h), fp));
+  if (byFp.length <= 1 || !curve) return byFp;
+  return byFp.filter((h) => {
+    const id = curveEdgeIdentity(kernel, h);
+    return id !== undefined && sameOpenCurveEdge(kernel, curve, h, id);
+  });
+}
+
 export function sameClosedCircleKey(a: ClosedCircleKey, b: ClosedCircleKey, tol = 1e-4): boolean {
   if (a.kind !== b.kind) return false;
   if (Math.abs(a.radius - b.radius) > tol || Math.abs(a.length - b.length) > Math.max(1e-3, 1e-4 * a.length)) return false;
@@ -760,6 +991,135 @@ function edgeFaceCountsByScan(
   return counts;
 }
 
+/**
+ * W3-4：边集几何一致性（分割/合并容忍）。冻结 BRep 与 occt-wasm 布尔对同一条
+ * 相交 BSpline 的分段可能不同（015 Pocket009：冻结 4 段 ↔ 重放 2 段，总弧长与
+ * 几何边界一致），边数/端点指纹多重集因此不等，但边界的点集相同。这里对两侧
+ * 每条非退化边取参数采样点，用 `projectPointOnEdge` 投影到对侧全部边，要求
+ * 最小距离 ≤ tol（默认 0.1µm）；零长度退化边按顶点位置多重集对应。缺投影
+ * 能力即返回 false（保持原严格域守卫，fail-closed）。
+ */
+function edgeSetsCoincide(
+  kernel: EdgeRemapKernel,
+  aEdges: readonly unknown[],
+  bEdges: readonly unknown[],
+  tol = 1e-4,
+): boolean {
+  const k = kernel as EdgeRemapKernel & {
+    curveType?: (e: unknown) => string;
+    curveParameters?: (e: unknown) => { first: number; last: number };
+    curvePointAtParam?: (e: unknown, p: number) => { x: number; y: number; z: number };
+    curveLength?: (e: unknown) => number;
+    projectPointOnEdge?: (e: unknown, p: { x: number; y: number; z: number }) => { point?: { x: number; y: number; z: number } } | undefined;
+  };
+  if (typeof k.projectPointOnEdge !== 'function' || typeof k.curveParameters !== 'function'
+    || typeof k.curvePointAtParam !== 'function' || typeof k.curveLength !== 'function') return false;
+  const lengthOf = (e: unknown): number | undefined => {
+    try { const l = Number(k.curveLength!(e)); return Number.isFinite(l) ? l : undefined; } catch { return undefined; }
+  };
+  const samplePoints = (e: unknown): [number, number, number][] | undefined => {
+    try {
+      const { first, last } = k.curveParameters!(e);
+      if (!Number.isFinite(first) || !Number.isFinite(last)) return undefined;
+      const n = 8;
+      const pts: [number, number, number][] = [];
+      for (let i = 0; i <= n; i++) {
+        const t = first + (last - first) * i / n;
+        const p = k.curvePointAtParam!(e, t);
+        if (![p.x, p.y, p.z].every(Number.isFinite)) return undefined;
+        pts.push([p.x, p.y, p.z]);
+      }
+      return pts;
+    } catch { return undefined; }
+  };
+  const degenerateSig = (e: unknown): [number, number, number] | undefined => {
+    try {
+      const { first, last } = k.curveParameters!(e);
+      const p = k.curvePointAtParam!(e, first + (last - first) / 2);
+      return [Number(p.x.toFixed(6)), Number(p.y.toFixed(6)), Number(p.z.toFixed(6))];
+    } catch { return undefined; }
+  };
+  const split = (edges: readonly unknown[]): { live: unknown[]; degenerate: [number, number, number][] } | undefined => {
+    const live: unknown[] = [];
+    const degenerate: [number, number, number][] = [];
+    for (const e of edges) {
+      const l = lengthOf(e);
+      if (l === undefined) return undefined;
+      if (l <= 1e-7) {
+        const sig = degenerateSig(e);
+        if (!sig) return undefined;
+        degenerate.push(sig);
+      } else live.push(e);
+    }
+    degenerate.sort((p, q) => p[0] - q[0] || p[1] - q[1] || p[2] - q[2]);
+    return { live, degenerate };
+  };
+  const A = split(aEdges); const B = split(bEdges);
+  if (!A || !B) return false;
+  if (A.degenerate.length !== B.degenerate.length) return false;
+  for (let i = 0; i < A.degenerate.length; i++) {
+    const p = A.degenerate[i]!; const q = B.degenerate[i]!;
+    if (Math.abs(p[0] - q[0]) > tol || Math.abs(p[1] - q[1]) > tol || Math.abs(p[2] - q[2]) > tol) return false;
+  }
+  const samplesA = A.live.map((e) => samplePoints(e));
+  const samplesB = B.live.map((e) => samplePoints(e));
+  if (samplesA.some((s) => s === undefined) || samplesB.some((s) => s === undefined)) return false;
+  const covered = (samples: ([number, number, number][] | undefined)[], targets: readonly unknown[]): boolean => {
+    for (const poly of samples) {
+      for (const p of poly!) {
+        let best = Infinity;
+        for (const e of targets) {
+          try {
+            const q = k.projectPointOnEdge!(e, { x: p[0], y: p[1], z: p[2] });
+            const pt = q?.point;
+            if (!pt) continue;
+            const d = Math.hypot(p[0] - pt.x, p[1] - pt.y, p[2] - pt.z);
+            if (d < best) best = d;
+          } catch { /* candidate edge rejected for this point */ }
+        }
+        if (!(best <= tol)) return false;
+      }
+    }
+    return true;
+  };
+  return covered(samplesA, B.live) && covered(samplesB, A.live);
+}
+
+/** W3-4：实体整体几何等价（体积/表面积/质心/包围盒）——分割合并导致边域不等时，
+ *  与边集覆盖一起证明重放体与冻结体是同一几何体。缺方法/非有限值即 false。 */
+function shapeGeometricallyEquivalent(
+  kernel: EdgeRemapKernel,
+  a: unknown,
+  b: unknown,
+  tol = 1e-4,
+): boolean {
+  const k = kernel as EdgeRemapKernel & {
+    getVolume?: (s: unknown) => number;
+    getSurfaceArea?: (s: unknown) => number;
+    getCenterOfMass?: (s: unknown) => { x: number; y: number; z: number };
+  };
+  if (typeof k.getVolume !== 'function' || typeof k.getSurfaceArea !== 'function'
+    || typeof k.getCenterOfMass !== 'function') return false;
+  try {
+    const va = Number(k.getVolume(a)); const vb = Number(k.getVolume(b));
+    const sa = Number(k.getSurfaceArea(a)); const sb = Number(k.getSurfaceArea(b));
+    if (![va, vb, sa, sb].every(Number.isFinite)) return false;
+    if (va > 0 && vb > 0 && Math.abs(va - vb) > Math.max(1e-6, 1e-6 * Math.max(va, vb))) return false;
+    if (sa > 0 && sb > 0 && Math.abs(sa - sb) > Math.max(1e-6, 1e-6 * Math.max(sa, sb))) return false;
+    const ca = k.getCenterOfMass(a); const cb = k.getCenterOfMass(b);
+    if (![ca.x, ca.y, ca.z, cb.x, cb.y, cb.z].every(Number.isFinite)) return false;
+    if (Math.hypot(ca.x - cb.x, ca.y - cb.y, ca.z - cb.z) > tol) return false;
+    const ba = kernel.getBoundingBox(a); const bb = kernel.getBoundingBox(b);
+    for (const key of ['xmin', 'ymin', 'zmin', 'xmax', 'ymax', 'zmax'] as const) {
+      if (!Number.isFinite(ba[key]) || !Number.isFinite(bb[key])) return false;
+      if (Math.abs(ba[key] - bb[key]) > tol) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function edgeHashOf(
   kernel: EdgeRemapKernel,
   edge: unknown,
@@ -806,8 +1166,8 @@ function replayDomainMatches(
   // 冻结域与重放域可能只在 seam 上不同。顶点数 <2 的边改按 seam 无关的圆几何
   // 身份（圆心/轴向/半径/弧长）对应；非圆闭合边仍沿用原指纹判据。
   const k = kernel && frozenEdges && replayEdges ? kernel : undefined;
-  const frozenKeys = k && frozenEdges ? frozenEdges.map((h) => closedCircleKey(k, h)) : undefined;
-  const replayKeys = k && replayEdges ? replayEdges.map((h) => closedCircleKey(k, h)) : undefined;
+  const frozenKeys = k && frozenEdges ? frozenEdges.map((h) => closedCurveKey(k, h)) : undefined;
+  const replayKeys = k && replayEdges ? replayEdges.map((h) => closedCurveKey(k, h)) : undefined;
 
   // W3-3：周期面接缝边的位置取决于构造（OCCT 圆柱/圆环等参数化 u=0 落在
   // 哪条母线），冻结域与重放域可能只在接缝边上不同，而实体几何相同。
@@ -841,7 +1201,9 @@ function replayDomainMatches(
     if (fa.length < 2 || fb.length < 2) {
       const ka = frozenKeys?.[i]; const kb = replayKeys?.[j];
       if (ka !== undefined || kb !== undefined) {
-        return ka !== undefined && kb !== undefined && sameClosedCircleKey(ka, kb);
+        return ka !== undefined && kb !== undefined
+          && (sameClosedCurveKey(ka, kb)
+            || (!!(k && frozenEdges && replayEdges) && sameClosedCurveEdge(k, ka, replayEdges[j]!, kb, frozenEdges[i]!)));
       }
       return fpNear(fa, fb);
     }
@@ -923,6 +1285,7 @@ export function buildLooseReplayOps(
   rootName: string,
   domainCounts?: ReadonlyMap<string, number>,
   emittedSketchContours?: ReadonlyMap<string, SketchContour[]>,
+  subtractiveToolPlans?: ReadonlyMap<string, SubtractiveToolPlan>,
 ): { ok: true; ops: ReplayOp[] } | { ok: false; reason: string } {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   const ops: ReplayOp[] = [];
@@ -970,7 +1333,7 @@ export function buildLooseReplayOps(
       return { ok: false, reason: `loose-chain ${obj.type} ${name} is a cumulative intermediate node — not replayable (G3-2e)` };
     }
     // leaf: single-step frozen shape
-    const prism = singleStepShape(obj, doc, archive, kernel, domainCounts, emittedSketchContours);
+    const prism = singleStepShape(obj, doc, archive, kernel, domainCounts, emittedSketchContours, subtractiveToolPlans);
     if (!prism.ok) return { ok: false, reason: `${name}: ${prism.reason}` };
     // the very first leaf is the chain base regardless of nominal mode —
     // unless the tree's first leaf is a subtraction target (degenerate:
@@ -981,8 +1344,12 @@ export function buildLooseReplayOps(
     } else if (ops.length === 0 && mode === 'cut') {
       return { ok: false, reason: `loose tree's first leaf ${name} is a cut operand (no base)` };
     } else if (ops.length === 0) ops.push({ op: 'base', shape: prism.shape });
-    else if (mode === 'cut') ops.push({ op: 'cut', shape: prism.shape });
-    else ops.push({ op: 'add', shape: prism.shape, kind: 'fuse' });
+    else if (mode === 'cut') {
+      const fuzzyValue = obj.type === 'PartDesign::Pocket' && subtractiveToolPlans?.has(obj.name)
+        ? SUBTRACTIVE_TOOL_FUZZY
+        : undefined;
+      ops.push({ op: 'cut', shape: prism.shape, ...(fuzzyValue !== undefined ? { fuzzyValue } : {}) });
+    } else ops.push({ op: 'add', shape: prism.shape, kind: 'fuse' });
     return { ok: true };
   };
   const r = visit(rootName, 'base', new Set());
@@ -1031,6 +1398,7 @@ function singleStepShape(
   kernel: EdgeRemapKernel,
   domainCounts?: ReadonlyMap<string, number>,
   emittedSketchContours?: ReadonlyMap<string, SketchContour[]>,
+  subtractiveToolPlans?: ReadonlyMap<string, SubtractiveToolPlan>,
 ): { ok: true; shape: unknown; upTo?: { normal: [number, number, number]; upTo: 'last' | 'first' } } | { ok: false; reason: string } {
   // profile-driven features: find the profile sketch / source shape.
   // N-4.3 (2026-10-15): the legacy `Sketch` property fallback mirrors
@@ -1060,6 +1428,19 @@ function singleStepShape(
     if (guard) return { ok: false, reason: guard };
     return { ok: true, shape: fb.shape };
   };
+  // W3-4: 运行期对「自定义方向 Pocket / 非草图面 Pocket / Hole」不是按草图法向
+  // 挤出，而是发射静态验证的刀体 plan（sketchOnPlane + extrude(+剪切) / revolve
+  // + subtract）。重放必须逐 op 用同一 plan 构造刀体，否则切除边域与冻结累积体
+  // 分叉（library2/015 Pocket009：Direction=(0,1,0.05) 斜切，旧重放沿草图法向
+  // 直切 ⇒ 交点边长度 337 vs 49，全部 Fillet 域失配）。
+  if (obj.type === 'PartDesign::Pocket' || obj.type === 'PartDesign::Hole') {
+    const entry = subtractiveToolPlans?.get(obj.name);
+    if (entry) {
+      const r = replaySubtractiveToolPlan(kernel, entry.plan);
+      if (!r.ok) return { ok: false, reason: r.reason };
+      return { ok: true, shape: r.shape };
+    }
+  }
   switch (obj.type) {
     case 'PartDesign::Pad':
     case 'PartDesign::Pocket': {
@@ -1220,7 +1601,12 @@ function singleStepShape(
       const angleDeg = propNum(obj, 'Angle') ?? 360;
       let shape: unknown;
       try {
-        shape = kernel.revolve(faceBuilt.shape, { point: axisInfo.at, direction: axisInfo.axis }, (angleDeg * Math.PI) / 180);
+        // raw occt-wasm `revolve` 包装读取 axis.point.x / axis.direction.x（Vec3 对象），
+        // 不是数组；传数组会得到 NaN 轴向并在 OCCT 内部卡死。这里显式转成对象。
+        shape = kernel.revolve(faceBuilt.shape, {
+          point: { x: axisInfo.at[0], y: axisInfo.at[1], z: axisInfo.at[2] },
+          direction: { x: axisInfo.axis[0], y: axisInfo.axis[1], z: axisInfo.axis[2] },
+        }, (angleDeg * Math.PI) / 180);
       } catch (e) {
         return { ok: false, reason: `kernel revolve threw: ${String(e).slice(0, 80)}` };
       }
@@ -1392,7 +1778,6 @@ export function buildContourFace(
    *  runtime domain by construction. */
   placement?: Placement,
 ): { ok: true; shape: unknown } | { ok: false; reason: string } {
-  if (!contours || contours.length === 0) return { ok: false, reason: 'no contours to build face from' };
   // transform a sketch-local 2D point into world (rigid: rotate then translate)
   const W = (x: number, y: number): [number, number, number] =>
     placement ? applyPlacement(placement, [x, y, 0]) : [x, y, 0];
@@ -1400,32 +1785,98 @@ export function buildContourFace(
   const N: [number, number, number] = placement
     ? applyPlacement({ p: [0, 0, 0], q: placement.q }, [0, 0, 1])
     : [0, 0, 1];
-  const signedArea = (c: SketchContour): number => {
-    let a = 0;
-    const pts: { x: number; y: number }[] = [];
+  const xAxisLocal: [number, number, number] = [1, 0, 0];
+  const xAxisW = placement
+    ? applyPlacement({ p: [0, 0, 0], q: placement.q }, xAxisLocal)
+    : xAxisLocal;
+  return buildContourFaceFrame(kernel, contours, W, N, xAxisW);
+}
+
+/** W3-4: 在显式世界平面帧上构面——与运行期 `cad.sketchOnPlane`（plan.plane:
+ *  origin/normal/xAxis）逐项同帧，供刀体重建 plan 的轮廓直接抬升。 */
+function buildContourFaceFrame(
+  kernel: EdgeRemapKernel,
+  contours: readonly SketchContour[],
+  W: (x: number, y: number) => [number, number, number],
+  N: readonly [number, number, number],
+  xAxisW: readonly [number, number, number],
+): { ok: true; shape: unknown } | { ok: false; reason: string } {
+  if (!contours || contours.length === 0) return { ok: false, reason: 'no contours to build face from' };
+  const originW = W(0, 0);
+  const sketchPlane = makePlane(
+    { x: originW[0], y: originW[1], z: originW[2] },
+    { x: N[0], y: N[1], z: N[2] },
+    { x: xAxisW[0], y: xAxisW[1], z: xAxisW[2] },
+  );
+  // W3-4：轮廓环分类必须与 faijs `organiseBlueprints` 同语义——「嵌套=孔，
+  // 不相交=独立岛」。旧实现取最大面积为外环、其余一律 addHolesInFace，多岛
+  // 草图（如 iPhone se5 Sketch001 的长圆槽+两个独立圆）把外岛当孔喂给不
+  // 相交外环，构面退化，重放链几何/边数与冻结链完全分叉，下游 Fillet 引用的
+  // 闭合圆边在重放链里根本不存在（matched 0 chain edges）。这里按包含层级
+  // 分层：偶数深度=独立岛、其直接子环为孔；多岛构 face compound，与运行期
+  // `cad.createSketch`（buildShapeFromBlueprints 多岛 → makeCompound）同形。
+  const contourPolygon = (c: SketchContour): [number, number][] => {
+    const TAU = 2 * Math.PI;
+    const norm = (x: number): number => ((x % TAU) + TAU) % TAU;
+    const raw: [number, number][] = [];
     for (const s of c.segments) {
-      // line/spline/ellipse/… 带端点；centerAngleArc 的端点由角度推出。
       if (s.kind === 'centerAngleArc') {
-        pts.push(
-          { x: s.cx + s.radius * Math.cos(s.startAngle), y: s.cy + s.radius * Math.sin(s.startAngle) },
-          { x: s.cx + s.radius * Math.cos(s.endAngle), y: s.cy + s.radius * Math.sin(s.endAngle) },
-        );
+        const delta = s.ccw ? norm(s.endAngle - s.startAngle) : norm(s.startAngle - s.endAngle);
+        const full = delta < 1e-6 || delta >= TAU - 1e-9;
+        const n = full ? 24 : Math.max(2, Math.ceil(delta / (TAU / 24)));
+        const dir = s.ccw ? 1 : -1;
+        const sweep = full ? TAU : delta;
+        const count = full ? n : n + 1;
+        for (let k = 0; k < count; k++) {
+          const a = s.startAngle + dir * sweep * k / n;
+          raw.push([s.cx + s.radius * Math.cos(a), s.cy + s.radius * Math.sin(a)]);
+        }
       } else {
-        pts.push({ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 });
+        raw.push([s.x1, s.y1], [s.x2, s.y2]);
       }
     }
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i]!;
-      const q = pts[(i + 1) % pts.length]!;
-      a += p.x * q.y - q.x * p.y;
+    const pts: [number, number][] = [];
+    for (const p of raw) {
+      const q = pts[pts.length - 1];
+      if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-9) pts.push(p);
     }
-    return a / 2;
+    if (pts.length > 1) {
+      const a = pts[0]!; const b = pts[pts.length - 1]!;
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9) pts.pop();
+    }
+    return pts;
   };
-  let outerIdx = 0;
-  let outerAbs = -Infinity;
-  contours.forEach((c, i) => {
-    const abs = Math.abs(signedArea(c));
-    if (abs > outerAbs) { outerAbs = abs; outerIdx = i; }
+  const pointInPolygon = (p: [number, number], poly: readonly [number, number][]): boolean => {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[j]!; const b = poly[i]!;
+      const dy = a[1] - b[1];
+      if (dy === 0) continue;
+      if (((b[1] > p[1]) !== (a[1] > p[1])) && (p[0] < (a[0] - b[0]) * (p[1] - b[1]) / dy + b[0])) inside = !inside;
+    }
+    return inside;
+  };
+  const polygons = contours.map(contourPolygon);
+  const depths = contours.map((_, i) => {
+    const p = polygons[i]![0];
+    if (!p) return 0;
+    let d = 0;
+    for (let j = 0; j < contours.length; j++) {
+      if (j !== i && polygons[j]!.length >= 3 && pointInPolygon(p, polygons[j]!)) d++;
+    }
+    return d;
+  });
+  const parents = contours.map((_, i) => {
+    if (depths[i]! === 0) return -1;
+    const p = polygons[i]![0];
+    if (!p) return -1;
+    let best = -1; let bestDepth = -1;
+    for (let j = 0; j < contours.length; j++) {
+      if (j === i || polygons[j]!.length < 3) continue;
+      if (!pointInPolygon(p, polygons[j]!)) continue;
+      if (depths[j]! > bestDepth && depths[j]! < depths[i]!) { best = j; bestDepth = depths[j]!; }
+    }
+    return best;
   });
   const buildEdges = (c: SketchContour): unknown[] => {
     const edges: unknown[] = [];
@@ -1458,26 +1909,200 @@ export function buildContourFace(
           edges.push(kernel.makeArcEdge({ x: s1x, y: s1y, z: s1z }, { x: mx, y: my, z: mz }, { x: s2x, y: s2y, z: s2z }));
         }
       } else {
-        // spline / ellipse segments: approximate as a line between endpoints.
-        // edge-remap only needs the edge COUNT for ordinal mapping; the exact
-        // curve geometry is not used here.
-        const [ax, ay, az] = W(s.x1, s.y1);
-        const [bx, by, bz] = W(s.x2, s.y2);
-        edges.push(kernel.makeEdge(kernel.makeVertex(ax, ay, az), kernel.makeVertex(bx, by, bz)));
+        // W3-4: 复用 faijs 运行期 profileSegToCurve + liftCurve2dToPlane，
+        // 与 `cad.createSketch` 走同一套曲线抬升（整/裁剪样条、椭圆、双曲线、
+        // 抛物线全部是真实解析/样条边；与冻结域逐边同形）。
+        const lifted = toContourBlueprints([{ segments: [s] }] as never)[0];
+        if (lifted) {
+          for (const curve of lifted.curves) {
+            for (const e of liftCurve2dToPlane(kernel as never, sketchPlane, curve)) edges.push(e);
+          }
+        }
       }
     }
     return edges;
   };
   try {
-    const outerWire = kernel.makeWire(buildEdges(contours[outerIdx]!));
-    let face = kernel.makeFace(outerWire);
-    const holeWires = contours.map((_, i) => i).filter((i) => i !== outerIdx).map((i) => kernel.makeWire(buildEdges(contours[i]!)));
-    if (holeWires.length > 0) face = kernel.addHolesInFace(face, holeWires);
-    if (!face) return { ok: false, reason: 'contour face construction returned nothing' };
-    return { ok: true, shape: face };
+    const faces: unknown[] = [];
+    for (let i = 0; i < contours.length; i++) {
+      if (depths[i]! % 2 !== 0) continue;
+      const outerWire = kernel.makeWire(buildEdges(contours[i]!));
+      let face = kernel.makeFace(outerWire);
+      if (!face) return { ok: false, reason: 'contour face construction returned nothing' };
+      const holeWires = contours
+        .map((_, j) => j)
+        .filter((j) => parents[j] === i)
+        .map((j) => kernel.makeWire(buildEdges(contours[j]!)));
+      if (holeWires.length > 0) {
+        face = kernel.addHolesInFace(face, holeWires);
+        if (!face) return { ok: false, reason: 'contour hole face construction returned nothing' };
+      }
+      faces.push(face);
+    }
+    if (faces.length === 0) return { ok: false, reason: 'contour face construction produced no faces' };
+    if (faces.length === 1) return { ok: true, shape: faces[0] };
+    if (!kernel.makeCompound) {
+      return { ok: false, reason: `multi-island profile needs makeCompound (${faces.length} islands)` };
+    }
+    const compound = kernel.makeCompound(faces);
+    if (!compound) return { ok: false, reason: 'multi-island contour compound returned nothing' };
+    return { ok: true, shape: compound };
   } catch (e) {
     return { ok: false, reason: `contour face construction threw: ${String(e).slice(0, 80)}` };
   }
+}
+
+/** W3-4: 刀体 plan 轮廓经 `prepareContoursForEmission`（与运行期发射逐字节同形）
+ *  后转成重放构面可吃的 SketchContour。`arc` 降级后的 `centerStartEndArc`
+ *  按圆心+两端点还原为 `centerAngleArc`（角度/弧度口径与草图轮廓一致）。 */
+function planContoursToSketch(contours: readonly DraftContour[]): SketchContour[] {
+  const prepared = prepareContoursForEmission(contours as readonly (DraftContour & { closed?: boolean })[]);
+  return prepared.map((c) => ({
+    closed: c.closed !== false,
+    segments: (c.segments as unknown[]).map((raw): SketchContourSeg => {
+      const s = raw as { kind: string; [k: string]: unknown };
+      if (s.kind === 'centerStartEndArc') {
+        const cx = Number(s['cx']), cy = Number(s['cy']);
+        const x1 = Number(s['x1']), y1 = Number(s['y1']);
+        const x2 = Number(s['x2']), y2 = Number(s['y2']);
+        return {
+          kind: 'centerAngleArc', cx, cy,
+          radius: Math.hypot(x1 - cx, y1 - cy),
+          startAngle: Math.atan2(y1 - cy, x1 - cx),
+          endAngle: Math.atan2(y2 - cy, x2 - cx),
+          ccw: s['direction'] === 'ccw',
+        };
+      }
+      return raw as SketchContourSeg;
+    }),
+  }));
+}
+
+/** W3-4: 在 plan.plane（origin/normal/xAxis，与 `cad.sketchOnPlane` 同帧）构面。 */
+function buildContourFaceOnPlan(
+  kernel: EdgeRemapKernel,
+  contours: readonly SketchContour[],
+  plane: { origin: readonly number[]; normal: readonly number[]; xAxis: readonly number[] },
+): { ok: true; shape: unknown } | { ok: false; reason: string } {
+  const o = plane.origin, n = plane.normal, xa = plane.xAxis;
+  if (!(o && n && xa && o.length >= 3 && n.length >= 3 && xa.length >= 3)) {
+    return { ok: false, reason: 'tool plan plane frame malformed' };
+  }
+  const ox = Number(o[0]), oy = Number(o[1]), oz = Number(o[2]);
+  const nl = Math.hypot(Number(n[0]), Number(n[1]), Number(n[2]));
+  const xl = Math.hypot(Number(xa[0]), Number(xa[1]), Number(xa[2]));
+  if (!(nl > 0 && xl > 0)) return { ok: false, reason: 'tool plan plane frame degenerate' };
+  const nx = Number(n[0]) / nl, ny = Number(n[1]) / nl, nz = Number(n[2]) / nl;
+  const xx = Number(xa[0]) / xl, xy = Number(xa[1]) / xl, xz = Number(xa[2]) / xl;
+  // right-handed: yAxis = normal × xAxis
+  let yx = ny * xz - nz * xy, yy = nz * xx - nx * xz, yz = nx * xy - ny * xx;
+  const yl = Math.hypot(yx, yy, yz);
+  if (!(yl > 0)) return { ok: false, reason: 'tool plan plane frame axes parallel' };
+  yx /= yl; yy /= yl; yz /= yl;
+  // re-orthogonalise xAxis against normal (defensive; generator supplies orthonormal frame)
+  const xdot = xx * nx + xy * ny + xz * nz;
+  const rx = xx - xdot * nx, ry = xy - xdot * ny, rz = xz - xdot * nz;
+  const rl = Math.hypot(rx, ry, rz);
+  if (!(rl > 0)) return { ok: false, reason: 'tool plan xAxis degenerate' };
+  const ux = rx / rl, uy = ry / rl, uz = rz / rl;
+  const W = (x: number, y: number): [number, number, number] => [
+    ox + ux * x + yx * y,
+    oy + uy * x + yy * y,
+    oz + uz * x + yz * y,
+  ];
+  return buildContourFaceFrame(kernel, contours, W, [nx, ny, nz], [ux, uy, uz]);
+}
+
+/** 与 feature-translate `obliqueShearOf` 逐项一致：斜棱柱剪切矩阵（4×4 行主序）。 */
+function obliqueShearOfPlan(plan: PrismRebuild): { extrudeVec: [number, number, number]; matrix: number[][] } | undefined {
+  const n = plan.plane.normal;
+  const nl = Math.hypot(n[0], n[1], n[2]);
+  if (!(nl > 0)) return undefined;
+  const u: [number, number, number] = [n[0] / nl, n[1] / nl, n[2] / nl];
+  const d = plan.dir;
+  const dl = Math.hypot(d[0], d[1], d[2]);
+  if (!(dl > 0)) return undefined;
+  const cos = (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / dl;
+  if (Math.abs(Math.abs(cos) - 1) <= 1e-6) return undefined;
+  const h = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
+  if (!Number.isFinite(h) || Math.abs(h) <= 1e-9) return undefined;
+  const tp: [number, number, number] = [d[0] - h * u[0], d[1] - h * u[1], d[2] - h * u[2]];
+  const l = [
+    1 + (tp[0] * u[0]) / h, (tp[0] * u[1]) / h, (tp[0] * u[2]) / h,
+    (tp[1] * u[0]) / h, 1 + (tp[1] * u[1]) / h, (tp[1] * u[2]) / h,
+    (tp[2] * u[0]) / h, (tp[2] * u[1]) / h, 1 + (tp[2] * u[2]) / h,
+  ];
+  const o = plan.plane.origin;
+  const off = -(u[0] * o[0] + u[1] * o[1] + u[2] * o[2]) / h;
+  return {
+    extrudeVec: [u[0] * h, u[1] * h, u[2] * h],
+    matrix: [
+      [l[0]!, l[1]!, l[2]!, tp[0] * off],
+      [l[3]!, l[4]!, l[5]!, tp[1] * off],
+      [l[6]!, l[7]!, l[8]!, tp[2] * off],
+      [0, 0, 0, 1],
+    ],
+  };
+}
+
+/** W3-4: 重放一个已静态验证的减性刀体 plan（与 `emitSubtractiveToolCalls` 同构造：
+ *  sketchOnPlane 构面 → extrude（斜棱柱再 applyMatrix 剪切）→ compound 成员 fuse）。
+ *  重放域必须与运行期发射的刀体逐 op 同形，否则 Pocket 的切除边域与冻结累积体分叉。 */
+function replaySubtractiveToolPlan(
+  kernel: EdgeRemapKernel,
+  plan: SubtractiveToolPlan['plan'],
+): { ok: true; shape: unknown } | { ok: false; reason: string } {
+  const buildMember = (member: PrismRebuild | RevoluteRebuild): { ok: true; shape: unknown } | { ok: false; reason: string } => {
+    const contours = planContoursToSketch(member.contours);
+    const faceRes = buildContourFaceOnPlan(kernel, contours, member.plane);
+    if (!faceRes.ok) return faceRes;
+    try {
+      if (member.tier === 'prism') {
+        const oblique = obliqueShearOfPlan(member);
+        if (oblique === undefined) {
+          const d = member.dir;
+          const shape = kernel.extrude(faceRes.shape, d[0], d[1], d[2]);
+          if (!shape) return { ok: false, reason: 'tool plan prism extrude returned nothing' };
+          return { ok: true, shape };
+        }
+        const ext = kernel.extrude(faceRes.shape, oblique.extrudeVec[0], oblique.extrudeVec[1], oblique.extrudeVec[2]);
+        if (!ext) return { ok: false, reason: 'tool plan oblique prism extrude returned nothing' };
+        if (typeof kernel.generalTransform !== 'function') {
+          return { ok: false, reason: 'tool plan oblique prism needs kernel.generalTransform' };
+        }
+        const m = oblique.matrix;
+        const m12 = [m[0]![0]!, m[0]![1]!, m[0]![2]!, m[0]![3]!,
+          m[1]![0]!, m[1]![1]!, m[1]![2]!, m[1]![3]!,
+          m[2]![0]!, m[2]![1]!, m[2]![2]!, m[2]![3]!];
+        const shape = kernel.generalTransform(ext, m12);
+        if (!shape) return { ok: false, reason: 'tool plan oblique prism generalTransform returned nothing' };
+        return { ok: true, shape };
+      }
+      const axis = member.axis;
+      const at = member.at;
+      const shape = kernel.revolve(
+        faceRes.shape,
+        { point: { x: at[0], y: at[1], z: at[2] }, direction: { x: axis[0], y: axis[1], z: axis[2] } },
+        2 * Math.PI,
+      );
+      if (!shape) return { ok: false, reason: 'tool plan revolute revolve returned nothing' };
+      return { ok: true, shape };
+    } catch (e) {
+      return { ok: false, reason: `tool plan replay threw: ${String(e).slice(0, 80)}` };
+    }
+  };
+  const members: (PrismRebuild | RevoluteRebuild)[] = plan.tier === 'compound'
+    ? (plan.solids as (PrismRebuild | RevoluteRebuild)[])
+    : [plan];
+  let acc: unknown;
+  for (const member of members) {
+    const built = buildMember(member);
+    if (!built.ok) return built;
+    acc = acc === undefined ? built.shape : kernel.fuse(acc, built.shape, [], 1e-7);
+    if (!acc) return { ok: false, reason: 'tool plan compound fuse returned nothing' };
+  }
+  if (acc === undefined) return { ok: false, reason: 'tool plan produced no solids' };
+  return { ok: true, shape: acc };
 }
 
 function frozenFace(
@@ -1586,8 +2211,11 @@ export async function computeEdgeOrdinalRemap(deps: {
    *  当 profile 特征的草图在此表内时，重放改为从这些轮廓构面（绕过冻结
    *  Shape 的边枚举序），使重放域 == 运行期域，序号漂移从根上消失。 */
   emittedSketchContours?: ReadonlyMap<string, SketchContour[]>;
+  /** W3-4: Pocket/Hole 的静态验证减性刀体 plan（convert 已算好）；重放 Pocket
+   *  必须逐 op 复刻运行期发射的刀体构造，不能按草图法向猜方向。 */
+  subtractiveToolPlans?: ReadonlyMap<string, SubtractiveToolPlan>;
 }): Promise<EdgeOrdinalRemap> {
-  const { kernel, doc, archive, chainFeatureNames, baseFeatureName, baseBrpFile, looseTreeRoot, only, profileContourEdgeCounts, emittedSketchContours } = deps;
+  const { kernel, doc, archive, chainFeatureNames, baseFeatureName, baseBrpFile, looseTreeRoot, only, profileContourEdgeCounts, emittedSketchContours, subtractiveToolPlans } = deps;
   if (!baseBrpFile) return { ok: false, reason: `base ${baseFeatureName} has no frozen cumulative Shape` };
   const brp = memberText(archive, baseBrpFile);
   if (!brp) return { ok: false, reason: `frozen member ${baseBrpFile} missing` };
@@ -1600,8 +2228,8 @@ export async function computeEdgeOrdinalRemap(deps: {
   if (!frozenShape) return { ok: false, reason: `fromBREP(${baseBrpFile}) returned nothing` };
 
   const replay = looseTreeRoot
-    ? buildLooseReplayOps(doc, archive, kernel, looseTreeRoot, profileContourEdgeCounts, emittedSketchContours)
-    : buildReplayOps(doc, archive, kernel, chainFeatureNames, baseFeatureName, profileContourEdgeCounts, emittedSketchContours);
+    ? buildLooseReplayOps(doc, archive, kernel, looseTreeRoot, profileContourEdgeCounts, emittedSketchContours, subtractiveToolPlans)
+    : buildReplayOps(doc, archive, kernel, chainFeatureNames, baseFeatureName, profileContourEdgeCounts, emittedSketchContours, subtractiveToolPlans);
   if (!replay.ok) {
     // G3-5 identity fallback — **REFUTED (R-1, 2026-10-08)**. Was: a replay
     // that CANNOT RUN (Revolution/Groove unsupported, Pad without Profile
@@ -1676,7 +2304,37 @@ export async function computeEdgeOrdinalRemap(deps: {
   // N-6：先证「重放域 == 冻结域」（多重集相等），再谈被引用边的唯一对应。
   // 没有这一步，R-C 的宽松判据会在两个不同边域之间按指纹巧合放行（094）。
   const domain = replayDomainMatches(frozenPrints, replayPrints, kernel, frozenEdges, replayEdges, frozenShape, chain);
-  if (!domain.ok) return { ok: false, reason: domain.reason };
+  if (!domain.ok) {
+    // W3-4：重建体与冻结体若只是布尔相交曲线分段粒度不同（几何体边界点集
+    // 完全一致），边数/端点指纹多重集不相等不是域漂移。仅当整体实体几何等价
+    // 且边集几何相互覆盖时，才允许对**被引用边**做唯一一一映射；任何被引用边
+    // 找不到完整同几何的重放边（例如被合并进更长边）仍失败——否则运行期对
+    // 整条合并边倒圆角会多切。094 反例体积差 1.7e-4 / 边覆盖不符 ⇒ 仍拒绝。
+    if (!(shapeGeometricallyEquivalent(kernel, frozenShape, chain)
+      && edgeSetsCoincide(kernel, frozenEdges, replayEdges))) {
+      return { ok: false, reason: domain.reason };
+    }
+    const wantedBoundary = only ?? frozenPrints.map((_, i) => i + 1);
+    const closedWantedBoundary = wantedBoundary.filter((n) => (frozenPrints[n - 1]?.length ?? 0) < 2);
+    if (closedWantedBoundary.length > 0) {
+      const closed = matchClosedCircleOrdinals(
+        kernel, frozenShape, frozenEdges, frozenPrints, chain, replayEdges, replayPrints, wantedBoundary,
+      );
+      if (closed.ok) return closed;
+      return { ok: false, reason: `${domain.reason}; boundary-equivalent but referenced edge remap failed: ${closed.reason}` };
+    }
+    const strict = matchEdgeOrdinals(frozenPrints, replayPrints, only);
+    if (strict.ok) return strict;
+    // W3-4：边界等价但端点指纹重复（015/017 Groove046 等：两条同端点等长
+    // 异侧弧线）时，用曲线身份（类型+弧长+采样/投影）唯一消歧。
+    const frozenCurves = kernel.getSubShapes(frozenShape, 'edge').map((h) => curveEdgeIdentity(kernel, h));
+    const replayCurves = kernel.getSubShapes(chain, 'edge').map((h) => curveEdgeIdentity(kernel, h));
+    if (frozenCurves.every((v) => v !== undefined) && replayCurves.every((v) => v !== undefined)) {
+      const refined = matchCurveEdgeOrdinals(frozenCurves, replayCurves, only);
+      if (refined.ok) return refined;
+    }
+    return { ok: false, reason: `${domain.reason}; boundary-equivalent but referenced edge remap failed: ${strict.reason}` };
+  }
   const legacy = matchEdgeOrdinals(frozenPrints, replayPrints, only);
   if (legacy.ok) return legacy;
   // W3-3：闭合圆边（顶点数 1）——旧 F-2 守卫一律拒绝。现在按 seam 无关的
@@ -1734,18 +2392,29 @@ function matchClosedCircleOrdinals(
     const fEdge = frozenEdges[n - 1];
     if (!fp || !fEdge) return { ok: false, reason: `frozen edge ${n} missing` };
     if (fp.length >= 2) {
-      let hit = -1;
+      let hits: number[] = [];
       for (let j = 0; j < replayPrints.length; j++) {
         if (used.has(j + 1)) continue;
         const rp = replayPrints[j]!;
         if (rp.length < 2) continue;
         if (rp.length !== fp.length) continue;
         if (fp.every((p, k) => Math.abs(p[0] - rp[k]![0]!) < 1e-6 && Math.abs(p[1] - rp[k]![1]!) < 1e-6 && Math.abs(p[2] - rp[k]![2]!) < 1e-6)) {
-          if (hit >= 0) return { ok: false, reason: `frozen edge ${n} matched >1 replay edges` };
-          hit = j;
+          hits.push(j);
         }
       }
-      if (hit < 0) return { ok: false, reason: `frozen edge ${n} matched 0 replay edges` };
+      if (hits.length > 1) {
+        const fCurve = curveEdgeIdentity(kernel, fEdge);
+        if (fCurve) {
+          const narrowed = hits.filter((j) => {
+            const rCurve = curveEdgeIdentity(kernel, replayEdges[j]!);
+            return rCurve !== undefined && sameOpenCurveEdge(kernel, fCurve, replayEdges[j]!, rCurve);
+          });
+          if (narrowed.length === 1) hits = narrowed;
+        }
+      }
+      if (hits.length > 1) return { ok: false, reason: `frozen edge ${n} matched >1 replay edges` };
+      if (hits.length === 0) return { ok: false, reason: `frozen edge ${n} matched 0 replay edges` };
+      const hit = hits[0]!;
       used.add(hit + 1);
       map.set(n, hit + 1);
       continue;
@@ -1753,20 +2422,20 @@ function matchClosedCircleOrdinals(
     if (faceCount(frozenFc, fEdge) !== 2) {
       return { ok: false, reason: `frozen edge ${n} is seam/degenerate on frozen base (adjacent faces !== 2)` };
     }
-    const fKey = closedCircleKey(kernel, fEdge);
-    if (!fKey) return { ok: false, reason: `frozen edge ${n} closed but not a reproducible circle` };
+    const fKey = closedCurveKey(kernel, fEdge);
+    if (!fKey) return { ok: false, reason: `frozen edge ${n} closed but not a reproducible closed curve` };
     let hit = -1;
     for (let j = 0; j < replayEdges.length; j++) {
       if (used.has(j + 1)) continue;
       if ((replayPrints[j]?.length ?? 0) >= 2) continue;
       const rEdge = replayEdges[j]!;
       if (faceCount(replayFc, rEdge) !== 2) continue;
-      const rKey = closedCircleKey(kernel, rEdge);
-      if (!rKey || !sameClosedCircleKey(fKey, rKey)) continue;
-      if (hit >= 0) return { ok: false, reason: `frozen edge ${n} matched >1 replay circle edges` };
+      const rKey = closedCurveKey(kernel, rEdge);
+      if (!rKey || !sameClosedCurveEdge(kernel, fKey, rEdge, rKey, fEdge)) continue;
+      if (hit >= 0) return { ok: false, reason: `frozen edge ${n} matched >1 replay closed edges` };
       hit = j;
     }
-    if (hit < 0) return { ok: false, reason: `frozen edge ${n} matched 0 replay circle edges` };
+    if (hit < 0) return { ok: false, reason: `frozen edge ${n} matched 0 replay closed edges` };
     used.add(hit + 1);
     map.set(n, hit + 1);
   }

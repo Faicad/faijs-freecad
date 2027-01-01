@@ -15,7 +15,7 @@
  *     （reason 归因），绝不带猜测的序号发射。
  */
 import { describe, it, expect } from 'vitest'
-import { matchEdgeOrdinals, computeEdgeOrdinalRemap, unstableReplayChainReason, closedCircleKey, sameClosedCircleKey } from './edge-remap.js'
+import { matchEdgeOrdinals, computeEdgeOrdinalRemap, unstableReplayChainReason, closedCircleKey, sameClosedCircleKey, closedCurveKey, sameClosedCurveKey } from './edge-remap.js'
 import { translateObject } from './feature-translate.js'
 import { renderTopoRef } from './topology-ref.js'
 import type { EdgeRemapKernel } from './edge-remap.js'
@@ -326,12 +326,12 @@ describe('computeEdgeOrdinalRemap × Revolution/Groove 旋转重放（§6.2）',
       ],
       typeIndex: new Map(), meta: new Map(),
     } as never
-    let captured: { point: [number, number, number]; direction: [number, number, number] } | undefined
+    let captured: { point: { x: number; y: number; z: number }; direction: { x: number; y: number; z: number } } | undefined
     let capturedRad: number | undefined
     const r = await computeEdgeOrdinalRemap({
       kernel: fakeKernel({
         ...twoVertexKernel(),
-        revolve: (_s: unknown, axis: { point: [number, number, number]; direction: [number, number, number] }, angleRad: number) => {
+        revolve: (_s: unknown, axis: { point: { x: number; y: number; z: number }; direction: { x: number; y: number; z: number } }, angleRad: number) => {
           captured = axis
           capturedRad = angleRad
           return { id: 'revolved' }
@@ -346,7 +346,7 @@ describe('computeEdgeOrdinalRemap × Revolution/Groove 旋转重放（§6.2）',
     })
     expect(r.ok).toBe(true)
     // V_Axis = sketch-local +Y；测试无 docContext ⇒ 世界向量即局部向量（与运行期同函数）
-    expect(captured).toEqual({ point: [0, 0, 0], direction: [0, 1, 0] })
+    expect(captured).toEqual({ point: { x: 0, y: 0, z: 0 }, direction: { x: 0, y: 1, z: 0 } })
     expect(capturedRad).toBeCloseTo(Math.PI / 2, 12)
   })
 
@@ -387,7 +387,7 @@ describe('computeEdgeOrdinalRemap × Revolution/Groove 旋转重放（§6.2）',
     expect(calls).toEqual(['extrude', 'revolve', 'cut'])
   })
 
-  it('ReferenceAxis 不可解析 → 诚实 bake（不猜轴）', async () => {
+  it('ReferenceAxis 不可解析 → 运行期 baked 形状资产导入，重放 reset 到同一冻结 Shape（W3-4c）', async () => {
     const rev = simpleObj('PartDesign::Revolution', 'Revolution001', {
       Angle: { value: '90' }, Shape: { file: 'Revolution001.Shape.brp' },
     })
@@ -400,8 +400,14 @@ describe('computeEdgeOrdinalRemap × Revolution/Groove 旋转重放（§6.2）',
       ],
       typeIndex: new Map(), meta: new Map(),
     } as never
+    const calls: string[] = []
     const r = await computeEdgeOrdinalRemap({
-      kernel: twoVertexKernel(),
+      kernel: fakeKernel({
+        getSubShapes: (shape: unknown, type: string) =>
+          type === 'edge' ? [{ id: 'e' }] : type === 'vertex' ? [{ id: 'v1' }, { id: 'v2' }] : [],
+        vertexPosition: (v: unknown) => (v as { id: string }).id === 'v1' ? { x: 0, y: 0, z: 0 } : { x: 1, y: 0, z: 0 },
+        revolve: () => { calls.push('revolve'); return { id: 'revolved' } },
+      }),
       doc: doc as never,
       archive: archiveOf('Sketch001.Shape.brp', 'Revolution001.Shape.brp') as never,
       chainFeatureNames: ['Revolution001'],
@@ -409,8 +415,12 @@ describe('computeEdgeOrdinalRemap × Revolution/Groove 旋转重放（§6.2）',
       baseBrpFile: 'Revolution001.Shape.brp',
       only: [1],
     })
-    expect(r.ok).toBe(false)
-    if (!r.ok) expect(r.reason).toContain('axis-unsupported')
+    // 轴不可解析时运行期翻译器同样返回 baked（*-edge-axis-unsupported），
+    // codegen 导入该特征的冻结 Shape 资产 ⇒ 链状态被冻结结果整体替换；
+    // 重放不得猜轴 revolve，而应 reset 到冻结 Shape 后按同一序号域映射。
+    expect(r.ok).toBe(true)
+    expect(calls).not.toContain('revolve')
+    if (r.ok) expect(r.map.get(1)).toBe(1)
   })
 })
 
@@ -1074,3 +1084,49 @@ describe('W3-3 closed-circle edge identity and seam-tolerant remap', () => {
     if (!r.ok) expect(r.reason).toContain('replay domain drift')
   })
 })
+
+describe('W3-4 closedCurveKey (non-circle closed curves)', () => {
+  const curveKernel = (type: string, length: number, fn: (t: number) => [number, number, number], first = 0, last = 1) => ({
+    curveType: () => type,
+    curveParameters: () => ({ first, last }),
+    curvePointAtParam: (_e: unknown, p: number) => {
+      const [x, y, z] = fn(p);
+      return { x, y, z };
+    },
+    curveLength: () => length,
+    getSubShapes: () => [],
+    vertexPosition: () => ({ x: 0, y: 0, z: 0 }),
+  }) as never;
+
+  const shape = (t: number): [number, number, number] => {
+    const a = 2 * Math.PI * t;
+    return [Math.cos(a) + 0.25 * Math.cos(3 * a), Math.sin(a) + 0.15 * Math.sin(2 * a), 0.5 * Math.sin(a)];
+  };
+
+  it('matches a closed BSpline under seam cyclic shift and reversed traversal', () => {
+    const k0 = closedCurveKey(curveKernel('bspline', 10, shape), {});
+    const shifted = closedCurveKey(curveKernel('bspline', 10, (t) => shape((t + 0.25) % 1)), {});
+    const reversed = closedCurveKey(curveKernel('bspline', 10, (t) => shape((1 - t) % 1)), {});
+    expect(k0?.kind).toBe('curve');
+    expect(shifted && sameClosedCurveKey(k0!, shifted)).toBe(true);
+    expect(reversed && sameClosedCurveKey(k0!, reversed)).toBe(true);
+  });
+
+  it('rejects open curves, length changes, different curve types and shape changes', () => {
+    expect(closedCurveKey(curveKernel('bspline', 10, (t) => [t, 0, 0]), {})).toBeUndefined();
+    const k0 = closedCurveKey(curveKernel('bspline', 10, shape), {});
+    const longer = closedCurveKey(curveKernel('bspline', 11, shape), {});
+    const ellipse = closedCurveKey(curveKernel('ellipse', 10, shape), {});
+    const other = closedCurveKey(curveKernel('bspline', 10, (t) => [shape(t)[0] * 1.2, shape(t)[1], shape(t)[2]]), {});
+    expect(k0).toBeDefined();
+    expect(longer && sameClosedCurveKey(k0!, longer)).toBe(false);
+    expect(ellipse && sameClosedCurveKey(k0!, ellipse)).toBe(false);
+    expect(other && sameClosedCurveKey(k0!, other)).toBe(false);
+  });
+
+  it('leaves closed circles on the analytic circle key path', () => {
+    const k = curveKernel('circle', 2 * Math.PI * 2, (t) => [2 * Math.cos(t), 2 * Math.sin(t), 0], 0, 2 * Math.PI);
+    const key = closedCurveKey(k, {});
+    expect(key?.kind).toBe('circle');
+  });
+});

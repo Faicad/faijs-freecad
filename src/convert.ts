@@ -41,7 +41,7 @@ import { collectVariableDeps, partitionGateFailures } from './gate-failure-order
 import { expandDressupFaceSelection, type DressupFaceExpansion } from './dressup-face-expand.js';
 import { checkProductViability, countBrepTopology, type ModelKind } from './product-viability.js';
 import { initOcctWasm } from '@faicad/faijs/occt-kernel/occtKernel';
-import { bodyFeatureNames } from './codegen.js';
+import { bodyFeatureNames, featureBaseChain } from './codegen.js';
 import { detectStaleBodyShapes } from './body-stale-shape.js';
 import { hasConstraintClosedLoop, selfClosedSplineContours } from './sketch-loop-topology.js';
 import { extractContours, solveSketch, toFreeCadGeoms, maxPointDistance } from '@faicad/faijs/sketch';
@@ -978,7 +978,9 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
       const ownerBody = doc.value.objects.find(
         (o) => o.type === 'PartDesign::Body' && bodyFeatureNames(o, doc.value.objects).includes(baseFeatureName),
       );
-      const chainFeatureNames = ownerBody ? bodyFeatureNames(ownerBody, doc.value.objects) : [baseFeatureName];
+      const chainFeatureNames = ownerBody
+        ? (featureBaseChain(doc.value.objects, baseFeatureName) ?? bodyFeatureNames(ownerBody, doc.value.objects))
+        : [baseFeatureName];
       const looseTreeRoot = ownerBody ? undefined : looseTreeRootOf(baseFeatureName);
       // W3-1：unstable-chain 只看重放实际覆盖的链前缀（链首..Base，含 Base）。
       // Base 之后的 Pattern/Mirrored/Loft/Thickness 不进入 buildReplayOps，
@@ -1016,6 +1018,9 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         // N-5.1: pass the solved contours so parametric profiles replay from
         // the same face the runtime builds (ordinal domain == runtime domain)
         emittedSketchContours: sketchContours,
+        // W3-4: 自定义方向 Pocket 的运行期发射走静态刀体 plan（P1-8）；重放必须
+        // 用同一 plan 构造刀体，否则切除边域与冻结累积体分叉。
+        subtractiveToolPlans: subtractiveToolRebuilds,
       });
       edgeRemaps.set(obj.name, __remap);
     }
