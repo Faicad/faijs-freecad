@@ -701,6 +701,10 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // reference geometry, but must never be folded into a Body's solid chain
   // (`cad.union(chain, faces)` -> kernel fuse failed).
   const solidlessShapeAssets = new Set<string>();
+  // W6c（2027-01-01）：无 solid 但含 shell 的面壳复合体。FeatureSlice 的冻结
+  // Shape 落在这些对象上时，faijs cad.split 会丢失 shell 包装（v2 判 shell 计数
+  // 1→0），因此不静态翻译，保持 L3′ shape-asset；纯面（0 shell）与 solid 可翻译。
+  const surfaceShellShapeAssets = new Set<string>();
   // plan §2.3/§2.4 (2026-12-22): 冻结 .brp 是 CASCADE 文本但零拓扑记录（只有
   // `Co` 空 compound，如 轴线 BuildingPart、侧面花纹尝试 Projection_Object_cs）。
   // `cad.import_brep` 在运行期对这种空资产必然抛错（loadBrep 的 hasAnyTopology
@@ -717,6 +721,9 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     const bytes = unpacked.value.members.get(shapeFile);
     if (!brepAssetHasSolid(bytes)) solidlessShapeAssets.add(obj.name);
     const topo = countBrepTopology(bytes === undefined ? undefined : new TextDecoder().decode(bytes));
+    if (!brepAssetHasSolid(bytes) && topo !== undefined && topo.shells > 0) {
+      surfaceShellShapeAssets.add(obj.name);
+    }
     if (topo !== undefined && topo.solids > 1) multiSolidShapeAssets.add(obj.name);
     if (topo !== undefined && topo.solids + topo.shells + topo.faces + topo.wires + topo.edges + topo.vertices === 0) {
       emptyShapeAssets.add(obj.name);
@@ -1340,6 +1347,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       binderWholeCloneProofNames,
       binderStaticDisabled,
       compoundFilterPlans,
+      surfaceShellShapeAssets,
     );
     const hasBinderObjects = doc.value.objects.some((o) =>
       o.type === 'PartDesign::ShapeBinder' || o.type === 'PartDesign::SubShapeBinder');
@@ -1368,6 +1376,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         binderWholeCloneProofNames,
         true,
         compoundFilterPlans,
+        surfaceShellShapeAssets,
       );
       const candImports = countImportBrep(gen);
       const legacyImports = countImportBrep(legacyGen);
@@ -1467,6 +1476,68 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         // without a `.brp`, e.g. library2/085 Rustic hinge).
         const byName = new Map(gen.objects.map((o) => [o.name, o]));
         const rootVarMap = generatedRootVariableMap(gen.code);
+        // W6b-2（2027-01-01）：BOPTools FeatureSlice 的 cad.split 只是候选；
+        // 若下游对象（CompoundFilter 的 childShapes、Body 根等）在同核等价门
+        // 里失败，先把上游 slice 候选回滚成 L3′ 形状资产（与改动前 HEAD 的
+        // shape-asset 路线一致），下一 pass 再重裁下游，避免「slice 候选失败/
+        // 改变拓扑身份」连带把下游冻结成额外 import_brep（import 不升门槛）。
+        const callByOut = new Map<string, GenResult['objects'][number]['calls'][number]>();
+        const sliceCandidateByVar = new Map<string, string>();
+        for (const o of gen.objects) {
+          for (const c of o.calls ?? []) callByOut.set(c.out, c);
+        }
+        for (const o of gen.objects) {
+          if (o.variable && o.reason?.startsWith('boptools-slice-')
+            && callByOut.get(o.variable)?.op === 'cad.split') {
+            sliceCandidateByVar.set(o.variable, o.name);
+          }
+        }
+        const gateDeps = collectVariableDeps(
+          [gen.code, ...gen.files.map((f) => f.code)],
+          gen.objects,
+        );
+        // 从失败对象自身的输入沿依赖图反向找上游 slice 候选（不含失败对象自己：
+        // 它若本身就是 slice 候选，gate 失败时应直接按 L3′ 冻结该对象）。
+        const sliceAncestorsOf = (variable: string | undefined): { name: string; variable: string }[] => {
+          if (!variable) return [];
+          const found = new Map<string, { name: string; variable: string }>();
+          const seen = new Set<string>();
+          const stack: string[] = [...(gateDeps.get(variable) ?? [])];
+          while (stack.length > 0) {
+            const v = stack.pop()!;
+            if (seen.has(v)) continue;
+            seen.add(v);
+            const sliceName = sliceCandidateByVar.get(v);
+            if (sliceName) found.set(sliceName, { name: sliceName, variable: v });
+            for (const ref of gateDeps.get(v) ?? []) if (!seen.has(ref)) stack.push(ref);
+          }
+          return [...found.values()];
+        };
+        const freezeSliceCandidate = (name: string, variable: string, consumer: string): boolean => {
+          const aObj = byDocName.get(name);
+          if (!aObj) return false;
+          const aShapeFile = aObj.properties.get('Shape')?.children[0]?.attributes['file'];
+          if (!aShapeFile) return false;
+          const aOverride = gateOverrideOut(aObj, variable, gen);
+          if (!aOverride || rootOverrides.has(aOverride)) return false;
+          if (!freezeRoot(
+            { name, shapeFile: aShapeFile, overrideOut: aOverride },
+            `equivalence-gate:slice-rollback-for:${consumer}`,
+          )) return false;
+          gateAttempted.add(name);
+          return true;
+        };
+        const rollbackSliceAncestors = (variable: string | undefined, consumer: string): boolean => {
+          if (sliceAncestorsOf(variable).length === 0) return false;
+          // 任一门的下游失败都先一次性回滚本轮所有仍在发射 cad.split 的 slice
+          // 候选（与 HEAD 的 shape-asset 路线一致），下一 pass 再重裁；这样避免
+          // 多 slice 产品逐个回滚多跑昂贵门 pass，也保证 import 不升。
+          let rolled = false;
+          for (const [v, name] of sliceCandidateByVar) {
+            if (freezeSliceCandidate(name, v, consumer)) rolled = true;
+          }
+          return rolled;
+        };
         let preFrozen = false;
         const gateSources: {
           name: string; variable: string; sourceBrepText: string;
@@ -1579,12 +1650,26 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           // 多模块产品执行失败时不直接连坐冻结——先冻结其余目标重生成；若
           // 失败仍存在于只剩这些对象的产品，下方 !changed 的 pending 分支会
           // 把它们整体冻结回 L3′（仍 fail-closed）。
+          // W6b-2：若失败运行时含 slice 候选，先一次性回滚这些候选到 L3′
+          // 再重试（可能 snap.split 对个别 shell/参数组合不可执行）；下一 pass
+          // 若仍失败则不推迟冻结。
+          let sliceRolled = false;
+          for (const [v, name] of sliceCandidateByVar) {
+            if (freezeSliceCandidate(name, v, '__runtime-error__')) sliceRolled = true;
+          }
+          if (sliceRolled) changed = true;
           for (const src of gateSources) {
             if (gateCertificates.get(src.name)?.ok) continue;
+            if (sliceRolled) continue;
+            if (rollbackSliceAncestors(src.variable, src.name)) {
+              changed = true;
+              continue;
+            }
             if (freezeRoot(src, `equivalence-gate:runtime-error:${runtimeError}`)) changed = true;
           }
         } else {
           const failedThisPass: { src: (typeof gateSources)[number]; reason: string }[] = [];
+          let sliceRolledThisPass = false;
           for (const r of results) {
             const src = gateSources.find((s) => s.name === r.name);
             if (!src) continue;
@@ -1617,6 +1702,14 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
                 parametricOrdinalWitnesses.set(src.name, r.ordinalWitness);
                 witnessAdded = true;
               }
+              continue;
+            }
+            if (rollbackSliceAncestors(src.variable, src.name)) {
+              sliceRolledThisPass = true;
+              changed = true;
+              continue;
+            }
+            if (sliceRolledThisPass && sliceAncestorsOf(src.variable).length > 0) {
               continue;
             }
             if (r.certificate) rootGateFailures.set(src.name, r.certificate);
@@ -1751,6 +1844,48 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           if (pending.length > 0 && pass + 1 < GATE_MAX_PASSES) {
             for (const src of pending) {
               if (freezeRoot(src, 'equivalence-gate:unhandled-emission')) changed = true;
+            }
+          }
+        }
+        if (!changed && sliceCandidateByVar.size > 0 && pass + 1 < GATE_MAX_PASSES) {
+          // W6b-2：把 slice 参数化后可能把原本被 DCE 剪掉的 Base/Tools 上游
+          // 形状资产重新拉进产物（如 拆分目标实例：split 自身省 1 个 import，
+          // 却暴露 Projection_Object/001 两个 import）。纯静态比较「保留 split」
+          // 与「全部 slice 回退 L3′ shape-asset」两种发射的 import_brep 计数：
+          // 只有回退更少时才回退；否则保留参数化。计数是代码文本的静态扫描，
+          // 不运行内核。
+          const countImports = (g: typeof gen): number => {
+            let n = 0;
+            for (const src of [g.code, ...g.files.map((f) => f.code)]) {
+              n += (src.match(/cad\.import_brep\s*\(/g) ?? []).length;
+            }
+            return n;
+          };
+          const trialKeys: string[] = [];
+          for (const [v, name] of sliceCandidateByVar) {
+            const aObj = byDocName.get(name);
+            const aShapeFile = aObj?.properties.get('Shape')?.children[0]?.attributes['file'];
+            if (!aObj || !aShapeFile) continue;
+            const aOverride = gateOverrideOut(aObj, v, gen);
+            if (!aOverride || rootOverrides.has(aOverride)) continue;
+            trialKeys.push(aOverride);
+            rootOverrides.set(aOverride, {
+              asset: aShapeFile.replace(/\.brp$/, ''),
+              source: name,
+              reason: 'equivalence-gate:slice-rollback-import-check',
+            });
+          }
+          if (trialKeys.length > 0) {
+            const trialGen = runGenerate();
+            const currentCount = countImports(gen);
+            const trialCount = countImports(trialGen);
+            for (const k of trialKeys) rootOverrides.delete(k);
+            if (trialCount < currentCount) {
+              let rolled = false;
+              for (const [v, name] of sliceCandidateByVar) {
+                if (freezeSliceCandidate(name, v, 'import-count-check')) rolled = true;
+              }
+              if (rolled) changed = true;
             }
           }
         }

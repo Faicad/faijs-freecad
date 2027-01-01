@@ -4649,3 +4649,68 @@ describe('P1-8 Pocket/Hole parametric tool rebuild (zero import_brep)', () => {
     expect(v.calls[0]!.op).toBe('cad.import_brep');
   });
 });
+
+describe('W6b-2: BOPTools FeatureSlice → cad.split', () => {
+  const realEnum = (name: string, index: number, values: string[]): [string, FcstdProperty] => [
+    name,
+    {
+      name, type: 'App::PropertyEnumeration', tagName: 'Property', valueXml: '', valueText: '', attributes: {},
+      children: [
+        { name: 'Mode', type: '', tagName: 'Integer', children: [], valueXml: '', valueText: '', attributes: { value: String(index), CustomEnum: 'true' } },
+        {
+          name: 'Mode', type: '', tagName: 'CustomEnumList', valueXml: '', valueText: '', attributes: { count: String(values.length) },
+          children: values.map((v) => ({ name: 'Enum', type: '', tagName: 'Enum', children: [], valueXml: '', valueText: '', attributes: { value: v } })),
+        },
+      ],
+    },
+  ];
+
+  const sliceObj = (mode: [string, FcstdProperty], tolerance = '0'): FcstdObject =>
+    obj('Part::FeaturePython', 'Slice', [
+      prop('Base', { name: 'Link', attrs: { value: 'Base' } }),
+      prop('Tools', { name: 'LinkList', attrs: { count: '2' } }, [
+        { name: 'Link', attrs: { value: 'T1' } },
+        { name: 'Link', attrs: { value: 'T2' } },
+      ]),
+      mode,
+      prop('Tolerance', { name: 'Float', attrs: { value: tolerance } }),
+      prop('Proxy', { name: 'Python', attrs: { module: 'BOPTools.SplitFeatures', class: 'FeatureSlice' } }),
+    ]);
+
+  it('Split mode with zero tolerance emits cad.split(base, [tools])', () => {
+    const slice = sliceObj(realEnum('Mode', 1, ['Standard', 'Split', 'CompSolid']));
+    const v = translateObject(
+      slice,
+      (d) => ({ Base: 'base0', T1: 't10', T2: 't20' } as Record<string, string>)[d],
+      [slice],
+      new Set(['Slice']),
+    );
+    expect(v).toMatchObject({ kind: 'translated', reason: 'boptools-slice-split' });
+    if (v.kind === 'translated') {
+      expect(v.calls).toHaveLength(1);
+      expect(v.calls[0]).toMatchObject({ out: 'Slice', op: 'cad.split', inputs: ['base0', 't10', 't20'] });
+    }
+  });
+
+  it('non-zero Tolerance and Standard mode keep the honest shape-asset L3′ route', () => {
+    const fuzzy = sliceObj(realEnum('Mode', 1, ['Standard', 'Split', 'CompSolid']), '0.1');
+    const v1 = translateObject(fuzzy, (d) => ({ Base: 'base0', T1: 't10', T2: 't20' } as Record<string, string>)[d], [fuzzy], new Set(['Slice']));
+    expect(v1).toMatchObject({ kind: 'translated', reason: 'shape-asset' });
+    const std = sliceObj(realEnum('Mode', 0, ['Standard', 'Split', 'CompSolid']));
+    const v2 = translateObject(std, (d) => ({ Base: 'base0', T1: 't10', T2: 't20' } as Record<string, string>)[d], [std], new Set(['Slice']));
+    expect(v2).toMatchObject({ kind: 'translated', reason: 'shape-asset' });
+  });
+
+  it('surface-shell Shape keeps L3′ shape-asset (avoids cad.split shell wrapper loss)', () => {
+    const slice = sliceObj(realEnum('Mode', 1, ['Standard', 'Split', 'CompSolid']));
+    const arity = (translateObject as unknown as { length: number }).length;
+    const args: unknown[] = new Array(arity).fill(undefined);
+    args[0] = slice;
+    args[1] = (d: string) => ({ Base: 'base0', T1: 't10', T2: 't20' } as Record<string, string>)[d];
+    args[3] = new Set(['Slice']);
+    args[arity - 1] = new Set(['Slice']);
+    const v = (translateObject as unknown as (...a: unknown[]) => ReturnType<typeof translateObject>)(...args);
+    expect(v).toMatchObject({ kind: 'translated', reason: 'shape-asset' });
+  });
+});
+

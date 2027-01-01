@@ -10,6 +10,7 @@ import {
   compoundFilterBases,
   parseFilterItems,
   pendingCaps,
+  propEnum,
   PROXY_REPLAY_CAPS,
   REPLAY_SPECS,
 } from './index.js';
@@ -301,5 +302,21 @@ describe('CompoundFilter helpers', () => {
     expect(parseFilterItems('x')).toBeUndefined();
     expect(parseFilterItems('-1')).toBeUndefined();
     expect(parseFilterItems(undefined)).toBeUndefined();
+  });
+});
+
+describe('propEnum real FreeCAD serialization', () => {
+  it('resolves CustomEnumList by the Integer index (Mode value 1 → Split)', () => {
+    const p = prop('Mode', [
+      node('Integer', { value: '1', CustomEnum: 'true' }, 'Integer'),
+      node('CustomEnumList', { count: '3' }, 'CustomEnumList'),
+    ], 'App::PropertyEnumeration');
+    p.children[1]!.children = [
+      node('Enum', { value: 'Standard' }, 'Enum'),
+      node('Enum', { value: 'Split' }, 'Enum'),
+      node('Enum', { value: 'CompSolid' }, 'Enum'),
+    ];
+    const o = obj('Slice', 'Part::FeaturePython', [p]);
+    expect(propEnum(o, 'Mode')).toBe('Split');
   });
 });

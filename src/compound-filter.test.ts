@@ -237,12 +237,13 @@ describe('computeCompoundFilterPlans (静态子件表 + import_brep 解包口径
 
 describe('feature-translate CompoundFilter 发射', () => {
   const arity = (translateObject as unknown as { length: number }).length;
-  function tr(objToTranslate: FcstdObject, plan: CompoundFilterPlan, shapeCarriers?: ReadonlySet<string>) {
+  function tr(objToTranslate: FcstdObject, plan: CompoundFilterPlan, shapeCarriers?: ReadonlySet<string>, surfaceShellShapeAssets?: ReadonlySet<string>) {
     const args: unknown[] = new Array(arity).fill(undefined);
     args[0] = objToTranslate;
     args[1] = (dep: string) => (dep === 'Base' ? 'Base' : undefined);
     args[3] = shapeCarriers;
-    args[arity - 1] = new Map([[objToTranslate.name, plan]]);
+    args[arity - 2] = new Map([[objToTranslate.name, plan]]);
+    args[arity - 1] = surfaceShellShapeAssets;
     return (translateObject as unknown as (...a: unknown[]) => ReturnType<typeof translateObject>)(...args);
   }
 

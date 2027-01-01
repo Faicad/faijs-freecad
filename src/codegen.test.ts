@@ -3123,3 +3123,49 @@ describe('W3-4 active BaseFeature ancestor chain', () => {
     expect(bodyActiveChainNames(body, objects as never)).toBeUndefined();
   });
 });
+
+describe('W6b-2: BOPTools FeatureSlice codegen', () => {
+  it('renders cad.split(base, [tools]) for Split/zero-tolerance FeatureSlice', () => {
+    const realEnum: [string, FcstdProperty] = ['Mode', {
+      name: 'Mode', type: 'App::PropertyEnumeration', tagName: 'Property', valueXml: '', valueText: '', attributes: {},
+      children: [
+        { name: 'Mode', type: '', tagName: 'Integer', children: [], valueXml: '', valueText: '', attributes: { value: '1', CustomEnum: 'true' } },
+        {
+          name: 'Mode', type: '', tagName: 'CustomEnumList', valueXml: '', valueText: '', attributes: { count: '3' },
+          children: ['Standard', 'Split', 'CompSolid'].map((v) => ({
+            name: 'Enum', type: '', tagName: 'Enum', children: [], valueXml: '', valueText: '', attributes: { value: v },
+          })),
+        },
+      ],
+    }];
+    const linkList = (values: string[]): [string, FcstdProperty] => ['Tools', {
+      name: 'Tools', type: 'App::PropertyLinkList', tagName: 'Property', valueXml: '', valueText: '', attributes: {},
+      children: [{
+        name: 'LinkList', type: '', tagName: 'LinkList', valueXml: '', valueText: '',
+        attributes: { count: String(values.length) },
+        children: values.map((v) => ({
+          name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: v },
+        })),
+      }],
+    }];
+    const slice = simpleObj('Part::FeaturePython', 'Slice', {
+      Shape: { file: 'Slice.brp' },
+      Base: { value: 'Base' },
+      Proxy: { module: 'BOPTools.SplitFeatures', class: 'FeatureSlice' },
+      Tolerance: { value: '0' },
+    });
+    slice.properties.set(...realEnum);
+    slice.properties.set(...linkList(['Tool']));
+    const doc: FcstdDocument = {
+      objects: [
+        simpleObj('Part::Feature', 'Base', { Shape: { file: 'Base.brp' } }),
+        simpleObj('Part::Feature', 'Tool', { Shape: { file: 'Tool.brp' } }),
+        slice,
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const r = generateModel(doc, new Map(), new Map(), 't', undefined, new Set(['Base', 'Tool', 'Slice']));
+    expect(r.code).toContain('let Slice = cad.split(Base, [Tool]);');
+  });
+});

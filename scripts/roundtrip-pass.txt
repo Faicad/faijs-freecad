@@ -140,3 +140,6 @@
 ../qq/01.FCStd
 ../qq/拆分目标实例.FCStd
 ../qq/TWS.FCStd
+../qq/ship.FCStd
+../qq/testaglin.FCStd
+../qq/LOCK-TISSO.FCStd

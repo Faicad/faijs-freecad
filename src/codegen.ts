@@ -542,6 +542,8 @@ export function generateModel(
   /** W6 阶段 2（2027-01-01）：CompoundFilter 转换期静态计划（convert.ts 读取 Base
    *  保存态 .brp 的同质子件表并解析 items 后产出）。ok 才翻译为 cad.childShapes 取子件。 */
   compoundFilterPlans?: ReadonlyMap<string, CompoundFilterPlan>,
+  /** W6c（2027-01-01）：冻结 Shape 为「无 solid 但含 shell」的面壳对象名（slice 不参数化）。 */
+  surfaceShellShapeAssets?: ReadonlySet<string>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1271,7 +1273,7 @@ export function generateModel(
       frozenSketchNames,
       multiSolidShapeAssets,
       wireProfileObjects,
-      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled, profileFaceSketchNames, compoundFilterPlans);
+      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled, profileFaceSketchNames, compoundFilterPlans, surfaceShellShapeAssets);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`
     // 在运行期必然抛 `hasAnyTopology` false（loadBrep 拒绝空资产）。转换期静态
@@ -2749,7 +2751,12 @@ export function generateModel(
       const bodyImports = new Map<string, Set<string>>(); // owner body → names
       const reemit = new Map<string, CadCall>(); // var → defining call to clone locally
       const localNames = new Set(withTerminal.map((c) => c.out));
-      const queue = withTerminal.flatMap(inputsOf);
+      const queue: string[] = [];
+      for (const c of withTerminal) {
+        // 冻结覆盖 call 不渲染 inputs；别让 D4a-2 的 re-emit/import 扫描
+        // 把它的原始上游（如 LJJM 的 Pad003/ScrewDie）重新拖回模块。
+        if (!isFrozenOverrideCall(c)) queue.push(...inputsOf(c));
+      }
       const visited = new Set<string>();
       while (queue.length > 0) {
         const ref = queue.pop()!;
@@ -2769,9 +2776,12 @@ export function generateModel(
         reemit.set(ref, def);
         localNames.add(ref);
         clonedIntoBodies.add(ref);
-        queue.push(...inputsOf(def)); // transitive: the clone's inputs may be foreign-consumed too
+        // transitive: the clone's inputs may be foreign-consumed too；冻结覆盖
+        // call 的原始 inputs 不渲染，不能借 re-emit 重新拖回上游语句。
+        if (!isFrozenOverrideCall(def)) queue.push(...inputsOf(def));
       }
       for (const c of withTerminal) {
+        if (isFrozenOverrideCall(c)) continue;
         for (const ref of inputsOf(c)) {
           if (reemit.has(ref)) continue; // satisfied by the local re-emit
           const ob = assigned.get(ref) ?? terminalToBody.get(ref);
@@ -2790,13 +2800,13 @@ export function generateModel(
           if (emitted.has(ref)) continue;
           const def = reemit.get(ref);
           if (!def) continue;
-          ensureReemits(inputsOf(def));
+          if (!isFrozenOverrideCall(def)) ensureReemits(inputsOf(def));
           emitted.add(ref);
           finalCalls.push(def);
         }
       };
       for (const c of withTerminal) {
-        ensureReemits(inputsOf(c));
+        if (!isFrozenOverrideCall(c)) ensureReemits(inputsOf(c));
         finalCalls.push(c);
       }
       for (const c of finalCalls) {
@@ -3360,6 +3370,10 @@ export function generateModel(
     const terminalImportRefs = new Set<string>();
     for (const term0 of productMembers) terminalImportRefs.add(term0);
     for (const c of emittedMain) {
+      // 冻结覆盖 call 不渲染 inputs（保留 inputs 仅用于阻止上游变 root）；
+      // 若仍把 inputs 当 Body 终端依赖，会把被冻结对象原先依赖的 Body 模块
+      // 整包 import（如 qiuwang 的 Body002/Body003），凭空增加 import_brep。
+      if (isFrozenOverrideCall(c)) continue;
       for (const ref of inputsOf(c)) terminalImportRefs.add(ref);
       for (const ref of renderedRefsOf(c)) terminalImportRefs.add(ref);
     }
@@ -4341,6 +4355,15 @@ function renderCadCall(c: CadCall): string {
     const args: string[] = [renderValue(boundary)];
     if (options !== undefined) args.push(renderValue(options));
     return `cad.fillSurface(${args.join(', ')})`;
+  }
+  if (c.op === 'cad.split') {
+    // W6b-2: BOPTools FeatureSlice → cad.split(base, [tool...])；inputs 只承载
+    // 依赖（base + tools），这里按 faijs split 的二元数组签名渲染。
+    const base = c.inputs?.[0];
+    const tools = c.inputs?.slice(1) ?? [];
+    if (typeof base === 'string' && tools.length > 0) {
+      return `cad.split(${base}, [${tools.join(', ')}])`;
+    }
   }
   if (c.op === 'cad.childShapes') {
     // W6 阶段 2：CompoundFilter 取 Base 的第 index 个直接子件。faijs 0.58.0 脚本面

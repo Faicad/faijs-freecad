@@ -25,6 +25,7 @@ import type { StaticSubelementRequest, StaticSubelementVerdict } from './static-
 import { adjudicateDressupEdges, adjudicateSubelementReference, type DressupEdgeVerdict } from './dressup-edge-verdict.js';
 import type { DressupFaceExpansion } from './dressup-face-expand.js';
 import { isCompoundFilterProxy, type CompoundFilterPlan } from './compound-filter.js';
+import { propEnum, propLinks } from './proxy-replay/index.js';
 import {
   selectorNeedsOcctKernel,
   topoRef,
@@ -2914,6 +2915,11 @@ export function translateObject(
    *  用 occt 内核读 Base 保存态 .brp 的同质子件表 + items 解析验证后预计算）。
    *  ok 才发射 `cad.childShapes(Base)[idx]`；缺省/失败保持对象自身 L3′ shape-asset。 */
   compoundFilterPlans?: ReadonlyMap<string, CompoundFilterPlan>,
+  /** W6c（2027-01-01）：冻结 Shape 是「无 solid 但含 shell」的面壳复合体对象名。
+   *  FreeCAD FeatureSlice 的面壳切分结果保留 shell 层级；faijs cad.split 在面壳
+   *  输入上会退去 shell 包装（v2 判 shell 数 1→0 的 NEAR）。此类 slice 不静态
+   *  翻译，保持 L3′ shape-asset；纯面（无 shell）与 solid 仍可静态翻译。 */
+  surfaceShellShapeAssets?: ReadonlySet<string>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -3543,6 +3549,49 @@ export function translateObject(
       };
     }
   }
+  // W6b-2 (2027-01-01): BOPTools SplitFeatures FeatureSlice (Split mode,
+  // Tolerance=0) → cad.split(Base, Tools). FreeCAD SplitAPI.slice wraps each
+  // tool in a compound and runs generalFuse + splitAggregates(piecesFromSource);
+  // faijs 0.58.0 cad.split runs BRepAlgoAPI_Splitter on the base with the tool
+  // solids and returns the split compound. A direct kernel probe on qq/01
+  // Slice showed identical volume/bbox/face split (52478.538… + 3125.921…);
+  // the conversion-time equivalence gate remains the static arbiter and
+  // rewrites any mismatch to the honest L3′ shape asset.
+  if (obj.type === 'Part::FeaturePython') {
+    const bopAttrs = obj.properties.get('Proxy')?.children[0]?.attributes;
+    if (
+      bopAttrs?.['module'] === 'BOPTools.SplitFeatures' &&
+      bopAttrs?.['class'] === 'FeatureSlice'
+    ) {
+      const mode = propEnum(obj, 'Mode');
+      const tolerance = propNum(obj, 'Tolerance') ?? 0;
+      if (mode === 'Split' && Math.abs(tolerance) <= 1e-12
+        && surfaceShellShapeAssets?.has(obj.name) !== true) {
+        const baseName = propLink(obj, 'Base');
+        const baseVar = baseName ? inputVar(baseName) : undefined;
+        const toolNames = propLinks(obj, 'Tools');
+        const toolVars = toolNames.map((n) => inputVar(n));
+        if (
+          baseVar &&
+          baseName !== obj.name &&
+          toolNames.length > 0 &&
+          toolVars.every((v): v is string => typeof v === 'string' && v.length > 0) &&
+          toolNames.every((n) => n !== obj.name)
+        ) {
+          return {
+            kind: 'translated',
+            calls: [{
+              out: obj.name, op: 'cad.split', source: obj.name,
+              inputs: [baseVar, ...toolVars],
+              params: {},
+            }],
+            reason: 'boptools-slice-split',
+          };
+        }
+      }
+    }
+  }
+
   // qq 2026-12-22: Draft Array (Part::FeaturePython with ArrayType/Base,
   // Proxy "Array") has NO stored Shape file (Shape is live Python output), so
   // it fell through to python-opaque and any Part::Fuse(Base=Body,

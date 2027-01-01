@@ -663,6 +663,10 @@
 **W6b — 阶段 2 A 类：Draft Clone 新别名（2027-01-01 已执行，详见 `docs/analysis/2027-01-01-w6b-draft-clone-alias.md`）**
 
 - `draftobjects.clone.Clone`（139 对象/10 产品，全 `Fuse=false`、单/空 Objects、无 ForceCompound）：`src/feature-translate.ts` 识别新别名并入既有 P1-2 clone 发射链（`cad.place(base, basePl⁻¹) → cad.scale → cad.clone`），多对象/不可解析基座保持 L3′ fail-closed；新增单测。实测 10 产品 imports **372→356**（4 降 6 平 0 升，失败 0），`cad.clone` 55→77；`qq/TWS.FCStd` roundtrip PASS + FreeCAD v2 MATCH，import 11→10；`scripts/roundtrip-pass.txt` 130→131。语料为 0 的 CompoundFilter 其它 FilterType 分支明确暂停（无真实样本无法验证正确性）。单测 78 文件 971 全绿，CI 9 件 v2 parity 9/9 MATCH。
+
+**W6c — 阶段 2 B 类：BOPTools `FeatureSlice` 静态翻译（2027-01-01 已执行，详见 `docs/analysis/2027-01-01-w6c-boptools-slice.md`）**
+
+- `BOPTools.SplitFeatures.FeatureSlice`（73 对象/30 产品，全部 `Mode=Split`、`Tolerance=0`）：转换期静态发射 `cad.split(Base, [Tools…])`，非零容差/非 Split 模式/输入不可解析保持 L3′；冻结 Shape 为「无 solid 但含 shell」的面壳 Slice 由 `surfaceShellShapeAssets` 静态守卫保持 L3′（避免 `cad.split` 退去 shell 包装导致 v2 shell 计数 1→0 的 NEAR 回归，几何数值不变）。配套修复：`propEnum` 真实 `Integer+CustomEnumList` 枚举解析、冻结覆盖 call 的终端/DCE 依赖跳过原始 inputs、等价门 slice 候选整轮回滚 + 纯静态 import 计数比较（仅回退更少才回滚）。实测 30 产品 imports **830→815**（7 降 23 平 0 升，失败 0；存活 `cad.split` 8 调用/5 产品），受影响 pass-list 8 件 roundtrip 8/8 PASS + v2 parity 9/9 MATCH（含 `01/02` 恢复 MATCH），CI 9 件 v2 parity 9/9 MATCH；`scripts/roundtrip-pass.txt` 按序追加 `../qq/ship.FCStd`、`../qq/testaglin.FCStd`、`../qq/LOCK-TISSO.FCStd`（142→145 行）；单测 78 文件 976 全绿。`FeatureBooleanFragments`（48/15）与 `FeatureConnect`（70/17）仍待上游 `booleanFragments`/`connect` op 能力，按门槛先核实上游语义后再接线。
 - 阶段 3（raw BREP）：按 P3 spike tier 顺序推进；每个 tier 过 `certifyEmission` 同核证书 + 真实样本 parity，不放宽容差。
 - 阶段 4–6：仅在 W1–W4 出现对应 Top reason 后再启动，避免并发铺开无验收基线的队列。
 

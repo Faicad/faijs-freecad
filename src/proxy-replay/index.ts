@@ -87,11 +87,24 @@ export function propLinks(obj: FcstdObject, name: string): string[] {
 
 export function propEnum(obj: FcstdObject, name: string): string | undefined {
   // FreeCAD 的 PropertyEnumeration 落盘成「若干同级子节点」：第一个带
-  // `value="<index>" CustomEnum="true"`，最后一个子节点带枚举字符串
-  // （实测 01.FCStd 的 Mode：{"value":"1"} … {"value":"Standard"}）。
+  // `value="<index>" CustomEnum="true"`，随后是 `<CustomEnumList><Enum value="…"/>…`
+  // （索引 → 字符串）；部分测试夹具把枚举字符串压成同级最后一个节点。
+  // 两种形态都按索引/末节点值还原。
   const kids = obj.properties.get(name)?.children ?? [];
+  if (kids.length === 0) return undefined;
+  const list = kids.find((k) => k.tagName === 'CustomEnumList')
+    ?? kids.find((k) => k.children.some((c) => c.tagName === 'Enum'));
+  if (list) {
+    const enumVals = list.children
+      .filter((c) => c.tagName === 'Enum' || c.attributes['value'] !== undefined)
+      .map((c) => c.attributes['value'])
+      .filter((v): v is string => v !== undefined);
+    const index = Number(kids[0]?.attributes['value']);
+    if (Number.isInteger(index) && index >= 0 && index < enumVals.length) return enumVals[index];
+    if (enumVals.length > 0) return enumVals[0];
+  }
   const last = kids.at(-1)?.attributes['value'];
-  return last ? last : undefined;
+  return last && !/^\d+$/.test(last) ? last : undefined;
 }
 
 export function propNum(obj: FcstdObject, name: string): number | undefined {
