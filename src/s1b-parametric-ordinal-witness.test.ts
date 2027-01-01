@@ -438,3 +438,96 @@ describe('S1b: equivalence gate ordinal witness', () => {
     expect(without.results[0]?.ordinalWitness).toBeUndefined();
   });
 });
+
+describe('W3-3: seam-tolerant ordinal witness', () => {
+  interface SEdge { id: string; a: [number, number, number]; b: [number, number, number] }
+  interface SShape {
+    edges: SEdge[];
+    faceEdgeIds: string[][];
+    verts: { id: string; pos: [number, number, number] }[];
+  }
+  const makeShape = (seamX: number, seamLen = 5, seamOnBothFaces = false): SShape => {
+    const edges: SEdge[] = [
+      { id: 'seam', a: [seamX, 0, 0], b: [seamX, 0, seamLen] },
+      { id: 'shared', a: [0, 0, 0], b: [4, 0, 0] },
+    ];
+    return {
+      edges,
+      faceEdgeIds: seamOnBothFaces ? [['seam', 'shared'], ['seam', 'shared']] : [['seam', 'shared'], ['shared']],
+      verts: [
+        { id: 'sv0', pos: [seamX, 0, 0] },
+        { id: 'sv1', pos: [seamX, 0, seamLen] },
+        { id: 'ov0', pos: [0, 0, 0] },
+        { id: 'ov1', pos: [4, 0, 0] },
+      ],
+    };
+  };
+  const kernel = (): SubshapeWitnessKernel => {
+    const hashes = new Map<string, number>();
+    let n = 1;
+    const hashFor = (id: string) => {
+      let h = hashes.get(id);
+      if (h === undefined) { h = n++; hashes.set(id, h); }
+      return h;
+    };
+    return {
+      fromBREP: () => ({}),
+      getSubShapes: (shape, type) => {
+        const s = shape as SShape;
+        if (type === 'edge') {
+          if (Array.isArray((shape as { edges?: unknown }).edges)) return (shape as SShape).edges;
+          const f = shape as unknown as { __faceEdgeIds?: string[]; __allEdges?: SEdge[] };
+          if (f.__faceEdgeIds) return f.__faceEdgeIds.map((id) => f.__allEdges!.find((e) => e.id === id)!);
+          return [];
+        }
+        if (type === 'face') {
+          return s.faceEdgeIds.map((ids) => ({ __faceEdgeIds: ids, __allEdges: s.edges }));
+        }
+        if (type === 'vertex') return s.verts;
+        return [];
+      },
+      vertexPosition: (v) => {
+        const [x, y, z] = (v as { pos: [number, number, number] }).pos;
+        return { x, y, z };
+      },
+      curveType: () => 'line',
+      curveParameters: () => ({ first: 0, last: 1 }),
+      curvePointAtParam: (edge, p) => {
+        const e = edge as SEdge;
+        return {
+          x: e.a[0] + (e.b[0] - e.a[0]) * p,
+          y: e.a[1] + (e.b[1] - e.a[1]) * p,
+          z: e.a[2] + (e.b[2] - e.a[2]) * p,
+        };
+      },
+      curveLength: (edge) => {
+        const e = edge as SEdge;
+        return Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1], e.b[2] - e.a[2]);
+      },
+      surfaceType: () => 'plane',
+      getSurfaceArea: () => 10,
+      surfaceCenterOfMass: () => ({ x: 0, y: 0, z: 0 }),
+      hashCode: (h) => hashFor(String((h as SEdge).id)),
+    };
+  };
+
+  it('seam 边平移（单面边）+ 其顶点位置随 seam 改变 → 见证通过', () => {
+    const k = kernel();
+    const res = buildOrdinalSequenceWitnessFromHandles(k, makeShape(1), makeShape(-1), 1e-8);
+    expect(res.ok).toBe(true);
+  });
+
+  it('seam 边长度变化（真实几何/测度变化）→ 见证失败', () => {
+    const k = kernel();
+    const res = buildOrdinalSequenceWitnessFromHandles(k, makeShape(1, 5), makeShape(-1, 6), 1e-8);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.reason).toContain('edge1 measure');
+  });
+
+  it('候选把 seam 边并到两面（拓扑分类变化）→ 不享受 seam 容忍，严格失败', () => {
+    const k = kernel();
+    const res = buildOrdinalSequenceWitnessFromHandles(k, makeShape(1), makeShape(-1, 5, true), 1e-8);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.reason).toContain('edge1 point');
+  });
+});

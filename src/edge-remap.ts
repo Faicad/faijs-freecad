@@ -262,11 +262,11 @@ export type ReplayOp =
   | { op: 'cut'; shape: unknown }
   | { op: 'base'; shape: unknown }
   /** G3-2f: constant-radius fillet on edges matched by frozen fingerprint. */
-  | { op: 'fillet'; radius: number; edgeFps: EdgeFp[] }
+  | { op: 'fillet'; radius: number; edgeFps: EdgeFp[]; edgeKeys?: (ClosedCircleKey | undefined)[] }
   /** G3-2g: chamfer on edges matched by frozen fingerprint (equal-distance
    *  and two-distances forms; distanceAngle needs per-edge reference faces and
    *  is not replayable). */
-  | { op: 'chamfer'; distance: number | { distance1: number; distance2: number }; edgeFps: EdgeFp[] }
+  | { op: 'chamfer'; distance: number | { distance1: number; distance2: number }; edgeFps: EdgeFp[]; edgeKeys?: (ClosedCircleKey | undefined)[] }
   /** N-5.3: Pad UpToLast — clip a long prism against the running chain's far
    *  bbox face (the support's last/first face along the extrude normal), then
    *  fuse (pad) / cut (pocket) it into the accumulated chain at exec time. */
@@ -350,30 +350,47 @@ function replayFilletLikeOp(
     kernel.release(frozen);
     return { ok: false, reason: `${obj.type}: Edge ordinal out of frozen Base range (1..${edges.length})` };
   }
-  const fps = ordinals.map((n) => edgeFingerprint(kernel, edges[n - 1]!));
-  kernel.release(frozen);
-  if (fps.some((fp) => fp.length < 2)) {
-    return { ok: false, reason: `${obj.type}: a referenced edge is degenerate (vertex count < 2)` };
+  const fps: EdgeFp[] = [];
+  const keys: (ClosedCircleKey | undefined)[] = [];
+  for (const n of ordinals) {
+    const edge = edges[n - 1]!;
+    const fp = edgeFingerprint(kernel, edge);
+    if (fp.length < 2) {
+      // W3-3：链上上游 dressup 本身可以引用闭合圆边（F-2 只约束最终发射的
+      // EdgeN→序号映射；这里只是重放中间体）。用 seam 无关的圆几何身份记录，
+      // 供 replayChain 在重放链上唯一匹配；非圆闭合边仍诚实判 degenerate。
+      const key = closedCircleKey(kernel, edge);
+      if (!key) {
+        kernel.release(frozen);
+        return { ok: false, reason: `${obj.type}: a referenced edge is degenerate (vertex count < 2)` };
+      }
+      fps.push(fp);
+      keys.push(key);
+      continue;
+    }
+    fps.push(fp);
+    keys.push(undefined);
   }
+  kernel.release(frozen);
 
   if (obj.type === 'PartDesign::Fillet') {
     const radius = propNum(obj, 'Radius');
     if (radius === undefined || !(radius > 0)) return { ok: false, reason: 'fillet-bad-radius' };
-    return { ok: true, op: { op: 'fillet', radius, edgeFps: fps } };
+    return { ok: true, op: { op: 'fillet', radius, edgeFps: fps, edgeKeys: keys } };
   }
   // PartDesign::Chamfer
   const type = Math.round(propNum(obj, 'ChamferType') ?? 0);
   const size = propNum(obj, 'Size');
   if (type === 0) {
     if (size === undefined || !(size > 0)) return { ok: false, reason: 'chamfer-bad-size' };
-    return { ok: true, op: { op: 'chamfer', distance: size, edgeFps: fps } };
+    return { ok: true, op: { op: 'chamfer', distance: size, edgeFps: fps, edgeKeys: keys } };
   }
   if (type === 1) {
     const size2 = propNum(obj, 'Size2');
     if (size === undefined || !(size > 0) || size2 === undefined || !(size2 > 0)) {
       return { ok: false, reason: 'chamfer-bad-two-distances' };
     }
-    return { ok: true, op: { op: 'chamfer', distance: { distance1: size, distance2: size2 }, edgeFps: fps } };
+    return { ok: true, op: { op: 'chamfer', distance: { distance1: size, distance2: size2 }, edgeFps: fps, edgeKeys: keys } };
   }
   return { ok: false, reason: `chamfer type ${type} (distanceAngle / per-edge refs) not replayable` };
 }
@@ -504,8 +521,12 @@ export function replayChain(
       if (!solid.ok) return { ok: false, reason: solid.reason };
       const edges = kernel.getSubShapes(solid.shape, 'edge');
       const handles: unknown[] = [];
-      for (const fp of op.edgeFps) {
-        const hits = edges.filter((h) => sameFp(edgeFingerprint(kernel, h), fp));
+      for (let i = 0; i < op.edgeFps.length; i++) {
+        const fp = op.edgeFps[i]!;
+        const key = op.edgeKeys?.[i];
+        const hits = fp.length < 2
+          ? (key ? edges.filter((h) => { const ck = closedCircleKey(kernel, h); return ck !== undefined && sameClosedCircleKey(key, ck); }) : [])
+          : edges.filter((h) => sameFp(edgeFingerprint(kernel, h), fp));
         if (hits.length !== 1) {
           return { ok: false, reason: `fillet replay: a referenced edge matched ${hits.length} chain edges (need 1)` };
         }
@@ -523,8 +544,12 @@ export function replayChain(
       if (!solid.ok) return { ok: false, reason: solid.reason };
       const edges = kernel.getSubShapes(solid.shape, 'edge');
       const handles: unknown[] = [];
-      for (const fp of op.edgeFps) {
-        const hits = edges.filter((h) => sameFp(edgeFingerprint(kernel, h), fp));
+      for (let i = 0; i < op.edgeFps.length; i++) {
+        const fp = op.edgeFps[i]!;
+        const key = op.edgeKeys?.[i];
+        const hits = fp.length < 2
+          ? (key ? edges.filter((h) => { const ck = closedCircleKey(kernel, h); return ck !== undefined && sameClosedCircleKey(key, ck); }) : [])
+          : edges.filter((h) => sameFp(edgeFingerprint(kernel, h), fp));
         if (hits.length !== 1) {
           return { ok: false, reason: `chamfer replay: a referenced edge matched ${hits.length} chain edges (need 1)` };
         }
@@ -571,11 +596,183 @@ function sameFp(a: EdgeFp, b: EdgeFp): boolean {
   return a.every((p, i) => b[i]!.every((c, j) => Math.abs(c - p[j]!) < 1e-9));
 }
 
+/** W3-3：闭合圆边的 seam 无关身份（圆心/轴/半径/整周长），不依赖单点 seam 指纹。 */
+export interface ClosedCircleKey {
+  kind: 'circle';
+  center: [number, number, number];
+  axis: [number, number, number];
+  radius: number;
+  length: number;
+}
+
+function finiteXYZ(p: { x: number; y: number; z: number } | undefined): [number, number, number] | undefined {
+  if (!p) return undefined;
+  const v: [number, number, number] = [Number(p.x), Number(p.y), Number(p.z)];
+  return v.every((x) => Number.isFinite(x)) ? v : undefined;
+}
+
+function canonicalAxis(v: [number, number, number]): [number, number, number] | undefined {
+  const len = Math.hypot(v[0], v[1], v[2]);
+  if (!(len > 1e-12)) return undefined;
+  const n: [number, number, number] = [v[0] / len, v[1] / len, v[2] / len];
+  // 轴向 ±n 描述同一圆周：固定符号使比较与边的朝向无关。
+  for (const c of n) {
+    if (Math.abs(c) > 1e-9) {
+      if (c < 0) return [-n[0], -n[1], -n[2]];
+      break;
+    }
+  }
+  return n;
+}
+
+/**
+ * W3-3：提取闭合圆边几何身份。优先读 `curveData` 的精确圆心/轴/半径；
+ * 内核对该边返回 null 字段时，用参数采样 3 点重建圆并校验整周（起终点重合、
+ * 弧长 == 2πr）。非闭合圆/不支持曲线返回 undefined（调用方保持 fail-closed）。
+ */
+export function closedCircleKey(kernel: EdgeRemapKernel, edgeHandle: unknown): ClosedCircleKey | undefined {
+  const k = kernel as EdgeRemapKernel & {
+    curveType?: (e: unknown) => string;
+    curveData?: (e: unknown) => any;
+    curveParameters?: (e: unknown) => { first: number; last: number };
+    curvePointAtParam?: (e: unknown, p: number) => { x: number; y: number; z: number };
+    curveLength?: (e: unknown) => number;
+  };
+  if (typeof k.curveType !== 'function' || typeof k.curveLength !== 'function'
+    || typeof k.curveParameters !== 'function' || typeof k.curvePointAtParam !== 'function') {
+    return undefined;
+  }
+  try {
+    if (String(k.curveType(edgeHandle)) !== 'circle') return undefined;
+    const length = Number(k.curveLength(edgeHandle));
+    if (!(length > 0) || !Number.isFinite(length)) return undefined;
+    let center: [number, number, number] | undefined;
+    let axis: [number, number, number] | undefined;
+    let radius = 0;
+    if (typeof k.curveData === 'function') {
+      try {
+        const d = k.curveData(edgeHandle);
+        if (d && d.kind === 'circle') {
+          center = finiteXYZ(d.center);
+          axis = Array.isArray(d.axis) ? canonicalAxis([Number(d.axis[0]), Number(d.axis[1]), Number(d.axis[2])]) : undefined;
+          radius = Number(d.radius);
+        }
+      } catch { /* 回退采样重建 */ }
+    }
+    const { first, last } = k.curveParameters(edgeHandle);
+    if (!Number.isFinite(first) || !Number.isFinite(last) || !(last > first)) return undefined;
+    const span = last - first;
+    const s0 = finiteXYZ(k.curvePointAtParam(edgeHandle, first));
+    const s1 = finiteXYZ(k.curvePointAtParam(edgeHandle, first + span / 3));
+    const s2 = finiteXYZ(k.curvePointAtParam(edgeHandle, first + (2 * span) / 3));
+    const s3 = finiteXYZ(k.curvePointAtParam(edgeHandle, last));
+    if (!s0 || !s1 || !s2 || !s3) return undefined;
+    if (Math.hypot(s0[0] - s3[0], s0[1] - s3[1], s0[2] - s3[2]) > 1e-5) return undefined; // 必须闭合
+    if (!center || !axis || !(radius > 0) || !Number.isFinite(radius)) {
+      // 三点定圆（s0,s1,s2 位于整周 1/3 间隔，避免近共线）
+      const u: [number, number, number] = [s1[0] - s0[0], s1[1] - s0[1], s1[2] - s0[2]];
+      const v: [number, number, number] = [s2[0] - s0[0], s2[1] - s0[1], s2[2] - s0[2]];
+      const cross: [number, number, number] = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+      ];
+      const n = canonicalAxis(cross);
+      if (!n) return undefined;
+      const uu = u[0] * u[0] + u[1] * u[1] + u[2] * u[2];
+      const vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+      const uv = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+      const det = uu * vv - uv * uv;
+      if (!(Math.abs(det) > 1e-18)) return undefined;
+      const ca = (uu * vv - vv * uv) / (2 * det);
+      const cb = (uu * vv - uv * uu) / (2 * det);
+      center = [
+        s0[0] + ca * u[0] + cb * v[0],
+        s0[1] + ca * u[1] + cb * v[1],
+        s0[2] + ca * u[2] + cb * v[2],
+      ];
+      radius = Math.hypot(center[0] - s0[0], center[1] - s0[1], center[2] - s0[2]);
+      axis = n;
+    }
+    if (!center || !axis || !(radius > 0)) return undefined;
+    const dEnd = Math.hypot(s3[0] - center[0], s3[1] - center[1], s3[2] - center[2]);
+    if (Math.abs(dEnd - radius) > 1e-4) return undefined;
+    if (Math.abs(length - 2 * Math.PI * radius) > Math.max(1e-3, 1e-4 * length)) return undefined;
+    return { kind: 'circle', center, axis, radius, length };
+  } catch {
+    return undefined;
+  }
+}
+
+export function sameClosedCircleKey(a: ClosedCircleKey, b: ClosedCircleKey, tol = 1e-4): boolean {
+  if (a.kind !== b.kind) return false;
+  if (Math.abs(a.radius - b.radius) > tol || Math.abs(a.length - b.length) > Math.max(1e-3, 1e-4 * a.length)) return false;
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(a.center[i]! - b.center[i]!) > tol) return false;
+    if (Math.abs(a.axis[i]! - b.axis[i]!) > 1e-4) return false;
+  }
+  return true;
+}
+
 /** 与 matchEdgeOrdinals 同口径的近似相等（每坐标 < 1e-6，顶点已排序）。 */
 function fpNear(a: EdgeFp, b: EdgeFp): boolean {
   if (a.length !== b.length) return false;
   return a.every((p, i) => Math.abs(p[0] - b[i]![0]!) < 1e-6 && Math.abs(p[1] - b[i]![1]!) < 1e-6 && Math.abs(p[2] - b[i]![2]!) < 1e-6);
 }
+
+/**
+ * 周期曲面接缝边识别（W3-3）。在闭合壳体内，普通棱边被两个面共享；周期面
+ * （圆柱/圆锥/圆环等）的接缝边只挂在**同一个面**上（OCCT 面线框里出现一次）。
+ * 通过逐面枚举边、统计每条边关联的不同面数，返回 `边哈希 → 关联面数`；
+ * 内核缺少拓扑/哈希查询或查询抛错时返回 undefined（保持严格指纹判据）。
+ */
+function edgeFaceCountsByScan(
+  kernel: EdgeRemapKernel,
+  shape: unknown,
+): Map<number, number> | undefined {
+  const k = kernel as EdgeRemapKernel & { hashCode?: (h: unknown, bound: number) => number };
+  if (typeof k.hashCode !== 'function') return undefined;
+  let faces: unknown[];
+  try {
+    faces = k.getSubShapes(shape, 'face');
+  } catch {
+    return undefined;
+  }
+  if (faces.length === 0) return undefined;
+  const perEdge = new Map<number, Set<number>>();
+  for (let fi = 0; fi < faces.length; fi++) {
+    let es: unknown[];
+    try {
+      es = k.getSubShapes(faces[fi]!, 'edge');
+    } catch {
+      return undefined;
+    }
+    for (const e of es) {
+      const h = edgeHashOf(k, e);
+      if (h === undefined) return undefined;
+      let s = perEdge.get(h);
+      if (!s) { s = new Set(); perEdge.set(h, s); }
+      s.add(fi);
+    }
+  }
+  const counts = new Map<number, number>();
+  for (const [h, s] of perEdge) counts.set(h, s.size);
+  return counts;
+}
+
+function edgeHashOf(
+  kernel: EdgeRemapKernel,
+  edge: unknown,
+): number | undefined {
+  const k = kernel as EdgeRemapKernel & { hashCode?: (h: unknown, bound: number) => number };
+  if (typeof k.hashCode !== 'function') return undefined;
+  try {
+    return k.hashCode(edge, 2147483647);
+  } catch {
+    return undefined;
+  }
+}
+
 
 /**
  * N-6 重放域一致性守卫（2026-12-22，fixtures/library 094 Fillet001）：
@@ -594,22 +791,106 @@ function fpNear(a: EdgeFp, b: EdgeFp): boolean {
 function replayDomainMatches(
   frozen: readonly EdgeFp[],
   replay: readonly EdgeFp[],
+  kernel?: EdgeRemapKernel,
+  frozenEdges?: readonly unknown[],
+  replayEdges?: readonly unknown[],
+  frozenShape?: unknown,
+  replayShape?: unknown,
 ): { ok: true } | { ok: false; reason: string } {
   const fail = (): { ok: false; reason: string } => ({
     ok: false,
     reason: `replay domain drift: frozen ${frozen.length} edges vs replay ${replay.length} (no perfect fingerprint correspondence)`,
   });
   if (frozen.length !== replay.length) return fail();
+  // W3-3：闭合圆边没有两个端顶点，seam 顶点位置取决于构造（采样/拼接起点），
+  // 冻结域与重放域可能只在 seam 上不同。顶点数 <2 的边改按 seam 无关的圆几何
+  // 身份（圆心/轴向/半径/弧长）对应；非圆闭合边仍沿用原指纹判据。
+  const k = kernel && frozenEdges && replayEdges ? kernel : undefined;
+  const frozenKeys = k && frozenEdges ? frozenEdges.map((h) => closedCircleKey(k, h)) : undefined;
+  const replayKeys = k && replayEdges ? replayEdges.map((h) => closedCircleKey(k, h)) : undefined;
+
+  // W3-3：周期面接缝边的位置取决于构造（OCCT 圆柱/圆环等参数化 u=0 落在
+  // 哪条母线），冻结域与重放域可能只在接缝边上不同，而实体几何相同。
+  // 仅当两侧都能拿到完整的面-边关联（所有边都是 1 面接缝或 2 面共享，且不是
+  // 全 1 面的开放壳）、且未命中精确指纹的边**全部**是接缝边时才允许按接缝
+  // 自身几何（曲线类型/长度/直线方向）补配；非接缝边仍必须逐条精确对应。
+  const frozenFaces = k && frozenShape ? edgeFaceCountsByScan(k, frozenShape) : undefined;
+  const replayFaces = k && replayShape ? edgeFaceCountsByScan(k, replayShape) : undefined;
+  const classifySeams = (
+    counts: Map<number, number> | undefined,
+    edges: readonly unknown[] | undefined,
+  ): boolean[] | undefined => {
+    if (!counts || !edges || !k) return undefined;
+    if (edges.some((e) => edgeHashOf(k, e) === undefined)) return undefined;
+    const seamFlags = edges.map((e) => counts.get(edgeHashOf(k, e)!) === 1);
+    // 关联数必须全部可分类（1=接缝 / 2=两面共享），且不能整个壳体都是单面边。
+    for (const e of edges) {
+      const c = counts.get(edgeHashOf(k, e)!);
+      if (c !== 1 && c !== 2) return undefined;
+    }
+    if (seamFlags.every(Boolean)) return undefined;
+    return seamFlags;
+  };
+  const frozenIsSeam = classifySeams(frozenFaces, frozenEdges);
+  const replayIsSeam = classifySeams(replayFaces, replayEdges);
+  const seamClassified = frozenIsSeam !== undefined && replayIsSeam !== undefined;
+
+  const compat = (i: number, j: number): boolean => {
+    const fa = frozen[i]!; const fb = replay[j]!;
+    if (seamClassified && frozenIsSeam[i] !== replayIsSeam[j]) return false;
+    if (fa.length < 2 || fb.length < 2) {
+      const ka = frozenKeys?.[i]; const kb = replayKeys?.[j];
+      if (ka !== undefined || kb !== undefined) {
+        return ka !== undefined && kb !== undefined && sameClosedCircleKey(ka, kb);
+      }
+      return fpNear(fa, fb);
+    }
+    return fpNear(fa, fb);
+  };
   // 贪心完美匹配：每条冻结边占用一条不同的重放边。同指纹重复边（对称几何）
   // 不影响判定——它们彼此可互换；真正的域漂移会留下无法对应的边。
   const used = new Array<boolean>(replay.length).fill(false);
-  for (const fp of frozen) {
+  const unmatchedFrozen: number[] = [];
+  for (let i = 0; i < frozen.length; i++) {
     let hit = -1;
     for (let j = 0; j < replay.length; j++) {
-      if (!used[j] && fpNear(fp, replay[j]!)) { hit = j; break; }
+      if (!used[j] && compat(i, j)) { hit = j; break; }
+    }
+    if (hit >= 0) used[hit] = true;
+    else unmatchedFrozen.push(i);
+  }
+  if (unmatchedFrozen.length === 0) return { ok: true };
+  if (!seamClassified || !k || !frozenEdges || !replayEdges) return fail();
+  const unmatchedReplay: number[] = [];
+  for (let j = 0; j < replay.length; j++) if (!used[j]) unmatchedReplay.push(j);
+  if (unmatchedFrozen.some((i) => !frozenIsSeam![i])) return fail();
+  if (unmatchedReplay.some((j) => !replayIsSeam![j])) return fail();
+  if (unmatchedFrozen.length !== unmatchedReplay.length) return fail();
+  if (unmatchedReplay.length === 0) return fail();
+  // 接缝边补配：类型/长度一致（直线还要求方向平行，忽略位置与正负向）。
+  const seamCompat = (i: number, j: number): boolean => {
+    const a = curveEdgeIdentity(k, frozenEdges[i]!);
+    const b = curveEdgeIdentity(k, replayEdges[j]!);
+    if (!a || !b || a.geometry !== b.geometry) return false;
+    if (Math.abs(a.length - b.length) > 1e-6) return false;
+    if (a.geometry === 'line') {
+      const da = [a.samples[2]![0] - a.samples[0]![0], a.samples[2]![1] - a.samples[0]![1], a.samples[2]![2] - a.samples[0]![2]];
+      const db = [b.samples[2]![0] - b.samples[0]![0], b.samples[2]![1] - b.samples[0]![1], b.samples[2]![2] - b.samples[0]![2]];
+      const la = Math.hypot(...da); const lb = Math.hypot(...db);
+      if (!(la > 1e-12) || !(lb > 1e-12)) return false;
+      const dot = Math.abs((da[0]! * db[0]! + da[1]! * db[1]! + da[2]! * db[2]!) / (la * lb));
+      if (Math.abs(dot - 1) > 1e-6) return false;
+    }
+    return true;
+  };
+  const seamUsed = new Array<boolean>(unmatchedReplay.length).fill(false);
+  for (const i of unmatchedFrozen) {
+    let hit = -1;
+    for (let q = 0; q < unmatchedReplay.length; q++) {
+      if (!seamUsed[q] && seamCompat(i, unmatchedReplay[q]!)) { hit = q; break; }
     }
     if (hit < 0) return fail();
-    used[hit] = true;
+    seamUsed[hit] = true;
   }
   return { ok: true };
 }
@@ -1362,8 +1643,10 @@ export async function computeEdgeOrdinalRemap(deps: {
   }
   const chain = exec.chain;
 
-  const frozenPrints = kernel.getSubShapes(frozenShape, 'edge').map((h) => edgeFingerprint(kernel, h));
-  const replayPrints = kernel.getSubShapes(chain, 'edge').map((h) => edgeFingerprint(kernel, h));
+  const frozenEdges = kernel.getSubShapes(frozenShape, 'edge');
+  const replayEdges = kernel.getSubShapes(chain, 'edge');
+  const frozenPrints = frozenEdges.map((h) => edgeFingerprint(kernel, h));
+  const replayPrints = replayEdges.map((h) => edgeFingerprint(kernel, h));
   // N-4.3 domain-coverage guard (2026-10-15, 2-5inch-Disk-Drive-7mm-SATA):
   // a Body-less PartDesign feature is emitted by codegen as a SINGLE-STEP
   // variable (no Body ⇒ no chain head to retarget edgeRef at), so the frozen
@@ -1392,14 +1675,27 @@ export async function computeEdgeOrdinalRemap(deps: {
   }
   // N-6：先证「重放域 == 冻结域」（多重集相等），再谈被引用边的唯一对应。
   // 没有这一步，R-C 的宽松判据会在两个不同边域之间按指纹巧合放行（094）。
-  const domain = replayDomainMatches(frozenPrints, replayPrints);
+  const domain = replayDomainMatches(frozenPrints, replayPrints, kernel, frozenEdges, replayEdges, frozenShape, chain);
   if (!domain.ok) return { ok: false, reason: domain.reason };
   const legacy = matchEdgeOrdinals(frozenPrints, replayPrints, only);
   if (legacy.ok) return legacy;
+  // W3-3：闭合圆边（顶点数 1）——旧 F-2 守卫一律拒绝。现在按 seam 无关的
+  // 圆几何身份（圆心/轴/半径/弧长）在重放域唯一匹配，并静态核对运行时
+  // `fillet`/`chamfer` 的接缝过滤条件：被引用圆边在冻结域与重放域都必须
+  // **恰好邻接 2 张面**（faceCount=2），否则运行时 `rejectSeamOrDegenerate`
+  // 会把它当接缝剔除并 E_SELECTION_EMPTY。两项同时满足才可证明该闭合引用
+  // 既落在正确几何边上、又不会被运行期拒绝。非圆闭合边仍维持 F-2 严格拒绝。
+  const wanted = only ?? frozenPrints.map((_, i) => i + 1);
+  const closedWanted = wanted.filter((n) => (frozenPrints[n - 1]?.length ?? 0) < 2);
+  if (closedWanted.length > 0) {
+    const closed = matchClosedCircleOrdinals(
+      kernel, frozenShape, frozenEdges, frozenPrints, chain, replayEdges, replayPrints, wanted,
+    );
+    if (closed.ok) return closed;
+  }
+  if (closedWanted.length > 0) return legacy;
   // S2：端点指纹无法区分同端点不同曲线（或顺序歧义）时，尝试曲线感知身份；
   // 闭合/退化边（顶点数 < 2）仍保持 F-2 严格守卫，不因曲线身份放行。
-  const wanted = only ?? frozenPrints.map((_, i) => i + 1);
-  if (wanted.some((n) => (frozenPrints[n - 1]?.length ?? 0) < 2)) return legacy;
   const frozenCurves = kernel.getSubShapes(frozenShape, 'edge').map((h) => curveEdgeIdentity(kernel, h));
   const replayCurves = kernel.getSubShapes(chain, 'edge').map((h) => curveEdgeIdentity(kernel, h));
   if (frozenCurves.every((v) => v !== undefined) && replayCurves.every((v) => v !== undefined)) {
@@ -1407,4 +1703,72 @@ export async function computeEdgeOrdinalRemap(deps: {
     if (refined.ok) return refined;
   }
   return legacy;
+}
+
+/**
+ * W3-3：支持闭合圆引用的重放序号匹配。开放边沿用指纹唯一匹配；闭合边要求
+ * 两侧都是非接缝（faceCount=2）的圆边并按 `closedCircleKey` 唯一对应。
+ * 任一被引用边无法唯一映射或所属面数不是 2 ⇒ 失败（调用方回到 legacy 失败）。
+ */
+function matchClosedCircleOrdinals(
+  kernel: EdgeRemapKernel,
+  frozenShape: unknown,
+  frozenEdges: readonly unknown[],
+  frozenPrints: readonly EdgeFp[],
+  replayShape: unknown,
+  replayEdges: readonly unknown[],
+  replayPrints: readonly EdgeFp[],
+  wanted: readonly number[],
+): { ok: true; map: Map<number, number> } | { ok: false; reason: string } {
+  const frozenFc = edgeFaceCountsByScan(kernel, frozenShape);
+  const replayFc = edgeFaceCountsByScan(kernel, replayShape);
+  if (!frozenFc || !replayFc) return { ok: false, reason: 'closed-edge face incidence unavailable' };
+  const faceCount = (fc: Map<number, number>, edge: unknown): number | undefined => {
+    const h = edgeHashOf(kernel, edge);
+    return h === undefined ? undefined : fc.get(h);
+  };
+  const map = new Map<number, number>();
+  const used = new Set<number>();
+  for (const n of wanted) {
+    const fp = frozenPrints[n - 1];
+    const fEdge = frozenEdges[n - 1];
+    if (!fp || !fEdge) return { ok: false, reason: `frozen edge ${n} missing` };
+    if (fp.length >= 2) {
+      let hit = -1;
+      for (let j = 0; j < replayPrints.length; j++) {
+        if (used.has(j + 1)) continue;
+        const rp = replayPrints[j]!;
+        if (rp.length < 2) continue;
+        if (rp.length !== fp.length) continue;
+        if (fp.every((p, k) => Math.abs(p[0] - rp[k]![0]!) < 1e-6 && Math.abs(p[1] - rp[k]![1]!) < 1e-6 && Math.abs(p[2] - rp[k]![2]!) < 1e-6)) {
+          if (hit >= 0) return { ok: false, reason: `frozen edge ${n} matched >1 replay edges` };
+          hit = j;
+        }
+      }
+      if (hit < 0) return { ok: false, reason: `frozen edge ${n} matched 0 replay edges` };
+      used.add(hit + 1);
+      map.set(n, hit + 1);
+      continue;
+    }
+    if (faceCount(frozenFc, fEdge) !== 2) {
+      return { ok: false, reason: `frozen edge ${n} is seam/degenerate on frozen base (adjacent faces !== 2)` };
+    }
+    const fKey = closedCircleKey(kernel, fEdge);
+    if (!fKey) return { ok: false, reason: `frozen edge ${n} closed but not a reproducible circle` };
+    let hit = -1;
+    for (let j = 0; j < replayEdges.length; j++) {
+      if (used.has(j + 1)) continue;
+      if ((replayPrints[j]?.length ?? 0) >= 2) continue;
+      const rEdge = replayEdges[j]!;
+      if (faceCount(replayFc, rEdge) !== 2) continue;
+      const rKey = closedCircleKey(kernel, rEdge);
+      if (!rKey || !sameClosedCircleKey(fKey, rKey)) continue;
+      if (hit >= 0) return { ok: false, reason: `frozen edge ${n} matched >1 replay circle edges` };
+      hit = j;
+    }
+    if (hit < 0) return { ok: false, reason: `frozen edge ${n} matched 0 replay circle edges` };
+    used.add(hit + 1);
+    map.set(n, hit + 1);
+  }
+  return { ok: true, map };
 }

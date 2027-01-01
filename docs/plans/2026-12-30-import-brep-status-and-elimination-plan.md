@@ -613,6 +613,17 @@
 - **结果**：drift 43 产品最终原因普查（`out/w3-2-reasons-final/`、`out/w3-2-reason-stats.json`）43/43 `ok:true`，**drift 对象 98→94、涉及产品 43→42**；释放 3 对象：`qq/山峰吊坠` Fillet（产品 imports **1→0**、fillet 1→2）+ `library2/063` Fillet001/Fillet002（imports 5→5、l3 9→7）；其余域对齐但未释放对象诚实保持 L3′（081/087/015/016/017/064/qiuwang 的 reason 重分类见分析文档）。指标池 `out/w3-2-pool-fixed/`（42 件）相对 W2 基线 imports 仅 `qq/山峰吊坠` 下降，0 上升；W3-1 52 件回归池 `out/w3-1-pool-check/` 52/52 `ok:true`、0 失败、imports 0 上升（仅 `library2/063` l3 9→7）。
 - **验收**：`082.FCStd`、`../qq/山峰吊坠.FCStd` roundtrip **2/2 PASS**（fail=0/skip=0，`out/tmp-roundtrip-w3-2.json`；两件原已在 `scripts/roundtrip-pass.txt`，清单维持 120 条）+ v2 parity **2/2 MATCH**（`out/tmp-parity-w3-2/`：gateSummaryChecked=2、archiveContractChecked=2）；`npm run test:unit` 77 文件 931 测试全绿；`typecheck`/`lint`/`build` 通过。
 
+**W3-3 执行记录（2027-01-01，本仓落地；详见 `docs/analysis/2027-01-01-w3-3-referenced-edge-degenerate.md`）**
+
+- **前提**：HEAD `fb50f63c`（W3-2 已双远端推送）；`@faicad/faijs-all` 0.58.0。
+- **目标原因（W2 Top-3）**：`fillet-edge-lineage-unresolvable: referenced edge degenerate` 61 对象 + 直接 `frozen edge N degenerate` 7 对象 = **68 对象 / 21 产品**（`out/w3-3-degen-objs.json`）；根因是闭合圆引用边 `fp.length<2` 被 `replayFilletLikeOp`/F-2 守卫一刀切拒绝、重放链无法用 seam 无关身份匹配闭合圆、周期面 seam 边位置/方向漂移导致 `replayDomainMatches` 域漂移，以及释放上游后下游 native 的 C2 序号见证把 seam 线位置差异误判为漂移。
+- **代码**：
+  - `src/edge-remap.ts`：新增 `ClosedCircleKey`/`closedCircleKey`/`sameClosedCircleKey`；`replayFilletLikeOp`/`replayChain` 支持闭合圆引用（非圆闭合边仍判 degenerate）；`replayDomainMatches` 周期面 seam 容忍（逐面统计 `faceCount`，仅双侧单面 seam 边按类型/长度+直线方向平行补配，非 seam 边仍逐条精确指纹对应）；`computeEdgeOrdinalRemap` 新增 `matchClosedCircleOrdinals`（开放边原指纹唯一匹配、闭合圆要求冻结/重放两侧 `faceCount===2` 且圆几何唯一匹配）。
+  - `src/subshape-witness.ts`：闭合曲线采样 3 个唯一等分点 + 圆不变量比对；新增 `extractOrdinalSeamInfo`/`compareWithSeamInfo`，仅双侧同序号单面 seam 边忽略位置（仍校类型/测度）、双侧 seam 顶点忽略位置，分类不可用时退回严格比对。
+  - 单测：`src/edge-remap.test.ts` +6、`src/s1b-parametric-ordinal-witness.test.ts` +3；临时 debug 埋点已清除。
+- **结果**：21 产品最终原因普查 21/21 `ok:true`（`out/w3-3-census-final.jsonl`），imports 合计 **78→75（−3）**、0 产品上升，released 对象 50→57；释放/恢复 9 对象：`library/098` Fillet001（imports 2→1）、`qq/香氛喷雾` Fillet/Fillet002/Fillet003/Fillet005/Chamfer/Chamfer002（imports 7→5、fillet 0→6，Fillet001/004 经 seam 容忍见证保持 native）、`qq/录音笔` Fillet001、`qq/三星g9` Chamfer；如实登记 `qq/香氛喷雾` Chamfer001/003 由 native 回退 L3′（需重放域圆锥 seam 方向匹配，实验性放宽会触发运行期 `nth(10)` 越界，已回退 fail-closed）。目标 68 对象中 3 个 released，其余解除本层阻塞后重分类为后续原因（26 `chain replay matched 0`、26 上游非圆闭合边 Fillet028…050 degenerate、3 fuse 失败等）；含 degenerate reason 对象 73→30。
+- **验收**：`098.FCStd`、`../qq/三星g9.FCStd`、`../qq/录音笔.FCStd`、`../qq/香氛喷雾.FCStd` roundtrip **4/4 PASS**（fail=0/skip=0，`out/tmp-roundtrip-w3-3.json`）+ v2 parity **4/4 MATCH**（`out/tmp-parity-w3-3/`：gateSummaryChecked=4、archiveContractChecked=4）；`scripts/roundtrip-pass.txt` 按序追加 3 个新 MATCH 条目（120→123）；`npm run test:unit` 77 文件 940 测试全绿；`typecheck`/`lint`/`build` 通过。
+
 **W4 — 已发选择链但产品 import 未降的拆解**
 
 1. 找出所有 **dressup 选边已参数化（发 `fillet`/`chamfer` 且 `edges` 为选择链或已证 selector）但产品 `imports === prevImport && prevImport > 0`** 的产品（0.55 典型如 `library2/056` 20 处选边、`library2/073` 8 处选边；0.57.1 名单以 W1/W0 数据为准），列出剩余 L3′ 对象类型、reason 与根终端 gate 结果（从 fresh census + 映射账本 + parity `rows.jsonl` 读取）。

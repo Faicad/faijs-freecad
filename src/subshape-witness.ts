@@ -32,6 +32,9 @@ export interface SubshapeWitnessKernel {
   surfaceCenterOfMass?(face: unknown): WitnessVec3;
   /** Raw occt-wasm L1 kernel naming (`getSurfaceCenterOfMass`). */
   getSurfaceCenterOfMass?(face: unknown): WitnessVec3;
+  /** W3-3：周期面接缝边识别所需的拓扑身份查询（可选；缺省保持严格签名比对）。 */
+  isSame?(a: unknown, b: unknown): boolean;
+  hashCode?(h: unknown, bound: number): number;
 }
 
 export interface SubshapeSignature {
@@ -74,12 +77,24 @@ export function extractSubshapeSignatures(
     for (const edge of edgeShapes) {
       const type = String(kernel.curveType(edge));
       const { first, last } = kernel.curveParameters(edge);
-      const mid = first + (last - first) / 2;
-      const points = [
-        vecToTuple(kernel.curvePointAtParam(edge, first)),
-        vecToTuple(kernel.curvePointAtParam(edge, mid)),
-        vecToTuple(kernel.curvePointAtParam(edge, last)),
-      ];
+      const span = last - first;
+      const mid = first + span / 2;
+      const pFirst = vecToTuple(kernel.curvePointAtParam(edge, first));
+      const pLast = vecToTuple(kernel.curvePointAtParam(edge, last));
+      // W3-3：闭合曲线的参数起点可能随周期面 seam 旋转；采样 3 个唯一等分点
+      // （非 首/中/尾，其中首=尾只给两个唯一点），供圆几何不变量比对重建圆心。
+      const closed = span > 0 && Math.hypot(pFirst[0] - pLast[0], pFirst[1] - pLast[1], pFirst[2] - pLast[2]) <= 1e-6;
+      const points = closed
+        ? [
+            pFirst,
+            vecToTuple(kernel.curvePointAtParam(edge, first + span / 3)),
+            vecToTuple(kernel.curvePointAtParam(edge, first + (2 * span) / 3)),
+          ]
+        : [
+            pFirst,
+            vecToTuple(kernel.curvePointAtParam(edge, mid)),
+            pLast,
+          ];
       edgeSig.push({
         type: 'edge',
         geometry: type,
@@ -177,6 +192,189 @@ export function compareSubshapeSignatures(
   return { ok: true };
 }
 
+interface OrdinalSeamInfo {
+  /** 边序号 → 只邻接一个面（周期面 seam 边）。 */
+  edgeSingleFace: boolean[];
+  /** 顶点序号 → 位于某条 seam 边端点（seam 顶点）。 */
+  vertexAtSeam: boolean[];
+}
+
+function vecDist(a: readonly number[], b: readonly number[]): number {
+  return Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+}
+
+/**
+ * W3-3：识别周期面 seam 边与 seam 顶点。仅当能可靠枚举「面→边」并建立
+ * 边身份映射（hashCode 或 isSame）时返回结果；否则返回 undefined，调用方
+ * 退回严格全序列比对（fail-closed，不放宽未知拓扑）。
+ */
+function extractOrdinalSeamInfo(
+  kernel: SubshapeWitnessKernel,
+  shape: unknown,
+  sigs: Record<SubshapeType, SubshapeSignature[]>,
+): OrdinalSeamInfo | undefined {
+  try {
+    const edges = kernel.getSubShapes(shape, 'edge');
+    const faces = kernel.getSubShapes(shape, 'face');
+    if (edges.length === 0 || faces.length === 0 || sigs.edge.length !== edges.length) return undefined;
+    let indexOf: ((e: unknown) => number | undefined) | undefined;
+    if (typeof kernel.hashCode === 'function') {
+      const byHash = new Map<number, number>();
+      let unique = true;
+      for (let i = 0; i < edges.length; i++) {
+        const h = kernel.hashCode(edges[i], 2147483647);
+        if (!Number.isFinite(h) || byHash.has(h)) { unique = false; break; }
+        byHash.set(h, i);
+      }
+      if (unique) indexOf = (e) => byHash.get(kernel.hashCode!(e, 2147483647));
+    }
+    if (!indexOf && typeof kernel.isSame === 'function') {
+      indexOf = (e) => {
+        for (let i = 0; i < edges.length; i++) if (kernel.isSame!(edges[i], e)) return i;
+        return undefined;
+      };
+    }
+    if (!indexOf) return undefined;
+    const faceCount = new Array<number>(edges.length).fill(0);
+    for (const face of faces) {
+      const faceEdges = kernel.getSubShapes(face, 'edge');
+      const seen = new Set<number>();
+      for (const fe of faceEdges) {
+        const idx = indexOf(fe);
+        if (idx === undefined) return undefined;
+        if (seen.has(idx)) continue;
+        seen.add(idx);
+        faceCount[idx] = faceCount[idx]! + 1;
+      }
+    }
+    if (faceCount.some((c) => c === 0)) return undefined;
+    const edgeSingleFace = faceCount.map((c) => c === 1);
+    if (edgeSingleFace.every(Boolean)) return undefined; // 开放壳/全单面边：语义不明，保守失败
+    const seamEndpoints: [number, number, number][] = [];
+    for (let i = 0; i < sigs.edge.length; i++) {
+      if (!edgeSingleFace[i]) continue;
+      const sig = sigs.edge[i]!;
+      if (sig.points.length > 0) seamEndpoints.push(sig.points[0]!);
+      if (sig.points.length > 1) seamEndpoints.push(sig.points[sig.points.length - 1]!);
+    }
+    if (seamEndpoints.length === 0) return undefined;
+    const vertexAtSeam = sigs.vertex.map((vs) => {
+      const p = vs.points[0];
+      if (!p) return false;
+      return seamEndpoints.some((q) => vecDist(p, q) <= 1e-5);
+    });
+    return { edgeSingleFace, vertexAtSeam };
+  } catch {
+    return undefined;
+  }
+}
+
+interface CircleInvariant {
+  center: [number, number, number];
+  axis: [number, number, number];
+  radius: number;
+}
+
+/** 由 3 个等分圆周采样点重建圆不变量（与参数起点/seam 无关）。 */
+function circleInvariant(points: readonly (readonly number[])[]): CircleInvariant | undefined {
+  if (points.length !== 3) return undefined;
+  const p0 = points[0]!, p1 = points[1]!, p2 = points[2]!;
+  const u = [p1[0]! - p0[0]!, p1[1]! - p0[1]!, p1[2]! - p0[2]!];
+  const v = [p2[0]! - p0[0]!, p2[1]! - p0[1]!, p2[2]! - p0[2]!];
+  const cross: [number, number, number] = [
+    u[1]! * v[2]! - u[2]! * v[1]!,
+    u[2]! * v[0]! - u[0]! * v[2]!,
+    u[0]! * v[1]! - u[1]! * v[0]!,
+  ];
+  const clen = Math.hypot(cross[0], cross[1], cross[2]);
+  if (!(clen > 1e-12)) return undefined;
+  let axis: [number, number, number] = [cross[0] / clen, cross[1] / clen, cross[2] / clen];
+  for (const c of axis) {
+    if (Math.abs(c) > 1e-9) {
+      if (c < 0) axis = [-axis[0], -axis[1], -axis[2]];
+      break;
+    }
+  }
+  const uu = u[0]! * u[0]! + u[1]! * u[1]! + u[2]! * u[2]!;
+  const vv = v[0]! * v[0]! + v[1]! * v[1]! + v[2]! * v[2]!;
+  const uv = u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!;
+  const det = uu * vv - uv * uv;
+  if (!(Math.abs(det) > 1e-18)) return undefined;
+  const ca = (uu * vv - vv * uv) / (2 * det);
+  const cb = (uu * vv - uv * uu) / (2 * det);
+  const center: [number, number, number] = [
+    p0[0]! + ca * u[0]! + cb * v[0]!,
+    p0[1]! + ca * u[1]! + cb * v[1]!,
+    p0[2]! + ca * u[2]! + cb * v[2]!,
+  ];
+  const radius = Math.hypot(center[0] - p0[0]!, center[1] - p0[1]!, center[2] - p0[2]!);
+  return { center, axis, radius };
+}
+
+function compareWithSeamInfo(
+  expected: Record<SubshapeType, SubshapeSignature[]>,
+  actual: Record<SubshapeType, SubshapeSignature[]>,
+  tolerance: number,
+  expectedInfo: OrdinalSeamInfo,
+  actualInfo: OrdinalSeamInfo,
+): { ok: true } | { ok: false; reason: string } {
+  const pointEq = (a: readonly number[], b: readonly number[]): boolean =>
+    a.length === b.length && a.every((n, c) => Math.abs(n - b[c]!) <= tolerance);
+  for (const type of ['edge', 'face', 'vertex'] as const) {
+    const e = expected[type];
+    const a = actual[type];
+    if (e.length !== a.length) {
+      return { ok: false, reason: `${type} count ${e.length} != ${a.length}` };
+    }
+    for (let i = 0; i < e.length; i++) {
+      const se = e[i]!;
+      const sa = a[i]!;
+      if (se.geometry !== sa.geometry) {
+        return { ok: false, reason: `${type}${i + 1} geometry ${se.geometry} != ${sa.geometry}` };
+      }
+      if (Math.abs(se.measure - sa.measure) > tolerance * Math.max(1, Math.abs(se.measure))) {
+        return { ok: false, reason: `${type}${i + 1} measure ${se.measure} != ${sa.measure}` };
+      }
+      if (type === 'vertex') {
+        if (expectedInfo.vertexAtSeam[i] && actualInfo.vertexAtSeam[i]) continue;
+      } else if (type === 'edge') {
+        if (expectedInfo.edgeSingleFace[i] && actualInfo.edgeSingleFace[i]) continue;
+        if (se.geometry === 'circle' && se.points.length === 3 && sa.points.length === 3) {
+          const ce = circleInvariant(se.points);
+          const ca = circleInvariant(sa.points);
+          if (ce && ca) {
+            if (Math.abs(ce.radius - ca.radius) > tolerance
+              || vecDist(ce.center, ca.center) > tolerance
+              || vecDist(ce.axis, ca.axis) > tolerance) {
+              return { ok: false, reason: `edge${i + 1} circle invariant drift` };
+            }
+            continue;
+          }
+        }
+      }
+      if (se.points.length !== sa.points.length) {
+        return { ok: false, reason: `${type}${i + 1} point count differs` };
+      }
+      for (let k = 0; k < se.points.length; k++) {
+        const pe = se.points[k]!;
+        const pa = sa.points[k]!;
+        if (!pointEq(pe, pa)) {
+          for (let c = 0; c < 3; c++) {
+            if (Math.abs(pe[c]! - pa[c]!) > tolerance) {
+              return {
+                ok: false,
+                reason: `${type}${i + 1} point[${k}][${c}] ${pe[c]} != ${pa[c]}`,
+              };
+            }
+          }
+          return { ok: false, reason: `${type}${i + 1} point mismatch` };
+        }
+      }
+    }
+  }
+  return { ok: true };
+}
+
 /** Fail-closed cap: too many subshapes means the witness would be unbounded work. */
 export const MAX_ORDINAL_WITNESS_SUBSHAPES = 4000;
 
@@ -205,7 +403,13 @@ export function buildOrdinalSequenceWitnessFromHandles(
     }
     const candidate = extractSubshapeSignatures(kernel, candidateHandle);
     if ('error' in candidate) return { ok: false, reason: `candidate signature error: ${candidate.error}` };
-    const cmp = compareSubshapeSignatures(source, candidate, tolerance);
+    // W3-3：周期面 seam 边/顶点位置属于构造参数化选择，不是几何差异。
+    // 仅当两侧都能可靠分类 seam 时启用 seam 容忍比对；否则保持严格全等。
+    const srcSeam = extractOrdinalSeamInfo(kernel, sourceHandle, source);
+    const candSeam = extractOrdinalSeamInfo(kernel, candidateHandle, candidate);
+    const cmp = srcSeam && candSeam
+      ? compareWithSeamInfo(source, candidate, tolerance, srcSeam, candSeam)
+      : compareSubshapeSignatures(source, candidate, tolerance);
     if (!cmp.ok) return { ok: false, reason: cmp.reason };
     const toTokens = (sigs: SubshapeSignature[]) => sigs.map(tokenizeSignature);
     return {

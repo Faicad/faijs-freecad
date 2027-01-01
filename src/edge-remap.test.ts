@@ -15,7 +15,7 @@
  *     （reason 归因），绝不带猜测的序号发射。
  */
 import { describe, it, expect } from 'vitest'
-import { matchEdgeOrdinals, computeEdgeOrdinalRemap, unstableReplayChainReason } from './edge-remap.js'
+import { matchEdgeOrdinals, computeEdgeOrdinalRemap, unstableReplayChainReason, closedCircleKey, sameClosedCircleKey } from './edge-remap.js'
 import { translateObject } from './feature-translate.js'
 import { renderTopoRef } from './topology-ref.js'
 import type { EdgeRemapKernel } from './edge-remap.js'
@@ -861,5 +861,216 @@ describe('unstableReplayChainReason（W3-1：只看重放链前缀）', () => {
   it('非 PartDesign 图元/布尔基座（loose tree replay 覆盖）→ 不因基类被拒', () => {
     expect(unstableReplayChainReason('Box', ['Box'], typeOf)).toBeUndefined()
     expect(unstableReplayChainReason('Cut', ['Cut'], typeOf)).toBeUndefined()
+  })
+})
+
+// ---- W3-3：闭合圆边 seam 无关身份 + 周期面 seam 域容忍 ----
+describe('W3-3 closed-circle edge identity and seam-tolerant remap', () => {
+  type TestEdge = {
+    id: string
+    type: 'line' | 'circle' | 'bspline'
+    a?: [number, number, number]
+    b?: [number, number, number]
+    center?: [number, number, number]
+    radius?: number
+    phase?: number
+    closed?: boolean
+  }
+  type ShapeDef = { edges: TestEdge[]; faces: string[][] }
+
+  const dist = (a: readonly number[], b: readonly number[]): number =>
+    Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!)
+
+  const pointOn = (e: TestEdge, p: number): { x: number; y: number; z: number } => {
+    if (e.type === 'line') {
+      const a = e.a!, b = e.b!
+      return { x: a[0] + (b[0] - a[0]) * p, y: a[1] + (b[1] - a[1]) * p, z: a[2] + (b[2] - a[2]) * p }
+    }
+    const c = e.center!, r = e.radius!, phase = e.phase ?? 0
+    return { x: c[0] + r * Math.cos(phase + p), y: c[1] + r * Math.sin(phase + p), z: c[2] }
+  }
+
+  const makeKernel = (shapes: Record<string, ShapeDef>) => {
+    const hashOf = new Map<string, number>()
+    let nextHash = 1
+    const hashFor = (id: string): number => {
+      let h = hashOf.get(id)
+      if (h === undefined) { h = nextHash++; hashOf.set(id, h) }
+      return h
+    }
+    const edgeVertices = (e: TestEdge): unknown[] => {
+      if (e.type === 'circle' && e.closed) return [{ pos: pointOn(e, 0) }]
+      const p0 = e.a ?? pointOn(e, 0)
+      const p1 = e.b ?? pointOn(e, 2 * Math.PI)
+      return [{ pos: p0 }, { pos: p1 }]
+    }
+    const kernel = fakeKernel({
+      fromBREP: (s: string) => ({ __key: s }),
+      extrude: () => ({ __key: 'extruded' }),
+      translate: (s: unknown) => s,
+      getSubShapes: (handle: any, type: string) => {
+        if (handle?.__faceEdgeIds) {
+          if (type !== 'edge') return []
+          // face handle resolves edge ids against its shape definition
+          return handle.__faceEdgeIds.map((id: string) => handle.__shape.edges.find((e: TestEdge) => e.id === id))
+        }
+        const def = shapes[handle?.__key] as ShapeDef | undefined
+        if (!def) return []
+        if (type === 'edge') return def.edges
+        if (type === 'face') {
+          return def.faces.map((ids) => ({ __faceEdgeIds: ids, __shape: def }))
+        }
+        return []
+      },
+      hashCode: (h: any) => hashFor(String(h?.__id ?? h?.id ?? '')) as number,
+      vertexPosition: (v: any) => Array.isArray(v.pos)
+        ? { x: v.pos[0], y: v.pos[1], z: v.pos[2] }
+        : v.pos,
+      curveType: (e: any) => e.type,
+      curveParameters: (e: TestEdge) => ({
+        first: 0,
+        last: e.type === 'line' ? 1 : e.type === 'circle' && e.closed ? 2 * Math.PI : Math.PI / 2,
+      }),
+      curvePointAtParam: (e: TestEdge, p: number) => pointOn(e, p),
+      curveLength: (e: TestEdge) => {
+        if (e.type === 'line') return dist(e.a!, e.b!)
+        if (e.type === 'circle') return (e.closed ? 2 * Math.PI : Math.PI / 2) * (e.radius ?? 0)
+        return 1
+      },
+    } as never) as any
+    // edge handles are the edge objects themselves, with stable __id used by hashCode
+    for (const def of Object.values(shapes)) for (const e of def.edges) (e as any).__id = e.id
+    // getSubShapes(edge,'vertex') path
+    const origGet = kernel.getSubShapes
+    kernel.getSubShapes = (h: any, type: string) => {
+      if (type === 'vertex' && h && typeof h.id === 'string' && ('type' in h)) return edgeVertices(h)
+      if (h?.__faceEdgeIds && type === 'edge') {
+        return h.__faceEdgeIds.map((id: string) => h.__shape.edges.find((e: TestEdge) => e.id === id))
+      }
+      return origGet(h, type)
+    }
+    kernel.__hashFor = hashFor
+    return kernel
+  }
+
+  const line = (id: string, a: [number, number, number], b: [number, number, number]): TestEdge => ({ id, type: 'line', a, b })
+  const circle = (id: string, phase: number, radius = 2, closed = true): TestEdge => ({
+    id, type: 'circle', center: [0, 0, 0], radius, phase, closed,
+  })
+  const archiveOf = (...files: string[]) => ({
+    members: new Map(files.map((f) => [f, new TextEncoder().encode(`brp:${f}`)])),
+    zipComment: '',
+  })
+  const doc = {
+    objects: [
+      simpleObj('Sketcher::SketchObject', 'Sketch001', { Shape: { file: 'Sketch001.Shape.brp' } }),
+      simpleObj('PartDesign::Pad', 'Pad001', {
+        Profile: { value: 'Sketch001' }, Length: { value: '5' }, Shape: { file: 'Pad001.Shape.brp' },
+      }),
+    ],
+    typeIndex: new Map(), meta: new Map(),
+  } as never
+
+  it('closedCircleKey：seam 相位无关、半径敏感、非圆闭合/开放弧拒绝', () => {
+    const shapes = {
+      s: {
+        edges: [circle('c0', 0), circle('c1', Math.PI), circle('c2', 0, 3), circle('arc', 0, 2, false)],
+        faces: [],
+      },
+    }
+    const kernel = makeKernel(shapes)
+    const [c0, c1, c2, arc] = shapes.s.edges
+    const k0 = closedCircleKey(kernel, c0)
+    const k1 = closedCircleKey(kernel, c1)
+    expect(k0).toBeDefined()
+    expect(k1).toBeDefined()
+    if (k0 && k1) expect(sameClosedCircleKey(k0, k1)).toBe(true)
+    const k2 = closedCircleKey(kernel, c2)
+    if (k0 && k2) expect(sameClosedCircleKey(k0, k2)).toBe(false)
+    expect(closedCircleKey(kernel, arc)).toBeUndefined()
+    expect(closedCircleKey(kernel, { id: 'bs', type: 'bspline' } as never)).toBeUndefined()
+  })
+
+  const runRemap = (frozen: ShapeDef, replay: ShapeDef, only = [1]) => {
+    const kernel = makeKernel({ 'brp:Pad001.Shape.brp': frozen, extruded: replay })
+    return computeEdgeOrdinalRemap({
+      kernel: kernel as never,
+      doc,
+      archive: archiveOf('Sketch001.Shape.brp', 'Pad001.Shape.brp') as never,
+      chainFeatureNames: ['Pad001'],
+      baseFeatureName: 'Pad001',
+      baseBrpFile: 'Pad001.Shape.brp',
+      only,
+    })
+  }
+
+  it('非接缝闭合圆（faceCount=2）按圆几何唯一映射，不依赖 seam 顶点相位', async () => {
+    const lineF = line('lf', [0, 0, 0], [4, 0, 0])
+    const lineR = line('lr', [0, 0, 0], [4, 0, 0])
+    const cf = circle('cf', 0)
+    const cr = circle('cr', Math.PI)
+    const r = await runRemap(
+      { edges: [lineF, cf], faces: [['lf', 'cf'], ['lf', 'cf']] },
+      { edges: [cr, lineR], faces: [['cr', 'lr'], ['cr', 'lr']] },
+      [2],
+    )
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.map.get(2)).toBe(1)
+  })
+
+  it('闭合圆是接缝边（faceCount=1）→ 运行时会被 rejectSeamOrDegenerate 过滤，静态拒绝', async () => {
+    const lineF = line('lf', [0, 0, 0], [4, 0, 0])
+    const lineR = line('lr', [0, 0, 0], [4, 0, 0])
+    const cf = circle('cf', 0)
+    const cr = circle('cr', Math.PI)
+    const r = await runRemap(
+      { edges: [lineF, cf], faces: [['lf', 'cf']] },
+      { edges: [cr, lineR], faces: [['cr', 'lr']] },
+      [2],
+    )
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('degenerate')
+  })
+
+  it('周期面 seam 线位置漂移（同一长度/方向）→ 域容忍并继续精确映射开放边', async () => {
+    const openF = line('lf', [0, 0, 0], [4, 0, 0])
+    const openR = line('lr', [0, 0, 0], [4, 0, 0])
+    const seamF = line('sf', [1, 0, 0], [1, 0, 1])
+    const seamR = line('sr', [-1, 0, 0], [-1, 0, 1])
+    const r = await runRemap(
+      { edges: [openF, seamF], faces: [['lf', 'sf'], ['lf']] },
+      { edges: [seamR, openR], faces: [['sr', 'lr'], ['lr']] },
+      [1],
+    )
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.map.get(1)).toBe(2)
+  })
+
+  it('非接缝边缺失时 seam 容忍不掩盖真实域漂移（开放边多出/少了都失败）', async () => {
+    const openF = line('lf', [0, 0, 0], [4, 0, 0])
+    const seamF = line('sf', [1, 0, 0], [1, 0, 1])
+    const seamR = line('sr', [-1, 0, 0], [-1, 0, 1])
+    const otherR = line('or', [0, 0, 0], [5, 0, 0]) // 不同长度开放边
+    const r = await runRemap(
+      { edges: [openF, seamF], faces: [['lf', 'sf'], ['lf']] },
+      { edges: [seamR, otherR], faces: [['sr', 'or'], ['or']] },
+      [1],
+    )
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('replay domain drift')
+  })
+
+  it('seam 线方向不平行（圆锥母线绕轴旋转）当前仍 fail-closed', async () => {
+    const openF = line('lf', [0, 0, 0], [4, 0, 0])
+    const openR = line('lr', [0, 0, 0], [4, 0, 0])
+    const seamF = line('sf', [1, 0, 0], [1, 0, 1])
+    const seamR = line('sr', [-1, 0, 0], [-0.5, 0, Math.sqrt(0.75)])
+    const r = await runRemap(
+      { edges: [openF, seamF], faces: [['lf', 'sf'], ['lf']] },
+      { edges: [seamR, openR], faces: [['sr', 'lr'], ['lr']] },
+      [1],
+    )
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('replay domain drift')
   })
 })
