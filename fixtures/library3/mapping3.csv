@@ -1,0 +1,101 @@
+﻿new_name,source_relative_path,category,file_size_bytes
+001.FCStd,Architectural Parts\Bedroom\Bedroom_closet.FCStd,Architectural Parts,929981
+002.FCStd,Architectural Parts\Doors\Shutter\Single door with shutters and trims.FCStd,Architectural Parts,105380
+003.FCStd,Architectural Parts\Doors\Wood\Single door with window and trims.FCStd,Architectural Parts,34870
+004.FCStd,Architectural Parts\Hydro equipment\Faucets\Faucet_Solone LOP4-B043-21\Faucet_Solone LOP4-B043-21.FCStd,Architectural Parts,236594
+005.FCStd,Architectural Parts\Hydro equipment\Wall-Hung-Toilets.FCStd,Architectural Parts,405792
+006.FCStd,Architectural Parts\Kitchen\Kitchen_cabinet_base.FCStd,Architectural Parts,671695
+007.FCStd,Architectural Parts\Living room\Living_room_cabinet.FCStd,Architectural Parts,922031
+008.FCStd,Architectural Parts\Living room\Rectangular_center_table.FCStd,Architectural Parts,118870
+009.FCStd,Architectural Parts\Living room\Sofa_Armchair.FCStd,Architectural Parts,118815
+010.FCStd,Architectural Parts\Windows\Casement\ThreePartRight.FCStd,Architectural Parts,24833
+011.FCStd,Architectural Parts\Windows\Fixed\Window with 2 vertical fixed glass.FCStd,Architectural Parts,16448
+012.FCStd,Architectural Parts\Windows\Sash\Sash window.FCStd,Architectural Parts,18049
+013.FCStd,Computing\Storage\USB&SD Holder\USB & SD Holder.FCStd,Computing,132046
+014.FCStd,DummiesAndSculptures\Mannequin_mp\Mannequin_mp-dummy-1850mm-standing-000.FCStd,DummiesAndSculptures,4211434
+015.FCStd,Electrical Parts\Batteries\battery_lipo_3_7v_240mah.fcstd,Electrical Parts,92987
+016.FCStd,Electrical Parts\Batteries\battery-AAA.fcstd,Electrical Parts,29716
+017.FCStd,Electrical Parts\Enclosures\RND_455_00135.fcstd,Electrical Parts,620882
+018.FCStd,Electrical Parts\Enclosures\RND_455_00194.fcstd,Electrical Parts,482048
+019.FCStd,Electrical Parts\Endstop\microswitch-ESS05-EGE.fcstd,Electrical Parts,112509
+020.FCStd,Electrical Parts\Push buttons\Green mushroom head push button - 22 mm.FCStd,Electrical Parts,93527
+021.FCStd,Electrical Parts\Push buttons\Green Push-button - 22 mm.FCStd,Electrical Parts,89345
+022.FCStd,Electrical Parts\Push buttons\Red Push-button - 22 mm.FCStd,Electrical Parts,89346
+023.FCStd,Electrical Parts\Servos\SpringRC-SM-S4303R\SM-S4303R-horn-screw.fcstd,Electrical Parts,61240
+024.FCStd,Electrical Parts\Winch\Winch-Model1-Assembly.fcstd,Electrical Parts,115784
+025.FCStd,Electrical Parts\Winch\Winch-Model1-Parts\Winch-Model1-Assembly-Cable-Guide.fcstd,Electrical Parts,43813
+026.FCStd,Electronics Parts\Batteries\Baterry 9 volts.FCStd,Electronics Parts,582064
+027.FCStd,Electronics Parts\Boards\Arduino\Nano-Rev3_0.fcstd,Electronics Parts,743210
+028.FCStd,Electronics Parts\Boards\Reprap\pololu-A500.fcstd,Electronics Parts,213130
+029.FCStd,Electronics Parts\Boards\Shields\smart-lcd-ramps.fcstd,Electronics Parts,654930
+030.FCStd,Electronics Parts\Buttons\SMD\SW_SPST_FSMSM.fcstd,Electronics Parts,157643
+031.FCStd,Electronics Parts\Buttons\THT\pushbutton-mini.fcstd,Electronics Parts,112783
+032.FCStd,Electronics Parts\Capacitors\C630.FCStd,Electronics Parts,1376801
+033.FCStd,Electronics Parts\Capacitors\CO21_470microF_25V.FCStd,Electronics Parts,41043
+034.FCStd,Electronics Parts\Connectors\Ethernet-connectors\rj45-ethernet-PCB-with-leds.fcstd,Electronics Parts,91272
+035.FCStd,Electronics Parts\Connectors\HDMI-connectors\hdmi-connector.fcstd,Electronics Parts,310907
+036.FCStd,Electronics Parts\Connectors\Telephone connectors\rj11.fcstd,Electronics Parts,168381
+037.FCStd,Electronics Parts\Connectors\Terminal block\terminal block 2 pin.FCStd,Electronics Parts,243832
+038.FCStd,Electronics Parts\Crystals\xtal-smd-10x4x3mm.fcstd,Electronics Parts,144833
+039.FCStd,Electronics Parts\Diodes\SMD\DO-214AC.fcstd,Electronics Parts,696572
+040.FCStd,Electronics Parts\Displays\TFT\2-4_tft_spi_240x320.fcstd,Electronics Parts,119916
+041.FCStd,Electronics Parts\Fuses\THT\fuse-MF-R500.fcstd,Electronics Parts,122754
+042.FCStd,Electronics Parts\Headers\2.54mm-pitch\male\straight\1x6-male-pin-header.fcstd,Electronics Parts,93810
+043.FCStd,Electronics Parts\Heatsinks\SK09.FCStd,Electronics Parts,29694
+044.FCStd,Electronics Parts\IC\SMD\QFN20-5x4.fcstd,Electronics Parts,34838
+045.FCStd,Electronics Parts\LEDs\bargraph.fcstd,Electronics Parts,62084
+046.FCStd,Electronics Parts\LEDs\Led chip arduino\Led chip.FCStd,Electronics Parts,74236
+047.FCStd,Electronics Parts\LEDs\RGB-led-5mm.fcstd,Electronics Parts,33166
+048.FCStd,Electronics Parts\Microcontroller\ATMEL\ATMEGA328P_PU\Microchip ATMEL328P.FCStd,Electronics Parts,760786
+049.FCStd,Electronics Parts\Motors\Stepper\28BYJ-48\28BYJ-48.fcstd,Electronics Parts,131545
+050.FCStd,Electronics Parts\Optical\SHARP\2Y0A02\SHARP-2Y0A02.fcstd,Electronics Parts,84768
+051.FCStd,Electronics Parts\Resistors\R_0402.fcstd,Electronics Parts,30530
+052.FCStd,Electronics Parts\Resistors\RB57.FCStd,Electronics Parts,15946
+053.FCStd,Electronics Parts\Resistors\res-1_4w-220ohm.fcstd,Electronics Parts,56177
+054.FCStd,Electronics Parts\Resistors\SFR25_1M.FCStd,Electronics Parts,257180
+055.FCStd,Electronics Parts\Semiconductors\BridgeRectifierB80C5000.FCStd,Electronics Parts,18254
+056.FCStd,Electronics Parts\Semiconductors\DO35_4steps.FCStd,Electronics Parts,9230
+057.FCStd,Electronics Parts\Semiconductors\TO220_curved.FCStd,Electronics Parts,33530
+058.FCStd,Electronics Parts\Semiconductors\TO220_on_SK09.FCStd,Electronics Parts,377729
+059.FCStd,Electronics Parts\Semiconductors\TO220_Std.FCStd,Electronics Parts,29967
+060.FCStd,Electronics Parts\Semiconductors\TO92_clear.FCStd,Electronics Parts,33117
+061.FCStd,Electronics Parts\Switch\Sliding_switch.fcstd,Electronics Parts,229161
+062.FCStd,Electronics Parts\Ultrasonic Sensors\HC-SR04.FCStd,Electronics Parts,806392
+063.FCStd,Generic objects\Foundation\Block_and_5_piles_assembly.FCStd,Generic objects,35304
+064.FCStd,Generic objects\Foundation\Block_and_n_piles_assembly.FCStd,Generic objects,40208
+065.FCStd,Generic objects\Lac Cans\lac-can-600ml.fcstd,Generic objects,564730
+066.FCStd,Generic objects\pushpins\drawing-pin.fcstd,Generic objects,36620
+067.FCStd,Industrial Design\Appliances\Dishwasher_600mm.FCStd,Industrial Design,46526
+068.FCStd,Industrial Design\Appliances\LaundryMachine_600mm.FCStd,Industrial Design,92870
+069.FCStd,Industrial Design\Appliances\Oven_builtIn.FCStd,Industrial Design,124082
+070.FCStd,Industrial Design\Beds\double bed 140x195cm.FCStd,Industrial Design,46964
+071.FCStd,Industrial Design\Storage\Generic cabinet.FCStd,Industrial Design,10347
+072.FCStd,Industrial Design\Storage\Generic kitchenette cabinet.FCStd,Industrial Design,21096
+073.FCStd,Industrial Design\Storage\Generic open cabinet.FCStd,Industrial Design,23074
+074.FCStd,Industrial Design\Storage\Generic Parametric Cabinet.FCStd,Industrial Design,14665
+075.FCStd,Industrial Design\Tables\WoodArt Ejercicio 003.FCStd,Industrial Design,84720
+076.FCStd,Logistics\Shipping Containers\Euro Palettes\Type 6\euro-palette-type6.FCStd,Logistics,17450
+077.FCStd,Mechanical Parts\Bearings\608ZZ_Ball_Bearing.fcstd,Mechanical Parts,17547
+078.FCStd,Mechanical Parts\Bearings\parametric_ball_bearing\Parametric_Ball_Bearing.fcstd,Mechanical Parts,68159
+079.FCStd,Mechanical Parts\Carpentry iron profile\Perfil_R_5852.FCStd,Mechanical Parts,16265
+080.FCStd,Mechanical Parts\Chains\Plate Wheel\ISO 606\Simplex ½x⅛\Plate Wheel simplex ½x⅛.FCStd,Mechanical Parts,256976
+081.FCStd,Mechanical Parts\Chains\Sprocket\ISO 606\Simplex ¾x⁷⁄₁₆\Sprocket ANSI simplex ¾x⁷⁄₁₆ z17.FCStd,Mechanical Parts,755969
+082.FCStd,Mechanical Parts\Enclosures\PF15\PF15_sprat_ring.FCStd,Mechanical Parts,63245
+083.FCStd,Mechanical Parts\Fasteners\Nuts\Metric\ISO4032_Hex_Nut_M6.fcstd,Mechanical Parts,53111
+084.FCStd,Mechanical Parts\Fasteners\RetainingRings\Metric\DIN471_CLASS_A_M26RetainingRings.fcstd,Mechanical Parts,33261
+085.FCStd,Mechanical Parts\Mountings\2020_V-slot_Al_extrusion\2020x50_V_slot_profile.FCStd,Mechanical Parts,107609
+086.FCStd,Mechanical Parts\Mountings\Gantry_plate\Gantry_plate_20mm_v_slot.FCStd,Mechanical Parts,33386
+087.FCStd,Mechanical Parts\Mountings\LM8UU\LMXXXUU.FCStd,Mechanical Parts,1542876
+088.FCStd,Mechanical Parts\Mountings\SC8UU\SCXXXUU.FCStd,Mechanical Parts,2238350
+089.FCStd,Mechanical Parts\Profiles EN\DIN1025-2 HE-B-Profiles\HE-B-Profile 550 DIN1025-2 S235JR.FCStd,Mechanical Parts,7317
+090.FCStd,Mechanical Parts\Profiles EN\EN10058 Flat steel bars\Flat Bar 20x3 EN10058 S235JR.FCStd,Mechanical Parts,4191
+091.FCStd,Mechanical Parts\Profiles EN\EN10060 Round steel bars\Round Bar 26 EN10060 S235JR.FCStd,Mechanical Parts,3606
+092.FCStd,Mechanical Parts\Profiles EN\Item_Compatible_Profiles\Profile-20x20-I-Type_Slot5.FCStd,Mechanical Parts,39869
+093.FCStd,Mechanical Parts\Profiles EN\Makerbeam\makerbeam_bracket_rightangle.FCStd,Mechanical Parts,21785
+094.FCStd,Mechanical Parts\Pulleys\feeder_pulley_9mm.FCStd,Mechanical Parts,34861
+095.FCStd,Mechanical Parts\Pulleys\GT2Pulley-V2.fcstd,Mechanical Parts,127290
+096.FCStd,Mechanical Parts\Pulleys\GT2Pulley-V3.fcstd,Mechanical Parts,52212
+097.FCStd,Medical Parts\01 Biomedical\AmboVent ventilator\AmboVent Ventilator.FCStd,Medical Parts,2743795
+098.FCStd,Medical Parts\01 Biomedical\OpenLung\Parts\Rib AA.FCStd,Medical Parts,53110
+099.FCStd,Robots\Quadruped robot\Spider robot\01 FCStd\quad_robot_tibia_rigth.FCStd,Robots,8183
+100.FCStd,Sports\Archery\4mm Pole Nock and 3mm Pin Nock.FCStd,Sports,576396
