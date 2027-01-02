@@ -86,7 +86,7 @@ describe('W13 raw single-edge tier analyzer (analyzeSingleEdgeShape)', () => {
       1,
     )).toEqual({ tier: 'gap', reason: 'no-solid:edge-topology-mismatch' });
     expect(analyzeSingleEdgeShape(fakeKernel({ curve: 'bspline', first: 0, last: 1 }), 1))
-      .toEqual({ tier: 'gap', reason: 'no-solid:edge-curve-unsupported:bspline' });
+      .toEqual({ tier: 'gap', reason: 'no-solid:edge-nurbs-data-unavailable:bspline' });
     expect(analyzeSingleEdgeShape(
       fakeKernel({ curve: 'line', first: 0, last: 1, a: [1, 1, 1], b: [1, 1, 1] }),
       1,

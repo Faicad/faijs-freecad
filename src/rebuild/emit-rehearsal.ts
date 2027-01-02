@@ -630,11 +630,22 @@ function renderEdgeSource(plan: EdgeRebuild, tag: string): string {
       `const part0 = cad.edge([${plan.p0.map(num).join(', ')}], [${plan.p1.map(num).join(', ')}])`,
     ].join('\n');
   }
+  if (plan.kind === 'circle') {
+    return [
+      `// P3 T-O single-edge circle arc emit rehearsal — ${tag}`,
+      `const part0 = cad.circleArc([${plan.center.map(num).join(', ')}], ` +
+        `[${plan.normal.map(num).join(', ')}], ${num(plan.radius)}, ` +
+        `${num(plan.startAngle)}, ${num(plan.endAngle)})`,
+    ].join('\n');
+  }
   return [
-    `// P3 T-O single-edge circle arc emit rehearsal — ${tag}`,
-    `const part0 = cad.circleArc([${plan.center.map(num).join(', ')}], ` +
-      `[${plan.normal.map(num).join(', ')}], ${num(plan.radius)}, ` +
-      `${num(plan.startAngle)}, ${num(plan.endAngle)})`,
+    `// P3 T-O single-edge bspline emit rehearsal (W14) — ${tag}`,
+    `const part0 = cad.nurbsCurve(${JSON.stringify({
+      degree: plan.degree,
+      poles: plan.poles,
+      knots: plan.knots,
+      multiplicities: plan.multiplicities,
+    })})`,
   ].join('\n');
 }
 

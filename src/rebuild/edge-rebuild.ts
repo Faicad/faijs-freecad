@@ -1,14 +1,17 @@
 /**
- * P3 raw-shape edge tier (W13): reconstruct a frozen Part::Feature whose saved
- * Shape is a single analytic edge (line or circle / circular arc) as a direct
- * faijs curve primitive — `cad.edge(p0, p1)` / `cad.circleArc(center, normal,
- * radius, startAngle, endAngle)` — instead of a frozen L3′ `cad.import_brep`.
+ * P3 raw-shape edge tier (W13/W14): reconstruct a frozen Part::Feature whose
+ * saved Shape is a single edge as a direct faijs curve primitive —
+ * `cad.edge(p0, p1)` (line), `cad.circleArc(...)` (circle / arc), or
+ * `cad.nurbsCurve({ degree, poles, knots, multiplicities })` (untrimmed
+ * non-rational, non-periodic B-spline basis curve read from the saved edge) —
+ * instead of a frozen L3′ `cad.import_brep`.
  *
  * Static verdict only: the convert-time kernel already has the `.brp` loaded,
- * samples the edge curve analytically and derives the exact circle frame; no
- * runtime probe or retry. Anything other than a line/circle edge (bspline /
- * bezier / ellipse), degenerate samples or a top shape that is not a lone edge
- * returns a gap and keeps the existing census-stable no-solid gap reasons.
+ * samples the edge curve analytically / reads its exact NURBS control data; no
+ * runtime probe or retry. Anything other than a supported edge (bezier /
+ * ellipse, trimmed/rational/periodic B-spline, malformed data, degenerate
+ * samples) or a top shape that is not a lone edge returns a gap and keeps the
+ * existing census-stable no-solid gap reasons.
  */
 export type EdgeVec3 = [number, number, number];
 
@@ -30,7 +33,16 @@ export interface EdgeCircleRebuild {
   endAngle: number;
 }
 
-export type EdgeRebuild = EdgeLineRebuild | EdgeCircleRebuild;
+export interface EdgeNurbsRebuild {
+  tier: 'edge';
+  kind: 'nurbs';
+  degree: number;
+  poles: EdgeVec3[];
+  knots: number[];
+  multiplicities: number[];
+}
+
+export type EdgeRebuild = EdgeLineRebuild | EdgeCircleRebuild | EdgeNurbsRebuild;
 
 export interface EdgeRebuildGap {
   tier: 'gap';
@@ -44,6 +56,18 @@ export interface EdgeKernel {
   curveParameters(edge: number): { first: number; last: number };
   curvePointAtParam(edge: number, t: number): { x: number; y: number; z: number };
   curveIsClosed?(edge: number): boolean;
+  /** Exact NURBS control data of the edge's basis curve (occt-wasm). */
+  getNurbsCurveData?(edge: number): EdgeNurbsCurveData | null;
+}
+
+export interface EdgeNurbsCurveData {
+  degree: number;
+  rational?: boolean;
+  periodic?: boolean;
+  knots: number[];
+  multiplicities: number[];
+  poles: number[];
+  weights?: number[];
 }
 
 interface KVec3 {
@@ -160,7 +184,7 @@ export function analyzeSingleEdgeShape(kernel: EdgeKernel, handle: number): Edge
   if (edges.length !== 1) return { tier: 'gap', reason: 'no-solid:edge-topology-mismatch' };
   const edge = edges[0]!;
   const curve = kernel.curveType(edge);
-  if (curve !== 'line' && curve !== 'circle') {
+  if (curve !== 'line' && curve !== 'circle' && curve !== 'bspline') {
     return { tier: 'gap', reason: `no-solid:edge-curve-unsupported:${curve}` };
   }
   const params = kernel.curveParameters(edge);
@@ -168,6 +192,10 @@ export function analyzeSingleEdgeShape(kernel: EdgeKernel, handle: number): Edge
     return { tier: 'gap', reason: `no-solid:edge-parameters-invalid:${curve}` };
   }
   const span = params.last - params.first;
+
+  if (curve === 'bspline') {
+    return analyzeNurbsEdge(kernel, edge, params);
+  }
 
   if (curve === 'line') {
     const a = kernel.curvePointAtParam(edge, params.first);
@@ -232,4 +260,73 @@ export function analyzeSingleEdgeShape(kernel: EdgeKernel, handle: number): Edge
   }
   const endAngle = startAngle + Math.min(sweep, TWO_PI);
   return { tier: 'edge', kind: 'circle', center, normal, radius, startAngle, endAngle };
+}
+
+/**
+ * W14: exact B-spline basis curve rebuild from the saved edge's NURBS data.
+ * Only an untrimmed, non-rational, non-periodic basis curve is accepted so
+ * `cad.nurbsCurve` reproduces the source edge one-to-one without a trim op.
+ * The corpus teardown (90 raw single-edge bspline objects) has 87 full-domain
+ * curves, 0 rational, 0 periodic; the 3 trimmed keys edges stay on L3′.
+ */
+function analyzeNurbsEdge(
+  kernel: EdgeKernel,
+  edge: number,
+  params: { first: number; last: number },
+): EdgeNurbsRebuild | EdgeRebuildGap {
+  let nd: EdgeNurbsCurveData | null | undefined;
+  try {
+    nd = kernel.getNurbsCurveData?.(edge) ?? null;
+  } catch {
+    return { tier: 'gap', reason: 'no-solid:edge-nurbs-data-unreadable:bspline' };
+  }
+  if (!nd) return { tier: 'gap', reason: 'no-solid:edge-nurbs-data-unavailable:bspline' };
+  if (nd.rational === true || (Array.isArray(nd.weights) && nd.weights.length > 0)) {
+    return { tier: 'gap', reason: 'no-solid:edge-nurbs-rational-unsupported:bspline' };
+  }
+  if (nd.periodic === true) {
+    return { tier: 'gap', reason: 'no-solid:edge-nurbs-periodic-unsupported:bspline' };
+  }
+  const degree = nd.degree;
+  const flatPoles = nd.poles;
+  const knots = nd.knots;
+  const multiplicities = nd.multiplicities;
+  if (
+    !Number.isInteger(degree) || degree < 1
+    || !Array.isArray(flatPoles) || flatPoles.length === 0 || flatPoles.length % 3 !== 0
+    || !flatPoles.every((v) => Number.isFinite(v))
+    || !Array.isArray(knots) || knots.length < 2 || !knots.every((v) => Number.isFinite(v))
+    || !Array.isArray(multiplicities) || multiplicities.length !== knots.length
+  ) {
+    return { tier: 'gap', reason: 'no-solid:edge-nurbs-data-invalid:bspline' };
+  }
+  for (let i = 1; i < knots.length; i++) {
+    if (!(knots[i]! > knots[i - 1]!)) {
+      return { tier: 'gap', reason: 'no-solid:edge-nurbs-data-invalid:bspline' };
+    }
+  }
+  let multSum = 0;
+  for (const m of multiplicities) {
+    if (!Number.isInteger(m) || m < 1 || m > degree + 1) {
+      return { tier: 'gap', reason: 'no-solid:edge-nurbs-data-invalid:bspline' };
+    }
+    multSum += m;
+  }
+  const poleCount = flatPoles.length / 3;
+  if (multSum !== degree + poleCount + 1) {
+    return { tier: 'gap', reason: 'no-solid:edge-nurbs-data-invalid:bspline' };
+  }
+  const kmin = knots[0]!;
+  const kmax = knots[knots.length - 1]!;
+  const eps = 1e-9 * Math.max(1, Math.abs(kmin), Math.abs(kmax));
+  if (Math.abs(params.first - kmin) > eps || Math.abs(params.last - kmax) > eps) {
+    return { tier: 'gap', reason: 'no-solid:edge-nurbs-trimmed:bspline' };
+  }
+  const poles: EdgeVec3[] = [];
+  for (let i = 0; i < flatPoles.length; i += 3) {
+    const p: EdgeVec3 = [flatPoles[i]!, flatPoles[i + 1]!, flatPoles[i + 2]!];
+    if (!finite3(p)) return { tier: 'gap', reason: 'no-solid:edge-nurbs-data-invalid:bspline' };
+    poles.push(p);
+  }
+  return { tier: 'edge', kind: 'nurbs', degree, poles, knots: [...knots], multiplicities: [...multiplicities] };
 }

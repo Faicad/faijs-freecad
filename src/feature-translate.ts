@@ -3159,21 +3159,34 @@ export function translateObject(
       // angle datum is faijs circleFrame(normal), which edge-rebuild.ts
       // mirrored when deriving start/end angles from the source edge.
       if (rebuild.tier === 'edge') {
+        // W14: untrimmed single-edge bspline basis curve -> exact cad.nurbsCurve
+        // from the saved NURBS control data (untrimmed/non-rational/non-periodic
+        // guarded in edge-rebuild.ts; failed verdicts stay L3′ shape-asset).
         const edgeCalls: CadCall[] = rebuild.kind === 'line'
           ? [{
               out: obj.name, op: 'cad.edge', source: obj.name, inputs: [], params: {},
               literals: [[...rebuild.p0], [...rebuild.p1]],
             }]
-          : [{
-              out: obj.name, op: 'cad.circleArc', source: obj.name, inputs: [], params: {},
-              literals: [
-                [...rebuild.center],
-                [...rebuild.normal],
-                rebuild.radius,
-                rebuild.startAngle,
-                rebuild.endAngle,
-              ],
-            }];
+          : rebuild.kind === 'circle'
+            ? [{
+                out: obj.name, op: 'cad.circleArc', source: obj.name, inputs: [], params: {},
+                literals: [
+                  [...rebuild.center],
+                  [...rebuild.normal],
+                  rebuild.radius,
+                  rebuild.startAngle,
+                  rebuild.endAngle,
+                ],
+              }]
+            : [{
+                out: obj.name, op: 'cad.nurbsCurve', source: obj.name, inputs: [],
+                params: {
+                  degree: rebuild.degree,
+                  poles: rebuild.poles,
+                  knots: rebuild.knots,
+                  multiplicities: rebuild.multiplicities,
+                },
+              }];
         attachDocConsumes(edgeCalls);
         return {
           kind: 'translated',
