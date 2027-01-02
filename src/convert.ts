@@ -40,6 +40,8 @@ import { computeBuildingPartPlans, isBuildingPartProxy, type BuildingPartPlan, t
 import { computePartJoinPlans, isPartJoinProxy, type PartJoinPlan, type PartJoinPlanKernel } from './partjoin.js';
 import { computePathArrayPlans, isPathArrayProxy, type PathArrayPlan, type PathArrayPlanKernel } from './patharray.js';
 import { computeArchComponentPlans, isArchComponentProxy, type ArchComponentPlan, type ArchComponentPlanKernel } from './arch-component.js';
+import { computeArchPanelPlans, isArchPanelProxy, type ArchPanelPlan, type ArchPanelPlanKernel } from './arch-panel.js';
+import { computeArchStructurePlans, isArchStructureProxy, type ArchStructurePlan, type ArchStructurePlanKernel } from './arch-structure.js';
 import type { ExternalLink } from './external-geo.js';
 import { computeEdgeOrdinalRemap, unstableReplayChainReason, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
 import { collectVariableDeps, partitionGateFailures } from './gate-failure-order.js';
@@ -825,6 +827,37 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     }
   }
 
+  // W10（2027-01-02）：ArchPanel._Panel 单面挤出/多 sheet/clone 静态计划（arch-panel.ts）。
+  // 用同一 occt 内核读 Base 保存态 .brp 检查无 solid、恰有一面并取自动法向；条件不满足保持 L3′。
+  const archPanelPlans = new Map<string, ArchPanelPlan>();
+  const archPanelObjects = doc.value.objects.filter((o) => isArchPanelProxy(o));
+  if (archPanelObjects.length > 0) {
+    try {
+      const kernel = (await initOcctWasm()) as unknown as ArchPanelPlanKernel;
+      for (const [name, plan] of computeArchPanelPlans(doc.value, unpacked.value.members, kernel)) {
+        archPanelPlans.set(name, plan);
+      }
+    } catch (e) {
+      const why = `archpanel-plan-kernel-unavailable:${e instanceof Error ? e.message : String(e)}`;
+      for (const o of archPanelObjects) archPanelPlans.set(o.name, { ok: false, reason: why });
+    }
+  }
+
+  // W10（2027-01-02）：ArchStructure._Structure 纯 Base solid 拷贝/refine 静态计划（arch-structure.ts）。
+  const archStructurePlans = new Map<string, ArchStructurePlan>();
+  const archStructureObjects = doc.value.objects.filter((o) => isArchStructureProxy(o));
+  if (archStructureObjects.length > 0) {
+    try {
+      const kernel = (await initOcctWasm()) as unknown as ArchStructurePlanKernel;
+      for (const [name, plan] of computeArchStructurePlans(doc.value, unpacked.value.members, kernel)) {
+        archStructurePlans.set(name, plan);
+      }
+    } catch (e) {
+      const why = `archstructure-plan-kernel-unavailable:${e instanceof Error ? e.message : String(e)}`;
+      for (const o of archStructureObjects) archStructurePlans.set(o.name, { ok: false, reason: why });
+    }
+  }
+
   // P8: parse the binary PropertyFilletEdges members for Part::Chamfer /
   // Part::Fillet objects (edge selection + sizes do NOT live in Document.xml).
   const filletEdgesData = new Map<string, FilletEdgeEntry[]>();
@@ -1429,6 +1462,8 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       partJoinPlans,
       pathArrayPlans,
       archComponentPlans,
+      archPanelPlans,
+      archStructurePlans,
     );
     const hasBinderObjects = doc.value.objects.some((o) =>
       o.type === 'PartDesign::ShapeBinder' || o.type === 'PartDesign::SubShapeBinder');
@@ -1462,6 +1497,8 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         partJoinPlans,
         pathArrayPlans,
         archComponentPlans,
+        archPanelPlans,
+        archStructurePlans,
       );
       const candImports = countImportBrep(gen);
       const legacyImports = countImportBrep(legacyGen);

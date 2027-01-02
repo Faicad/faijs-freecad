@@ -3221,7 +3221,7 @@ describe('W8 codegen routing: PathArray copy helpers stay in main', () => {
     args[1] = verdicts;
     args[2] = contours;
     args[3] = 't';
-    args[arity - 2] = pathArrayPlans;
+    args[arity - 4] = pathArrayPlans;
     const r = (generateModel as unknown as (...a: unknown[]) => ReturnType<typeof generateModel>)(...args);
     expect(r.code).toContain("import { Body1_out } from './Body1.faijs'");
     expect(r.code).toMatch(/let Arr__copy1 = cad\.place\(Body1_out,/);

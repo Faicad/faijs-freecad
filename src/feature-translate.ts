@@ -30,6 +30,8 @@ import { isPartJoinProxy, readPartJoinMode, type PartJoinPlan, type MaxVolStep }
 import type { PathArrayPlan } from './patharray.js';
 import { isPathArrayProxy } from './patharray.js';
 import { isArchComponentProxy, type ArchComponentPlan } from './arch-component.js';
+import { isArchPanelProxy, type ArchPanelPlan } from './arch-panel.js';
+import { isArchStructureProxy, type ArchStructurePlan } from './arch-structure.js';
 import { propEnum, propLinks } from './proxy-replay/index.js';
 import {
   selectorNeedsOcctKernel,
@@ -873,6 +875,8 @@ export const LINK_INPUT_PROPS = [
   // its own Sketch) → `pad-support-base-untranslated` on a fully translatable
   // chain. Support is LinkSub; only its object name orders the graph.
   'Support',
+  // W10（2027-01-02）：ArchPanel CloneOf 同类型克隆需要先翻译克隆源（library2/013 Panel002→Panel001）。
+  'CloneOf',
 ] as const;
 
 /**
@@ -2944,6 +2948,12 @@ export function translateObject(
   /** W9（2027-01-02）：ArchComponent.Component 纯 Base 拷贝/refine 静态计划（arch-component.ts，
    *  convert.ts 用 occt 内核检查 Base 保存态 .brp 是否含 solid 后预计算）。 */
   archComponentPlans?: ReadonlyMap<string, ArchComponentPlan>,
+  /** W10（2027-01-02）：ArchPanel._Panel 克隆/单面挤出静态计划（arch-panel.ts，convert.ts 用 occt 内核
+   *  读 Base 保存态单面法向并校验 Width/Wave/Material/Sheets 等静态条件后预计算）。 */
+  archPanelPlans?: ReadonlyMap<string, ArchPanelPlan>,
+  /** W10（2027-01-02）：ArchStructure._Structure 纯 Base solid 拷贝/refine 静态计划（arch-structure.ts，
+   *  convert.ts 用 occt 内核检查 Base 保存态 .brp 含 solid 后预计算）。 */
+  archStructurePlans?: ReadonlyMap<string, ArchStructurePlan>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -3760,6 +3770,118 @@ export function translateObject(
       calls.push({ out: obj.name, op: 'cad.clone', source: obj.name, inputs: [cur], params: {} });
     }
     return { kind: 'translated', reason: `arch-component-${plan.baseHasSolids ? 'refine' : 'copy'}`, calls };
+  }
+
+  // W10（2027-01-02）：ArchPanel._Panel 单面挤出/多 sheet compound 与同类型 CloneOf。
+  // 计划已静态校验 Base 保存态单面/无 solid/法向/Thickness/Sheets，并拒绝 Offset/Wave/Material/
+  // Additions/Subtractions/Axis/Host；这里只把静态计划落成 extrude(+place/compound) 或 clone。
+  if (isArchPanelProxy(obj)) {
+    const plan = archPanelPlans?.get(obj.name);
+    const fallback = (why: string) => {
+      if (shapeCarriers?.has(obj.name)) {
+        return {
+          kind: 'translated' as const,
+          calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+          reason: `shape-asset: arch-panel-${why}`,
+        };
+      }
+      return { kind: 'baked' as const, reason: `arch-panel-${why}` };
+    };
+    if (!plan) return fallback('plan-missing');
+    if (!plan.ok) return fallback(plan.reason);
+    if (plan.kind === 'clone') {
+      const cloneObj = docObjects?.find((o) => o.name === plan.cloneOfName);
+      const cloneVar = inputVar(plan.cloneOfName);
+      if (!cloneObj || !cloneVar) return fallback('clone-var-unresolved');
+      const clonePl = placements?.get(plan.cloneOfName) ?? placementOf(cloneObj);
+      const invClone = invertPlacement(clonePl);
+      const calls: CadCall[] = [];
+      let cur = cloneVar;
+      if (!isIdentityPlacement(invClone)) {
+        const unbased = `${obj.name}__unbase`;
+        calls.push({
+          out: unbased, op: 'cad.place', source: obj.name, inputs: [cur],
+          params: { rotation: [...invClone.q], position: [...invClone.p] },
+        });
+        cur = unbased;
+      }
+      calls.push({ out: obj.name, op: 'cad.clone', source: obj.name, inputs: [cur], params: {} });
+      return { kind: 'translated', reason: 'arch-panel-clone', calls };
+    }
+    const baseObj = docObjects?.find((o) => o.name === plan.baseName);
+    const baseVar = inputVar(plan.baseName);
+    if (!baseObj || !baseVar) return fallback('base-var-unresolved');
+    const basePl = placements?.get(plan.baseName) ?? placementOf(baseObj);
+    if (!isIdentityPlacement(basePl)) return fallback('base-placement-unsupported');
+    const calls: CadCall[] = [];
+    const vec: [number, number, number] = [
+      plan.normal[0] * plan.thickness,
+      plan.normal[1] * plan.thickness,
+      plan.normal[2] * plan.thickness,
+    ];
+    const ext0 = plan.sheets > 1 ? `${obj.name}__ext0` : `${obj.name}__ext`;
+    calls.push({
+      out: ext0, op: 'cad.extrude', source: obj.name, inputs: [baseVar],
+      literals: [[vec[0], vec[1], vec[2]]], params: {},
+    });
+    if (plan.sheets === 1) {
+      calls.push({ out: obj.name, op: 'cad.unifySameDomain', source: obj.name, inputs: [ext0], params: {} });
+      return { kind: 'translated', reason: 'arch-panel-extrude', calls };
+    }
+    const members = [ext0];
+    for (let i = 1; i < plan.sheets; i += 1) {
+      const cpy = `${obj.name}__sheet${i}`;
+      calls.push({
+        out: cpy, op: 'cad.place', source: obj.name, inputs: [ext0],
+        params: {
+          rotation: [0, 0, 0, 1],
+          position: [plan.normal[0] * plan.thickness * i, plan.normal[1] * plan.thickness * i, plan.normal[2] * plan.thickness * i],
+        },
+      });
+      members.push(cpy);
+    }
+    calls.push({
+      out: obj.name, op: 'cad.compound', source: obj.name, inputs: members,
+      noPositionalArgs: true, params: { members },
+    });
+    return { kind: 'translated', reason: 'arch-panel-sheets', calls };
+  }
+
+  // W10（2027-01-02）：ArchStructure._Structure 纯 Base solid 拷贝/refine。
+  // 计划仅在 Base 保存态含 solid 且无 CloneOf/Additions/Subtractions/Axis/Host 时成立；
+  // 与 ArchComponent 同法剥离 Base 自身 Placement，solid 发射 cad.unifySameDomain，
+  // 对象自身 Placement 由 codegen M8.3 施加。
+  if (isArchStructureProxy(obj)) {
+    const plan = archStructurePlans?.get(obj.name);
+    const fallback = (why: string) => {
+      if (shapeCarriers?.has(obj.name)) {
+        return {
+          kind: 'translated' as const,
+          calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+          reason: `shape-asset: arch-structure-${why}`,
+        };
+      }
+      return { kind: 'baked' as const, reason: `arch-structure-${why}` };
+    };
+    if (!plan) return fallback('plan-missing');
+    if (!plan.ok) return fallback(plan.reason);
+    const baseObj = docObjects?.find((o) => o.name === plan.baseName);
+    const baseVar = inputVar(plan.baseName);
+    if (!baseObj || !baseVar) return fallback('base-var-unresolved');
+    const basePl = placements?.get(plan.baseName) ?? placementOf(baseObj);
+    const invBase = invertPlacement(basePl);
+    const calls: CadCall[] = [];
+    let cur = baseVar;
+    if (!isIdentityPlacement(invBase)) {
+      const unbased = `${obj.name}__unbase`;
+      calls.push({
+        out: unbased, op: 'cad.place', source: obj.name, inputs: [cur],
+        params: { rotation: [...invBase.q], position: [...invBase.p] },
+      });
+      cur = unbased;
+    }
+    calls.push({ out: obj.name, op: 'cad.unifySameDomain', source: obj.name, inputs: [cur], params: {} });
+    return { kind: 'translated', reason: 'arch-structure-refine', calls };
   }
 
   // W8（2027-01-02）：JoinFeatures._PartJoinFeature（FreeCAD v0.16 遗留代理，

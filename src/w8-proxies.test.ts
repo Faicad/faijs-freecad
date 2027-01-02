@@ -92,9 +92,11 @@ interface W8Plans {
   partJoin?: Map<string, unknown>;
   pathArray?: Map<string, unknown>;
   archComponent?: Map<string, unknown>;
+  archPanel?: Map<string, unknown>;
+  archStructure?: Map<string, unknown>;
 }
 
-/** translateObject 的位置参数按 arity 填充，末尾四项为 W8/W9 计划注入。 */
+/** translateObject 的位置参数按 arity 填充，末尾六项为 W8/W9/W10 计划注入。 */
 function translateWithW8Plans(
   o: FcstdObject,
   inputVar: (dep: string) => string | undefined,
@@ -108,10 +110,12 @@ function translateWithW8Plans(
   args[1] = inputVar;
   args[2] = docObjects;
   args[3] = shapeCarriers;
-  args[arity - 4] = plans.buildingPart;
-  args[arity - 3] = plans.partJoin;
-  args[arity - 2] = plans.pathArray;
-  args[arity - 1] = plans.archComponent;
+  args[arity - 6] = plans.buildingPart;
+  args[arity - 5] = plans.partJoin;
+  args[arity - 4] = plans.pathArray;
+  args[arity - 3] = plans.archComponent;
+  args[arity - 2] = plans.archPanel;
+  args[arity - 1] = plans.archStructure;
   return (translateObject as unknown as (...a: unknown[]) => ReturnType<typeof translateObject>)(...args);
 }
 

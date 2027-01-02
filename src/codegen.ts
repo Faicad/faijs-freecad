@@ -43,6 +43,8 @@ import type { BuildingPartPlan } from './arch-buildingpart.js';
 import type { PartJoinPlan } from './partjoin.js';
 import type { PathArrayPlan } from './patharray.js';
 import type { ArchComponentPlan } from './arch-component.js';
+import type { ArchPanelPlan } from './arch-panel.js';
+import type { ArchStructurePlan } from './arch-structure.js';
 import {
   renderTopoRef, isTopoRefExpr, collectTopoRefs, rewriteTopoRefBases, mapTopoRefBases,
 } from './topology-ref.js';
@@ -556,6 +558,10 @@ export function generateModel(
   pathArrayPlans?: ReadonlyMap<string, PathArrayPlan>,
   /** W9（2027-01-02）：ArchComponent.Component 纯 Base 拷贝/refine 静态计划（convert.ts 预计算）。 */
   archComponentPlans?: ReadonlyMap<string, ArchComponentPlan>,
+  /** W10（2027-01-02）：ArchPanel._Panel 克隆/单面挤出静态计划（convert.ts 预计算）。 */
+  archPanelPlans?: ReadonlyMap<string, ArchPanelPlan>,
+  /** W10（2027-01-02）：ArchStructure._Structure 纯 Base solid 拷贝/refine 静态计划（convert.ts 预计算）。 */
+  archStructurePlans?: ReadonlyMap<string, ArchStructurePlan>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1285,7 +1291,7 @@ export function generateModel(
       frozenSketchNames,
       multiSolidShapeAssets,
       wireProfileObjects,
-      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled, profileFaceSketchNames, compoundFilterPlans, surfaceShellShapeAssets, buildingPartPlans, partJoinPlans, pathArrayPlans, archComponentPlans);
+      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled, profileFaceSketchNames, compoundFilterPlans, surfaceShellShapeAssets, buildingPartPlans, partJoinPlans, pathArrayPlans, archComponentPlans, archPanelPlans, archStructurePlans);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`
     // 在运行期必然抛 `hasAnyTopology` false（loadBrep 拒绝空资产）。转换期静态
