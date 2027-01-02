@@ -127,7 +127,7 @@ describe('W9 ArchComponent.Component static plan', () => {
       args[1] = (d: string) => (d === 'Box' ? 'Box__place' : undefined);
       args[2] = [c, box];
       args[3] = shapeCarriers;
-      args[arity - 3] = plan instanceof Map ? plan : undefined;
+      args[arity - 4] = plan instanceof Map ? plan : undefined;
       return (translateObject as unknown as (...a: unknown[]) => ReturnType<typeof translateObject>)(...args);
     };
     const solidPlan = new Map([['Component', { ok: true, baseName: 'Box', baseHasSolids: true }]]);

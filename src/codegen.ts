@@ -45,6 +45,7 @@ import type { PathArrayPlan } from './patharray.js';
 import type { ArchComponentPlan } from './arch-component.js';
 import type { ArchPanelPlan } from './arch-panel.js';
 import type { ArchStructurePlan } from './arch-structure.js';
+import type { DraftCurvePlan } from './draft-curve.js';
 import {
   renderTopoRef, isTopoRefExpr, collectTopoRefs, rewriteTopoRefBases, mapTopoRefBases,
 } from './topology-ref.js';
@@ -562,6 +563,8 @@ export function generateModel(
   archPanelPlans?: ReadonlyMap<string, ArchPanelPlan>,
   /** W10（2027-01-02）：ArchStructure._Structure 纯 Base solid 拷贝/refine 静态计划（convert.ts 预计算）。 */
   archStructurePlans?: ReadonlyMap<string, ArchStructurePlan>,
+  /** W11（2027-01-02）：Draft BSpline / BezCurve 静态曲线计划（convert.ts 预计算）。 */
+  draftCurvePlans?: ReadonlyMap<string, DraftCurvePlan>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1291,7 +1294,7 @@ export function generateModel(
       frozenSketchNames,
       multiSolidShapeAssets,
       wireProfileObjects,
-      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled, profileFaceSketchNames, compoundFilterPlans, surfaceShellShapeAssets, buildingPartPlans, partJoinPlans, pathArrayPlans, archComponentPlans, archPanelPlans, archStructurePlans);
+      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled, profileFaceSketchNames, compoundFilterPlans, surfaceShellShapeAssets, buildingPartPlans, partJoinPlans, pathArrayPlans, archComponentPlans, archPanelPlans, archStructurePlans, draftCurvePlans);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`
     // 在运行期必然抛 `hasAnyTopology` false（loadBrep 拒绝空资产）。转换期静态
@@ -4398,6 +4401,11 @@ function renderCadCall(c: CadCall): string {
     if (typeof base === 'string' && typeof idx === 'number' && Number.isInteger(idx) && idx >= 0) {
       return `cad.childShapes(${base})[${idx}]`;
     }
+  }
+  if (c.op === 'cad.wireFromEdges') {
+    // W11：inputs 为边/曲线变量列表，faijs 签名为 cad.wireFromEdges(edges[], opts?)。
+    const edges = c.inputs ?? [];
+    return `cad.wireFromEdges([${edges.join(', ')}])`;
   }
   if (c.op === 'cad.subtract' && params.clearance !== undefined) {
     const [base, tool] = c.inputs;

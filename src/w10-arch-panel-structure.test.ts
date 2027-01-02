@@ -247,8 +247,8 @@ describe('W10 feature-translate emission', () => {
     args[1] = inputVar;
     args[2] = docObjects;
     args[3] = shapeCarriers;
-    args[arity - 2] = plans.panel;
-    args[arity - 1] = plans.structure;
+    args[arity - 3] = plans.panel;
+    args[arity - 2] = plans.structure;
     return (translateObject as unknown as (...a: unknown[]) => ReturnType<typeof translateObject>)(...args);
   }
 

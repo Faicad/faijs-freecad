@@ -32,6 +32,7 @@ import { isPathArrayProxy } from './patharray.js';
 import { isArchComponentProxy, type ArchComponentPlan } from './arch-component.js';
 import { isArchPanelProxy, type ArchPanelPlan } from './arch-panel.js';
 import { isArchStructureProxy, type ArchStructurePlan } from './arch-structure.js';
+import { isDraftCurveProxy, type DraftCurvePlan } from './draft-curve.js';
 import { propEnum, propLinks } from './proxy-replay/index.js';
 import {
   selectorNeedsOcctKernel,
@@ -2954,6 +2955,8 @@ export function translateObject(
   /** W10（2027-01-02）：ArchStructure._Structure 纯 Base solid 拷贝/refine 静态计划（arch-structure.ts，
    *  convert.ts 用 occt 内核检查 Base 保存态 .brp 含 solid 后预计算）。 */
   archStructurePlans?: ReadonlyMap<string, ArchStructurePlan>,
+  /** W11（2027-01-02）：Draft BSpline / BezCurve 转换期静态计划（draft-curve.ts，convert.ts 读 Points/Parameterization 预计算）。 */
+  draftCurvePlans?: ReadonlyMap<string, DraftCurvePlan>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -3845,6 +3848,56 @@ export function translateObject(
       noPositionalArgs: true, params: { members },
     });
     return { kind: 'translated', reason: 'arch-panel-sheets', calls };
+  }
+
+  // W11（2027-01-02）：Draft BSpline / BezCurve 静态曲线重建。
+  // BSpline Parameterization=1.0 且 Closed=false → cad.interpolateCurve(points,{periodic:false})，
+  // 产物与 FreeCAD 保存态 NURBS 逐极点/节点一致；
+  // BezCurve 单段开放（len(Points)-1===Degree）→ cad.nurbsCurve + cad.wireFromEdges
+  // 得到与源相同的 wire 拓扑。计划失败时保持既有 L3′ shape-asset。
+  if (isDraftCurveProxy(obj)) {
+    const plan = draftCurvePlans?.get(obj.name);
+    const fallback = (why: string) => {
+      if (shapeCarriers?.has(obj.name)) {
+        return {
+          kind: 'translated' as const,
+          calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+          reason: `shape-asset: draft-curve-${why}`,
+        };
+      }
+      return { kind: 'baked' as const, reason: `draft-curve-${why}` };
+    };
+    if (!plan) return fallback('plan-missing');
+    if (!plan.ok) return fallback(plan.reason);
+    if (plan.kind === 'bspline') {
+      return {
+        kind: 'translated',
+        reason: 'draft-bspline-interpolate',
+        calls: [{
+          out: obj.name, op: 'cad.interpolateCurve', source: obj.name, inputs: [],
+          literals: [plan.points, { periodic: false }], params: {},
+        }],
+      };
+    }
+    const curveVar = `${obj.name}__curve`;
+    return {
+      kind: 'translated',
+      reason: 'draft-bezcurve-nurbs',
+      calls: [
+        {
+          out: curveVar, op: 'cad.nurbsCurve', source: obj.name, inputs: [],
+          params: {
+            degree: plan.degree,
+            poles: plan.points,
+            knots: [0, 1],
+            multiplicities: [plan.degree + 1, plan.degree + 1],
+          },
+        },
+        {
+          out: obj.name, op: 'cad.wireFromEdges', source: obj.name, inputs: [curveVar], params: {},
+        },
+      ],
+    };
   }
 
   // W10（2027-01-02）：ArchStructure._Structure 纯 Base solid 拷贝/refine。

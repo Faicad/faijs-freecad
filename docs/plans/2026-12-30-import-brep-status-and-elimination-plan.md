@@ -1,8 +1,8 @@
-# fcstd → faijs 转换进展、import_brep 残余与去冻结实施方案（2026-12-30，2026-12-31 按 faijs 0.57.1 更新）
+# fcstd → faijs 转换进展、import_brep 残余与去冻结实施方案（2026-12-30，2027-01-02 按 W10 全量 census / W11 刷新）
 
 > 范围：`faijs-freecad` 全量 503 件语料（`out/p3-1-closure/parity/input-list.txt`）。
-> **当前代码与依赖快照（2027-01-01 W5 复核）**：W4 收口提交 **`41f61cbc`**、W5 集合式身份见证见 §7.6 与 `docs/analysis/2027-01-01-w5-set-identity-witness.md`；`package.json` 声明 `@faicad/faijs-all: ^0.58.0`，本仓实际安装 `node_modules/@faicad/faijs` 为 **`0.58.0`**（npm 实体目录，非软链）。下方 12-31 的 `c2e5b063` / `0.57.1` 快照为历史记录，已过时。
-> **存量统计口径声明**：本文 §4、§5.4、§7.3/§7.5 中的全量账本与 import 统计数字，除特别注明外均来自 **faijs 0.55 时期**的 P3-1 收口提交 `09316dbf`（脚本级 503 件 fresh census + `parity/run/rows.jsonl`）与 12-28 对象级归档审计。**0.57.0→0.57.1 拓扑迁移（`cdab5626` → `c2e5b063`）尚未重跑全量 fresh census 与全量 parity/roundtrip**——这些存量数字用于反映问题结构与源档侧规模，不可直接当作 0.57.1 的验收零点；W0 第一项就是重测 0.57.1 基线并刷新。源档侧事实（如源 `Document.xml` 含 Fillet/Chamfer 的 **202 件**产品、Python 代理分布、`Part::Feature` 源对象数）与 faijs 版本无关，仍然有效。
+> **当前代码与依赖快照（2027-01-02 W11）**：W10 提交 **`cef7374a`**（W6–W10 阶段 2 A 类代理翻译已双远端推送）；W11 新增 Draft BSpline / BezCurve L1 翻译器（`src/draft-curve.ts`、`src/w11-draft-curve.test.ts`，12 个产品定向核对 import 调用 304→177、`.brp` 资产 372→240，详见 `docs/analysis/2027-01-02-w11-draft-bspline-bezcurve.md` 与 §7.6 末尾 W 系列记录）；`package.json` 声明 `@faicad/faijs-all: ^0.58.0`，本仓实际安装 `node_modules/@faicad/faijs` 为 **`0.58.0`**（npm 实体目录，非软链）。2027-01-02 已用 0.58.0 重跑全量 fresh census（W10 代码）：503 输入中 **502 成功分析、1 件超时**（`qq/飞羽2-4.FCStd` 1800s 超时；0.57.1 旧值为 1 import/3 assets），结果见 `out/census-058-w10.json/.md`；§4.1/§7.5 已按当前结果刷新，旧 0.57.1 / 0.55 数字仅作对比列保留。W11 后尚未重跑全量 census。
+> **存量统计口径声明**：本文 §4.2–4.4 中未特别注明的对象级账本与 12-28 审计数字仍来自 0.55 时期（`09316dbf` / `out/fcstd-parity-v2-full2/object-scan.json`），用于反映问题结构与源档侧规模；§4.1/§7.5 已更新为 0.58.0 W10 fresh census（502 analyzed + 1 timeout），不可把旧对象级数字直接当作 0.58.0 验收零点。源档侧事实（如源 `Document.xml` 含 Fillet/Chamfer 的 **202 件**产品、Python 代理分布、`Part::Feature` 源对象数）与 faijs 版本无关，仍然有效。
 > **定位**：本文总结现状、冻结构成与去冻结方案；既有详细方案见 `docs/plans/2026-12-28-import-brep-reduction-plan.md`、`docs/plans/2026-12-29-static-subelement-edge-lineage-plan.md`、`docs/plans/2026-12-29-p1-8-pocket-hole-parametric-rebuild-plan.md`。0.57 拓扑 API 迁移的专项方案见 `docs/plans/2026-12-31-faijs-topology-api-refactor-plan.md`，faijs 0.57.1 官方拓扑模型说明见 **`C:\my\faijs\docs\topology.zh.md`**。
 >
 > **0.55 时期 P2 首批记录（历史事实，非当前实现）**：`6134d171`（2026-12-30 20:08，faijs 0.55.2）曾新增 `src/topo-key-witness.ts`，读取 live TopoJournal 角色并发射 `cad.topo('edge', base, role)`，共 5 件产品发 `cad.topo` 34 处（`library/053` 2、`library/074` 2、`qq/65-38` 2、`library2/056` 20、`library2/073` 8），5 件 import 均未变化（`053` 的 2→1 来自更早的 S3 C2 序号见证）；0.55 下 v2 parity MATCH 共 6 个不同样本（`074/053/054/65-38/056` 5 件在 `out/fcstd-parity-dressup/parity.jsonl`，`073` 1 件在 `out/fcstd-parity-dressup-073/parity.jsonl`，已核实该文件 `worst:0`、`rootSetEqual:true`），roundtrip PASS 记录覆盖 `074/053/054/65-38/056` 5 件（`073` 无 roundtrip 记录、未进 `scripts/roundtrip-pass.txt`）。**上述 `src/topo-key-witness.ts`、`topo-lineage` 证据分支、`cad.topo` 与 `to-fcstd` 的 `cad.topo` 支持均已在 0.57 拓扑迁移提交 `cdab5626` 中删除**；当前磁盘上 `out/dressup-*` 与 `out/fcstd-parity-dressup*` 的时间戳均为 `2026-12-30 19:58–20:08`，属 0.55 证据，不能作为 0.57.1 验收依据。
@@ -28,7 +28,7 @@
 
 ## 1. 结论摘要
 
-1. **规模仍在高位（`09316dbf` 0.55 全量基线）**：P3-1 全量 fresh 基线 503 件中，**344 件（68.4%）仍含 `cad.import_brep`**，零 import 159 件（31.6%，纯 L1 146、纯 L2 10、无几何 3）；`import_brep` 调用 **3,483 次**、`.brp` 资产 4,599 个。调用数相比 12-28 的 6,948 次已下降 50.4%（主要由 P3-1 鞋模 3,492 个平面 wire → `sketchOnPlane` 贡献），但**产品级覆盖率提升有限**。**0.57.1 迁移后的真实零点和调用数待 W0 全量重测刷新。**
+1. **规模仍在高位（0.58.0 W10 fresh census，`out/census-058-w10.json/.md`；503 输入中 502 成功分析、1 件超时）**：已分析的 502 件中，**330 件（65.74%）仍含 `cad.import_brep`**，零 import 172 件（34.26%：纯 L1 159、纯 L2 10、无几何 3）；`import_brep` 调用 **2,652 次**、`.brp` 资产 3,461 个。相对 0.57.1 基线（343 / 160 / 3,303 / 4,344），已分析样本的含 import 产品 −13、零 import +12、调用 −651（−19.7%）、资产 −883；其中 `qq/飞羽2-4.FCStd` 本轮 0.58.0 在 1800s 超时（0.57.1 旧值为 import 1 次 / `.brp` 资产 3 个），未计入上述指标，待单独排查性能回归。0.55 旧基线（344 / 159 / 3,483 / 4,599）仅作历史对比。
 2. **12-30 定向增量零星，P2 首批收益在 0.57.1 已转化为选择链形态（0.55 的 12-30 估算：344 件含 import、约 3,479 次调用，无产品归零）**：P3-2（`library2/044`、`library2/030` 各 −1 次）、S3（`library/053` 2→1，C2 序号见证）与 P1-6（`qq/TWS` 17→16）合计约 −4 次调用。0.55 的 P2 `cad.topo` 发射（5 件 34 处）在 `cdab5626` 中已迁移为 0.57.1 选择链（例如 `fixtures/library2/MATCH/056/model/main.faijs` 现有 3 处 `import_brep`、20 条 `cad.edges(...).nth(..., { kernel: 'occt' })`，由 `__topo_Fillet003_*` prelude 变量承载，0 处 `cad.topo`/`edgeRef`）；实测 0.57.1 下 `library/074` 重转仍为 `imports:0, fillet:1`。**“能发参数化 `fillet` + 选择链”与“整件零 import”之间仍隔着根终端等价门、其他冻结对象与序号锚定域的一致性。**
 3. **冻结高度集中（12-28 对象级审计）**：按最近完整对象级扫描（3,395 个 L3′ 对象、305 件产品）重新归类，**Python 代理特征 32.0% + dressup 圆角/倒角 23.7% + 原始 `Part::Feature` 裸几何 15.2% ≈ 71%**；其余为曲面/Binder/基座/抽壳 9.0%、扫掠放样 4.9%、非草图拉伸 3.8% 等。泛化原因标签 `shape-asset` 占约 59%，本质是“缺翻译器/缺静态证明”的默认兜底，不是单一病因。
 4. **dressup 在 0.57.1 的机制底座已切换，主线不再是持久 role，而是“当前态选择链 + 转换期序号/几何证明 + 链头重定向”**：
@@ -99,29 +99,31 @@
 
 ## 4. 还有多少地方依赖 `import_brep`
 
-> 本节 4.1 已更新为 0.57.1（2026-12-31）fresh census；4.2–4.4 数字仍为 `09316dbf`（0.55）及 12-30 定向记录。
+> 本节 4.1 已更新为 **0.58.0 / W10（2027-01-02）** fresh census（503 输入中 502 成功分析、1 件超时，见下）；4.2–4.4 数字仍为 `09316dbf`（0.55）及 12-30 定向记录。
 
-### 4.1 脚本级（0.57.1 fresh 基线，503 件；括号内为 0.55 `09316dbf` 对比）
+### 4.1 脚本级（0.58.0 W10 fresh，503 输入 / 502 成功分析 + 1 超时；对比 0.57.1 与 0.55）
 
-数据来源：`out/census-057-baseline.json/.md`（输入 `out/p3-1-closure/parity/input-list.txt` 503 行，`sourceCounts.freshConvert=503`，`failed=0`）。`092`/`093` 默认 300s 超时后用 `--timeout 1800` 补跑并覆盖合并。
+数据来源：`out/census-058-w10.json/.md`（8 分片 fresh 重转，输入 `out/p3-1-closure/parity/input-list.txt` 503 行，`total=503, analyzed=502, failed=1`）。失败项为 `qq/飞羽2-4.FCStd`：`--timeout 1800` 下 30 分钟超时（`worker failed code=null`）；0.57.1 基线中该件为 `CONVERTED`、1 次 import / 3 个 `.brp` 资产。本轮独立重试（另起 `--timeout 3600`）未获得有效结果、已终止，暂不计入指标。0.57.1 旧基线见 `out/census-057-baseline.json/.md`（503/503）；0.55 历史见 `09316dbf`/`out/p3-1-closure/script-census.json`。
 
-| 指标 | 0.57.1 数值 | 0.57.1 占比 | 0.55 数值（对比） |
-|---|---:|---:|---:|
-| 含 `cad.import_brep` 产品 | 343 | 68.19% | 344（68.39%） |
-| 零 import 产品 | 160 | 31.81% | 159（31.61%） |
-| — 纯 L1 参数化（无 import、无 L2、有建模 op） | 148 | 29.42% | 146（29.03%） |
-| — 纯 L2（无 import、有 profile/sketchOnPlane/contour） | 9 | 1.79% | 10（1.99%） |
-| — 无几何/结构性产品（`non_geometric` 2 + `structural_non_geometric` 1） | 3 | 0.60% | 3（0.60%） |
-| 仅 import 主导（`hasImportBrep && !hasCreateSketch && !hasL2`，见下注） | 127 | 25.25% | 123（24.45%） |
-| `import_brep` + `createSketch`/L2 混合 | 216 | 42.94% | 221（43.94%） |
-| `cad.import_brep` 调用总数 | 3,303 | — | 3,483 |
-| `.brp` 资产数 | 4,344 | — | 4,599 |
-| `cad.sketchOnPlane` / `cad.createSketch` / `cad.profile` 调用 | 4,153 / 1,774 / 24 | — | 4,124 / 1,806 / 26 |
-| `assets/*.contour.json` | 120 | — | 127 |
+| 指标 | 0.58.0 W10 数值（502 analyzed） | 0.58.0 占比 | 0.57.1 数值（503） | 0.55 数值（对比） |
+|---|---:|---:|---:|---:|
+| 含 `cad.import_brep` 产品 | 330 | 65.74% | 343 | 344（68.39%） |
+| 零 import 产品 | 172 | 34.26% | 160 | 159（31.61%） |
+| — 纯 L1 参数化（无 import、无 L2、有建模 op） | 159 | 31.67% | 148 | 146（29.03%） |
+| — 纯 L2（无 import、有 profile/sketchOnPlane/contour） | 10 | 1.99% | 9 | 10（1.99%） |
+| — 无几何/结构性产品（`non_geometric` 2 + `structural_non_geometric` 1） | 3 | 0.60% | 3 | 3（0.60%） |
+| 仅 import 主导（`hasImportBrep && !hasCreateSketch && !hasL2`，见下注） | 112 | 22.31% | 127 | 123（24.45%） |
+| `import_brep` + `createSketch`/L2 混合 | 218 | 43.43% | 216 | 221（43.94%） |
+| `cad.import_brep` 调用总数 | 2,652 | — | 3,303 | 3,483 |
+| `.brp` 资产数 | 3,461 | — | 4,344 | 4,599 |
+| `cad.sketchOnPlane` / `cad.createSketch` / `cad.profile` 调用 | 4,182 / 1,966 / 25 | — | 4,153 / 1,774 / 24 | 4,124 / 1,806 / 26 |
+| `assets/*.contour.json` | 120 | — | 120 | 127 |
 
-- 其他 0.57.1 指标：含 profile 产品 14、含 sketchOnPlane 产品 88、含 L2 产品 132、含 createSketch 产品 318、`productsWithoutImportBrep=160`、`productsWithImportBrep=343`。
-- 0.55→0.57.1 变化：含 import 产品 344→343（−1）、零 import 159→160、纯 L1 146→148（+2）、`.brp` 资产 4,599→4,344（−255）、`import_brep` 调用 3,483→3,303（−180，−5.2%）；`sketchOnPlane` +29、`createSketch` −32、`profile` −2、`contour` −7。整体与 0.57.1 的 native rehearsal / 静态回退 / W0 改写收官一致，无回退。
-- 交叉校验：fresh census 的 202 行与 W1 202 件 `imports` 逐件 diff=0（`out/verify-census-w1.mjs`），`qq/混合吊坠.FCStd` 在 HEAD/W1/fresh census 均为 3。
+- 其他 0.58.0 W10 指标（502 analyzed）：含 profile 产品 15、含 sketchOnPlane 产品 92、含 L2 产品 136、含 createSketch 产品 334；互斥分类 `import_brep` 330 / `profile_l2` 10 / `l1_parametric` 159 / `structural_non_geometric` 1 / `non_geometric` 2。
+- 0.57.1→0.58.0 W10 变化（已分析样本口径，注意少 1 件超时样本）：含 import 产品 343→330（−13）、零 import 160→172（+12）、纯 L1 148→159（+11）、纯 L2 9→10（+1）、`import_brep` 调用 3,303→2,652（−651，−19.7%）、`.brp` 资产 4,344→3,461（−883）、`sketchOnPlane` +29、`createSketch` +192、`profile` +1、`contour` 持平。W6–W10（CompoundFilter/Draft Array/PathArray/ArchSectionPlane/Tube/ArchComponent/ArchPanel 等）与 0.58.0 升级是本区间主要变化；无回退产品级净增。
+- 分桶（0.58.0 W10，502 analyzed）：bench 130（15 含 import / 纯 L1 111 / 纯 L2 4）、gears 10（10/0/0）、library 93（81/12/0）、library2 109（80/25/2）、qq 160（144/11/4）；qq 另有 1 件 `qq/飞羽2-4` 超时未计入。
+- 路径异常提示：`qq/飞羽2-4.FCStd` 在 0.58.0/W10 下 30 分钟超时，而 0.57.1 基线 <300s 成功；后续需单独排查（当前不掩盖、不沿用旧行）。
+- 交叉校验（历史，0.57.1 基线）：该基线 fresh census 的 202 行与 W1 202 件 `imports` 逐件 diff=0（`out/verify-census-w1.mjs`），`qq/混合吊坠.FCStd` 在 HEAD/W1/fresh census 均为 3。
 
 > **127 / 216 分类口径注（`scripts/faijs-script-census.mjs:377` 与源档实查）**：`productsImportOnlyNoParam` 的判定只是 `hasImportBrep && !hasCreateSketch && !hasL2`，**并不排除 `box`/`union`/`fillet` 等无草图建模 op**（0.55 的 123 件中有 **20 件** `hasPrimitiveModelingOp=true`），因此不能标注为“无任何 L1/L2 的全裸导入”。同样，**脚本输出以 import 为主 ≠ 源档无特征历史**：0.55 实查这 123 件源 `Document.xml`，**114 件源档含 PartDesign 特征 / Python 代理 / `Part` 拉伸扫掠圆角等非裸几何对象**（仅至多 9 件接近纯 raw 源），它们是把特征全部跑成了 L3′ 的结果。源档“无特征历史裸 BREP”应按源对象类型统计（参考 §5.1 `Part::Feature` 口径）。216 对应 `hasImportBrep && (hasCreateSketch || hasL2)`；0.57.1 的 census 脚本已把 `edges/faces/vertices/nth/...` 加入 `UTILITY_OPS`，所以纯选择链不会让 `hasPrimitiveModelingOp` 变成 true。
 
@@ -458,7 +460,8 @@
 
 | 阶段 | 零 `import_brep` 产品（/503） | `import_brep` 调用（参考） | MATCH / roundtrip 守卫 |
 |---|---:|---:|---|
-| **0.57.1 当前真实基线（W0 重测填数）** | **待 W0 重跑全量 fresh census**（0.55 旧值为 159；不可直接沿用） | **待 W0 重跑**（0.55 旧值 3,483） | W0 重跑 `roundtrip-pass.txt` 118 条 + 全量/抽批 v2 parity，确认相对 `c2e5b063` 无回退 |
+| **0.58.0 W10 当前基线（2027-01-02 全量 fresh；502 analyzed + 1 timeout）** | **172 / 502 已分析（34.26%）**；含 import 330；`qq/飞羽2-4` 30 分钟超时未计入（0.57.1 旧行 1 import） | **2,652**（502 已分析；`qq/飞羽2-4` 旧行 1 次未计入） | 本轮未重跑全量 roundtrip/parity；W10 定向 roundtrip 2/2 PASS + v2 parity 1/1 MATCH；需排查 `qq/飞羽2-4` 性能回归 |
+| 历史参照：0.57.1 fresh 基线（`out/census-057-baseline.json`，503/503） | 160（31.81%）；343 含 import；纯 L1 148 / 纯 L2 9 / 无几何 3 | 3,303 实测 | W0 基线（0.57.1，W10 前最近全量基线；W10 后未重跑全量 roundtrip/parity） |
 | 历史参照：`09316dbf`（0.55 全量 fresh）+ 12-30 定向增量估算 | 159（31.6%）；344 件含 import，12-30 定向无新增归零 | 3,483 实测 → 估算约 3,479 | 0.55 估算 MATCH 498 / NEAR 4 / MISMATCH 0 / 无 truth 1（未经全量重跑确认） |
 | 历史参照：P2 首批（0.55 `6134d171`） | 19 件定向无 import 上升；`cad.topo` 5 件 34 处但 import 均未变 | 持平 | 0.55 v2 MATCH 6 个样本；roundtrip PASS 记录 5 件（`073` 当时未做 roundtrip，12-30 已补 v2 parity MATCH）；这 5 件的选边在 0.57.1 已迁移为选择链 |
 | 阶段 1 扩批完成（W0 后源 dressup 全量扩批 + 针对性证明/能力补齐） | ≥200（仅当 45 件 dressup 独占在 0.57.1 基线上仍全部成立且全兑现时，参考 `159+45=204`；以 0.57.1 fresh census 实测为准） | 视根认证与批量结果；同时记录 anchored（`retargetable=false`）与 retargetable 选择链占比 | 全量 503 converted+ran 不回退；定向样本 v2 MATCH（既有 NEAR 按基线 worst 核验不劣化）；任何产品相对同代码 HEAD 基线 import 不升 |
@@ -672,6 +675,10 @@
 - **W8（阶段 2 A 类）Draft Array / Draft PathArray / ArchBuildingPart.BuildingPart / JoinFeatures._PartJoinFeature（2027-01-02 已执行，详见 `docs/analysis/2027-01-02-w8-python-proxy-a-class-array-patharray-buildingpart-partjoin.md`）**：新增 `src/arch-buildingpart.ts`（递归组展开 + 保存态 BREP 逐 solid 面数静态计划，发射 childShapes 逐面提取）、`src/partjoin.ts`（同 occt 内核静态复刻 cut + shapeOfMaxVol 子件序号）、`src/patharray.ts`（单 edge line/circle 等弧长副本变换计划）；`feature-translate.ts` 重写 Draft Array（删除 `W8_UNFREEZE`，ortho `rect_placements` 顺序/零计数轴与 polar `IntervalAxis`/count≤1 语义，失败按 shape carrier 回 L3′ 或 baked）；`codegen.ts` 增加 `keepInMain` 路由标记修复 PathArray 副本被误路由进 Body 模块（`qq/41` native gate PASS）；`convert.ts` 预计算并透传三计划。45 个目标产品 177 个目标对象 native **8→163**（Array 129 native、PathArray 33 native、BuildingPart 1 native；10 Array + 2 PathArray + 1 PartJoin 门禁冻结 L3′、1 BuildingPart 保持 datum）；45 产品 imports **916→775（-141）**，26 降 19 平 **0 升**，转换 45/45 ok；`library/095` PartJoin 因内核布尔容差 ~1e-7 门禁失败冻结 L3′（imports 不变），`qq/钻石面案例` PathArray 因既有根链 DCE 未发射（imports 1→1，roundtrip root 重现失败归阶段 5，样本不在 pass-list）；roundtrip 定向 8/8 PASS（样本均已在 `scripts/roundtrip-pass.txt`），FreeCAD v2 parity 5/5 MATCH，单测 79 文件 993 全绿。
 - **W9（阶段 2 A 类）ArchComponent.Component 纯 Base 拷贝/refine（2027-01-02 已执行，详见 `docs/analysis/2027-01-02-w9-arch-component.md`）**：新增 `src/arch-component.ts`（静态检查 CloneOf/Additions/Subtractions/Axis/Host 反引用，用同一 occt 内核读 Base 保存态 `.brp` 判定是否含 solid）；`feature-translate.ts` 追加 ArchComponent 分支（剥离 Base 自身 Placement → `baseHasSolids ? cad.unifySameDomain : cad.clone`，对象自身 Placement 由 codegen M8.3 施加）；`codegen.ts`/`convert.ts` 透传预计算计划。`library2/011` 4 个 ArchComponent（Base=Fusion/Box/Box001/Array）全部 native + 等价门禁 PASS，**该产品 imports 4→0（相对 W7b 基线 6→0）**，整件 `l3Prime:0`；roundtrip PASS 并按序写入 `scripts/roundtrip-pass.txt`（`../library2/009.FCStd` 与 `../library2/014.FCStd` 之间），FreeCAD v2 parity 1/1 MATCH，typecheck/lint/build 通过，单测 80 文件 996 全绿。
 - **W10（阶段 2 A 类）ArchPanel._Panel 单面挤出/多 sheet/clone 与 ArchStructure._Structure 纯 Base solid refine（2027-01-02 已执行，详见 `docs/analysis/2027-01-02-w10-arch-panel-structure.md`）**：新增 `src/arch-panel.ts`（同 occt 内核读 Base 保存态单面/自动法向，静态校验 Thickness/Sheets/CloneOf 并拒绝 Offset/Wave/Material/Additions/Subtractions/Axis/Host）、`src/arch-structure.ts`（Base 含 solid 的纯拷贝/refine 计划）；`feature-translate.ts` 发射 `cad.extrude` + `cad.unifySameDomain` / `cad.place` + `cad.compound` / `cad.clone`，`LINK_INPUT_PROPS` 增补 `CloneOf` 排序依赖；`codegen.ts`/`convert.ts` 透传两计划。`library2/013` 3 个 ArchPanel 全部 native + 门禁 PASS，**imports 3→0**；`library/040` Structure029 静态计划成立但继承 Base B-spline 面被等价门 `cross-kernel-sensitive:surface:bspline` 冻结 L3′，imports 3→3 不变；roundtrip 2/2 PASS（`../library2/013.FCStd` 按序写入 `scripts/roundtrip-pass.txt`，`040.FCStd` 已有条目），FreeCAD v2 parity 1/1 MATCH，typecheck/lint/build 通过，单测 81 文件 1004 全绿。
+- **W11（2027-01-02，阶段 2 A 类残余）Draft BSpline / BezCurve 上游 L1 翻译（已完成，详见 `docs/analysis/2027-01-02-w11-draft-bspline-bezcurve.md`）**：新增 `src/draft-curve.ts`（精确识别 `Part::Part2DObjectPython` + `draftobjects.bspline.BSpline` / `draftobjects.bezcurve.BezCurve`，静态读取 `Points` VectorList/Closed/Parameterization/Degree；Closed、`Parameterization != 1.0`、多段/非法 Degree、Points 缺失或畸形均计划失败并保持 L3′）；`feature-translate.ts` 发射 `cad.interpolateCurve(Points,{periodic:false})`（BSpline）与 `cad.nurbsCurve` + `cad.wireFromEdges([curve])`（单段 open BezCurve）；`codegen.ts` 渲染 `wireFromEdges` 数组实参，`convert.ts` 透传计划，`src/to-fcstd/plan.ts` 补 `nurbsCurve` 白名单。语料 12 产品定向核对：**131 个非平面 BSpline + 1 个 BezCurve = 132 个对象全部 L1 原生**；`import_brep` 调用 **304→177（−127）**、`.brp` 资产 **372→240（−132）**；`qq/百花缭乱` 116→5（−111）、`qq/face` 8→4、`qq/02` 14→10、`qq/艺术瓶子纹理` 26→23、`qq/01` 11→9、`qq/ship` 23→21、`library2/079` 9→8；`qq/benz`/`qq/demo` 维持 68/21（其平面 BSpline 仍由 `draft-draw` L2 处理）；`qq/绿松石吊坠案例` 2→2（资产 13→11，未达 0 import）。验证：roundtrip `library2/079` PASS（roots 3/matched 3，按序写入 `scripts/roundtrip-pass.txt`）、`qq/01`/`qq/face` PASS；FreeCAD v2 parity `library2/079` 1/1 MATCH；单测新增 `src/w11-draft-curve.test.ts` 9 测试，全量单测 82 文件 1013 全绿；typecheck/lint/build 通过。
+- **W10 后全量 census 刷新 + Draft BSpline/BezCurve 路线评估（2027-01-02）**：
+  - 全量 fresh census 已落盘 `out/census-058-w10.json/.md`（8 分片，`faijs=0.58.0`、`gitHead=cef7374a`、503 输入）：**502 成功分析 + 1 超时**（`qq/飞羽2-4`，0.57.1 旧值为 1 import/3 assets，当前 30min 未完成，已登记异常）；已分析口径下含 import 产品 **330**、零 import **172**、调用 **2,652**、`.brp` 资产 **3,461**、`sketchOnPlane/createSketch/profile` 调用 **4,182/1,966/25**；详见 §4.1 与 §7.5。
+  - Draft BSpline/BezCurve 路线评估已写入 `docs/analysis/2027-01-02-draft-bspline-bezcurve-route-eval.md`：语料 12 产品/136 对象（BSpline 135 全部 `Closed=false`/`MakeFace=true`/`Parameterization=1.0`，4 个平面对象已由 `draft-draw` L2 翻译；1 个 BezCurve 在 `library2/079`）；faijs 0.58 **上游 L1 路线已可精确复现 136/136**（`cad.interpolateCurve(Points,{periodic:false})` 对应 135 BSpline，偏置/最大差 ~4.5e-18；`cad.nurbsCurve` + `cad.wireFromEdges` 对应 BezCurve，差 0），无需新上游 API，也不建议以 L2 为主路径；若实施预计 −132 次 `import_brep`（3,303→3,171 基线估算，当前 502 口径下同类受益对象 131 BSpline +1 BezCurve）并使 `qq/绿松石吊坠案例` 2→0 归零。L2 仅保留为未来非 `Parameterization=1.0`/Closed 等 exotic 配置退路；等待确认后可作为下一 W11 实现。
 - 阶段 3（raw BREP）：按 P3 spike tier 顺序推进；每个 tier 过 `certifyEmission` 同核证书 + 真实样本 parity，不放宽容差。
 - 阶段 4–6：仅在 W1–W4 出现对应 Top reason 后再启动，避免并发铺开无验收基线的队列。
 
