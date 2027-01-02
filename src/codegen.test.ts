@@ -3169,3 +3169,63 @@ describe('W6b-2: BOPTools FeatureSlice codegen', () => {
     expect(r.code).toContain('let Slice = cad.split(Base, [Tool]);');
   });
 });
+
+describe('W8 codegen routing: PathArray copy helpers stay in main', () => {
+  const bodyWithPad = (name: string, sketch: string, pad: string): FcstdObject => {
+    const b = simpleObj('PartDesign::Body', name);
+    b.properties.set('Group', {
+      name: 'Group', type: 'App::PropertyLinkList', tagName: 'Property', valueXml: '', valueText: '', attributes: {},
+      children: [{
+        name: 'LinkList', type: '', tagName: 'LinkList', valueXml: '', valueText: '', attributes: { count: '2' },
+        children: [sketch, pad].map((v) => ({
+          name: 'Link', type: '', tagName: 'Link', children: [], valueXml: '', valueText: '', attributes: { value: v },
+        })),
+      }],
+    } as never);
+    return b;
+  };
+
+  it('imports the Body terminal into main instead of routing PathArray copies into the Body module', () => {
+    const doc: FcstdDocument = {
+      objects: [
+        bodyWithPad('Body1', 'Sketch1', 'Pad1'),
+        simpleObj('Sketcher::SketchObject', 'Sketch1', {}),
+        simpleObj('PartDesign::Pad', 'Pad1', { Profile: { value: 'Sketch1' }, Length: { value: '10' } }),
+        bodyWithPad('Body2', 'Sketch2', 'Pad2'),
+        simpleObj('Sketcher::SketchObject', 'Sketch2', {}),
+        simpleObj('PartDesign::Pad', 'Pad2', { Profile: { value: 'Sketch2' }, Length: { value: '10' } }),
+        simpleObj('Part::FeaturePython', 'Arr', {
+          Proxy: { module: 'draftobjects.patharray', class: 'PathArray' },
+          Base: { value: 'Body1' },
+          PathObject: { value: 'Sketch1' },
+        }),
+      ],
+      typeIndex: new Map(),
+      meta: new Map(),
+    };
+    const verdicts = new Map([
+      ['Sketch1', { level: 'L0' as const, loopCount: 1 }],
+      ['Sketch2', { level: 'L0' as const, loopCount: 1 }],
+    ]);
+    const contours = new Map([['Sketch1', square()], ['Sketch2', square()]]);
+    const pathArrayPlans = new Map([['Arr', {
+      ok: true as const,
+      copies: [
+        { rotation: [0, 0, 0, 1] as [number, number, number, number], position: [0, 0, 0] as [number, number, number] },
+        { rotation: [0, 0, 0, 1] as [number, number, number, number], position: [10, 0, 0] as [number, number, number] },
+      ],
+    }]]);
+    const arity = (generateModel as unknown as { length: number }).length;
+    const args: unknown[] = new Array(arity).fill(undefined);
+    args[0] = doc;
+    args[1] = verdicts;
+    args[2] = contours;
+    args[3] = 't';
+    args[arity - 1] = pathArrayPlans;
+    const r = (generateModel as unknown as (...a: unknown[]) => ReturnType<typeof generateModel>)(...args);
+    expect(r.code).toContain("import { Body1_out } from './Body1.faijs'");
+    expect(r.code).toMatch(/let Arr__copy1 = cad\.place\(Body1_out,/);
+    const body1 = r.files.find((f) => f.path.endsWith('Body1.faijs'))!;
+    expect(body1.code).not.toContain('Arr__copy1');
+  });
+});

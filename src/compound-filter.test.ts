@@ -242,8 +242,8 @@ describe('feature-translate CompoundFilter 发射', () => {
     args[0] = objToTranslate;
     args[1] = (dep: string) => (dep === 'Base' ? 'Base' : undefined);
     args[3] = shapeCarriers;
-    args[arity - 2] = new Map([[objToTranslate.name, plan]]);
-    args[arity - 1] = surfaceShellShapeAssets;
+    args[arity - 5] = new Map([[objToTranslate.name, plan]]);
+    args[arity - 4] = surfaceShellShapeAssets;
     return (translateObject as unknown as (...a: unknown[]) => ReturnType<typeof translateObject>)(...args);
   }
 

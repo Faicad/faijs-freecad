@@ -25,6 +25,9 @@ import type { StaticSubelementRequest, StaticSubelementVerdict } from './static-
 import { adjudicateDressupEdges, adjudicateSubelementReference, type DressupEdgeVerdict } from './dressup-edge-verdict.js';
 import type { DressupFaceExpansion } from './dressup-face-expand.js';
 import { isCompoundFilterProxy, type CompoundFilterPlan } from './compound-filter.js';
+import type { BuildingPartPlan } from './arch-buildingpart.js';
+import { isPartJoinProxy, readPartJoinMode, type PartJoinPlan, type MaxVolStep } from './partjoin.js';
+import { isPathArrayProxy, type PathArrayPlan } from './patharray.js';
 import { propEnum, propLinks } from './proxy-replay/index.js';
 import {
   selectorNeedsOcctKernel,
@@ -172,6 +175,13 @@ export interface CadCall {
    * positionally would shadow `params`).
    */
   noPositionalArgs?: boolean;
+  /**
+   * 该 document 对象的根调用必须留在 main 模块（即使它发的是 `out !== source`
+   * 的合成辅助变量）。PathArray 的副本 `cad.place` 发生在无自属 Body 的松散
+   * 对象上，默认启发式会把 `out !== source` 当成 Body 链辅助调用而按输入
+   * Body 路由，导致副本先于 `<Body>_out` 声明并引用未导出的终端别名。
+   */
+  keepInMain?: boolean;
   /**
    * 文档容器语义（App::DocumentObjectGroup / App::Part 的运行时 Shape）：真值
    * （freecad-parity）把每个可见成员形状**按出现次数**累加进容器的 compound。
@@ -2920,6 +2930,15 @@ export function translateObject(
    *  输入上会退去 shell 包装（v2 判 shell 数 1→0 的 NEAR）。此类 slice 不静态
    *  翻译，保持 L3′ shape-asset；纯面（无 shell）与 solid 仍可静态翻译。 */
   surfaceShellShapeAssets?: ReadonlySet<string>,
+  /** W8（2027-01-02）：ArchBuildingPart.BuildingPart 面提取配方（arch-buildingpart.ts
+   *  convert.ts 用 occt 内核读成员保存态 .brp 预计算）。 */
+  buildingPartPlans?: ReadonlyMap<string, BuildingPartPlan>,
+  /** W8（2027-01-02）：JoinFeatures._PartJoinFeature 的 shapeOfMaxVol 静态子件序号配方
+   *  （partjoin.ts，convert.ts 用 occt 内核在保存态 Base/Tool 形状上复算 cut 后预计算）。 */
+  partJoinPlans?: ReadonlyMap<string, PartJoinPlan>,
+  /** W8（2027-01-02）：Draft PathArray 副本刚体变换静态计划（patharray.ts，
+   *  convert.ts 用 occt 内核读路径保存态 .brp 按弧长等分预计算）。 */
+  pathArrayPlans?: ReadonlyMap<string, PathArrayPlan>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -3636,6 +3655,185 @@ export function translateObject(
     }
   }
 
+  // W8（2027-01-02）：ArchBuildingPart.BuildingPart → 面复合体（逐成员取面再 cad.compound）。
+  // 源码与语料依据见 arch-buildingpart.ts 头注释。计划（arch-buildingpart.ts，convert.ts
+  // 用 occt 内核读保存态 .brp 预计算）给出每个组内成员的顶层形状类型与逐 solid 面数；
+  // 这里静态展开 cad.childShapes(solid)[0]→shell、childShapes(shell)[k]→face，
+  // 输出与保存态真值同拓扑计数（0 solid / 36 face…）的 cad.compound。计划缺失/失败
+  // 或成员变量未解析时保持既有 shape-asset（L3′），不运行期试探。
+  {
+    const pa = obj.properties.get('Proxy')?.children[0]?.attributes;
+    if (pa?.['module'] === 'ArchBuildingPart' && pa?.['class'] === 'BuildingPart') {
+      const plan = buildingPartPlans?.get(obj.name);
+      const fallback = (why: string) => {
+        if (shapeCarriers?.has(obj.name)) {
+          return {
+            kind: 'translated' as const,
+            calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+            reason: `shape-asset: ${why}`,
+          };
+        }
+        return { kind: 'baked' as const, reason: why };
+      };
+      if (!plan) return fallback('buildingpart-plan-missing');
+      if (!plan.ok) return fallback(`buildingpart-${plan.reason}`);
+      const calls: CadCall[] = [];
+      const faceVars: string[] = [];
+      const memberVars = plan.members.map((m) => inputVar(m.name));
+      if (memberVars.some((v) => v === undefined)) return fallback('buildingpart-member-var-unresolved');
+      let n = 0;
+      const emitFace = (shellVar: string, k: number): void => {
+        const f = `${obj.name}__bpf${n++}`;
+        calls.push({ out: f, op: 'cad.childShapes', source: obj.name, inputs: [shellVar], params: { index: k } });
+        faceVars.push(f);
+      };
+      for (let mi = 0; mi < plan.members.length; mi++) {
+        const m = plan.members[mi]!;
+        const mv = memberVars[mi]!;
+        if (m.kind === 'solid') {
+          const shell = `${obj.name}__bpsh${n++}`;
+          calls.push({ out: shell, op: 'cad.childShapes', source: obj.name, inputs: [mv], params: { index: 0 } });
+          for (let k = 0; k < m.faceCounts[0]!; k++) emitFace(shell, k);
+        } else {
+          for (let si = 0; si < m.faceCounts.length; si++) {
+            const solid = `${obj.name}__bpso${n++}`;
+            calls.push({ out: solid, op: 'cad.childShapes', source: obj.name, inputs: [mv], params: { index: si } });
+            const shell = `${obj.name}__bpsh${n++}`;
+            calls.push({ out: shell, op: 'cad.childShapes', source: obj.name, inputs: [solid], params: { index: 0 } });
+            for (let k = 0; k < m.faceCounts[si]!; k++) emitFace(shell, k);
+          }
+        }
+      }
+      calls.push({
+        out: obj.name, op: 'cad.compound', source: obj.name, inputs: faceVars,
+        noPositionalArgs: true, params: { members: faceVars },
+      });
+      return { kind: 'translated', reason: 'arch-buildingpart-face-compound', calls };
+    }
+  }
+
+  // W8（2027-01-02）：Part JoinFeatures._PartJoinFeature（FreeCAD v0.16 遗留代理，
+  // Mod/Part/JoinFeatures.py）。语料唯一实例 library/095 Connect（Mode=Connect，
+  // Refine=false，Base=Thickness，Tool=Thickness001）：
+  //   bypass  → Part.makeCompound([Base.Shape, Tool.Shape])
+  //   Connect → cut1=maxVol(Base−Tool); cut2=maxVol(Tool−Base);
+  //             rst = cut1.multiFuse([cut2, Tool∩Base])
+  //   Embed   → cut1.fuse(Tool)；Cutout → cut1
+  //   Refine=true → rst.removeSplitter()
+  // shapeOfMaxVol（Compound 时取体积最大的直接子件，并列 1e-8 失败）由转换期
+  // 计划（partjoin.ts）用同一 occt 内核在 Base/Tool 保存态 .brp 上执行同款 cut 后
+  // 静态固定序号，这里只发射确定的布尔组合，不含运行期选择或试探；候选几何由
+  // 转换期等价门禁认证，不满足（如本机内核布尔容差差 ~1e-7）即按铁律冻结回 L3′。
+  if (isPartJoinProxy(obj)) {
+    const mode = readPartJoinMode(obj);
+    const baseName = propLink(obj, 'Base');
+    const toolName = propLink(obj, 'Tool');
+    const baseVar = baseName ? inputVar(baseName) : undefined;
+    const toolVar = toolName ? inputVar(toolName) : undefined;
+    const fallback = (why: string) => {
+      if (shapeCarriers?.has(obj.name)) {
+        return {
+          kind: 'translated' as const,
+          calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+          reason: `shape-asset: ${why}`,
+        };
+      }
+      return { kind: 'baked' as const, reason: why };
+    };
+    if (mode === 'bypass' && baseVar && toolVar) {
+      return {
+        kind: 'translated',
+        reason: 'partjoin-bypass-compound',
+        calls: [{
+          out: obj.name, op: 'cad.compound', source: obj.name, inputs: [baseVar, toolVar],
+          noPositionalArgs: true, params: { members: [baseVar, toolVar] },
+        }],
+      };
+    }
+    if (!mode || !baseVar || !toolVar) return fallback(`partjoin-unresolved(${mode ?? 'no-mode'})`);
+    const plan = partJoinPlans?.get(obj.name);
+    if (!plan) return fallback('partjoin-plan-missing');
+    if (!plan.ok) return fallback(`partjoin-${plan.reason}`);
+    const refine = propBool(obj, 'Refine');
+    const calls: CadCall[] = [];
+    let seq = 0;
+    const step = (op: string, inputs: string[], params: Record<string, unknown> = {}): string => {
+      const out = `${obj.name}__join_${seq++}`;
+      calls.push({ out, op, source: obj.name, inputs, params });
+      return out;
+    };
+    const maxVol = (shapeVar: string, sel: MaxVolStep): string => {
+      if (sel.kind === 'shape') return shapeVar;
+      const wrap = step('cad.compound', [shapeVar], {});
+      // cad.compound 的成员经 params.members 传入（inputs 仅承载消费关系）。
+      const wrapCall = calls[calls.length - 1]!;
+      wrapCall.noPositionalArgs = true;
+      wrapCall.params = { members: [shapeVar] };
+      return step('cad.childShapes', [wrap], { index: sel.index });
+    };
+    const cut1Var = step('cad.subtract', [baseVar, toolVar]);
+    const m1 = maxVol(cut1Var, plan.cut1);
+    let cur: string;
+    if (mode === 'Connect') {
+      if (!plan.cut2) return fallback('partjoin-plan-missing-cut2');
+      const cut2Var = step('cad.subtract', [toolVar, baseVar]);
+      const m2 = maxVol(cut2Var, plan.cut2);
+      const common = step('cad.intersect', [toolVar, baseVar]);
+      cur = step('cad.union', [m1, m2, common]);
+    } else if (mode === 'Embed') {
+      cur = step('cad.union', [m1, toolVar]);
+    } else {
+      cur = m1;
+    }
+    if (refine) step('cad.unifySameDomain', [cur]);
+    const last = calls.pop()!;
+    calls.push({ ...last, out: obj.name });
+    return { kind: 'translated', reason: `partjoin-${mode.toLowerCase()}${refine ? '-refine' : ''}`, calls };
+  }
+
+  // W8（2027-01-02）：Draft PathArray（draftobjects.patharray.PathArray）。
+  // 计划（patharray.ts）在转换期用 occt 内核读 PathObject 保存态路径，按 FreeCAD
+  // placements_on_path 的固定数量等分规则算出每个副本相对 baseVar 的刚体变换
+  // pla_i ∘ inv(Base.Placement)；Fuse=false 发射 cad.place + cad.compound，
+  // 对象自身 Placement 仍由 codegen M8.3 统一施加（与保存态 Shape 含对象 Placement 一致）。
+  if (isPathArrayProxy(obj)) {
+    const plan = pathArrayPlans?.get(obj.name);
+    const baseName = propLink(obj, 'Base');
+    const baseVar = baseName ? inputVar(baseName) : undefined;
+    const why = !plan ? 'missing-plan' : !plan.ok ? plan.reason : !baseVar ? 'missing-base-var' : undefined;
+    if (why !== undefined || !plan || !plan.ok || baseVar === undefined) {
+      if (shapeCarriers?.has(obj.name)) {
+        return {
+          kind: 'translated',
+          calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+          reason: `shape-asset: patharray-${why ?? 'unresolved'}`,
+        };
+      }
+      return { kind: 'baked', reason: `patharray-${why ?? 'unresolved'}` };
+    }
+    const calls: CadCall[] = [];
+    const members: string[] = [];
+    plan.copies.forEach((copy, idx) => {
+      const rel: Placement = { p: copy.position, q: copy.rotation };
+      if (idx === 0 && isIdentityPlacement(rel, 1e-12)) {
+        members.push(baseVar);
+      } else {
+        const copyVar = `${obj.name}__copy${idx}`;
+        calls.push({
+          out: copyVar, op: 'cad.place', source: obj.name, inputs: [baseVar],
+          params: { rotation: [...copy.rotation], position: [...copy.position] },
+          keepInMain: true,
+        });
+        members.push(copyVar);
+      }
+    });
+    calls.push({
+      out: obj.name, op: 'cad.compound', source: obj.name, inputs: members,
+      noPositionalArgs: true, params: { members },
+    });
+    return { kind: 'translated', calls, reason: 'patharray-placements' };
+  }
+
   // qq 2026-12-22: Draft Array (Part::FeaturePython with ArrayType/Base,
   // Proxy "Array") has NO stored Shape file (Shape is live Python output), so
   // it fell through to python-opaque and any Part::Fuse(Base=Body,
@@ -3644,29 +3842,35 @@ export function translateObject(
   // step rule (same as PartDesign::PolarPattern: full 360 ⇒ Angle/count,
   // partial ⇒ Angle/(count-1)).
   if (obj.type === 'Part::FeaturePython' && obj.properties.has('ArrayType') && obj.properties.has('Base')) {
-    // 冻结资产优先（2026-12-22，library 回归修正）：Draft Array 若在 FCStd
-    // 里保存了 Shape .brp，导入它才是真值口径——参数化重放会因共面/融合差异
-    // 产生面积漂移（009/010 MATCH→MISMATCH ~5e-3；048 solids 16→12）。
-    // 参数化路径只服务于「无保存态资产」（Shape 是 Python 实时输出）的情形。
-    if (shapeCarriers?.has(obj.name)) {
-      return {
-        kind: 'translated',
-        calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
-        reason: 'shape-asset: draft-array-frozen',
-      };
-    }
+    // W8（2027-01-02）：Draft Array 静态参数化翻译。FreeCAD draftobjects/array.py
+    // + draftlink.py::buildShape 的语义是：先用 Base.Placement 把 Base 的局部几何
+    // 摆到世界帧得到 placements（pla_0 = Base.Placement），再对每个 pla 变形，
+    // 最终 Fuse=false 时 makeCompound(各副本)、Fuse=true 时 multiFuse+removeSplitter；
+    // 对象自己的 Placement 是数组整体的刚体变换（由 codegen M8.3 统一施加）。
+    // 因而相对已经摆好的 baseVar（= Base.Placement · 局部几何）：
+    //   ortho 副本 = 全局平移 (i·IntervalX + j·IntervalY + k·IntervalZ)（无旋转）；
+    //   polar 副本 = 绕 center/axis 旋转 currangle，再全局平移 IntervalAxis·(i+1)。
+    // 副本顺序按 FreeCAD rect_placements / polar_placements 的生成顺序（几何集合
+    // 与旧 k/j/i 循环等价，但保持与 FreeCAD 一致便于逐项核对）。
+    const fallbackAsset = (why: string) => shapeCarriers?.has(obj.name)
+      ? {
+          kind: 'translated' as const,
+          calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+          reason: `shape-asset: draft-array-fallback-${why}`,
+        }
+      : { kind: 'baked' as const, reason: `draft-array-${why}` };
     const baseName = propLink(obj, 'Base');
     const baseVar = baseName ? inputVar(baseName) : undefined;
-    if (!baseVar) return { kind: 'baked', reason: 'draft-array-missing-base' };
+    if (!baseVar) return fallbackAsset('missing-base');
     const arrayType = propNum(obj, 'ArrayType') ?? 0;
+    const fuse = propBool(obj, 'Fuse');
     if (arrayType === 1) {
       const count = Math.round(propNum(obj, 'NumberPolar') ?? 0);
+      if (!Number.isFinite(count) || count < 0) return fallbackAsset('polar-invalid-count');
       const angle = propNum(obj, 'Angle') ?? 360;
       const axis = propVec(obj, 'Axis') ?? propVecXYZ(obj, 'Axis') ?? [0, 0, 1];
       const center = propVec(obj, 'Center') ?? propVecXYZ(obj, 'Center') ?? [0, 0, 0];
-      if (!Number.isFinite(count) || count < 2) return { kind: 'baked', reason: 'draft-array-polar-invalid-count' };
-      const stepDeg = Math.abs(angle - 360) < 1e-9 ? angle / count : angle / (count - 1);
-      const stepRad = stepDeg * DEG_TO_RAD;
+      const intervalAxis = propVec(obj, 'IntervalAxis') ?? propVecXYZ(obj, 'IntervalAxis') ?? [0, 0, 0];
       const baseObj = docObjects?.find((o) => o.name === baseName);
       const baseIsSolidless = !!baseObj && (
         baseObj.type === 'Sketcher::SketchObject' ||
@@ -3674,14 +3878,10 @@ export function translateObject(
         baseObj.type.startsWith('Surface::') ||
         solidlessShapeAssets?.has(baseObj.name) === true
       );
-      // Draft Array Fuse=false（默认）是各刚体副本的 Compound，不是 fused 实体；
-      // 50 副本的 cad.circularPattern 在 WASM 内核会 fuse 挂死（电磁线圈），
-      // 逐副本 cad.place + cad.compound 既忠于 FreeCAD 语义又静态廉价。
-      const fuse = propBool(obj, 'Fuse');
-      if (baseIsSolidless || !fuse) {
-        // Draft Array 对非实体 Base（面/壳/草图线）的保存态就是若干刚体副本
-        // 的 Compound：cad.circularPattern 只 fuse solids，非实体路径逐副本
-        // cad.place 旋转（绕 center 轴），最后 cad.compound。
+      // Draft Array Fuse=false 是各刚体副本的 Compound；实心 Base 且 Fuse=true 沿用
+      // cad.circularPattern（对齐 2026-12-22 已认证的无保存态阵列路径），其余逐副本
+      // cad.place + cad.compound。
+      if (baseIsSolidless || !fuse || count <= 1) {
         const rawLen = Math.hypot(axis[0], axis[1], axis[2]);
         const ax: [number, number, number] = rawLen > 1e-12
           ? [axis[0] / rawLen, axis[1] / rawLen, axis[2] / rawLen]
@@ -3702,18 +3902,27 @@ export function translateObject(
         };
         const calls: CadCall[] = [];
         const members: string[] = [baseVar];
-        for (let k = 1; k < count; k++) {
-          const ang = k * stepRad;
-          const s = Math.sin(ang / 2), c = Math.cos(ang / 2);
-          const q: [number, number, number, number] = [ax[0] * s, ax[1] * s, ax[2] * s, c];
-          const rc = rot(center, ang);
-          const pos: [number, number, number] = [center[0] - rc[0], center[1] - rc[1], center[2] - rc[2]];
-          const copyVar = `${obj.name}__copy${k}`;
-          calls.push({
-            out: copyVar, op: 'cad.place', source: obj.name, inputs: [baseVar],
-            params: { rotation: q, position: pos },
-          });
-          members.push(copyVar);
+        if (count > 1) {
+          const fraction = Math.abs(angle - 360) < 1e-9 ? angle / count : angle / (count - 1);
+          const stepRad = fraction * DEG_TO_RAD;
+          for (let k = 1; k < count; k++) {
+            const ang = k * stepRad;
+            const s = Math.sin(ang / 2), c = Math.cos(ang / 2);
+            const q: [number, number, number, number] = [ax[0] * s, ax[1] * s, ax[2] * s, c];
+            const rc = rot(center, ang);
+            const shift = k;
+            const pos: [number, number, number] = [
+              center[0] - rc[0] + intervalAxis[0]! * shift,
+              center[1] - rc[1] + intervalAxis[1]! * shift,
+              center[2] - rc[2] + intervalAxis[2]! * shift,
+            ];
+            const copyVar = `${obj.name}__copy${k}`;
+            calls.push({
+              out: copyVar, op: 'cad.place', source: obj.name, inputs: [baseVar],
+              params: { rotation: q, position: pos },
+            });
+            members.push(copyVar);
+          }
         }
         calls.push({
           out: obj.name, op: 'cad.compound', source: obj.name, inputs: members,
@@ -3721,6 +3930,8 @@ export function translateObject(
         });
         return { kind: 'translated', calls, reason: baseIsSolidless ? 'draft-array-polar-nonsolid' : 'draft-array-polar-unfused' };
       }
+      const stepDeg = Math.abs(angle - 360) < 1e-9 ? angle / count : angle / (count - 1);
+      const stepRad = stepDeg * DEG_TO_RAD;
       return {
         kind: 'translated',
         calls: [{
@@ -3732,50 +3943,47 @@ export function translateObject(
       };
     }
     if (arrayType === 0) {
-      // Draft Ortho array: 副本位置 = Placement ∘ (i·IntervalX + j·IntervalY + k·IntervalZ)，
-      // i/j/k 各取 0..Number-1（keys: 4×2×1 共 8；ship: 2×6×1 共 12）。
-      // FreeCAD 保存态 Fuse=false 是各副本的 Compound；Fuse=true 才并成实体。
+      // Draft Ortho array: 副本位置 = Base.Placement ∘ (i·IntervalX + j·IntervalY + k·IntervalZ)，
+      // 相对 baseVar 即全局平移 i·IntervalX + j·IntervalY + k·IntervalZ（无旋转）；
+      // 副本顺序按 rect_placements：先 x 轴独立副本，再 y，再 z。Fuse=false 是各副本
+      // 的 Compound；Fuse=true 才并成实体。
       const nx = Math.round(propNum(obj, 'NumberX') ?? 1);
       const ny = Math.round(propNum(obj, 'NumberY') ?? 1);
       const nz = Math.round(propNum(obj, 'NumberZ') ?? 1);
-      if (!(nx >= 1 && ny >= 1 && nz >= 1)) return { kind: 'baked', reason: 'draft-array-ortho-invalid-count' };
+      if (!(nx >= 0 && ny >= 0 && nz >= 0)) return fallbackAsset('ortho-invalid-count');
       const ix = propVec(obj, 'IntervalX') ?? propVecXYZ(obj, 'IntervalX') ?? [0, 0, 0];
       const iy = propVec(obj, 'IntervalY') ?? propVecXYZ(obj, 'IntervalY') ?? [0, 0, 0];
       const iz = propVec(obj, 'IntervalZ') ?? propVecXYZ(obj, 'IntervalZ') ?? [0, 0, 0];
-      const plc = placementOf(obj);
-      const m = quatToMatrix(plc.q);
-      const rotVec = (v: readonly number[]): [number, number, number] => [
-        m[0]! * v[0]! + m[1]! * v[1]! + m[2]! * v[2]!,
-        m[3]! * v[0]! + m[4]! * v[1]! + m[5]! * v[2]!,
-        m[6]! * v[0]! + m[7]! * v[1]! + m[8]! * v[2]!,
-      ];
-      const calls: CadCall[] = [];
-      const members: string[] = [];
-      let idx = 0;
-      for (let k = 0; k < nz; k++) {
-        for (let j = 0; j < ny; j++) {
-          for (let i = 0; i < nx; i++, idx++) {
-            const off: [number, number, number] = [
-              i * ix[0]! + j * iy[0]! + k * iz[0]!,
-              i * ix[1]! + j * iy[1]! + k * iz[1]!,
-              i * ix[2]! + j * iy[2]! + k * iz[2]!,
-            ];
-            const ro = rotVec(off);
-            const pos: [number, number, number] = [plc.p[0]! + ro[0], plc.p[1]! + ro[1], plc.p[2]! + ro[2]];
-            if (idx === 0 && isIdentityPlacement(plc)) {
-              members.push(baseVar);
-            } else {
-              const copyVar = `${obj.name}__copy${idx}`;
-              calls.push({
-                out: copyVar, op: 'cad.place', source: obj.name, inputs: [baseVar],
-                params: { rotation: [...plc.q] as [number, number, number, number], position: pos },
-              });
-              members.push(copyVar);
-            }
+      const offsets: [number, number, number][] = [[0, 0, 0]];
+      for (let xc = 0; xc < nx; xc++) {
+        if (xc !== 0) offsets.push([xc * ix[0]!, xc * ix[1]!, xc * ix[2]!]);
+        for (let yc = 0; yc < ny; yc++) {
+          if (yc !== 0) offsets.push([xc * ix[0]! + yc * iy[0]!, xc * ix[1]! + yc * iy[1]!, xc * ix[2]! + yc * iy[2]!]);
+          for (let zc = 0; zc < nz; zc++) {
+            if (zc !== 0) offsets.push([
+              xc * ix[0]! + yc * iy[0]! + zc * iz[0]!,
+              xc * ix[1]! + yc * iy[1]! + zc * iz[1]!,
+              xc * ix[2]! + yc * iy[2]! + zc * iz[2]!,
+            ]);
           }
         }
       }
-      const fuse = propBool(obj, 'Fuse');
+      const calls: CadCall[] = [];
+      const members: string[] = [];
+      let idx = 0;
+      for (const off of offsets) {
+        if (idx === 0) {
+          members.push(baseVar);
+        } else {
+          const copyVar = `${obj.name}__copy${idx}`;
+          calls.push({
+            out: copyVar, op: 'cad.place', source: obj.name, inputs: [baseVar],
+            params: { rotation: [0, 0, 0, 1], position: off },
+          });
+          members.push(copyVar);
+        }
+        idx++;
+      }
       if (fuse && members.length > 1) {
         let acc = members[0]!;
         for (let n = 1; n < members.length; n++) {
@@ -3791,7 +3999,7 @@ export function translateObject(
       }
       return { kind: 'translated', calls, reason: 'draft-array-ortho' };
     }
-    return { kind: 'baked', reason: `draft-array-unhandled-type-${arrayType}` };
+    return fallbackAsset(`unhandled-type-${arrayType}`);
   }
   // FreeCAD recompute failure: a feature saved as Touched whose upstream link is
   // Invalid (e.g. bwbpt19 Sketch002 "redundant constraints") fails on the truth

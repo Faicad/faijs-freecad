@@ -39,6 +39,9 @@ import type { OrdinalSequenceWitnessResult } from './subshape-witness.js';
 import { resolveStaticSubelement, type StaticSubelementRequest, type StaticSubelementVerdict } from './static-subelement-resolver.js';
 import type { DressupFaceExpansion } from './dressup-face-expand.js';
 import type { CompoundFilterPlan } from './compound-filter.js';
+import type { BuildingPartPlan } from './arch-buildingpart.js';
+import type { PartJoinPlan } from './partjoin.js';
+import type { PathArrayPlan } from './patharray.js';
 import {
   renderTopoRef, isTopoRefExpr, collectTopoRefs, rewriteTopoRefBases, mapTopoRefBases,
 } from './topology-ref.js';
@@ -544,6 +547,12 @@ export function generateModel(
   compoundFilterPlans?: ReadonlyMap<string, CompoundFilterPlan>,
   /** W6c（2027-01-01）：冻结 Shape 为「无 solid 但含 shell」的面壳对象名（slice 不参数化）。 */
   surfaceShellShapeAssets?: ReadonlySet<string>,
+  /** W8（2027-01-02）：ArchBuildingPart.BuildingPart 面提取配方（convert.ts 预计算）。 */
+  buildingPartPlans?: ReadonlyMap<string, BuildingPartPlan>,
+  /** W8（2027-01-02）：JoinFeatures._PartJoinFeature 静态计划（convert.ts 预计算）。 */
+  partJoinPlans?: ReadonlyMap<string, PartJoinPlan>,
+  /** W8（2027-01-02）：Draft PathArray 副本刚体变换静态计划（convert.ts 预计算）。 */
+  pathArrayPlans?: ReadonlyMap<string, PathArrayPlan>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1273,7 +1282,7 @@ export function generateModel(
       frozenSketchNames,
       multiSolidShapeAssets,
       wireProfileObjects,
-      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled, profileFaceSketchNames, compoundFilterPlans, surfaceShellShapeAssets);
+      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled, profileFaceSketchNames, compoundFilterPlans, surfaceShellShapeAssets, buildingPartPlans, partJoinPlans, pathArrayPlans);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`
     // 在运行期必然抛 `hasAnyTopology` false（loadBrep 拒绝空资产）。转换期静态
@@ -1427,6 +1436,12 @@ export function generateModel(
           // 纯平移特征）。G-2002 的草图重建抑制依旧成立：PartDesign 特征的
           // verdict.reason 不是 `brep-rebuilt:`，不走本分支。
           || (typeof verdict.reason === 'string' && verdict.reason.startsWith('brep-rebuilt:'))
+          // W8（2027-01-02）：App::GeometryPython 的保存态 Shape 即权威世界系几何
+          // （convert.ts isWorldFrameShapeObject → prePlacedAssets 已含全部此类对象）。
+          // 其参数化发射（ArchBuildingPart → cad.compound(组成员)）同样是世界系，
+          // 不得再叠一次 M8.3 `cad.place`（否则 library2/011 bbox 相对真值偏
+          // 0.016/0.293/0.130）。
+          || obj.type === 'App::GeometryPython'
           || frozenOverride);
       // Subtractive features (Pocket/Cut) pair a profile-extrude CUT with an
       // already-placed base inside `cad.subtract`. Re-orient the CUT (not the
@@ -2447,7 +2462,7 @@ export function generateModel(
       // (out === source, e.g. 电磁线圈 Draft Array / Part::Compound consuming
       // Body001's AdditivePipe) must stay in main — routing it into the Body
       // lets body DCE drop it and the root never reaches the product compound.
-      const looseBodyHelper = own === undefined &&
+      const looseBodyHelper = own === undefined && !c.keepInMain &&
         (memberToBody.get(c.source) === b || c.out !== c.source);
       if (staysHome || (b !== undefined && bodiesWithGeo.has(b) && !mixed && !touchesMain && (own === undefined ? looseBodyHelper : own === b))) {
         // D4a: when a call stays home (own Body), it lands in ITS OWN Body —

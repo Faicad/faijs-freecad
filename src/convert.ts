@@ -36,6 +36,9 @@ import { installPlanegcsDistanceRefCompat } from './planegcs-distance-ref-compat
 import { classifySketch } from '@faicad/faijs/sketch';
 import { resolveExternalGeometry, resolveExternalAlternatives, resolveMirrorPlaneFace, shapeBrpFile } from './external-geo.js';
 import { computeCompoundFilterPlans, isCompoundFilterProxy, type CompoundFilterPlan, type CompoundFilterPlanKernel } from './compound-filter.js';
+import { computeBuildingPartPlans, isBuildingPartProxy, type BuildingPartPlan, type BuildingPartPlanKernel } from './arch-buildingpart.js';
+import { computePartJoinPlans, isPartJoinProxy, type PartJoinPlan, type PartJoinPlanKernel } from './partjoin.js';
+import { computePathArrayPlans, isPathArrayProxy, type PathArrayPlan, type PathArrayPlanKernel } from './patharray.js';
 import type { ExternalLink } from './external-geo.js';
 import { computeEdgeOrdinalRemap, unstableReplayChainReason, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
 import { collectVariableDeps, partitionGateFailures } from './gate-failure-order.js';
@@ -748,6 +751,62 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     }
   }
 
+  // W8（2027-01-02）：ArchBuildingPart.BuildingPart 面提取配方（arch-buildingpart.ts）。
+  // 仅当文档内存在 ArchBuildingPart.BuildingPart 且其保存态 Shape 非空（emptyShapeAssets
+  // 优先 preserved-only）时才初始化/复用 occt 内核读各成员保存态 .brp 的顶层类型与
+  // 逐 solid 面数；任一成员不可静态解析 → 计划失败，对象保持既有 L3′ shape-asset。
+  const buildingPartPlans = new Map<string, BuildingPartPlan>();
+  const buildingPartObjects = doc.value.objects.filter((o) => isBuildingPartProxy(o) && !emptyShapeAssets.has(o.name));
+  if (buildingPartObjects.length > 0) {
+    try {
+      const kernel = (await initOcctWasm()) as unknown as BuildingPartPlanKernel;
+      for (const [name, plan] of computeBuildingPartPlans(doc.value, unpacked.value.members, kernel)) {
+        buildingPartPlans.set(name, plan);
+      }
+    } catch (e) {
+      const why = `buildingpart-plan-kernel-unavailable:${e instanceof Error ? e.message : String(e)}`;
+      for (const o of buildingPartObjects) buildingPartPlans.set(o.name, { ok: false, reason: why });
+    }
+  }
+
+  // W8（2027-01-02）：JoinFeatures._PartJoinFeature 的 shapeOfMaxVol 静态序号配方
+  // （partjoin.ts）。用同一 occt 内核在保存态 Base/Tool 形状上复算同款 cut 取体积最大子件。
+  const partJoinPlans = new Map<string, PartJoinPlan>();
+  const partJoinObjects = doc.value.objects.filter((o) => isPartJoinProxy(o));
+  if (partJoinObjects.length > 0) {
+    try {
+      const kernel = (await initOcctWasm()) as unknown as PartJoinPlanKernel;
+      for (const [name, plan] of computePartJoinPlans(doc.value, unpacked.value.members, kernel)) {
+        partJoinPlans.set(name, plan);
+      }
+    } catch (e) {
+      const why = `partjoin-plan-kernel-unavailable:${e instanceof Error ? e.message : String(e)}`;
+      for (const o of partJoinObjects) partJoinPlans.set(o.name, { ok: false, reason: why });
+    }
+  }
+
+  // W8（2027-01-02）：Draft PathArray 副本刚体变换静态计划（patharray.ts）。用同一
+  // occt 内核读 PathObject 保存态 .brp，按 FreeCAD placements_on_path 的固定数量等分
+  // 规则求弧长点并换算为相对 baseVar 的 pla_i ∘ inv(Base.Placement)。
+  const pathArrayPlans = new Map<string, PathArrayPlan>();
+  const pathArrayObjects = doc.value.objects.filter((o) => isPathArrayProxy(o));
+  if (pathArrayObjects.length > 0) {
+    try {
+      const kernel = (await initOcctWasm()) as unknown as PathArrayPlanKernel;
+      for (const [name, plan] of computePathArrayPlans(
+        doc.value,
+        unpacked.value.members,
+        kernel,
+        (name) => placements.get(name),
+      )) {
+        pathArrayPlans.set(name, plan);
+      }
+    } catch (e) {
+      const why = `patharray-plan-kernel-unavailable:${e instanceof Error ? e.message : String(e)}`;
+      for (const o of pathArrayObjects) pathArrayPlans.set(o.name, { ok: false, reason: why });
+    }
+  }
+
   // P8: parse the binary PropertyFilletEdges members for Part::Chamfer /
   // Part::Fillet objects (edge selection + sizes do NOT live in Document.xml).
   const filletEdgesData = new Map<string, FilletEdgeEntry[]>();
@@ -1348,6 +1407,9 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       binderStaticDisabled,
       compoundFilterPlans,
       surfaceShellShapeAssets,
+      buildingPartPlans,
+      partJoinPlans,
+      pathArrayPlans,
     );
     const hasBinderObjects = doc.value.objects.some((o) =>
       o.type === 'PartDesign::ShapeBinder' || o.type === 'PartDesign::SubShapeBinder');
@@ -1377,6 +1439,9 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         true,
         compoundFilterPlans,
         surfaceShellShapeAssets,
+        buildingPartPlans,
+        partJoinPlans,
+        pathArrayPlans,
       );
       const candImports = countImportBrep(gen);
       const legacyImports = countImportBrep(legacyGen);
