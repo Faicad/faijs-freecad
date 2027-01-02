@@ -63,7 +63,7 @@ import { generateModel, groupMemberNames, isObjectVisible, collectStaticImportOn
 import { resolveCandidateDocRoots } from './candidate-doc-roots.js';
 import { analyzePartFeatureBrp, type AnalyticKernel, type PartFeatureRebuild, type StackedChamferPrismRebuild, type TurnedNutRebuild, type StepUnionRebuild } from './rebuild/brep-analytic.js';
 import { computeSubtractiveToolPlans, type SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
-import { rehearseStackedChamferPrism, rehearseTurnedNut, rehearseStepUnion, rehearseWire } from './rebuild/emit-rehearsal.js';
+import { rehearseStackedChamferPrism, rehearseTurnedNut, rehearseStepUnion, rehearseWire, rehearseEdge } from './rebuild/emit-rehearsal.js';
 import { collectLeafParams, sketchConstraintCandidate } from './params.js';
 import type { SketchConstraintParam } from './params.js';
 import { fcstdObjectLabel } from './expressions.js';
@@ -1047,6 +1047,12 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
         const outcome = await rehearseWire(rebuild, gateOpts);
         recordOutcome(outcome);
       }
+      // W13：单条解析边（line / circle-arc）走 cad.edge / cad.circleArc 同核
+      // surface 通道等价证书；失败整对象回退 L3′。
+      if (rebuild.tier === 'edge') {
+        const outcome = await rehearseEdge(rebuild, gateOpts);
+        recordOutcome(outcome);
+      }
     }
   }
 
@@ -1681,6 +1687,16 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           ordinalWitness: boolean;
         }[] = [];
         const staticImportVars = collectStaticImportOnlyVariables([gen.code, ...gen.files.map((f) => f.code)]);
+        // 前序 pass 登记过的门目标在新一轮重生成后若已不再是参数化候选
+        // （变成静态 L3′ import 别名 / 被 DCE 剪掉的内部特征），它由冻结根或
+        // 静态导入覆盖，归 internal 桶；否则会留在 gateAttempted 里触发
+        // fail-closed 的 unproven-emission 缺口（例如 budget-freeze 触发重生成后）。
+        const retireDroppedGateTarget = (name: string): void => {
+          if (gateAttempted.has(name) && !rootGateCerts.has(name) && !gateFrozenNames.has(name)) {
+            gateInternalNames.add(name);
+            rootGateFailures.delete(name);
+          }
+        };
         for (const obj of doc.value.objects) {
           const name = obj.name;
           const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file'];
@@ -1710,17 +1726,25 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           // Certifying that alias against source bytes is trivial — same static
           // rule as the direct import_brep skip below. Exposed in faijs 0.58:
           // getVolume on such imported shapes can hang the gate measurement.
-          if (staticImportVars.has(variable)) continue;
+          if (staticImportVars.has(variable)) {
+            retireDroppedGateTarget(name);
+            continue;
+          }
           // Objects already emitted as a static L3′ import (shape-asset fallback
           // etc.) are not parametric candidates — certifying an import against
           // its own source bytes is trivial and says nothing about Q.
           const genObj = byName.get(name);
-          if (!genObj || genObj.calls?.some((c) => c.op === 'cad.import_brep')) continue;
+          if (!genObj || genObj.calls?.some((c) => c.op === 'cad.import_brep')) {
+            retireDroppedGateTarget(name);
+            continue;
+          }
           const text = memberText(unpacked.value, shapeFile);
           if (!text) continue;
           // P3-1：平面 wire 是无实体根/复合成员，同核比较必须走 surface
           // 通道（默认 solid 通道会因体积缺失把刚通过排练的 wire 冻结回 L3′）。
-          const channel = partFeatureRebuilds.get(name)?.tier === 'wire' ? 'surface' as const : undefined;
+          const channel = partFeatureRebuilds.get(name)?.tier === 'wire' || partFeatureRebuilds.get(name)?.tier === 'edge'
+            ? 'surface' as const
+            : undefined;
           const src = {
             name, variable, sourceBrepText: text, shapeFile, overrideOut,
             channel,

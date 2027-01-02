@@ -52,6 +52,7 @@ import type {
   TurnedNutRebuild,
   StepUnionRebuild,
   WireRebuild,
+  EdgeRebuild,
 } from './brep-analytic.js';
 import type { DraftArcSegment, DraftSegment } from '../draft-draw.js';
 import { prepareContoursForEmission } from '../feature-translate.js';
@@ -604,6 +605,52 @@ export async function rehearseWire(
   if (!opts?.sourceBrepText) return { ok: false, reason: 'missing-source-brep' };
   await initOcctWasm();
   const finalSrc = renderWireSource(plan, 'final');
+  const certificate = await certifyEmission({
+    sourceBrepText: opts.sourceBrepText,
+    candidateSource: finalSrc,
+    tolerance: GATE_TOLERANCE,
+    channel: 'surface',
+    translatorVersion: opts.translatorVersion,
+  });
+  if (!certificate.ok) {
+    return {
+      ok: false,
+      reason: `equivalence-gate:${certificate.reason ?? 'failed'}`,
+      certificate,
+    };
+  }
+  return { ok: true, certificate };
+}
+
+/** W13: exact landed emission source for a single raw analytic edge. */
+function renderEdgeSource(plan: EdgeRebuild, tag: string): string {
+  if (plan.kind === 'line') {
+    return [
+      `// P3 T-O single-edge line emit rehearsal — ${tag}`,
+      `const part0 = cad.edge([${plan.p0.map(num).join(', ')}], [${plan.p1.map(num).join(', ')}])`,
+    ].join('\n');
+  }
+  return [
+    `// P3 T-O single-edge circle arc emit rehearsal — ${tag}`,
+    `const part0 = cad.circleArc([${plan.center.map(num).join(', ')}], ` +
+      `[${plan.normal.map(num).join(', ')}], ${num(plan.radius)}, ` +
+      `${num(plan.startAngle)}, ${num(plan.endAngle)})`,
+  ].join('\n');
+}
+
+/**
+ * Convert-time emit rehearsal for a single raw edge plan (W13): compare the
+ * exact cad.edge / cad.circleArc emission against the source .brp with the
+ * same-kernel surface-channel equivalence certificate. Failure keeps the
+ * existing L3′ shape-asset outcome (no unproven curve ships).
+ */
+export async function rehearseEdge(
+  plan: EdgeRebuild,
+  opts?: RehearsalGateOptions,
+): Promise<RehearsalOutcome> {
+  if (!opts?.sourceBrepText) return { ok: false, reason: 'missing-source-brep' };
+  await initOcctWasm();
+  const finalSrc = renderEdgeSource(plan, 'final');
   const certificate = await certifyEmission({
     sourceBrepText: opts.sourceBrepText,
     candidateSource: finalSrc,

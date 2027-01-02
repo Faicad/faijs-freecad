@@ -3154,6 +3154,33 @@ export function translateObject(
           reason: 'brep-rebuilt:wire',
         };
       }
+      // W13 (2026-01-02): raw single-edge Part::Feature (line / circle arc)
+      // rebuilds as the direct analytic curve primitive. cad.circleArc's
+      // angle datum is faijs circleFrame(normal), which edge-rebuild.ts
+      // mirrored when deriving start/end angles from the source edge.
+      if (rebuild.tier === 'edge') {
+        const edgeCalls: CadCall[] = rebuild.kind === 'line'
+          ? [{
+              out: obj.name, op: 'cad.edge', source: obj.name, inputs: [], params: {},
+              literals: [[...rebuild.p0], [...rebuild.p1]],
+            }]
+          : [{
+              out: obj.name, op: 'cad.circleArc', source: obj.name, inputs: [], params: {},
+              literals: [
+                [...rebuild.center],
+                [...rebuild.normal],
+                rebuild.radius,
+                rebuild.startAngle,
+                rebuild.endAngle,
+              ],
+            }];
+        attachDocConsumes(edgeCalls);
+        return {
+          kind: 'translated',
+          calls: edgeCalls,
+          reason: 'brep-rebuilt:edge',
+        };
+      }
       // A multi-solid shape rebuilds as a COMPOUND of independently verified
       // solids (any prism/revolute/pocket-prism mix): per-solid emission, then
       // cad.compound. Each member's constructive check already reproduced ITS

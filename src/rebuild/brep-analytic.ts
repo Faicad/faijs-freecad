@@ -67,6 +67,8 @@ import { analyzeStepUnionSolidHandle } from './step-union.js';
 import type { StepUnionRebuild } from './step-union.js';
 import { analyzePlanarWireShape } from './wire-rebuild.js';
 import type { WireRebuild } from './wire-rebuild.js';
+import { analyzeSingleEdgeShape } from './edge-rebuild.js';
+import type { EdgeRebuild } from './edge-rebuild.js';
 
 export type {
   StackedChamferEdgeSpec,
@@ -76,6 +78,7 @@ export type {
   TurnedNutRebuild,
   StepUnionRebuild,
   WireRebuild,
+  EdgeRebuild,
 };
 
 /** Structural view of the occt wasm kernel this module reads (convert time). */
@@ -248,6 +251,7 @@ export type PartFeatureRebuild =
   | CompoundRebuild
   | FaceRebuild
   | WireRebuild
+  | EdgeRebuild
   | RebuildGap;
 
 const VOL_REL_TOL = 1e-6;
@@ -560,6 +564,12 @@ function analyzeNoSolidShape(kernel: AnalyticKernel, handle: number): PartFeatur
   }
   const edges = kernel.getSubShapes(handle, 'edge');
   if (edges.length > 0) {
+    // W13：top 为单条解析边（line / circle-arc）时直接重建为 cad.edge /
+    // cad.circleArc；失败继续走既有 wire tier 与机读 gap 口径。
+    if (top === 'edge') {
+      const edgePlan = analyzeSingleEdgeShape(kernel, handle);
+      if (edgePlan.tier === 'edge') return edgePlan;
+    }
     // P3-1：无实体平面 wire / edge 走 L2 `wire` tier（精确 line/circle/
     // bspline/bezier 曲线按平面投影重建为 sketchOnPlane as:'wire'）。失败保持
     // 原有机读 gap 桶（bspline-wire / wire:<curves>），不改旧计数口径。

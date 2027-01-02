@@ -28,8 +28,10 @@ describe('S5 电磁线圈: Draft Array 极阵列根聚合回归', () => {
     expect(main).not.toContain('cad.compound({ members: [Array] })');
     expect(main).toContain('let Compound = cad.import_brep({ asset: "PartShape14" });');
     expect(main).toContain('let assembly = cad.compound({ members: [Body001_out, Compound] });');
-    // 未冻结的 Body001 终端经 gate 同核认证为 L3′/单实体直供；死 Array 副本链被剪掉
-    expect(body001).toContain('let Body001_out = cad.import_brep({ asset: "PartShape4" });');
+    // 未冻结的 Body001 终端经 P0 静态 import-only 别名归一：终端直接复用其唯一
+    // 冻结 L3′ 特征（AdditivePipe = PartShape11），不再额外发射保存态 Body .brp。
+    expect(body001).toContain('let AdditivePipe = cad.import_brep({ asset: "PartShape11" });');
+    expect(body001).toContain('let Body001_out = AdditivePipe;');
     expect(body001).not.toContain('Array__copy');
     expect(main).not.toContain('Array');
   });
