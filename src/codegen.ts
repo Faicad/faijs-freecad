@@ -42,6 +42,7 @@ import type { CompoundFilterPlan } from './compound-filter.js';
 import type { BuildingPartPlan } from './arch-buildingpart.js';
 import type { PartJoinPlan } from './partjoin.js';
 import type { PathArrayPlan } from './patharray.js';
+import type { ArchComponentPlan } from './arch-component.js';
 import {
   renderTopoRef, isTopoRefExpr, collectTopoRefs, rewriteTopoRefBases, mapTopoRefBases,
 } from './topology-ref.js';
@@ -553,6 +554,8 @@ export function generateModel(
   partJoinPlans?: ReadonlyMap<string, PartJoinPlan>,
   /** W8（2027-01-02）：Draft PathArray 副本刚体变换静态计划（convert.ts 预计算）。 */
   pathArrayPlans?: ReadonlyMap<string, PathArrayPlan>,
+  /** W9（2027-01-02）：ArchComponent.Component 纯 Base 拷贝/refine 静态计划（convert.ts 预计算）。 */
+  archComponentPlans?: ReadonlyMap<string, ArchComponentPlan>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1282,7 +1285,7 @@ export function generateModel(
       frozenSketchNames,
       multiSolidShapeAssets,
       wireProfileObjects,
-      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled, profileFaceSketchNames, compoundFilterPlans, surfaceShellShapeAssets, buildingPartPlans, partJoinPlans, pathArrayPlans);
+      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled, profileFaceSketchNames, compoundFilterPlans, surfaceShellShapeAssets, buildingPartPlans, partJoinPlans, pathArrayPlans, archComponentPlans);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`
     // 在运行期必然抛 `hasAnyTopology` false（loadBrep 拒绝空资产）。转换期静态

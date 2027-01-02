@@ -87,13 +87,20 @@ function docOf(objects: FcstdObject[]): FcstdDocument {
   return { objects, typeIndex: new Map(), meta: new Map() };
 }
 
-/** translateObject 的位置参数按 arity 填充，末尾三项为 W8 计划注入。 */
+interface W8Plans {
+  buildingPart?: Map<string, unknown>;
+  partJoin?: Map<string, unknown>;
+  pathArray?: Map<string, unknown>;
+  archComponent?: Map<string, unknown>;
+}
+
+/** translateObject 的位置参数按 arity 填充，末尾四项为 W8/W9 计划注入。 */
 function translateWithW8Plans(
   o: FcstdObject,
   inputVar: (dep: string) => string | undefined,
   docObjects: readonly FcstdObject[],
   shapeCarriers: ReadonlySet<string> | undefined,
-  plans: { buildingPart?: Map<string, unknown>; partJoin?: Map<string, unknown>; pathArray?: Map<string, unknown> },
+  plans: W8Plans,
 ) {
   const arity = (translateObject as unknown as { length: number }).length;
   const args: unknown[] = new Array(arity).fill(undefined);
@@ -101,9 +108,10 @@ function translateWithW8Plans(
   args[1] = inputVar;
   args[2] = docObjects;
   args[3] = shapeCarriers;
-  args[arity - 3] = plans.buildingPart;
-  args[arity - 2] = plans.partJoin;
-  args[arity - 1] = plans.pathArray;
+  args[arity - 4] = plans.buildingPart;
+  args[arity - 3] = plans.partJoin;
+  args[arity - 2] = plans.pathArray;
+  args[arity - 1] = plans.archComponent;
   return (translateObject as unknown as (...a: unknown[]) => ReturnType<typeof translateObject>)(...args);
 }
 

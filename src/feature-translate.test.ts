@@ -4708,7 +4708,7 @@ describe('W6b-2: BOPTools FeatureSlice → cad.split', () => {
     args[0] = slice;
     args[1] = (d: string) => ({ Base: 'base0', T1: 't10', T2: 't20' } as Record<string, string>)[d];
     args[3] = new Set(['Slice']);
-    args[arity - 4] = new Set(['Slice']);
+    args[arity - 5] = new Set(['Slice']);
     const v = (translateObject as unknown as (...a: unknown[]) => ReturnType<typeof translateObject>)(...args);
     expect(v).toMatchObject({ kind: 'translated', reason: 'shape-asset' });
   });

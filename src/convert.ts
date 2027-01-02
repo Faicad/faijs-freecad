@@ -39,6 +39,7 @@ import { computeCompoundFilterPlans, isCompoundFilterProxy, type CompoundFilterP
 import { computeBuildingPartPlans, isBuildingPartProxy, type BuildingPartPlan, type BuildingPartPlanKernel } from './arch-buildingpart.js';
 import { computePartJoinPlans, isPartJoinProxy, type PartJoinPlan, type PartJoinPlanKernel } from './partjoin.js';
 import { computePathArrayPlans, isPathArrayProxy, type PathArrayPlan, type PathArrayPlanKernel } from './patharray.js';
+import { computeArchComponentPlans, isArchComponentProxy, type ArchComponentPlan, type ArchComponentPlanKernel } from './arch-component.js';
 import type { ExternalLink } from './external-geo.js';
 import { computeEdgeOrdinalRemap, unstableReplayChainReason, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
 import { collectVariableDeps, partitionGateFailures } from './gate-failure-order.js';
@@ -807,6 +808,23 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
     }
   }
 
+  // W9（2027-01-02）：ArchComponent.Component 纯 Base 拷贝/refine 静态计划（arch-component.ts）。
+  // 仅当存在 ArchComponent.Component 时初始化/复用 occt 内核读 Base 保存态 .brp 判定是否含
+  // solid（决定发射 cad.unifySameDomain 还是 cad.clone）；条件不满足时计划失败保持 L3′。
+  const archComponentPlans = new Map<string, ArchComponentPlan>();
+  const archComponentObjects = doc.value.objects.filter((o) => isArchComponentProxy(o));
+  if (archComponentObjects.length > 0) {
+    try {
+      const kernel = (await initOcctWasm()) as unknown as ArchComponentPlanKernel;
+      for (const [name, plan] of computeArchComponentPlans(doc.value, unpacked.value.members, kernel)) {
+        archComponentPlans.set(name, plan);
+      }
+    } catch (e) {
+      const why = `archcomponent-plan-kernel-unavailable:${e instanceof Error ? e.message : String(e)}`;
+      for (const o of archComponentObjects) archComponentPlans.set(o.name, { ok: false, reason: why });
+    }
+  }
+
   // P8: parse the binary PropertyFilletEdges members for Part::Chamfer /
   // Part::Fillet objects (edge selection + sizes do NOT live in Document.xml).
   const filletEdgesData = new Map<string, FilletEdgeEntry[]>();
@@ -1410,6 +1428,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       buildingPartPlans,
       partJoinPlans,
       pathArrayPlans,
+      archComponentPlans,
     );
     const hasBinderObjects = doc.value.objects.some((o) =>
       o.type === 'PartDesign::ShapeBinder' || o.type === 'PartDesign::SubShapeBinder');
@@ -1442,6 +1461,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         buildingPartPlans,
         partJoinPlans,
         pathArrayPlans,
+        archComponentPlans,
       );
       const candImports = countImportBrep(gen);
       const legacyImports = countImportBrep(legacyGen);

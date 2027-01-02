@@ -27,7 +27,9 @@ import type { DressupFaceExpansion } from './dressup-face-expand.js';
 import { isCompoundFilterProxy, type CompoundFilterPlan } from './compound-filter.js';
 import type { BuildingPartPlan } from './arch-buildingpart.js';
 import { isPartJoinProxy, readPartJoinMode, type PartJoinPlan, type MaxVolStep } from './partjoin.js';
-import { isPathArrayProxy, type PathArrayPlan } from './patharray.js';
+import type { PathArrayPlan } from './patharray.js';
+import { isPathArrayProxy } from './patharray.js';
+import { isArchComponentProxy, type ArchComponentPlan } from './arch-component.js';
 import { propEnum, propLinks } from './proxy-replay/index.js';
 import {
   selectorNeedsOcctKernel,
@@ -2939,6 +2941,9 @@ export function translateObject(
   /** W8（2027-01-02）：Draft PathArray 副本刚体变换静态计划（patharray.ts，
    *  convert.ts 用 occt 内核读路径保存态 .brp 按弧长等分预计算）。 */
   pathArrayPlans?: ReadonlyMap<string, PathArrayPlan>,
+  /** W9（2027-01-02）：ArchComponent.Component 纯 Base 拷贝/refine 静态计划（arch-component.ts，
+   *  convert.ts 用 occt 内核检查 Base 保存态 .brp 是否含 solid 后预计算）。 */
+  archComponentPlans?: ReadonlyMap<string, ArchComponentPlan>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -3712,7 +3717,52 @@ export function translateObject(
     }
   }
 
-  // W8（2027-01-02）：Part JoinFeatures._PartJoinFeature（FreeCAD v0.16 遗留代理，
+  // W9（2027-01-02）：ArchComponent.Component 纯 Base 拷贝分支。
+  // 源码：Base.Shape 去 Placement → processSubShapes（无 Additions/Subtractions 时恒等）
+  // → applyShape（solid 走 removeSplitter，非 solid 原样）→ 写入 Shape 并由 M8.3 施加自身
+  // Placement。转换期计划（arch-component.ts）已检查独占条件并用 occt 内核读 Base 保存态
+  // `.brp` 判定是否含 solid；这里静态剥离 Base 自身 Placement（与 Draft Clone 同法），
+  // solid 发射 cad.unifySameDomain，非 solid 发射 cad.clone，最后一环由 codegen M8.3 施加
+  // 对象自身 Placement。计划失败/未解析保持既有 L3′ shape-asset。
+  if (isArchComponentProxy(obj)) {
+    const plan = archComponentPlans?.get(obj.name);
+    const baseName = propLink(obj, 'Base');
+    const baseObj = baseName ? docObjects?.find((o) => o.name === baseName) : undefined;
+    const baseVar = baseName ? inputVar(baseName) : undefined;
+    const fallback = (why: string) => {
+      if (shapeCarriers?.has(obj.name)) {
+        return {
+          kind: 'translated' as const,
+          calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+          reason: `shape-asset: arch-component-${why}`,
+        };
+      }
+      return { kind: 'baked' as const, reason: `arch-component-${why}` };
+    };
+    if (!plan) return fallback('plan-missing');
+    if (!plan.ok) return fallback(plan.reason);
+    if (!baseObj || !baseVar) return fallback('base-var-unresolved');
+    const basePl = placements?.get(baseName!) ?? placementOf(baseObj);
+    const invBase = invertPlacement(basePl);
+    const calls: CadCall[] = [];
+    let cur = baseVar;
+    if (!isIdentityPlacement(invBase)) {
+      const unbased = `${obj.name}__unbase`;
+      calls.push({
+        out: unbased, op: 'cad.place', source: obj.name, inputs: [cur],
+        params: { rotation: [...invBase.q], position: [...invBase.p] },
+      });
+      cur = unbased;
+    }
+    if (plan.baseHasSolids) {
+      calls.push({ out: obj.name, op: 'cad.unifySameDomain', source: obj.name, inputs: [cur], params: {} });
+    } else {
+      calls.push({ out: obj.name, op: 'cad.clone', source: obj.name, inputs: [cur], params: {} });
+    }
+    return { kind: 'translated', reason: `arch-component-${plan.baseHasSolids ? 'refine' : 'copy'}`, calls };
+  }
+
+  // W8（2027-01-02）：JoinFeatures._PartJoinFeature（FreeCAD v0.16 遗留代理，
   // Mod/Part/JoinFeatures.py）。语料唯一实例 library/095 Connect（Mode=Connect，
   // Refine=false，Base=Thickness，Tool=Thickness001）：
   //   bypass  → Part.makeCompound([Base.Shape, Tool.Shape])

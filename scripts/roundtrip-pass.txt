@@ -103,6 +103,7 @@
 ../library2/005.FCStd
 ../library2/008.FCStd
 ../library2/009.FCStd
+../library2/011.FCStd
 ../library2/014.FCStd
 ../library2/015.FCStd
 ../library2/016.FCStd
