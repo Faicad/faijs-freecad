@@ -33,6 +33,7 @@ import { isArchComponentProxy, type ArchComponentPlan } from './arch-component.j
 import { isArchPanelProxy, type ArchPanelPlan } from './arch-panel.js';
 import { isArchStructureProxy, type ArchStructurePlan } from './arch-structure.js';
 import { isDraftCurveProxy, type DraftCurvePlan } from './draft-curve.js';
+import { isDraftWireProxy, type DraftWirePlan } from './draft-wire.js';
 import { propEnum, propLinks } from './proxy-replay/index.js';
 import {
   selectorNeedsOcctKernel,
@@ -2957,6 +2958,8 @@ export function translateObject(
   archStructurePlans?: ReadonlyMap<string, ArchStructurePlan>,
   /** W11（2027-01-02）：Draft BSpline / BezCurve 转换期静态计划（draft-curve.ts，convert.ts 读 Points/Parameterization 预计算）。 */
   draftCurvePlans?: ReadonlyMap<string, DraftCurvePlan>,
+  /** W12（2027-01-02）：Draft Wire / Draft._Wire 静态折线/闭合多边形计划。 */
+  draftWirePlans?: ReadonlyMap<string, DraftWirePlan>,
 ): TranslateVerdict {
   // P1-1（参数载体）：注入文档上下文，让 expressionBindingOf 能做
   // <<Label>>.Alias 三跳解析（引用算术需要全文档找 Spreadsheet 数据源）。
@@ -3895,6 +3898,48 @@ export function translateObject(
         },
         {
           out: obj.name, op: 'cad.wireFromEdges', source: obj.name, inputs: [curveVar], params: {},
+        },
+      ],
+    };
+  }
+
+  // W12（2027-01-02）：Draft Wire / Draft._Wire 折线静态重建（3D 点列不再因
+  // draft-draw 平面投影门槛退化为 L3′ shape-asset）。计划失败时保持既有 L3′。
+  if (isDraftWireProxy(obj)) {
+    const plan = draftWirePlans?.get(obj.name);
+    const fallback = (why: string) => {
+      if (shapeCarriers?.has(obj.name)) {
+        return {
+          kind: 'translated' as const,
+          calls: [shapeAssetCall(obj, shapeBrpFile(obj) ?? `${obj.name}.Shape.brp`)],
+          reason: `shape-asset: draft-wire-${why}`,
+        };
+      }
+      return { kind: 'baked' as const, reason: `draft-wire-${why}` };
+    };
+    if (!plan) return fallback('plan-missing');
+    if (!plan.ok) return fallback(plan.reason);
+    if (!plan.closed || !plan.makeFace) {
+      return {
+        kind: 'translated',
+        reason: plan.closed ? 'draft-wire-polygon-wire' : 'draft-wire-polyline',
+        calls: [{
+          out: obj.name, op: 'cad.wire', source: obj.name, inputs: [],
+          literals: [plan.points, { closed: plan.closed }], params: {},
+        }],
+      };
+    }
+    const wireVar = `${obj.name}__wire`;
+    return {
+      kind: 'translated',
+      reason: 'draft-wire-polygon-face',
+      calls: [
+        {
+          out: wireVar, op: 'cad.wire', source: obj.name, inputs: [],
+          literals: [plan.points, { closed: true }], params: {},
+        },
+        {
+          out: obj.name, op: 'cad.faceFromWire', source: obj.name, inputs: [wireVar], params: {},
         },
       ],
     };

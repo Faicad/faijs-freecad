@@ -43,6 +43,7 @@ import { computeArchComponentPlans, isArchComponentProxy, type ArchComponentPlan
 import { computeArchPanelPlans, isArchPanelProxy, type ArchPanelPlan, type ArchPanelPlanKernel } from './arch-panel.js';
 import { computeArchStructurePlans, isArchStructureProxy, type ArchStructurePlan, type ArchStructurePlanKernel } from './arch-structure.js';
 import { computeDraftCurvePlans } from './draft-curve.js';
+import { computeDraftWirePlans } from './draft-wire.js';
 import type { ExternalLink } from './external-geo.js';
 import { computeEdgeOrdinalRemap, unstableReplayChainReason, type EdgeRemapKernel, type EdgeOrdinalRemap } from './edge-remap.js';
 import { collectVariableDeps, partitionGateFailures } from './gate-failure-order.js';
@@ -862,6 +863,8 @@ export async function convertFcstdFile(input: string, opts?: ConvertOptions): Pr
   // W11（2027-01-02）：Draft BSpline / BezCurve 静态曲线计划（draft-curve.ts）。
   // 纯静态读取 Points/Closed/Parameterization/Degree；不满足边界时计划失败，保持 L3′。
   const draftCurvePlans = computeDraftCurvePlans(doc.value, unpacked.value.members);
+  // W12（2027-01-02）：Draft Wire / Draft._Wire 静态折线/闭合多边形计划。
+  const draftWirePlans = computeDraftWirePlans(doc.value, unpacked.value.members);
 
   // P8: parse the binary PropertyFilletEdges members for Part::Chamfer /
   // Part::Fillet objects (edge selection + sizes do NOT live in Document.xml).
@@ -1470,6 +1473,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
       archPanelPlans,
       archStructurePlans,
       draftCurvePlans,
+      draftWirePlans,
     );
     const hasBinderObjects = doc.value.objects.some((o) =>
       o.type === 'PartDesign::ShapeBinder' || o.type === 'PartDesign::SubShapeBinder');
@@ -1506,6 +1510,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
         archPanelPlans,
         archStructurePlans,
         draftCurvePlans,
+        draftWirePlans,
       );
       const candImports = countImportBrep(gen);
       const legacyImports = countImportBrep(legacyGen);

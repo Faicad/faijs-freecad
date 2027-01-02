@@ -170,7 +170,7 @@ describe('W11 feature-translate emission', () => {
     args[1] = () => undefined;
     args[2] = [o];
     args[3] = shapeCarriers;
-    args[arity - 1] = plan ? new Map([[o.name, plan]]) : undefined;
+    args[arity - 2] = plan ? new Map([[o.name, plan]]) : undefined;
     return (translateObject as unknown as (...a: unknown[]) => ReturnType<typeof translateObject>)(...args);
   }
 
@@ -219,7 +219,7 @@ describe('W11 codegen rendering', () => {
     args[2] = new Map();
     args[3] = 'w11-test';
     args[5] = new Set(objects.map((o) => o.name));
-    args[genArity - 1] = plans;
+    args[genArity - 2] = plans;
     return (generateModel as unknown as (...a: unknown[]) => ReturnType<typeof generateModel>)(...args);
   }
 

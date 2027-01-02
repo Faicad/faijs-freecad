@@ -110,12 +110,12 @@ function translateWithW8Plans(
   args[1] = inputVar;
   args[2] = docObjects;
   args[3] = shapeCarriers;
-  args[arity - 7] = plans.buildingPart;
-  args[arity - 6] = plans.partJoin;
-  args[arity - 5] = plans.pathArray;
-  args[arity - 4] = plans.archComponent;
-  args[arity - 3] = plans.archPanel;
-  args[arity - 2] = plans.archStructure;
+  args[arity - 8] = plans.buildingPart;
+  args[arity - 7] = plans.partJoin;
+  args[arity - 6] = plans.pathArray;
+  args[arity - 5] = plans.archComponent;
+  args[arity - 4] = plans.archPanel;
+  args[arity - 3] = plans.archStructure;
   return (translateObject as unknown as (...a: unknown[]) => ReturnType<typeof translateObject>)(...args);
 }
 

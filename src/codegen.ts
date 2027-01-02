@@ -46,6 +46,7 @@ import type { ArchComponentPlan } from './arch-component.js';
 import type { ArchPanelPlan } from './arch-panel.js';
 import type { ArchStructurePlan } from './arch-structure.js';
 import type { DraftCurvePlan } from './draft-curve.js';
+import type { DraftWirePlan } from './draft-wire.js';
 import {
   renderTopoRef, isTopoRefExpr, collectTopoRefs, rewriteTopoRefBases, mapTopoRefBases,
 } from './topology-ref.js';
@@ -591,6 +592,8 @@ export function generateModel(
   archStructurePlans?: ReadonlyMap<string, ArchStructurePlan>,
   /** W11（2027-01-02）：Draft BSpline / BezCurve 静态曲线计划（convert.ts 预计算）。 */
   draftCurvePlans?: ReadonlyMap<string, DraftCurvePlan>,
+  /** W12（2027-01-02）：Draft Wire / Draft._Wire 静态折线/闭合多边形计划。 */
+  draftWirePlans?: ReadonlyMap<string, DraftWirePlan>,
 ): GenResult {
   const byName = new Map(doc.objects.map((o) => [o.name, o]));
   // G1-open (plan §6.1): sketches consumed as a CLOSED profile (`Profile` /
@@ -1320,7 +1323,7 @@ export function generateModel(
       frozenSketchNames,
       multiSolidShapeAssets,
       wireProfileObjects,
-      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled, profileFaceSketchNames, compoundFilterPlans, surfaceShellShapeAssets, buildingPartPlans, partJoinPlans, pathArrayPlans, archComponentPlans, archPanelPlans, archStructurePlans, draftCurvePlans);
+      isDirectImportVar, subtractiveToolRebuilds, resolveSubelement, dressupFaceExpansions, binderEdgeOnlyNames, binderWholeCloneProofNames, binderStaticDisabled, profileFaceSketchNames, compoundFilterPlans, surfaceShellShapeAssets, buildingPartPlans, partJoinPlans, pathArrayPlans, archComponentPlans, archPanelPlans, archStructurePlans, draftCurvePlans, draftWirePlans);
     node.verdict = verdict;
     // plan §2.3/§2.4: 冻结 .brp 是零拓扑空 compound 的对象——`cad.import_brep`
     // 在运行期必然抛 `hasAnyTopology` false（loadBrep 拒绝空资产）。转换期静态
