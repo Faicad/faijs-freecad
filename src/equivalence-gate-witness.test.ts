@@ -245,6 +245,26 @@ describe('P3 structural-witness gate', () => {
     expect(cert.reason).toBe('cross-kernel-witness:edge-split-topology-mismatch');
   });
 
+  it('structural-witness uses occt-wasm 5.33 isDegenerate flag for degenerate edges', async () => {
+    // 5.33 新增 BRep_Tool::Degenerated 读取：即使退化边被给成非零长度
+    // （或新内核长度启发式不同），也必须计入退化边数并触发拓扑见证失配。
+    const a = await handleOf(nurbsSrc(0));
+    const b = await handleOf(nurbsSrc(0));
+    let candEdges: BrepHandle[] = [];
+    const k = wrapKernel(a.kernel, {
+      getSubShapes: (h: unknown, t: string) => {
+        const res = a.kernel.getSubShapes(h as never, t as never);
+        if (h === b.handle && t === 'edge') candEdges = res;
+        return res;
+      },
+      isDegenerate: (e: unknown) => candEdges.includes(e as BrepHandle),
+    });
+    const cert = runPair(a, b, k, WITNESS);
+    expect(cert.ok).toBe(false);
+    expect(cert.crossKernelWitness?.reason).toBe('degenerate-seam-edge-count-mismatch');
+    expect(cert.reason).toBe('cross-kernel-witness:degenerate-seam-edge-count-mismatch');
+  });
+
   it('structural-witness FAILs topology mismatch (face count differs)', async () => {
     const a = await handleOf(nurbsSrc(0));
     const b = await handleOf(`let s = cad.nurbsSurface({

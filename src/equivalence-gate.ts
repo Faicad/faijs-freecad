@@ -749,6 +749,8 @@ type WitnessKernel = BrepEngineApi & {
   projectPointOnFace?: (face: BrepHandle, point: BrepVec3) => BrepVec3;
   fromBREP?: (data: string) => BrepHandle;
   classifyPointOnFace?: (face: BrepHandle, u: number, v: number) => string;
+  /** occt-wasm 5.33+：BRep_Tool::Degenerated 精确标记（球/锥极点退化边）。 */
+  isDegenerate?: (edge: BrepHandle) => boolean;
 };
 
 function isSensitiveSurfaceType(typ: string): boolean {
@@ -1044,11 +1046,19 @@ function nurbsPayloadEqual(a: BrepNurbsSurfaceData, b: BrepNurbsSurfaceData, sca
 function degenerateEdgeCountOf(kernel: BrepEngineApi, handle: BrepHandle): number | null {
   try {
     const edges = kernel.getSubShapes(handle, 'edge');
+    const wk = kernel as WitnessKernel;
+    const hasFlag = typeof wk.isDegenerate === 'function';
     let n = 0;
     for (const e of edges) {
       let len: number;
       try { len = kernel.getLength(e); } catch { return null; }
-      if (!Number.isFinite(len) || len < 1e-7) n++;
+      // 5.33 起优先读 BRep_Tool::Degenerated 精确标记；同时保留原长度启发式，
+      // 避免把未打标但几何塌缩的边漏计（保守并集，不放松见证）。
+      let flagged = false;
+      if (hasFlag) {
+        try { flagged = wk.isDegenerate!(e) === true; } catch { flagged = false; }
+      }
+      if (flagged || !Number.isFinite(len) || len < 1e-7) n++;
     }
     return n;
   } catch { return null; }
