@@ -42,6 +42,12 @@
  *    the rest describe their own topology (`no-solid:<top>[:<detail>]`).
  */
 import {
+  Blueprint,
+  curveBounds,
+  evaluateCurve2d,
+} from '@faicad/faijs/geometry2d';
+import { toContourBlueprints } from '@faicad/faijs/api/profile';
+import {
   arcSegment,
   chainDraftEdges,
   draftTolerance,
@@ -50,7 +56,6 @@ import {
   type DraftArcSegment,
   type DraftContour,
   type DraftEdge,
-  type DraftLineSegment,
   type DraftSegment,
   type DraftSplineSegment,
   type Point2,
@@ -239,7 +244,7 @@ export interface FaceRebuild {
   tier: 'face';
   /** plane frame the contours are expressed in (sketchOnPlane plane) */
   plane: { origin: Vec3; normal: Vec3; xAxis: Vec3 };
-  /** closed all-line contours — outer + holes per face, face order, wire order */
+  /** closed contours — outer + holes per face, face order, wire order */
   contours: DraftContour[];
 }
 
@@ -361,7 +366,19 @@ export function analyzePartFeatureBrp(kernel: AnalyticKernel, brpText: string, o
     // bspline-wire / descriptive topology buckets). Every verdict is still
     // decided statically here, before any code is emitted.
     if (solids.length === 0) {
-      if (legacyTooComplex) return { tier: 'gap', reason: 'too-complex' };
+      if (legacyTooComplex) {
+        // W16: a lone planar face past the legacy 400-TShape line (still
+        // inside the bounded lift envelope above) has a linear per-edge face
+        // tier — admit it (library2/068 Face008: 342 bezier/bspline edges,
+        // 686 TShapes). Other over-budget zero-solid shapes keep the fast
+        // census-stable verdict.
+        const noSolidFaces = kernel.getSubShapes(handle, 'face');
+        const lonePlanarFace =
+          kernel.getShapeType(handle) === 'face' &&
+          noSolidFaces.length === 1 &&
+          kernel.surfaceType(noSolidFaces[0]!) === 'plane';
+        if (!lonePlanarFace) return { tier: 'gap', reason: 'too-complex' };
+      }
       return analyzeNoSolidShape(kernel, handle);
     }
     if (legacyTooComplex) {
@@ -668,10 +685,11 @@ function tryFaceTier(kernel: AnalyticKernel, faces: number[]): FaceRebuild | Reb
     return unit(cross(normal, ref));
   };
   // Per face: wires → chained closed contours, in wire order. W15 allows
-  // analytic curve edges (circle / bezier / bspline) on a lone single-wire
-  // face via the same exact DraftEdge reader that drives the wire tier;
-  // multi-wire / multi-face curved layouts keep the refused gap because the
-  // line-polygon containment probe is not valid for curved holes.
+  // analytic curve edges (circle / bezier / bspline) on a single face via the
+  // same exact DraftEdge reader that drives the wire tier; W16 opens
+  // multi-wire curved holes on that single face now that the containment
+  // probe mirrors faijs' curved Blueprint.isInside. Multi-face curved
+  // compounds keep the refused gap.
   const faceContours: DraftContour[][] = [];
   const draftKernel = kernel as unknown as Parameters<typeof readDraftEdge>[0];
   for (const f of faces) {
@@ -687,7 +705,7 @@ function tryFaceTier(kernel: AnalyticKernel, faces: number[]): FaceRebuild | Reb
         if (kind !== 'line' && kind !== 'circle' && kind !== 'bezier' && kind !== 'bspline') {
           return { tier: 'gap', reason: `no-solid:face-edge-curve-unsupported:${kind}` };
         }
-        if (kind !== 'line' && (faces.length > 1 || wires.length > 1)) {
+        if (kind !== 'line' && faces.length > 1) {
           return { tier: 'gap', reason: `no-solid:face-edge-curve-unsupported:${kind}` };
         }
         if (!xAxis) {
@@ -717,17 +735,29 @@ function tryFaceTier(kernel: AnalyticKernel, faces: number[]): FaceRebuild | Reb
     faceContours.push(contours);
   }
   if (!xAxis) return { tier: 'gap', reason: 'no-solid:face-frame-undetermined' };
-  // Outer/hole classification — the organiseBlueprints mirror. Probe each
-  // contour at its FIRST segment's midpoint; a contour is a hole of exactly
-  // the one outer that contains the probe. Containment implies bounding-box
-  // overlap, so a global probe set equals organise's per-overlap-group set.
-  // A face whose contour is contained in ANOTHER face's contour (island in a
-  // hole, nested face) has no un-contained outer of its own and is refused —
-  // organise would silently fold it into the wrong face.
+  // Outer/hole classification — the organiseBlueprints mirror. W16: the
+  // probe point and containment test now come from faijs' own Blueprint /
+  // curve2d implementation on the exact contours the script emits, so curved
+  // holes (circle / bezier / bspline) are classified with the same curve
+  // point-containment rules the runtime re-derives. Probe each contour at its
+  // first curve's parameter midpoint; a contour is a hole of exactly the one
+  // outer that contains the probe. A face whose contour is contained in
+  // ANOTHER face's contour (island in a hole, nested face) has no
+  // un-contained outer of its own and is refused — organise would silently
+  // fold it into the wrong face.
   const all = faceContours.flat();
-  const isIn: number[][] = all.map((c, i) =>
-    all.reduce<number[]>((acc, other, j) => {
-      if (j !== i && pointInLineContour(probeOfContour(c), other)) acc.push(j);
+  let blueprints: Blueprint[];
+  try {
+    blueprints = all.map(faijsBlueprintOfContour);
+  } catch {
+    // faijs profileSegToCurve would reject the emitted contour at run time;
+    // conversion-time refusal keeps the runtime failure impossible.
+    return { tier: 'gap', reason: 'no-solid:face-contour-invalid' };
+  }
+  const probes = blueprints.map(probeOfBlueprint);
+  const isIn: number[][] = blueprints.map((_, i) =>
+    blueprints.reduce<number[]>((acc, other, j) => {
+      if (j !== i && other.isInside(probes[i]!)) acc.push(j);
       return acc;
     }, []),
   );
@@ -850,45 +880,98 @@ function tryFaceTier(kernel: AnalyticKernel, faces: number[]): FaceRebuild | Reb
 }
 
 /**
- * The organiseBlueprints probe point: the midpoint of the contour's FIRST
- * segment (the runtime probes the first curve at its parameter midpoint —
- * the same point for the all-line contours this tier accepts).
+ * W16 — the organiseBlueprints probe point: the midpoint of the contour's
+ * FIRST curve on its parameter domain (`addContainmentInfo` in faijs
+ * `geometry2d/organise.js`), evaluated on the faijs curve itself.
  */
-function probeOfContour(c: DraftContour): Point2 {
-  const s = c.segments[0] as DraftLineSegment;
-  return [(s.x1 + s.x2) / 2, (s.y1 + s.y2) / 2];
+function probeOfBlueprint(bp: Blueprint): Point2 {
+  const first = bp.curves[0]!;
+  const b = curveBounds(first);
+  return evaluateCurve2d(first, (b.first + b.last) / 2);
+}
+
+/** Snap an emitted coordinate to +0 when within the emission boundary's 1e-9. */
+function snapEmitCoord(v: number): number {
+  return Math.abs(v) <= 1e-9 ? 0 : v;
 }
 
 /**
- * Point-in-contour for the all-line tier (crossing-number polygon test).
- * Mirrors faijs `Blueprint.isInside`: strictly inside only — a probe ON the
- * boundary counts as outside.
+ * W16 — build the faijs `Blueprint` the emitted `cad.sketchOnPlane` call
+ * creates for one DraftContour. Segment lowering mirrors the script emission
+ * boundary for the face-tier kinds (line / arc / spline): an arc becomes one
+ * `centerStartEndArc` (a full circle two half arcs) with its end point
+ * re-projected onto the start circle; a spline keeps its exact NURBS data and
+ * trim span. `toContourBlueprints` then runs faijs' own `profileSegToCurve`
+ * constructors (including arc validation), so a contour the runtime would
+ * reject fails statically here instead of failing in the generated script.
  */
-function pointInLineContour(p: Point2, contour: DraftContour): boolean {
-  let inside = false;
-  const n = contour.segments.length;
-  for (let i = 0, j = n - 1; i < n; j = i++) {
-    const si = contour.segments[i] as DraftLineSegment;
-    const sj = contour.segments[j] as DraftLineSegment;
-    const xi = si.x1;
-    const yi = si.y1;
-    const xj = sj.x1;
-    const yj = sj.y1;
-    // boundary touch ⇒ outside (isOnCurve ⇒ false in isInside)
-    const dx = xj - xi;
-    const dy = yj - yi;
-    const len2 = dx * dx + dy * dy;
-    if (len2 > 0) {
-      const t = Math.max(0, Math.min(1, ((p[0] - xi) * dx + (p[1] - yi) * dy) / len2));
-      if (Math.hypot(p[0] - (xi + t * dx), p[1] - (yi + t * dy)) <= 1e-9) return false;
-    } else if (Math.hypot(p[0] - xi, p[1] - yi) <= 1e-9) {
-      return false;
+function faijsBlueprintOfContour(c: DraftContour): Blueprint {
+  return toContourBlueprints([emittedContourRecord(c)])[0]!;
+}
+
+/** One contour in the exact segment-record shape the emission boundary writes. */
+function emittedContourRecord(c: DraftContour): { segments: unknown[]; closed: boolean } {
+  const segments: unknown[] = [];
+  for (const s of c.segments) {
+    if (s.kind === 'line') {
+      segments.push({
+        kind: 'line',
+        x1: snapEmitCoord(s.x1), y1: snapEmitCoord(s.y1),
+        x2: snapEmitCoord(s.x2), y2: snapEmitCoord(s.y2),
+      });
+      continue;
     }
-    if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) {
-      inside = !inside;
+    if (s.kind === 'spline') {
+      segments.push({
+        kind: 'spline',
+        degree: s.degree,
+        poles: [...s.poles],
+        knots: [...s.knots],
+        multiplicities: [...s.multiplicities],
+        periodic: s.periodic,
+        ...(s.weights ? { weights: [...s.weights] } : {}),
+        first: s.first,
+        last: s.last,
+        x1: snapEmitCoord(s.x1), y1: snapEmitCoord(s.y1),
+        x2: snapEmitCoord(s.x2), y2: snapEmitCoord(s.y2),
+      });
+      continue;
+    }
+    const ccw = s.ccw !== false;
+    const cx = s.cx, cy = s.cy, radius = s.radius;
+    const endpoint = (angle: number): [number, number] => [
+      cx + radius * Math.cos(angle), cy + radius * Math.sin(angle),
+    ];
+    let x1 = s.x1, y1 = s.y1, x2 = s.x2, y2 = s.y2;
+    if (![x1, y1].every(Number.isFinite)) [x1, y1] = endpoint(s.startAngle);
+    if (![x2, y2].every(Number.isFinite)) [x2, y2] = endpoint(s.endAngle);
+    const signed = ccw ? s.endAngle - s.startAngle : s.startAngle - s.endAngle;
+    let sweep = signed;
+    while (sweep <= 0) sweep += Math.PI * 2;
+    while (sweep > Math.PI * 2) sweep -= Math.PI * 2;
+    const pieces: { x1: number; y1: number; x2: number; y2: number }[] = [];
+    if (s.startAngle === s.endAngle || sweep >= Math.PI * 2 - 1e-9) {
+      const [mx, my] = endpoint(s.startAngle + (ccw ? Math.PI : -Math.PI));
+      pieces.push({ x1, y1, x2: mx, y2: my }, { x1: mx, y1: my, x2: x1, y2: y1 });
+    } else {
+      pieces.push({ x1, y1, x2, y2 });
+    }
+    for (const piece of pieces) {
+      const r1 = Math.hypot(piece.x1 - cx, piece.y1 - cy);
+      const dx = piece.x2 - cx, dy = piece.y2 - cy;
+      const d = Math.hypot(dx, dy);
+      const nx2 = r1 > 0 && d > 0 ? cx + (r1 * dx) / d : piece.x2;
+      const ny2 = r1 > 0 && d > 0 ? cy + (r1 * dy) / d : piece.y2;
+      segments.push({
+        kind: 'centerStartEndArc',
+        cx: snapEmitCoord(cx), cy: snapEmitCoord(cy),
+        x1: snapEmitCoord(piece.x1), y1: snapEmitCoord(piece.y1),
+        x2: snapEmitCoord(nx2), y2: snapEmitCoord(ny2),
+        direction: ccw ? 'ccw' : 'cw',
+      });
     }
   }
-  return inside;
+  return { segments, closed: c.closed === true };
 }
 
 /**
