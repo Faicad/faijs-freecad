@@ -257,9 +257,16 @@ describe('analyzePartFeatureBrp — P2-R2 face tier (constructively verified)', 
 });
 
 describe('analyzePartFeatureBrp — P2-R2 no-solid gap refinement (machine-readable)', () => {
-  it('a circle-bounded planar face refuses curve identity, never tessellates', () => {
+  it('a circle-bounded planar face rebuilds analytically as an arc contour (W15, no tessellation)', () => {
     const v = analyzePartFeatureBrp(kernel, brp2('face-arc-edge.brp'));
-    expect(v).toEqual({ tier: 'gap', reason: 'no-solid:face-edge-curve-unsupported:circle' });
+    expect(v.tier).toBe('face');
+    if (v.tier !== 'face') return;
+    expect(v.contours).toHaveLength(1);
+    expect(v.contours[0]!.closed).toBe(true);
+    expect(v.contours[0]!.segments).toHaveLength(1);
+    const seg = v.contours[0]!.segments[0]!;
+    expect(seg.kind).toBe('arc');
+    if (seg.kind === 'arc') expect(seg.radius).toBeCloseTo(4, 6);
   });
 
   it('a lone cylindrical face reports its surface, not the blanket no-solid', () => {

@@ -46,6 +46,7 @@ import {
   chainDraftEdges,
   draftTolerance,
   lineSegment,
+  readDraftEdge,
   type DraftArcSegment,
   type DraftContour,
   type DraftEdge,
@@ -138,6 +139,17 @@ export interface AnalyticKernel {
   reverseShape(shape: number): number;
   makeLineEdge(start: KVec3, end: KVec3): number;
   makeArcEdge(start: KVec3, mid: KVec3, end: KVec3): number;
+  /** W15 curved planar-face verification: exact circle / NURBS edges and trim. */
+  makeCircleEdge?(center: KVec3, normal: KVec3, radius: number): number;
+  makeBSplineEdge?(
+    poles: number[],
+    weights: number[],
+    knots: number[],
+    multiplicities: number[],
+    degree: number,
+    periodic?: boolean,
+  ): number;
+  curveSplit?(edge: number, param: number): [number, number];
   makeWire(edges: number[]): number;
   makeFace(wire: number): number;
   /** Punch hole wires into a face (the face-tier constructive rebuild). */
@@ -632,8 +644,36 @@ function tryFaceTier(kernel: AnalyticKernel, faces: number[]): FaceRebuild | Reb
     const y: Vec3 = cross(normal, xAxis!);
     return [dot(rel, xAxis!), dot(rel, y)];
   };
-  // Per face: wires → chained closed all-line contours, in wire order.
+  // Deterministic in-plane x axis from an edge chord (or its 1/3 sample when
+  // the chord degenerates, e.g. a lone closed curve), with a fixed fallback
+  // orthogonal to the normal. First edge of the first wire reproduces the
+  // previous all-line frame convention exactly.
+  const firstAxisFrom = (edge: number): Vec3 | undefined => {
+    const { first, last } = kernel.curveParameters(edge);
+    const p0 = kernel.curvePointAtParam(edge, first);
+    const pick = (p: { x: number; y: number; z: number }): Vec3 | undefined => {
+      const run = sub(p, [p0.x, p0.y, p0.z]);
+      const inPlane: Vec3 = [
+        run[0] - dot(run, normal) * normal[0],
+        run[1] - dot(run, normal) * normal[1],
+        run[2] - dot(run, normal) * normal[2],
+      ];
+      return unit(inPlane);
+    };
+    const chord = pick(kernel.curvePointAtParam(edge, last));
+    if (chord) return chord;
+    const third = pick(kernel.curvePointAtParam(edge, first + (last - first) / 3));
+    if (third) return third;
+    const ref: Vec3 = Math.abs(normal[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+    return unit(cross(normal, ref));
+  };
+  // Per face: wires → chained closed contours, in wire order. W15 allows
+  // analytic curve edges (circle / bezier / bspline) on a lone single-wire
+  // face via the same exact DraftEdge reader that drives the wire tier;
+  // multi-wire / multi-face curved layouts keep the refused gap because the
+  // line-polygon containment probe is not valid for curved holes.
   const faceContours: DraftContour[][] = [];
+  const draftKernel = kernel as unknown as Parameters<typeof readDraftEdge>[0];
   for (const f of faces) {
     const wires = kernel.getSubShapes(f, 'wire');
     if (wires.length === 0) return { tier: 'gap', reason: 'no-solid:face-no-wire' };
@@ -644,28 +684,28 @@ function tryFaceTier(kernel: AnalyticKernel, faces: number[]): FaceRebuild | Reb
       const draftEdges: DraftEdge[] = [];
       for (const e of edges) {
         const kind = kernel.curveType(e);
-        // Curve identity preserved: only `line` edges ride the face tier
-        // (census probe: People symbols are 100% line — no arcs, no
-        // bsplines); anything else refuses the tier, never tessellates.
-        if (kind !== 'line') {
+        if (kind !== 'line' && kind !== 'circle' && kind !== 'bezier' && kind !== 'bspline') {
           return { tier: 'gap', reason: `no-solid:face-edge-curve-unsupported:${kind}` };
         }
-        const { first, last } = kernel.curveParameters(e);
-        const p0 = kernel.curvePointAtParam(e, first);
-        const p1 = kernel.curvePointAtParam(e, last);
+        if (kind !== 'line' && (faces.length > 1 || wires.length > 1)) {
+          return { tier: 'gap', reason: `no-solid:face-edge-curve-unsupported:${kind}` };
+        }
         if (!xAxis) {
-          const run = sub(p1, [p0.x, p0.y, p0.z]);
-          const inPlane: Vec3 = [
-            run[0] - dot(run, normal) * normal[0],
-            run[1] - dot(run, normal) * normal[1],
-            run[2] - dot(run, normal) * normal[2],
-          ];
-          xAxis = unit(inPlane);
+          xAxis = firstAxisFrom(e);
           if (!xAxis) return { tier: 'gap', reason: 'no-solid:face-frame-undetermined' };
         }
-        const a = project(p0);
-        const b = project(p1);
-        draftEdges.push({ a, b, segments: [lineSegment(a, b)] });
+        if (kind === 'line') {
+          const { first, last } = kernel.curveParameters(e);
+          const p0 = kernel.curvePointAtParam(e, first);
+          const p1 = kernel.curvePointAtParam(e, last);
+          const a = project(p0);
+          const b = project(p1);
+          draftEdges.push({ a, b, segments: [lineSegment(a, b)] });
+        } else {
+          const piece = readDraftEdge(draftKernel, e, (x, y, z) => project({ x, y, z }));
+          if (!piece) return { tier: 'gap', reason: `no-solid:face-edge-unreadable:${kind}` };
+          draftEdges.push(piece);
+        }
       }
       // One wire is one closed loop (the `cap-open-contour` discipline).
       const chained = chainDraftEdges(draftEdges, draftTolerance(draftEdges));
@@ -722,12 +762,56 @@ function tryFaceTier(kernel: AnalyticKernel, faces: number[]): FaceRebuild | Reb
       };
     };
     const wireOf = (c: DraftContour): number =>
-      kernel.makeWire(
-        c.segments.map((s) => {
-          const seg = s as DraftLineSegment;
-          return kernel.makeLineEdge(p3(seg.x1, seg.y1), p3(seg.x2, seg.y2));
-        }),
+      kernel.makeWire(c.segments.map(faceSegmentEdge));
+    const faceSegmentEdge = (s: DraftSegment): number => {
+      if (s.kind === 'line') {
+        return kernel.makeLineEdge(p3(s.x1, s.y1), p3(s.x2, s.y2));
+      }
+      if (s.kind === 'arc') {
+        const full = Math.hypot(s.x2 - s.x1, s.y2 - s.y1) <= 1e-9 * Math.max(1, s.radius);
+        if (full) {
+          if (!kernel.makeCircleEdge) throw new Error('makeCircleEdge unavailable');
+          return kernel.makeCircleEdge(
+            p3(s.cx, s.cy),
+            { x: normal[0], y: normal[1], z: normal[2] },
+            s.radius,
+          );
+        }
+        const sweep = s.ccw
+          ? norm2pi(s.endAngle - s.startAngle)
+          : -norm2pi(s.startAngle - s.endAngle);
+        const midAngle = s.startAngle + sweep / 2;
+        return kernel.makeArcEdge(
+          p3(s.x1, s.y1),
+          p3(s.cx + s.radius * Math.cos(midAngle), s.cy + s.radius * Math.sin(midAngle)),
+          p3(s.x2, s.y2),
+        );
+      }
+      // W15: exact NURBS basis edge + faijs' own trimEdge subdivision.
+      if (!kernel.makeBSplineEdge || !kernel.curveSplit) {
+        throw new Error('makeBSplineEdge/curveSplit unavailable');
+      }
+      const poles: number[] = [];
+      for (let i = 0; i + 1 < s.poles.length; i += 2) {
+        const q = p3(s.poles[i]!, s.poles[i + 1]!);
+        poles.push(q.x, q.y, q.z);
+      }
+      const full = kernel.makeBSplineEdge(
+        poles,
+        s.weights ? [...s.weights] : [],
+        s.knots,
+        s.multiplicities,
+        s.degree,
+        s.periodic,
       );
+      const basis = kernel.curveParameters(full);
+      const eps = 1e-9 * Math.max(1, Math.abs(basis.last - basis.first));
+      let cur = full;
+      if (s.last < basis.last - eps) cur = kernel.curveSplit(cur, s.last)[0];
+      const trimmed = kernel.curveParameters(cur);
+      if (s.first > trimmed.first + eps) cur = kernel.curveSplit(cur, s.first)[1];
+      return cur;
+    };
     let idx = 0;
     for (let fi = 0; fi < faces.length; fi++) {
       const contours = faceContours[fi]!;
