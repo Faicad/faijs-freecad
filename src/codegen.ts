@@ -429,6 +429,32 @@ export function bodyActiveChainNames(
 }
 
 /**
+ * Variables whose generated binding resolves — through plain identity aliases
+ * only (`let A = B;`) — to a static L3′ `cad.import_brep(...)` statement.
+ * Such a terminal is already a frozen import (no parametric candidate to
+ * certify); callers use this static fact both to skip trivial gate targets and
+ * to emit single-root main as a direct alias instead of re-wrapping the same
+ * imported shape in `cad.compound` (which in faijs 0.58 computes compound
+ * metrics via getVolume and can hang on imported cadquery shapes).
+ */
+export function collectStaticImportOnlyVariables(sources: readonly string[]): Set<string> {
+  const pure = new Set<string>();
+  const aliases: [string, string][] = [];
+  for (const src of sources) {
+    for (const m of src.matchAll(/^let\s+(\w+)\s*=\s*cad\.import_brep\s*\(/gm)) pure.add(m[1]!);
+    for (const m of src.matchAll(/^let\s+(\w+)\s*=\s*(\w+)\s*;(?:[^\n]*)?$/gm)) aliases.push([m[1]!, m[2]!]);
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [lhs, rhs] of aliases) {
+      if (!pure.has(lhs) && pure.has(rhs)) { pure.add(lhs); changed = true; }
+    }
+  }
+  return pure;
+}
+
+/**
  * M5.1/M5.2 — translate every object in dependency order and lower to JS.
  * `sketchVerdict` supplies the M3 outcome per sketch object name; sketches
  * whose contour feeds a Pad/Pocket appear as inputs.
@@ -3495,7 +3521,10 @@ export function generateModel(
       // 已被 Body 模块 import 占用，收口名用 `product`。
       if (term !== lastOut) {
         rootVar = singleBody ? 'product' : 'assembly';
-        lines.push(`let ${rootVar} = cad.compound({ members: [${term}] });`);
+        const importOnlyTerminal = singleBody && finalMain.length === 0
+          && collectStaticImportOnlyVariables(files.map((f) => f.code)).has(term);
+        if (importOnlyTerminal) lines.push(`let ${rootVar} = ${term};`);
+        else lines.push(`let ${rootVar} = cad.compound({ members: [${term}] });`);
       } else {
         rootVar = term;
       }

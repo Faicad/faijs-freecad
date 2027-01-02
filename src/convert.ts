@@ -58,7 +58,7 @@ import { fromFreeCadGeoms, fromFreeCadConstraints } from '@faicad/faijs/sketch';
 import type { SketchGeom, SketchConstraint } from '@faicad/faijs/sketch';
 import { isDraft2DObject, isArchSectionPlaneObject, extractDraftDrawing } from './draft-draw.js';
 import type { DraftDrawing } from './draft-draw.js';
-import { generateModel, groupMemberNames, isObjectVisible, type GenResult } from './codegen.js';
+import { generateModel, groupMemberNames, isObjectVisible, collectStaticImportOnlyVariables, type GenResult } from './codegen.js';
 import { resolveCandidateDocRoots } from './candidate-doc-roots.js';
 import { analyzePartFeatureBrp, type AnalyticKernel, type PartFeatureRebuild, type StackedChamferPrismRebuild, type TurnedNutRebuild, type StepUnionRebuild } from './rebuild/brep-analytic.js';
 import { computeSubtractiveToolPlans, type SubtractiveToolPlan } from './rebuild/subtractive-tool.js';
@@ -1675,6 +1675,7 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           crossKernelPolicy: ReturnType<typeof crossKernelPolicyForReason>;
           ordinalWitness: boolean;
         }[] = [];
+        const staticImportVars = collectStaticImportOnlyVariables([gen.code, ...gen.files.map((f) => f.code)]);
         for (const obj of doc.value.objects) {
           const name = obj.name;
           const shapeFile = obj.properties.get('Shape')?.children[0]?.attributes['file'];
@@ -1698,6 +1699,13 @@ mirrorPlanes, edgeRemaps, paramTable.list, partFeatureRebuilds, wireProfileObjec
           }
           const overrideOut = gateOverrideOut(obj, variable, gen);
           if (!overrideOut || rootOverrides.has(overrideOut)) continue; // already frozen
+          // The gate target's emitted terminal may itself be a plain alias to a
+          // frozen L3′ import (e.g. a PartDesign::Body whose final feature is
+          // shape-asset import; the Body object has no calls of its own).
+          // Certifying that alias against source bytes is trivial — same static
+          // rule as the direct import_brep skip below. Exposed in faijs 0.58:
+          // getVolume on such imported shapes can hang the gate measurement.
+          if (staticImportVars.has(variable)) continue;
           // Objects already emitted as a static L3′ import (shape-asset fallback
           // etc.) are not parametric candidates — certifying an import against
           // its own source bytes is trivial and says nothing about Q.
